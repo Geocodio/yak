@@ -103,7 +103,7 @@ Allowed statements are listed under **Allowed in this thread**. Remove one and Y
 
 Claude may not change its own settings. When `.claude/settings.json` in the sandbox differs from the default branch, Yak stops the turn and shows a card with the change. Yak runs nothing in the thread until someone who can answer held steps picks one:
 
-- **Accept change** lets the same session go on with the changed file. It counts for this thread only, and nothing is committed. A later change stops Yak again, and a new Claude session goes back to the default branch's settings. A change that turns auto mode off can't be accepted.
+- **Accept change** lets the same session go on with the changed file. It counts for this thread only, and nothing is committed. A later change stops Yak again, and a new Claude session goes back to the default branch's settings. A change that turns auto mode off, or that Yak can't read or compare with the default branch, can't be accepted.
 - **Reset settings** puts the file back as it is on the default branch, ends the held steps without allowing them, and starts a new Claude session.
 
 When the thread's branch commits the change, revert that commit or merge the change to the default branch first, then reset. A sub-thread that works in its parent's sandbox is reset from the parent thread.

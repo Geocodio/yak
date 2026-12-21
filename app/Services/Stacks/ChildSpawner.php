@@ -136,7 +136,7 @@ class ChildSpawner
                 // A child of the same repository starts from its parent's checkout, so it is judged by the parent's
                 // settings baseline from GitHub; any file the parent's agent wrote differs from it. Others fetch their own.
                 ...(($repo ?? $locked->repo) === $locked->repo && $locked->settings_baseline_commit !== null
-                    ? ['settings_baseline' => $locked->settings_baseline, 'settings_baseline_commit' => $locked->settings_baseline_commit]
+                    ? ['settings_baseline' => $locked->settings_baseline, 'settings_baseline_content' => $locked->settings_baseline_content, 'settings_baseline_commit' => $locked->settings_baseline_commit]
                     : []),
             ]);
 

@@ -13,7 +13,7 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * "Accept change": queues the work of letting the thread go on with the settings change its settings check stopped it
- * for. A change that is no longer the one the person saw answers 409, and the page loads it again.
+ * for. A change that is no longer the one the person saw answers 409, and the page loads it again. One nobody may accept answers 422.
  */
 class ThreadSettingsAcceptController extends Controller
 {
@@ -25,6 +25,12 @@ class ThreadSettingsAcceptController extends Controller
 
         if (! $request->isStopped() || SettingsBaseline::stopHash($thread->settings_stop) !== $hash) {
             return response()->json(['message' => 'The settings changed again. Check the new change.'], 409);
+        }
+
+        $blockedReason = SettingsBaseline::acceptBlockedReason($thread);
+
+        if ($blockedReason !== null) {
+            return response()->json(['message' => SettingsBaseline::acceptBlockedMessage($blockedReason)], 422);
         }
 
         $userId = (int) $request->user()?->id;

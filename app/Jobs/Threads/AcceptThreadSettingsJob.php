@@ -48,12 +48,10 @@ class AcceptThreadSettingsJob extends ThreadActionJob
             throw new ThreadActionRefused('settings_changed_again', 'The settings changed again. Check the new change.', [], 409);
         }
 
-        if (! SettingsBaseline::isProjectFile($stop['file'])) {
-            throw new ThreadActionRefused('settings_other_file', 'Only a change to .claude/settings.json can be accepted.', [], 422);
-        }
+        $blockedReason = SettingsBaseline::acceptBlockedReason($thread);
 
-        if (SettingsBaseline::turnsAutoModeOff($stop['content'])) {
-            throw new ThreadActionRefused('settings_turn_auto_mode_off', 'This change turns auto mode off, so it cannot be accepted.', [], 422);
+        if ($blockedReason !== null) {
+            throw new ThreadActionRefused("settings_{$blockedReason}", SettingsBaseline::acceptBlockedMessage($blockedReason), [], 422);
         }
 
         $run->heartbeat('Checking the branch on GitHub');

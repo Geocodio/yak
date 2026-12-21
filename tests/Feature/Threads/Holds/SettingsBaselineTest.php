@@ -58,3 +58,30 @@ it('keeps the baseline of a research child in its parent sandbox on the parent',
     expect($parent->fresh()->settings_baseline)->toBe(['project' => 'absent'])
         ->and($child->fresh()->settings_baseline)->toBeNull();
 });
+
+it('fills in the content of a baseline kept as a hash, from its own commit, and only when it matches', function (string $answer, int $status, ?string $stored) {
+    $thread = Thread::factory()->create(['settings_baseline' => ['project' => hash('sha256', '{"a":1}')], 'settings_baseline_commit' => str_repeat('b', 40)]);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/widgets/contents/*' => Http::response($answer, $status)]);
+
+    app(SettingsBaseline::class)->ensure($thread);
+
+    expect($thread->fresh()->settings_baseline_content)->toBe($stored)
+        ->and($thread->fresh()->settings_baseline)->toBe(['project' => hash('sha256', '{"a":1}')]);
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'ref=' . str_repeat('b', 40)));
+})->with([
+    'the same file' => ['{"a":1}', 200, '{"a":1}'],
+    'another file' => ['{"a":2}', 200, null],
+    'no answer' => ['', 502, null],
+]);
+
+it('asks GitHub for nothing when the baseline has its content or no file', function (array $baseline) {
+    Http::preventStrayRequests();
+    $thread = Thread::factory()->create(['settings_baseline_commit' => str_repeat('b', 40), ...$baseline]);
+
+    app(SettingsBaseline::class)->ensure($thread);
+
+    Http::assertNothingSent();
+})->with([
+    'content' => [['settings_baseline' => ['project' => hash('sha256', '{}')], 'settings_baseline_content' => '{}']],
+    'no file' => [['settings_baseline' => ['project' => 'absent']]],
+]);

@@ -27,7 +27,7 @@ use App\Support\LineDiff;
  *     changesMoreThanAllowRules: bool,
  *     contentHash: string|null,
  *     canAccept: bool,
- *     acceptBlockedReason: 'turns_auto_mode_off'|'too_large'|'other_file'|'branch_commit'|'main_changed'|null,
+ *     acceptBlockedReason: 'turns_auto_mode_off'|'too_large'|'other_file'|'unreadable'|'baseline_unknown'|'branch_commit'|'main_changed'|null,
  *     canReset: bool,
  *     resetBlockedReason: 'branch_commit'|'shared_sandbox'|null,
  *     ownerThread: array{id: string, title: string, url: string}|null,
@@ -50,19 +50,17 @@ final class SettingsStopData
         $stop = $owner->settings_stop;
         $inspection = $stop['inspection'] ?? null;
         $variant = in_array($inspection['variant'] ?? null, ['branch', 'main'], true) ? $inspection['variant'] : 'self';
-        $isTooLarge = ($stop['isTooLarge'] ?? false) === true;
         // Without the file's content (a stop from before Yak kept it), the card has no diff and nothing to accept.
         $contentHash = SettingsBaseline::stopHash($stop);
         $hasContent = $stop !== null && $contentHash !== null;
         $compared = SettingsBaseline::comparedContent($owner);
+        // A diff from anything but the content the session compares against would show a change nobody made.
+        $hasDiff = $hasContent && SettingsBaseline::knowsComparedContent($owner);
 
         $acceptBlockedReason = match (true) {
             $variant === 'branch' => 'branch_commit',
             $variant === 'main' => 'main_changed',
-            $isTooLarge => 'too_large',
-            $stop !== null && ! SettingsBaseline::isProjectFile($stop['file']) => 'other_file',
-            $hasContent && SettingsBaseline::turnsAutoModeOff($stop['content']) => 'turns_auto_mode_off',
-            default => null,
+            default => SettingsBaseline::acceptBlockedReason($owner),
         };
         $resetBlockedReason = match (true) {
             $isShared => 'shared_sandbox',
@@ -81,9 +79,9 @@ final class SettingsStopData
             'changedByStep' => ($stop['toolUseId'] ?? null) === null ? null : ['toolUseId' => $stop['toolUseId'], 'isInOtherThread' => $stop['threadId'] !== $thread->id],
             'changedInCommit' => $inspection['changedInCommit'] ?? null,
             'mainChangedIn' => $inspection['mainChangedIn'] ?? null,
-            'diff' => $hasContent ? LineDiff::changes($compared, $stop['content']) : null,
-            'addedAllowRules' => $hasContent ? SettingsBaseline::addedAllowRules($compared, $stop['content']) : [],
-            'changesMoreThanAllowRules' => $hasContent && SettingsBaseline::changesMoreThanAllowRules($compared, $stop['content']),
+            'diff' => $hasDiff ? LineDiff::changes($compared, $stop['content']) : null,
+            'addedAllowRules' => $hasDiff ? SettingsBaseline::addedAllowRules($compared, $stop['content']) : [],
+            'changesMoreThanAllowRules' => $hasDiff && SettingsBaseline::changesMoreThanAllowRules($compared, $stop['content']),
             'contentHash' => $contentHash,
             'canAccept' => $canAnswer && ! $isShared && $hasContent && $acceptBlockedReason === null,
             'acceptBlockedReason' => $acceptBlockedReason,

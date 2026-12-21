@@ -46,6 +46,15 @@ it('copies account, visibility and owner from a private root', function () {
         ->and($child->primaryRepository?->repo)->toBe('acme/widgets');
 });
 
+it('gives a child of the same repository the parent settings baseline with its content', function () {
+    $parent = stackParent(['settings_baseline' => ['project' => hash('sha256', '{}')], 'settings_baseline_content' => '{}', 'settings_baseline_commit' => str_repeat('c', 40)]);
+
+    $child = app(ChildSpawner::class)->spawn($parent, 'helper', 'Do the thing.', ThreadKind::General, null)->fresh();
+
+    expect($child->settings_baseline)->toBe(['project' => hash('sha256', '{}')])
+        ->and($child->settings_baseline_content)->toBe('{}');
+});
+
 it('builds the child branch from the parent branch and name', function () {
     $parent = stackParent();
 

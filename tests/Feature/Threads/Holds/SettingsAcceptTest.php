@@ -102,17 +102,25 @@ it('shows the change, the step and who may answer on the stop card', function ()
         ->where('settingsStop.canReset', false));
 });
 
-it('refuses to accept a change that turns auto mode off or is too large to show', function (array $stop, string $reason) {
+it('refuses to accept a change that turns auto mode off or is too large or unreadable', function (array $stop, string $reason) {
     $this->thread->forceFill(['settings_stop' => settingsStop($stop)])->save();
 
     $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
         ->where('settingsStop.canAccept', false)
         ->where('settingsStop.acceptBlockedReason', $reason)
         ->where('settingsStop.canReset', true));
+
+    Queue::fake();
+    $hash = SettingsBaseline::stopHash($this->thread->settings_stop);
+    $this->postJson(route('threads.settings.accept', $this->thread), ['hash' => $hash ?? 'absent'])->assertStatus($hash === null ? 409 : 422);
+    Queue::assertNothingPushed();
 })->with([
     'disableAutoMode' => [['content' => '{"disableAutoMode":"disable"}'], 'turns_auto_mode_off'],
     'default mode' => [['content' => '{"permissions":{"defaultMode":"bypassPermissions"}}'], 'turns_auto_mode_off'],
-    'unreadable' => [['content' => '{'], 'turns_auto_mode_off'],
+    'unreadable' => [['content' => '{'], 'unreadable'],
+    'not an object' => [['content' => '[]'], 'unreadable'],
+    'two byte order marks' => [['content' => "\u{FEFF}\u{FEFF}" . CURL_SETTINGS], 'unreadable'],
+    'content nobody could read' => [['content' => null], 'unreadable'],
     'too large' => [['content' => null, 'isTooLarge' => true], 'too_large'],
     'another file' => [['file' => '/workspace/.claude/settings.local.json'], 'other_file'],
 ]);
@@ -185,7 +193,7 @@ it('lets the thread go on with the accepted change in the same session', functio
 it('accepts nothing when the change is another one, turns auto mode off, is committed on the branch, or GitHub does not answer', function (Closure $prepare, string $message) {
     $prepare($this);
 
-    $run = runSettingsAccept($this->thread, $this->dana, hash: hash('sha256', $this->thread->fresh()->settings_stop['content'] ?? ''));
+    $run = runSettingsAccept($this->thread, $this->dana, hash: hash('sha256', $this->thread->fresh()->settings_stop['content']));
 
     expect($run->status)->toBe('failed')
         ->and($run->message)->toBe($message)
@@ -194,6 +202,9 @@ it('accepts nothing when the change is another one, turns auto mode off, is comm
         ->and($this->thread->fresh()->settings_stop)->not->toBeNull();
 })->with([
     'turns auto mode off' => [fn ($test) => $test->thread->forceFill(['settings_stop' => settingsStop(['content' => '{"disableAutoMode":true}'])])->save(), 'This change turns auto mode off, so it cannot be accepted.'],
+    'unreadable' => [fn ($test) => $test->thread->forceFill(['settings_stop' => settingsStop(['content' => '{'])])->save(), 'The settings file cannot be read, so the change cannot be accepted.'],
+    'baseline without its content' => [fn ($test) => $test->thread->forceFill(['settings_baseline_content' => null])->save(), 'Yak cannot show what changed, so it cannot be accepted.'],
+    'baseline with other content' => [fn ($test) => $test->thread->forceFill(['settings_baseline_content' => CURL_SETTINGS])->save(), 'Yak cannot show what changed, so it cannot be accepted.'],
     'committed on the branch' => [fn () => settingsAcceptGitHub(branch: CURL_SETTINGS), 'This branch commits a change to .claude/settings.json, so it cannot be accepted.'],
     'GitHub does not answer' => [fn () => settingsAcceptGitHub(branch: CURL_SETTINGS, branchStatus: 502), 'Couldn’t check the branch on GitHub. Nothing was changed.'],
 ]);
@@ -236,3 +247,41 @@ it('says when a change holds more than allow rules', function () {
         ->and(SettingsBaseline::changesMoreThanAllowRules(null, CURL_SETTINGS))->toBeFalse()
         ->and(SettingsBaseline::changesMoreThanAllowRules(MAIN_SETTINGS, '{"permissions":{"allow":["Read"]},"hooks":{"Stop":[{"hooks":[]}]}}'))->toBeTrue();
 });
+
+it('names the rule and the hook of a file that starts with a byte order mark, as the runner reads it', function () {
+    $content = "\u{FEFF}" . '{"permissions":{"allow":["Read","Bash(curl:*)"]},"hooks":{"Stop":[{"hooks":[]}]}}';
+    $this->thread->forceFill(['settings_stop' => settingsStop(['content' => $content])])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.addedAllowRules', ['Bash(curl:*)'])
+        ->where('settingsStop.changesMoreThanAllowRules', true)
+        ->where('settingsStop.canAccept', true));
+
+    expect(SettingsBaseline::turnsAutoModeOff("\u{FEFF}" . '{"disableAutoMode":"disable"}'))->toBeTrue();
+});
+
+it('counts every change that is no allow rule', function (string $from, string $to, bool $changesMore) {
+    expect(SettingsBaseline::changesMoreThanAllowRules($from, $to))->toBe($changesMore);
+})->with([
+    'an empty key' => ['{}', '{"hooks":{}}', true],
+    'values PHP compares as equal' => ['{"env":{"A":"1e1"}}', '{"env":{"A":"10"}}', true],
+    'an allow entry that is no rule' => ['{}', '{"permissions":{"allow":[{"tool":"Bash"}]}}', true],
+    'a deny rule taken away' => ['{"permissions":{"deny":["Bash"]}}', '{"permissions":{"allow":["Bash"]}}', true],
+    'unreadable' => ['{}', '{', true],
+    'keys in another order' => ['{"env":{"A":"1","B":"2"},"model":"opus"}', '{"model":"opus","env":{"B":"2","A":"1"}}', false],
+]);
+
+it('shows no diff and takes no acceptance while the baseline content is missing or is not the one compared', function (?string $content) {
+    Queue::fake();
+    $this->thread->forceFill(['settings_baseline_content' => $content])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.diff', null)
+        ->where('settingsStop.addedAllowRules', [])
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.acceptBlockedReason', 'baseline_unknown')
+        ->where('settingsStop.canReset', true));
+    $this->postJson(route('threads.settings.accept', $this->thread), ['hash' => hash('sha256', CURL_SETTINGS)])->assertStatus(422);
+
+    Queue::assertNothingPushed();
+})->with(['missing' => [null], 'other content' => [CURL_SETTINGS]]);

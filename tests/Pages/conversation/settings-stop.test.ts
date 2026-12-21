@@ -108,6 +108,19 @@ test('a change that is no longer the one the person saw loads the card again', a
     await expect(page.getByTestId('settings-accept')).toBeVisible();
 });
 
+test('a change the server refuses closes the question and shows why', async ({ yak, page }) => {
+    yak.answer('POST', '/threads/thread01/settings/accept', { status: 422, json: { message: 'The settings file cannot be read, so the change cannot be accepted.' } });
+    await openStopped(yak, page);
+
+    await page.getByTestId('settings-accept').click();
+    yak.props.settingsStop = stop({ canAccept: false, acceptBlockedReason: 'unreadable' });
+    await page.getByTestId('settings-accept-confirm').click();
+
+    await expect(card(page)).toContainText('The settings file can’t be read, so the change can’t be accepted.');
+    await expect(page.getByTestId('settings-accept-panel')).toHaveCount(0);
+    await expect(page.getByTestId('settings-accept')).toHaveCount(0);
+});
+
 test('a reset ticks its three steps off and ends in one line', async ({ yak, page }) => {
     await openStopped(yak, page, {}, (props) => { props.allowances = [{ id: 'a1', scope: 'push', by: null }, { id: 'a2', scope: 'npm', by: null }]; });
 
@@ -200,6 +213,16 @@ const states: Record<string, { change: Partial<SettingsStop>; texts: string[]; b
     'too-large': {
         change: { canAccept: false, acceptBlockedReason: 'too_large', diff: null, contentHash: null, addedAllowRules: [] },
         texts: ['The changed file is too large to show, so it can’t be accepted.'],
+        buttons: ['Reset settings…'],
+    },
+    unreadable: {
+        change: { canAccept: false, acceptBlockedReason: 'unreadable', diff: [{ type: 'add', text: '{' }], addedAllowRules: [], changesMoreThanAllowRules: true },
+        texts: ['The settings file can’t be read, so the change can’t be accepted.'],
+        buttons: ['Reset settings…'],
+    },
+    'baseline-unknown': {
+        change: { canAccept: false, acceptBlockedReason: 'baseline_unknown', diff: null, addedAllowRules: [] },
+        texts: ['Yak can’t show what changed, so it can’t be accepted.'],
         buttons: ['Reset settings…'],
     },
     self: { change: {}, texts: [], buttons: ['Accept change…', 'Reset settings…'] },

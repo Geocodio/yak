@@ -57,7 +57,7 @@ it('copies the parent sandbox and checks out the child branch', function () {
 });
 
 it('gives a copied sandbox the parent baseline from GitHub, and never one read from a sandbox', function () {
-    $this->parent->forceFill(['settings_baseline' => ['project' => 'absent'], 'settings_baseline_commit' => str_repeat('c', 40), 'settings_changed_at' => now()])->save();
+    $this->parent->forceFill(['settings_baseline' => ['project' => hash('sha256', '{}')], 'settings_baseline_content' => '{}', 'settings_baseline_commit' => str_repeat('c', 40), 'settings_changed_at' => now()])->save();
     $this->child->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
 
     app(ChildSandboxProvisioner::class)->provision($this->child);
@@ -65,7 +65,8 @@ it('gives a copied sandbox the parent baseline from GitHub, and never one read f
     $child = $this->child->fresh();
     $settingsReads = collect($this->sandbox->calls)->filter(fn (array $call): bool => $call['operation'] === 'exec' && str_contains(implode(' ', $call['arguments']['command']), 'settings'));
 
-    expect($child->settings_baseline)->toBe(['project' => 'absent'])
+    expect($child->settings_baseline)->toBe(['project' => hash('sha256', '{}')])
+        ->and($child->settings_baseline_content)->toBe('{}')
         ->and($child->settings_baseline_commit)->toBe(str_repeat('c', 40))
         ->and($child->settings_changed_at)->not->toBeNull()
         ->and($settingsReads)->toBeEmpty();

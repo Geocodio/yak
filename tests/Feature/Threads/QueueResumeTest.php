@@ -131,13 +131,14 @@ it('carries waiting requests to the new thread, which starts the first one', fun
 it('gives the thread /clear goes on in the earlier settings baseline and a change its runner saw, without reading the branch', function () {
     [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
     $fakes['commands']->shouldReceive('turn');
-    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('9', 64)], 'settings_baseline_commit' => str_repeat('8', 40), 'settings_changed_at' => now()])->save();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('9', 64)], 'settings_baseline_content' => '{}', 'settings_baseline_commit' => str_repeat('8', 40), 'settings_changed_at' => now()])->save();
     endTurnWithoutHandover($thread, $run);
 
     sendClear($thread);
 
     $new = Thread::query()->where('continued_from_thread_id', $thread->id)->firstOrFail();
     expect($new->settings_baseline)->toBe(['project' => str_repeat('9', 64)])
+        ->and($new->settings_baseline_content)->toBe('{}')
         ->and($new->settings_baseline_commit)->toBe(str_repeat('8', 40))
         ->and($new->settings_changed_at)->not->toBeNull();
 });

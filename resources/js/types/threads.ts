@@ -795,7 +795,7 @@ export type SettingsStop = {
     changesMoreThanAllowRules: boolean;
     contentHash: string | null;
     canAccept: boolean;
-    acceptBlockedReason: 'turns_auto_mode_off' | 'too_large' | 'other_file' | 'branch_commit' | 'main_changed' | null;
+    acceptBlockedReason: 'turns_auto_mode_off' | 'too_large' | 'other_file' | 'unreadable' | 'baseline_unknown' | 'branch_commit' | 'main_changed' | null;
     canReset: boolean;
     resetBlockedReason: 'branch_commit' | 'shared_sandbox' | null;
     ownerThread: { id: string; title: string; url: string } | null;

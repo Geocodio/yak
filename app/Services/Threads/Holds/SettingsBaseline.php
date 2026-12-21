@@ -42,10 +42,31 @@ class SettingsBaseline
         $owner = self::owner($thread);
 
         if ($owner->settings_baseline !== null) {
+            // The content only serves the card of a stop, so the turn runs without it when GitHub does not answer.
+            rescue(fn () => $this->fillContent($owner));
+
             return;
         }
 
         $this->store($owner, $this->defaultBranchFile($owner));
+    }
+
+    /** Fetches the content of a baseline kept as a hash alone, from the commit it came from. */
+    private function fillContent(Thread $owner): void
+    {
+        $hash = $owner->settings_baseline['project'] ?? self::ABSENT;
+        $repository = $owner->hasRepository() ? Repository::query()->where('slug', $owner->repo)->first() : null;
+
+        if ($hash === self::ABSENT || $owner->settings_baseline_content !== null || $owner->settings_baseline_commit === null || $repository === null) {
+            return;
+        }
+
+        $content = $this->github->getFileContents((int) config('yak.channels.github.installation_id'), (string) $repository->github_full_name, self::PROJECT_FILE, $owner->settings_baseline_commit);
+
+        if (self::hashOf($content) === $hash) {
+            // A reset may have stored another baseline while GitHub answered.
+            Thread::query()->withoutGlobalScopes()->whereKey($owner->id)->where('settings_baseline_commit', $owner->settings_baseline_commit)->update(['settings_baseline_content' => $content]);
+        }
     }
 
     /**
@@ -81,18 +102,69 @@ class SettingsBaseline
         return $owner->settings_accepted !== null ? $owner->settings_accepted['content'] : $owner->settings_baseline_content;
     }
 
+    /** Whether Yak holds the very content the session compares against, so a diff from it says what changed. */
+    public static function knowsComparedContent(Thread $owner): bool
+    {
+        return self::hashOf(self::comparedContent($owner)) === ($owner->settings_accepted['project'] ?? $owner->settings_baseline['project'] ?? null);
+    }
+
     /**
-     * Whether a settings file's content turns auto mode off, as the runner reads it: a file nobody can parse counts too.
+     * Why nobody may accept what the settings check saw, from the content alone, or null when a person may. The page, the
+     * request and the job all ask here.
+     *
+     * @return 'too_large'|'other_file'|'unreadable'|'turns_auto_mode_off'|'baseline_unknown'|null
      */
-    public static function turnsAutoModeOff(?string $content): bool
+    public static function acceptBlockedReason(Thread $owner): ?string
+    {
+        $stop = $owner->settings_stop;
+
+        return match (true) {
+            $stop === null => null,
+            $stop['isTooLarge'] => 'too_large',
+            ! self::isProjectFile($stop['file']) => 'other_file',
+            self::stopHash($stop) === null, self::parse($stop['content']) === null => 'unreadable',
+            self::turnsAutoModeOff($stop['content']) => 'turns_auto_mode_off',
+            ! self::knowsComparedContent($owner) => 'baseline_unknown',
+            self::parse(self::comparedContent($owner)) === null => 'unreadable',
+            default => null,
+        };
+    }
+
+    public static function acceptBlockedMessage(string $reason): string
+    {
+        return match ($reason) {
+            'too_large' => 'The changed file is too large to show, so it cannot be accepted.',
+            'other_file' => 'Only a change to .claude/settings.json can be accepted.',
+            'turns_auto_mode_off' => 'This change turns auto mode off, so it cannot be accepted.',
+            'baseline_unknown' => 'Yak cannot show what changed, so it cannot be accepted.',
+            default => 'The settings file cannot be read, so the change cannot be accepted.',
+        };
+    }
+
+    /**
+     * A settings file's content as the runner parses it: one leading byte order mark dropped, then strict JSON. No file is
+     * no settings. Null when it is not a JSON object, which every caller treats as a change nobody may accept.
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function parse(?string $content): ?array
     {
         if ($content === null) {
-            return false;
+            return [];
         }
 
-        $settings = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content, true);
+        $json = str_starts_with($content, "\xEF\xBB\xBF") ? substr($content, 3) : $content;
+        $settings = str_starts_with(ltrim($json), '{') ? json_decode($json, true) : null;
 
-        if (! is_array($settings)) {
+        return is_array($settings) ? $settings : null;
+    }
+
+    /** Whether a settings file's content turns auto mode off, as the runner reads it: a file nobody can parse counts too. */
+    public static function turnsAutoModeOff(?string $content): bool
+    {
+        $settings = self::parse($content);
+
+        if ($settings === null) {
             return true;
         }
 
@@ -112,21 +184,37 @@ class SettingsBaseline
         return $stop === null || $stop['isTooLarge'] || ($stop['content'] === null && ! $stop['isAbsent']) ? null : self::hashOf($stop['content']);
     }
 
-    /** Whether two settings files differ in more than their allow rules, such as a hook or an environment value. */
+    /**
+     * Whether two settings files differ in more than their allow rules, such as a hook or an environment value. A file
+     * nobody can parse may hold anything, so it counts.
+     */
     public static function changesMoreThanAllowRules(?string $from, ?string $to): bool
     {
-        $rest = function (?string $content): array {
-            $settings = json_decode($content ?? '{}', true);
-            $settings = is_array($settings) ? $settings : [];
+        $rest = function (?string $content): ?array {
+            $settings = self::parse($content);
 
-            if (is_array($settings['permissions'] ?? null)) {
-                unset($settings['permissions']['allow']);
+            if ($settings === null) {
+                return null;
             }
 
-            return array_filter($settings, fn (mixed $value): bool => $value !== []);
+            if (is_array($settings['permissions'] ?? null)) {
+                // Only a list of rules is one the panel can name.
+                if (self::isRuleList($settings['permissions']['allow'] ?? [])) {
+                    unset($settings['permissions']['allow']);
+                }
+
+                if ($settings['permissions'] === []) {
+                    unset($settings['permissions']);
+                }
+            }
+
+            return self::sortKeys($settings);
         };
 
-        return $rest($from) != $rest($to);
+        $before = $rest($from);
+        $after = $rest($to);
+
+        return $before === null || $after === null || $before !== $after;
     }
 
     /**
@@ -137,13 +225,33 @@ class SettingsBaseline
     public static function addedAllowRules(?string $from, ?string $to): array
     {
         $rules = function (?string $content): array {
-            $settings = $content === null ? null : json_decode($content, true);
-            $allow = is_array($settings) && is_array($settings['permissions'] ?? null) ? ($settings['permissions']['allow'] ?? []) : [];
+            $permissions = self::parse($content)['permissions'] ?? null;
+            $allow = is_array($permissions) ? ($permissions['allow'] ?? []) : [];
 
             return is_array($allow) ? array_values(array_filter($allow, is_string(...))) : [];
         };
 
-        return array_values(array_diff($rules($to), $rules($from)));
+        return array_values(array_unique(array_diff($rules($to), $rules($from))));
+    }
+
+    private static function isRuleList(mixed $allow): bool
+    {
+        return is_array($allow) && array_is_list($allow) && array_all($allow, fn (mixed $rule): bool => is_string($rule));
+    }
+
+    /**
+     * The same settings with the keys of every object in one order, so only their values count in a comparison.
+     *
+     * @param  array<array-key, mixed>  $settings
+     * @return array<array-key, mixed>
+     */
+    private static function sortKeys(array $settings): array
+    {
+        if (! array_is_list($settings)) {
+            ksort($settings);
+        }
+
+        return array_map(fn (mixed $value): mixed => is_array($value) ? self::sortKeys($value) : $value, $settings);
     }
 
     /**

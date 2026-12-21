@@ -77,6 +77,14 @@ function why(stop: SettingsStop): ReactNode {
         return 'The changed file is too large to show, so it can’t be accepted.';
     }
 
+    if (stop.acceptBlockedReason === 'unreadable') {
+        return 'The settings file can’t be read, so the change can’t be accepted.';
+    }
+
+    if (stop.acceptBlockedReason === 'baseline_unknown') {
+        return 'Yak can’t show what changed, so it can’t be accepted.';
+    }
+
     if (stop.acceptBlockedReason === 'other_file') {
         return (
             <>
@@ -330,6 +338,9 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
             if (response.status === 409) {
                 setPanel(null);
                 setNotice('The settings changed again. Check the new change.');
+            } else if (response.status === 422) {
+                // The reloaded card says why it can’t be accepted.
+                setPanel(null);
             } else if (!response.ok) {
                 setNotice('Couldn’t send. Try again.');
             }

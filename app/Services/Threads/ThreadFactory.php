@@ -243,7 +243,7 @@ class ThreadFactory
         // The earlier thread's agent may have pushed to the branch this one goes on with, so this one keeps the earlier
         // settings baseline from GitHub, and a change the earlier runner saw, instead of reading the branch again.
         $settings = $earlier !== null && $earlier->repo === $repo && $earlier->settings_baseline_commit !== null
-            ? ['settings_baseline' => $earlier->settings_baseline, 'settings_baseline_commit' => $earlier->settings_baseline_commit, 'settings_changed_at' => $earlier->settings_changed_at]
+            ? ['settings_baseline' => $earlier->settings_baseline, 'settings_baseline_content' => $earlier->settings_baseline_content, 'settings_baseline_commit' => $earlier->settings_baseline_commit, 'settings_changed_at' => $earlier->settings_changed_at]
             : [];
 
         $thread = Thread::query()->create([
