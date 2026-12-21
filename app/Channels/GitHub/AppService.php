@@ -988,7 +988,8 @@ class AppService
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
                 'head_sha' => $headSha,
-                'per_page' => 30,
+                // shortcut: one page of 100 runs, the most GitHub gives; read more pages when a commit starts more runs.
+                'per_page' => 100,
             ])
             ->throw()
             ->json('workflow_runs', []);
