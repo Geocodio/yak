@@ -76,7 +76,8 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review"
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "gamma001",
@@ -117,7 +118,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "beta0001",
@@ -158,7 +160,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "alpha001",
@@ -199,7 +202,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "invoice1",
@@ -240,7 +244,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,

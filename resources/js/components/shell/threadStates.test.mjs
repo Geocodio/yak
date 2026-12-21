@@ -24,14 +24,23 @@ test('date groups keep the day groups, with the pull requests last', () => {
     assert.deepEqual(titles(listGroups(data, 'date')), ['date:today', 'date:older', 'date:pull_requests']);
 });
 
-test('a day group mixes every state, newest activity first', () => {
-    const data = list({ needsYou: [row('asks', 'needs_you', { lastActivityAt: '2026-12-16T08:00:00Z' })], threads: [row('works', 'working', { lastActivityAt: '2026-12-16T09:00:00Z' })] });
+test('a day group mixes every state, the newest thread first, and new activity moves nothing', () => {
+    const asks = row('asks', 'needs_you', { startedAt: '2026-12-16T08:00:00Z' });
+    const works = row('works', 'working', { startedAt: '2026-12-16T09:00:00Z', lastActivityAt: '2026-12-16T09:00:00Z' });
+    const order = (data) => listGroups(data, 'date')[0].rows.map((item) => item.id);
 
-    assert.deepEqual(listGroups(data, 'date')[0].rows.map((item) => item.id), ['works', 'asks']);
+    assert.deepEqual(order(list({ needsYou: [asks], threads: [works] })), ['works', 'asks']);
+    assert.deepEqual(order(list({ needsYou: [{ ...asks, lastActivityAt: '2026-12-16T11:00:00Z' }], threads: [works] })), ['works', 'asks']);
 });
 
-test('a starred row shows once, and starred rows sort by state, then newest activity', () => {
-    const starred = [row('old', 'needs_you', { isStarred: true, lastActivityAt: '2026-12-01T00:00:00Z' }), row('quiet', 'working', { isStarred: true }), row('new', 'needs_you', { isStarred: true })];
+test('a row without a start time, such as a closed one, sorts by its last activity', () => {
+    const data = list({ threads: [row('old', 'closed', { lastActivityAt: '2026-12-16T08:00:00Z' }), row('new', 'closed', { lastActivityAt: '2026-12-16T09:00:00Z' })] });
+
+    assert.deepEqual(listGroups(data, 'date')[0].rows.map((item) => item.id), ['new', 'old']);
+});
+
+test('a starred row shows once, and starred rows sort by state, then the newest thread', () => {
+    const starred = [row('old', 'needs_you', { isStarred: true, startedAt: '2026-12-01T00:00:00Z', lastActivityAt: '2026-12-16T11:00:00Z' }), row('quiet', 'working', { isStarred: true }), row('new', 'needs_you', { isStarred: true, startedAt: '2026-12-15T00:00:00Z' })];
     const groups = listGroups(list({ starred, needsYou: [starred[0]] }), 'state');
 
     assert.deepEqual(groups[0].rows.map((item) => item.id), ['new', 'old', 'quiet']);

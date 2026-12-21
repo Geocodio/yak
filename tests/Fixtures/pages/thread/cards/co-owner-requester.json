@@ -64,7 +64,8 @@
                     "viewerState": "waiting_on_others",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Waits for a co-owner: Jane"
+                    "stateLine": "Waits for a co-owner: Jane",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,

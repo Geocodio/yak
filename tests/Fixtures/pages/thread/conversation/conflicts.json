@@ -76,7 +76,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Conflicts"
+                    "stateLine": "Conflicts",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,

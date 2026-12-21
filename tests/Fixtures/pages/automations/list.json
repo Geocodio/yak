@@ -64,7 +64,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "bwwpckgy",
@@ -105,7 +106,8 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,

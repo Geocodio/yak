@@ -76,7 +76,8 @@
                     "viewerState": "working",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Fixing merge conflicts"
+                    "stateLine": "Fixing merge conflicts",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,
