@@ -46,7 +46,7 @@ class SteeringDelivery
             $uuid = (string) $message->uuid;
             $boundUuid = StepHold::isBoundTo($uuid) && HoldAnswerers::keepsAnswer($locked, $uuid, $message->author_user_id) ? $uuid : null;
 
-            if (StepHold::gateClosedFor($locked->id, $boundUuid)) {
+            if (StepHold::gateClosedFor($locked->id, $boundUuid) && ! HoldAnswerers::narrowsPermission($locked, $message->intent, $message->author_user_id)) {
                 return false;
             }
 

@@ -13,15 +13,17 @@ use App\Enums\TurnState;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBlockClearer;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
-use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Mockery\MockInterface;
@@ -103,8 +105,8 @@ function endTurnWithoutHandover(Thread $thread, TaskRun $run): void
 
 function sendClear(Thread $thread): ThreadMessageResult
 {
-    // The old conversation's runner stops with its session.
-    app(ThreadSandbox::class)->shouldReceive('stop')->zeroOrMoreTimes();
+    // The old conversation's runner is killed with its session.
+    app(ThreadCommands::class)->shouldReceive('kill')->zeroOrMoreTimes();
 
     return app(ThreadMessageSender::class)->send($thread, User::factory()->create(['name' => 'Priya Nair']), new ThreadMessageInput('/clear', null, null, null, MessageDelivery::Steer, null));
 }
@@ -124,6 +126,22 @@ it('carries waiting requests to the new thread, which starts the first one', fun
         ->and($started->prompt)->toContain('Rename the helper')
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse()
         ->and(ThreadQueuedMessagesData::for($thread, User::factory()->create()))->toBe([]);
+});
+
+it('withdraws a queued answer to a held step on /clear instead of carrying it to the new thread', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn');
+    endTurnWithoutHandover($thread, $run);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => 'answer-uuid']);
+    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', null, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: 'answer-uuid');
+
+    sendClear($thread);
+
+    $new = Thread::query()->where('continued_from_thread_id', $thread->id)->firstOrFail();
+    expect(PendingSteeringMessage::query()->whereKey($answer->id)->exists())->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('text', 'Go on')->exists())->toBeFalse()
+        ->and(TaskRun::query()->where('thread_id', $new->id)->first()?->prompt)->not->toContain('Go on')
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
 });
 
 it('lists the waiting requests only on the thread that continues the conversation', function () {

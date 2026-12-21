@@ -6,6 +6,7 @@ use App\Enums\NotificationType;
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
 use App\Jobs\SendNotificationJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -150,7 +151,20 @@ class StepHolds
 
         if ($ids !== []) {
             StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_message_uuid' => null]);
+            $this->unbindMessages([$messageUuid]);
             $this->emit($threadId, true);
+        }
+    }
+
+    /**
+     * A queued message whose steps no longer wait on it becomes a plain request behind the gate.
+     *
+     * @param  list<string>  $uuids
+     */
+    private function unbindMessages(array $uuids): void
+    {
+        if ($uuids !== []) {
+            PendingSteeringMessage::query()->whereIn('uuid', $uuids)->whereNotNull('answers_hold_ids')->update(['answers_hold_ids' => null]);
         }
     }
 
@@ -186,10 +200,25 @@ class StepHolds
 
     /**
      * Closes the thread's open holds without an answer: the session that waited for them is gone, so nothing is sent.
+     * With `$endsUnsent` (a stop, `/clear`, a reset), an answer still on its way to Claude ends with them too, and its
+     * message goes on as a plain message behind the gate.
      */
-    public function endFor(Thread $thread): int
+    public function endFor(Thread $thread, bool $endsUnsent = false): int
     {
-        return $this->closeAll($thread, StepHoldAnswer::Ended, null, null);
+        if (! $endsUnsent) {
+            return $this->closeAll($thread, StepHoldAnswer::Ended, null, null);
+        }
+
+        $unsentQuery = StepHold::query()->where('thread_id', $thread->id)->whereIn('answer', StepHoldAnswer::REPLIED_TO_CLAUDE)->whereNull('reply_sent_at');
+        $this->unbindMessages(array_values(array_map(strval(...), $unsentQuery->clone()->whereNotNull('reply_message_uuid')->distinct()->pluck('reply_message_uuid')->all())));
+        $unsent = $unsentQuery->update(['answer' => StepHoldAnswer::Ended->value, 'answered_by_user_id' => null, 'answered_at' => now(), 'reply_message_uuid' => null]);
+        $closed = $this->closeAll($thread, StepHoldAnswer::Ended, null, null);
+
+        if ($unsent > 0 && $closed === 0) {
+            $this->emit($thread->id, false);
+        }
+
+        return $closed + $unsent;
     }
 
     /**

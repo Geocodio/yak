@@ -286,6 +286,8 @@ export type StepHold = {
     answeredAt: string | null;
     createdAt: string | null;
     canAnswer: boolean;
+    /** Nobody may answer yet: the access of someone who can see the thread is still being read. */
+    isCheckingAccess: boolean;
     answerers: PersonRef[];
     /** Who started a turn nobody typed, and the owner told about the hold; null when a person asked. */
     notified: { originLabel: string; ownerName: string | null } | null;

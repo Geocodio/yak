@@ -18,6 +18,7 @@ use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -370,7 +371,7 @@ it('refuses a button on an idle thread while a step is held and names who can an
     Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
 
     expect(fn () => app(ThreadMessageSender::class)->send($thread->refresh(), $requester, senderInput('Fix the preview', MessageDelivery::Steer, null, 'fix_preview')))
-        ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
+        ->toThrow(ThreadActionRefused::class, 'Answer the held step first.');
 });
 
 it('lets a person who cannot answer clear the thread, which ends the held steps without sending anything', function () {
@@ -440,6 +441,8 @@ it('runs a writer\'s typed reply on an idle thread before a request someone else
     $thread->forceFill(['repo' => $repository->slug, 'owner_user_id' => $dana->id])->save();
     RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), 'write');
     TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    // The session that held the step goes on.
+    ThreadSession::factory()->create(['thread_id' => $thread->id]);
     StepHold::factory()->create(['thread_id' => $thread->id]);
     $reader = User::factory()->create(['github_id' => 803]);
     $waiting = app(ThreadTurns::class)->steer($thread, 'Also bump the version', $reader, null, source: 'thread', isQueueOnly: true);
@@ -464,4 +467,44 @@ it('keeps a reply that had to wait first in the queue and the step gated for eve
     expect(PendingSteeringMessage::nextRequestFor($thread)->id)->toBe($reply->id)
         ->and(StepHold::gateClosedFor($thread->id))->toBeTrue()
         ->and(StepHold::gateClosedFor($thread->id, $uuid))->toBeFalse();
+});
+
+it('opens the held steps again when a typed reply goes out as a note to a failed task without a pull request', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    YakTask::query()->where('thread_id', $thread->id)->update(['status' => 'failed', 'pr_url' => null]);
+
+    $result = app(ThreadMessageSender::class)->send($thread->refresh(), $requester, senderInput('Yes, go ahead', MessageDelivery::Steer, null));
+
+    expect($result->uuid)->toBeNull()
+        ->and(StepHold::query()->sole()->answer)->toBeNull()
+        ->and(StepHold::query()->sole()->reply_message_uuid)->toBeNull();
+});
+
+it('lets a person who may answer take an allowance back while a step is held, without answering it', function (bool $isRunning) {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+
+    if (! $isRunning) {
+        fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill')->zeroOrMoreTimes();
+        TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now(), 'yak_task_id' => $thread->headTask()?->id]);
+        Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    }
+
+    $result = app(ThreadMessageSender::class)->send($thread->refresh(), $requester, new ThreadMessageInput('You may no longer run npm publish.', null, 'allowed_list', null, MessageDelivery::Steer, null, isHoldAnswer: true));
+
+    expect($result->status)->toBe('sent')
+        ->and(ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('intent'))->toBe('allowed_list')
+        ->and(StepHold::query()->sole()->answer)->toBeNull()
+        ->and(StepHold::query()->sole()->reply_sent_at)->toBeNull();
+})->with(['idle' => false, 'running' => true]);
+
+it('runs a queued taken-back allowance before other waiting requests while a step is held', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    app(ThreadTurns::class)->steer($thread, 'Then rename the helper', $requester, null, source: 'thread', isQueueOnly: true);
+    $removal = app(ThreadTurns::class)->steer($thread, 'You may no longer run npm publish.', $requester, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+
+    expect(PendingSteeringMessage::nextRequestFor($thread)?->is($removal))->toBeTrue()
+        ->and(app(SteeringDelivery::class)->deliver($thread, $removal))->toBeTrue()
+        ->and(StepHold::query()->sole()->answer)->toBeNull();
 });

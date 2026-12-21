@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\ClearCommand;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
@@ -115,21 +116,34 @@ it('/clear please is an ordinary message', function () {
     Queue::assertPushed(RunFollowUpJob::class);
 });
 
-it('/clear stops the live runner of the old session before its held steps end', function () {
+it('/clear kills the live runner of the old session without waiting on the sandbox, after its held steps end', function () {
     YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'clear-repo']);
     $this->head->update(['thread_id' => $this->thread->id]);
     $this->thread->forceFill(['runner_state' => RunnerState::Idle])->save();
     $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
-    $openWhenStopped = null;
-    $this->mock(ThreadSandbox::class)->shouldReceive('stop')->once()->andReturnUsing(function (Thread $thread) use ($hold, &$openWhenStopped): void {
-        $openWhenStopped = $hold->fresh()->answer === null;
-        $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    $this->mock(ThreadSandbox::class)->shouldNotReceive('stop');
+    $flagWhenKilled = null;
+    $this->mock(ThreadCommands::class)->shouldReceive('kill')->once()->andReturnUsing(function (Thread $thread) use (&$flagWhenKilled): void {
+        $flagWhenKilled = $thread->fresh()->fresh_session_pending;
     });
 
     ClearCommand::apply($this->thread, $this->head);
 
-    expect($openWhenStopped)->toBeTrue()
-        ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None)
-        ->and($this->thread->fresh_session_pending)->toBeTrue()
+    expect($flagWhenKilled)->toBeTrue()
+        ->and($this->thread->refresh()->fresh_session_pending)->toBeTrue()
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
+});
+
+it('/clear still forces a fresh session when the kill fails', function () {
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'clear-repo']);
+    $this->head->update(['thread_id' => $this->thread->id]);
+    $this->thread->forceFill(['runner_state' => RunnerState::Idle])->save();
+    $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $this->mock(ThreadCommands::class)->shouldReceive('kill')->once()->andThrow(new RuntimeException('broker down'));
+
+    ClearCommand::apply($this->thread, $this->head);
+
+    expect($this->thread->refresh()->fresh_session_pending)->toBeTrue()
+        ->and($this->thread->runner_state)->toBe(RunnerState::Idle)
         ->and($hold->refresh()->answer?->value)->toBe('ended');
 });

@@ -8,11 +8,13 @@ use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAllowance;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\SteeringDelivery;
@@ -171,6 +173,39 @@ it('opens the step again and holds the answer back when its author may no longer
     $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
     RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $dana), 'read');
 
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $dana->id, 'step_hold_id' => $hold->id]);
+
     expect(app(SteeringDelivery::class)->deliver($thread, $answer))->toBeFalse()
-        ->and($hold->refresh()->answer)->toBeNull();
+        ->and($hold->refresh()->answer)->toBeNull()
+        ->and($answer->refresh()->answers_hold_ids)->toBeNull()
+        ->and($answer->isHoldAnswer())->toBeFalse()
+        ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse();
+});
+
+it('judges a bound answer by the rule of the steps it answers, not of a step held after it', function () {
+    [$thread, $hold] = heldRunningThread();
+    $dana = holdWriter($thread);
+    $hold->forceFill(['answerable_by' => 'drivers', 'answerer_ids' => [$dana->id]])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $dana), 'read');
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, $uuid);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'answerable_by' => 'writers']);
+
+    expect(HoldAnswerers::keepsAnswer($thread, $uuid, $dana->id))->toBeTrue()
+        ->and($hold->refresh()->reply_message_uuid)->toBe($uuid);
+});
+
+it('ends an answer that has not reached Claude with the session, and its queued message goes on as a plain request', function () {
+    [$thread, $hold] = heldRunningThread();
+    $dana = holdWriter($thread);
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, $uuid);
+    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
+
+    app(StepHolds::class)->endFor($thread, endsUnsent: true);
+
+    expect($hold->refresh()->answer?->value)->toBe('ended')
+        ->and($hold->reply_message_uuid)->toBeNull()
+        ->and($answer->refresh()->isHoldAnswer())->toBeFalse()
+        ->and(StepHold::gateClosedFor($thread->id))->toBeFalse();
 });

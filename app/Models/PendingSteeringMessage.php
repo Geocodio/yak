@@ -19,6 +19,7 @@ use App\Services\Stacks\StackText;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Decisions\DecisionText;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
@@ -404,8 +405,10 @@ class PendingSteeringMessage extends Model
      */
     public static function nextRequestFor(Thread $thread): ?self
     {
-        // An answer to a held step that had to wait goes before every other request.
-        return self::queuedRequestsFor($thread)->whereNotNull('answers_hold_ids')->first() ?? self::queuedRequestsFor($thread)->first();
+        // A taken-back allowance, then an answer to a held step that had to wait, go before every other request.
+        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->first()
+            ?? self::queuedRequestsFor($thread)->whereNotNull('answers_hold_ids')->first()
+            ?? self::queuedRequestsFor($thread)->first();
     }
 
     /**

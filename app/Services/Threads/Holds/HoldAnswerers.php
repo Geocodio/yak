@@ -8,11 +8,13 @@ use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
+use App\Models\ThreadAllowance;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Who may answer a held step: people who can see the thread and, as far as the cache knows, write to its repository.
@@ -27,6 +29,12 @@ class HoldAnswerers
     public const string WRITERS = 'writers';
 
     public const string DRIVERS = 'drivers';
+
+    /** The intent of the fixed message that takes an allowance back. */
+    public const string NARROWING_INTENT = 'allowed_list';
+
+    /** Not known yet: someone's write access was not cached when the step was held. Nobody answers until the job sets the rule. */
+    public const string PENDING = 'pending';
 
     /**
      * Whether the person may answer: a strict read of the cache, where a stale answer is no.
@@ -69,41 +77,83 @@ class HoldAnswerers
     }
 
     /**
-     * Checked again when an answer reaches Claude: its author must still be allowed to answer. If not, the steps it
-     * answers open again and the message waits like any other.
+     * Checked again when an answer reaches Claude: its author must still be allowed to answer the steps it is bound to.
+     * If not, those steps open again, the allowance the answer gave goes, and the message waits like any other.
      */
     public static function keepsAnswer(Thread $thread, string $messageUuid, ?int $authorUserId): bool
     {
         $author = $authorUserId === null ? null : User::query()->find($authorUserId);
 
-        if ($author !== null && self::canAnswer($thread, $author)) {
+        if ($author !== null && self::mayAnswer($thread, $author, self::rule($thread, $messageUuid), self::repository($thread), isStrict: true)) {
             return true;
         }
 
-        app(StepHolds::class)->reopenBoundTo($thread->id, $messageUuid);
+        DB::transaction(function () use ($thread, $messageUuid): void {
+            $boundIds = StepHold::query()->where('thread_id', $thread->id)->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->pluck('id')->all();
+
+            if ($boundIds !== []) {
+                ThreadAllowance::query()->whereIn('step_hold_id', $boundIds)->delete();
+            }
+
+            app(StepHolds::class)->reopenBoundTo($thread->id, $messageUuid);
+        });
 
         return false;
     }
 
     /**
-     * The refusal of a message or button that must wait for a held step's answer.
+     * Whether the message takes an allowance back, from a person who may answer: it only narrows what Claude may do,
+     * so it passes the gate of a held step without answering it.
      */
-    public static function refusal(Thread $thread): ThreadActionRefused
+    public static function narrowsPermission(Thread $thread, ?string $intent, ?int $authorUserId): bool
     {
+        if ($intent !== self::NARROWING_INTENT || $authorUserId === null || ($author = User::query()->find($authorUserId)) === null) {
+            return false;
+        }
+
+        return self::canAnswer($thread, $author);
+    }
+
+    /**
+     * The refusal of a message or button that must wait for a held step's answer. A person the card lists as an
+     * answerer is sent to its answers rather than told that it waits for them.
+     */
+    public static function refusal(Thread $thread, ?User $user = null): ThreadActionRefused
+    {
+        if ($user !== null && self::waitsFor($thread, $user)) {
+            return ThreadActionRefused::because(ThreadActionRefused::HOLD_OPEN, 'Answer the held step first.');
+        }
+
         $names = self::names($thread);
 
         return ThreadActionRefused::because(ThreadActionRefused::HOLD_OPEN, 'Waits for ' . ($names === [] ? 'someone with write access' : Arr::join($names, ', ', ' and ')));
     }
 
     /**
+     * Whether nobody may answer yet because the access of someone who can see the thread is still being read.
+     */
+    public static function isCheckingAccess(Thread $thread): bool
+    {
+        return self::rule($thread)[0] === self::PENDING;
+    }
+
+    /**
      * Who may answer a step held now: the people who may drive the thread where nobody who can see it can have write
-     * access, else the writers.
+     * access, else the writers. When the access of someone who can see a private thread is not cached, it is not known
+     * yet: the rule waits for {@see settlePending()}.
      *
-     * @return array{answerable_by: self::WRITERS|self::DRIVERS, answerer_ids: list<int>|null}
+     * @return array{answerable_by: self::WRITERS|self::DRIVERS|self::PENDING, answerer_ids: list<int>|null}
      */
     public static function forNewHold(Thread $thread): array
     {
-        if (! self::nobodyCanWrite($thread, self::repository($thread))) {
+        $repository = self::repository($thread);
+
+        if ($repository !== null && self::hasGitHubSide($repository) && $thread->effectiveVisibility() !== ThreadVisibility::Team
+            && app(ThreadAccess::class)->peopleWhoCanSee($thread)->get()->contains(fn (User $person): bool => $person->hasLinkedGitHub() && GitHubWriteAccess::cachedAccess($repository, $person) === null)) {
+            return ['answerable_by' => self::PENDING, 'answerer_ids' => null];
+        }
+
+        if (! self::nobodyCanWrite($thread, $repository)) {
             return ['answerable_by' => self::WRITERS, 'answerer_ids' => null];
         }
 
@@ -112,6 +162,48 @@ class HoldAnswerers
         $ids = array_values($ids);
 
         return ['answerable_by' => self::DRIVERS, 'answerer_ids' => $ids];
+    }
+
+    /**
+     * Sets the rule of the thread's pending holds once everyone's access is cached. Run by the job that reads it.
+     */
+    public static function settlePending(Thread $thread): void
+    {
+        if (! StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->exists()) {
+            return;
+        }
+
+        $rule = self::forNewHold($thread);
+
+        if ($rule['answerable_by'] !== self::PENDING) {
+            StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->update(['answerable_by' => $rule['answerable_by'], 'answerer_ids' => $rule['answerer_ids'] === null ? null : json_encode($rule['answerer_ids'])]);
+            app(StepHolds::class)->changed($thread);
+        }
+    }
+
+    /**
+     * The people whose write access decides who answers: the owner and participants, and on a private thread everyone
+     * it is shared with.
+     *
+     * @return list<User>
+     */
+    public static function peopleToRead(Thread $thread): array
+    {
+        $people = self::threadPeople($thread);
+
+        if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
+            return $people;
+        }
+
+        $known = array_map(fn (User $person): int => $person->id, $people);
+
+        foreach (app(ThreadAccess::class)->peopleWhoCanSee($thread)->get() as $person) {
+            if (! in_array($person->id, $known, true)) {
+                $people[] = $person;
+            }
+        }
+
+        return $people;
     }
 
     /**
@@ -125,7 +217,7 @@ class HoldAnswerers
             return;
         }
 
-        foreach (self::threadPeople($thread) as $person) {
+        foreach (self::peopleToRead($thread) as $person) {
             if ($person->hasLinkedGitHub()) {
                 RemoteRead::markRefreshing(GitHubWriteAccess::readKey($repository, $person));
             }
@@ -154,13 +246,17 @@ class HoldAnswerers
     }
 
     /**
-     * @param  array{0: self::WRITERS|self::DRIVERS, 1: list<int>|null}  $rule
+     * @param  array{0: self::WRITERS|self::DRIVERS|self::PENDING, 1: list<int>|null}  $rule
      */
     private static function mayAnswer(Thread $thread, User $user, array $rule, ?Repository $repository, bool $isStrict): bool
     {
         $access = app(ThreadAccess::class);
 
         if (! $access->canSee($user, $thread)) {
+            return false;
+        }
+
+        if ($rule[0] === self::PENDING) {
             return false;
         }
 
@@ -176,15 +272,19 @@ class HoldAnswerers
     }
 
     /**
-     * The stored rule of the open holds: writers when any of them asks for writers, else the drivers every one of them
-     * named. Without an open hold (an allowance being taken back), the newest hold's rule; without any hold, the drivers
-     * of a workspace thread.
+     * The stored rule of the holds an answer is bound to, or else of the open holds: pending when any of them is, writers
+     * when any of them asks for writers, else the drivers every one of them named. Without an open hold (an allowance
+     * being taken back), the newest hold's rule; without any hold, the drivers of a workspace thread.
      *
-     * @return array{0: self::WRITERS|self::DRIVERS, 1: list<int>|null}
+     * @return array{0: self::WRITERS|self::DRIVERS|self::PENDING, 1: list<int>|null}
      */
-    private static function rule(Thread $thread): array
+    private static function rule(Thread $thread, ?string $messageUuid = null): array
     {
-        $holds = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->get(['answerable_by', 'answerer_ids']);
+        $holds = $messageUuid === null ? collect() : StepHold::query()->where('thread_id', $thread->id)->where('reply_message_uuid', $messageUuid)->get(['answerable_by', 'answerer_ids']);
+
+        if ($holds->isEmpty()) {
+            $holds = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->get(['answerable_by', 'answerer_ids']);
+        }
 
         if ($holds->isEmpty()) {
             $holds = StepHold::query()->where('thread_id', $thread->id)->latest('id')->limit(1)->get(['answerable_by', 'answerer_ids']);
@@ -194,6 +294,10 @@ class HoldAnswerers
             $repository = self::repository($thread);
 
             return [$repository === null || ! self::hasGitHubSide($repository) ? self::DRIVERS : self::WRITERS, null];
+        }
+
+        if ($holds->contains(fn (StepHold $hold): bool => $hold->answerable_by === self::PENDING)) {
+            return [self::PENDING, null];
         }
 
         if ($holds->contains(fn (StepHold $hold): bool => $hold->answerable_by !== self::DRIVERS)) {

@@ -240,7 +240,7 @@ class ThreadTurns
                 $boundUuid = null;
             }
 
-            if (StepHold::gateClosedFor($thread->id, $boundUuid)) {
+            if (StepHold::gateClosedFor($thread->id, $boundUuid) && ! HoldAnswerers::narrowsPermission($thread, $request !== null ? $request->intent : $intent, $request !== null ? $request->author_user_id : $driver?->id)) {
                 throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
             }
 
@@ -906,7 +906,7 @@ class ThreadTurns
         // Stop always interrupts. It also ends a held step's wait, sending nothing, but only for a person who may answer
         // it: anyone else's next message would reach the same session while the step is still unanswered.
         if ($endsHolds) {
-            app(StepHolds::class)->endFor($thread);
+            app(StepHolds::class)->endFor($thread, endsUnsent: true);
         }
 
         $finisher->dispatch($events);

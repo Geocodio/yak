@@ -16,7 +16,7 @@ use App\Services\Threads\TurnOrigin;
  * resources/js/types/threads.ts.
  *
  * @phpstan-type HoldPerson array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: string, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
+ * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: string, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, isCheckingAccess: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
  */
 final class StepHoldData
 {
@@ -42,6 +42,7 @@ final class StepHoldData
         $person = PersonRefData::resolver($thread);
         $isOpen = $holds->contains(fn (StepHold $hold): bool => $hold->answer === null);
         $canAnswer = $isOpen && HoldAnswerers::canAnswer($thread, $viewer);
+        $isCheckingAccess = $isOpen && HoldAnswerers::isCheckingAccess($thread);
         $answerers = $isOpen ? array_values(array_filter(array_map(fn (User $user): ?array => $person($user), HoldAnswerers::people($thread)))) : [];
         $notified = $isOpen ? TurnOrigin::notified($thread) : null;
         $answeredBy = User::query()->whereIn('id', $holds->pluck('answered_by_user_id')->filter()->unique()->all())->get()->keyBy('id');
@@ -64,6 +65,7 @@ final class StepHoldData
                 'answeredAt' => $hold->answered_at?->toIso8601String(),
                 'createdAt' => $hold->created_at?->toIso8601String(),
                 'canAnswer' => $hold->answer === null && $canAnswer && $hold->kind->canBeAnswered(),
+                'isCheckingAccess' => $hold->answer === null && $isCheckingAccess,
                 'answerers' => $hold->answer === null ? $answerers : [],
                 'notified' => $hold->answer === null ? $notified : null,
             ];

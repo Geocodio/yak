@@ -20,6 +20,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Holds\HoldAnswerers;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -204,8 +205,8 @@ class QueuedMessageRunner
             return null;
         }
 
-        // No queued request starts a turn while a step is held; the queue goes on once it is answered.
-        if ($request->held_job !== null || StepHold::gateClosedFor($thread->id, $request->isHoldAnswer() ? $request->uuid : null)) {
+        // No queued request starts a turn while a step is held, but its answer or a taken-back allowance; the queue goes on once it is answered.
+        if ($request->held_job !== null || (StepHold::gateClosedFor($thread->id, $request->isHoldAnswer() ? $request->uuid : null) && ! HoldAnswerers::narrowsPermission($thread, $request->intent, $request->author_user_id))) {
             return null;
         }
 

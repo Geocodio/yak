@@ -106,6 +106,16 @@ it('records the session once', function () {
         ->and($run->refresh()->session_id)->toBe('session-abc');
 });
 
+it('marks the held steps an answer is bound to as sent when it completes without a started line', function () {
+    [$thread, $run] = runningTurnFor();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '00000000-0000-4000-8000-000000000005']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000005']);
+
+    pushRunnerLine($thread, 1, lifecycleLine('00000000-0000-4000-8000-000000000005', 'completed'));
+
+    expect($hold->refresh()->reply_sent_at)->not->toBeNull();
+});
+
 it('marks the held steps an answer is bound to as sent only when Claude starts it', function () {
     [$thread, $run] = runningTurnFor();
     $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '00000000-0000-4000-8000-000000000004']);

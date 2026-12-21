@@ -18,7 +18,7 @@ class EndedAllowances
 
     public function endFor(Thread $thread): int
     {
-        app(StepHolds::class)->endFor($thread);
+        app(StepHolds::class)->endFor($thread, endsUnsent: true);
 
         $ids = ThreadAllowance::query()->where('thread_id', $thread->id)->active()->pluck('public_id', 'id');
         $count = $ids->isEmpty() ? 0 : ThreadAllowance::query()->whereKey($ids->keys()->all())->active()->update(['ended_at' => now()]);

@@ -156,7 +156,7 @@ class GitHubWriteAccess
                 }
             }
         } finally {
-            RemoteRead::clearRefreshing($key);
+            RemoteRead::clearMarkedRefresh($key);
         }
     }
 

@@ -153,11 +153,20 @@ final class RemoteRead
     }
 
     /**
-     * Records that a refresh of the key is on its way, so {@see whileRefreshing()} keeps answering with the last data.
+     * Records that a job outside {@see read()} refreshes the key, so {@see whileRefreshing()} keeps answering with the last
+     * data. Its own key: the lock {@see read()} takes before queueing its fetcher stays free.
      */
     public static function markRefreshing(string $key): void
     {
-        Cache::put(self::refreshingKey($key), true, self::REFRESH_LOCK_SECONDS);
+        Cache::put(self::markedRefreshKey($key), true, self::REFRESH_LOCK_SECONDS);
+    }
+
+    /**
+     * Ends what {@see markRefreshing()} recorded, once the job read the key again or gave up.
+     */
+    public static function clearMarkedRefresh(string $key): void
+    {
+        Cache::forget(self::markedRefreshKey($key));
     }
 
     /**
@@ -168,7 +177,7 @@ final class RemoteRead
     {
         $entry = self::entry($key);
 
-        if ($entry === null || $entry['fetchedAt'] === null || ! Cache::has(self::refreshingKey($key))) {
+        if ($entry === null || $entry['fetchedAt'] === null || ! Cache::has(self::markedRefreshKey($key))) {
             return null;
         }
 
@@ -216,5 +225,10 @@ final class RemoteRead
     private static function refreshingKey(string $key): string
     {
         return "remote-read:refreshing:{$key}";
+    }
+
+    private static function markedRefreshKey(string $key): string
+    {
+        return "remote-read:marked-refresh:{$key}";
     }
 }

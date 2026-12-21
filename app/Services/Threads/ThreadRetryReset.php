@@ -34,6 +34,6 @@ class ThreadRetryReset
 
         $thread->forceFill(['fresh_session_pending' => true])->save();
         // The next turn starts a new session that never saw the held steps; they end without an answer.
-        app(StepHolds::class)->endFor($thread);
+        app(StepHolds::class)->endFor($thread, endsUnsent: true);
     }
 }

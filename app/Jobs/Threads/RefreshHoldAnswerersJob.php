@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Threads;
 
+use App\Enums\StepHoldAnswer;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -13,9 +14,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Reads the write access of a thread's owner and participants from GitHub while one of its steps is held, so the card,
- * Needs you and a typed reply know who may answer without a page asking first. The schedule runs it again every few
- * minutes while the hold is open, which keeps the answers younger than they take to go stale.
+ * Reads the write access of a thread's people from GitHub while one of its steps is held or an answer to one is still on
+ * its way, so the card, Needs you, a typed reply and the delivery of that answer know who may answer without a page
+ * asking first. It then sets the rule of holds that waited for that access. The schedule runs it again every few minutes
+ * meanwhile, which keeps the answers younger than they take to go stale.
  */
 class RefreshHoldAnswerersJob implements ShouldBeUnique, ShouldQueue
 {
@@ -44,28 +46,32 @@ class RefreshHoldAnswerersJob implements ShouldBeUnique, ShouldQueue
     {
         $thread = Thread::query()->withoutVisibilityScope()->find($this->threadId);
 
-        if ($thread === null || ! StepHold::isOpenIn($thread->id) || ($repository = Repository::query()->where('slug', $thread->repo)->first()) === null) {
+        if ($thread === null || ! StepHold::gateClosedFor($thread->id) || ($repository = Repository::query()->where('slug', $thread->repo)->first()) === null) {
             return;
         }
 
-        foreach (HoldAnswerers::threadPeople($thread) as $person) {
+        foreach (HoldAnswerers::peopleToRead($thread) as $person) {
             $access->refresh($repository, $person, self::REFRESH_AFTER_SECONDS);
         }
+
+        HoldAnswerers::settlePending($thread);
 
         RemoteAudience::forThread($thread)->notify();
     }
 
     /**
-     * Every thread with an open held step.
+     * Every thread with an open held step or an answer to one that has not reached Claude.
      */
     public static function dispatchForOpenHolds(): void
     {
-        StepHold::query()->whereNull('answer')->distinct()->pluck('thread_id')->each(function (int $threadId): void {
-            $thread = Thread::query()->withoutVisibilityScope()->find($threadId);
+        StepHold::query()
+            ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($unsent) => $unsent->whereIn('answer', StepHoldAnswer::REPLIED_TO_CLAUDE)->whereNull('reply_sent_at')))
+            ->distinct()->pluck('thread_id')->each(function (int $threadId): void {
+                $thread = Thread::query()->withoutVisibilityScope()->find($threadId);
 
-            if ($thread !== null) {
-                HoldAnswerers::refreshSoon($thread);
-            }
-        });
+                if ($thread !== null) {
+                    HoldAnswerers::refreshSoon($thread);
+                }
+            });
     }
 }

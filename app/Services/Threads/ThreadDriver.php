@@ -844,8 +844,9 @@ class ThreadDriver
 
         $message->forceFill(['state' => $state])->save();
 
-        // An answer to held steps reached Claude only now; until then the steps keep the gate closed.
-        if ($state === TurnMessageState::Started) {
+        // An answer to held steps reached Claude only now; until then the steps keep the gate closed. A message can reach
+        // Completed without a Started line.
+        if (in_array($state, [TurnMessageState::Started, TurnMessageState::Completed], true)) {
             StepHold::markSentBy($uuid);
         }
 

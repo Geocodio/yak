@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Resources\StepHoldData;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -81,7 +82,7 @@ it('refuses a stale write for an answer and still shows the person as an answere
         ->and(HoldAnswerers::names($thread))->toBe(['Dana'])
         ->and(HoldAnswerers::waitsFor($thread, $this->dana))->toBeTrue();
 
-    RemoteRead::clearRefreshing(GitHubWriteAccess::readKey($this->repository, $this->dana));
+    RemoteRead::clearMarkedRefresh(GitHubWriteAccess::readKey($this->repository, $this->dana));
     expect(HoldAnswerers::names($thread))->toBe([]);
 });
 
@@ -126,11 +127,56 @@ it('queues a refresh of the answerers when a step is held, and the job asks GitH
     (new RefreshHoldAnswerersJob($thread->id))->handle($access);
 });
 
-it('does not ask GitHub when the job finds the hold answered', function () {
+it('does not ask GitHub when the job finds the hold answered and its answer sent', function () {
     $thread = Thread::factory()->create(['repo' => $this->repository->slug, 'owner_user_id' => $this->dana->id]);
-    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now()]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_sent_at' => now()]);
     $access = $this->mock(GitHubWriteAccess::class);
     $access->shouldNotReceive('refresh');
 
     (new RefreshHoldAnswerersJob($thread->id))->handle($access);
+});
+
+it('keeps reading access while an answer has not reached Claude, and the schedule picks such a thread up', function () {
+    $thread = Thread::factory()->create(['repo' => $this->repository->slug, 'owner_user_id' => $this->dana->id]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => 'answer-uuid']);
+    Queue::fake();
+
+    RefreshHoldAnswerersJob::dispatchForOpenHolds();
+
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $thread->id);
+    $access = $this->mock(GitHubWriteAccess::class);
+    $access->shouldReceive('refresh')->once();
+    (new RefreshHoldAnswerersJob($thread->id))->handle($access);
+});
+
+it('lets nobody answer while the owner\'s access is unknown, and sets the rule once the job read it', function (string $access, string $rule) {
+    $thread = Thread::factory()->private($this->dana)->create(['repo' => $this->repository->slug]);
+    $hold = holdStep($thread);
+
+    expect($hold->refresh()->answerable_by)->toBe('pending')
+        ->and(HoldAnswerers::canAnswer($thread, $this->dana))->toBeFalse()
+        ->and(HoldAnswerers::isCheckingAccess($thread))->toBeTrue()
+        ->and(StepHoldData::for($thread, $this->dana)[0]['isCheckingAccess'])->toBeTrue();
+
+    $reader = $this->mock(GitHubWriteAccess::class);
+    $reader->shouldReceive('refresh')->once()->andReturnUsing(fn (Repository $repository, User $person) => RemoteRead::put(GitHubWriteAccess::readKey($repository, $person), $access));
+    (new RefreshHoldAnswerersJob($thread->id))->handle($reader);
+
+    expect($hold->refresh()->answerable_by)->toBe($rule)
+        ->and(HoldAnswerers::canAnswer($thread, $this->dana))->toBeTrue()
+        ->and(StepHoldData::for($thread, $this->dana)[0]['isCheckingAccess'])->toBeFalse();
+})->with([
+    'reads only' => ['read', 'drivers'],
+    'writes' => ['write', 'writers'],
+]);
+
+it('sends a person the card lists as an answerer to its answers instead of saying the step waits for them', function () {
+    $thread = Thread::factory()->create(['repo' => $this->repository->slug, 'owner_user_id' => $this->dana->id]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'write');
+    holdStep($thread);
+    $sam = User::factory()->create(['name' => 'Sam Rivera', 'github_id' => 705]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $sam), 'read');
+
+    expect(HoldAnswerers::refusal($thread, $this->dana)->getMessage())->toBe('Answer the held step first.')
+        ->and(HoldAnswerers::refusal($thread, $sam)->getMessage())->toBe('Waits for Dana');
 });

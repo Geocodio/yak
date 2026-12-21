@@ -65,7 +65,7 @@ class ThreadRecovery
 
             return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.', speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null));
         } catch (HeldStepWaits) {
-            throw HoldAnswerers::refusal($thread);
+            throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already working. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

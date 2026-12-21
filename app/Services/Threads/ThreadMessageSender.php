@@ -98,6 +98,20 @@ class ThreadMessageSender
             throw $failure;
         }
 
+        // An answer that went out under another message (a retried stopped task, a queued note, a replayed send key) answers
+        // nothing: its steps open again, and a button's answer reports a failure so its allowance goes too.
+        $boundUuid = $repliedIds !== [] ? $replyUuid : ($input->isHoldAnswer ? $input->answerUuid : null);
+
+        if ($boundUuid !== null && $result->uuid !== $boundUuid) {
+            app(StepHolds::class)->reopenBoundTo($thread->id, $boundUuid);
+
+            if ($repliedIds === []) {
+                throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The answer could not reach Claude. Answer again.');
+            }
+
+            $repliedIds = [];
+        }
+
         // The steps count as answered to Claude only once the reply is Started (ThreadDriver); here they only learn its message.
         if ($repliedIds !== [] && $result->uuid !== null) {
             StepHold::query()->whereIn('id', $repliedIds)->update(['reply_message_id' => ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id')]);
@@ -121,7 +135,7 @@ class ThreadMessageSender
         // open, or while a writer's reply that answered it is still on its way.
         // `/clear` always works: it ends the held steps without sending anything.
         if (! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && StepHold::gateClosedFor($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
-            throw HoldAnswerers::refusal($thread);
+            throw HoldAnswerers::refusal($thread, $user);
         }
 
         if ($thread->owner_side === ThreadOwnerSide::Device) {
@@ -364,7 +378,7 @@ class ThreadMessageSender
 
             return new ThreadMessageResult($message->mode === SteeringMode::Steer ? 'sent' : 'queued', $message->uuid, null);
         } catch (HeldStepWaits) {
-            throw HoldAnswerers::refusal($thread);
+            throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already starting a turn. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

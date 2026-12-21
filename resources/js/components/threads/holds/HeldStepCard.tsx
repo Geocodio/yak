@@ -95,6 +95,15 @@ function Footer({ hold, isReadOnly }: { hold: StepHold; isReadOnly: boolean }) {
                 <b className="font-semibold text-body">Yak skipped this step</b>
             </>
         );
+    } else if (hold.isCheckingAccess) {
+        content = (
+            <>
+                <Lock size={14} className="shrink-0" aria-hidden />
+                <span className="min-w-0 truncate" data-testid="held-step-checking-access">
+                    Checking access
+                </span>
+            </>
+        );
     } else if (hold.notified !== null) {
         content = (
             <>
