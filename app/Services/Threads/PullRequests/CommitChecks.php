@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -142,8 +143,19 @@ class CommitChecks
         $name = Repository::githubNameFor($row->repo);
         $runs = $isOnGitHub ? $this->github->latestCommitWorkflowRunsForBranch($installationId, $name, $this->branchOf($row)) : [];
 
-        if (array_any($runs, AppService::isUnfinishedWorkflowRun(...))) {
-            return false;
+        $unfinished = array_filter($runs, AppService::isUnfinishedWorkflowRun(...));
+
+        if ($unfinished !== []) {
+            $longestWait = max($minutes, (int) config('yak.ci_max_wait_minutes', 180));
+
+            // The start of the run counts and not that of the row, because a workflow can start long after the push.
+            if (array_any($unfinished, fn (array $run): bool => Carbon::parse($run['run_started_at'] ?? $row->ci_started_at)->gt(now()->subMinutes($longestWait)))) {
+                return false;
+            }
+
+            app(RepositoryCiRetry::class)->handleNoResult($row, $longestWait);
+
+            return true;
         }
 
         // GitHub starts no checks on a pull request with conflicts. They start with the commit that resolves them.

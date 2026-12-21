@@ -31,7 +31,7 @@ function workflowRunsOnGitHub(array|Throwable $runs, string $head = 'bbb'): void
 {
     $gitHub = Mockery::mock(AppService::class);
     $call = $gitHub->shouldReceive('latestCommitWorkflowRunsForBranch')->with(Mockery::any(), 'acme/web', 'yak/report');
-    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', ...$run], $runs));
+    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', 'run_started_at' => now()->toIso8601String(), ...$run], $runs));
     $gitHub->shouldReceive('getFailedCheckRunOutput')->andReturn('ReportTest failed');
     $gitHub->shouldReceive('getBranchHeadSha')->andReturn($head);
     app()->instance(AppService::class, $gitHub);
@@ -93,6 +93,21 @@ it('answers for a commit whose result never came', function (array $runs, string
     'red' => [[['status' => 'completed', 'conclusion' => 'success'], ['status' => 'completed', 'conclusion' => 'failure']], 'failing'],
     'still running' => [[['status' => 'in_progress', 'conclusion' => null]], 'running'],
 ]);
+
+it('stops waiting for a workflow run that never finishes, counted from the start of the run', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(200)->minutes();
+    workflowRunsOnGitHub([['status' => 'waiting', 'conclusion' => null, 'run_started_at' => now()->subMinutes(20)->toIso8601String()]]);
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+
+    $this->travel(170)->minutes();
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh())->ci_status->toBeNull()->hasGreenChecks()->toBeFalse();
+});
 
 it('does not read an empty list of runs as passed when the branch head is not the pushed commit', function () {
     $this->row->recordPush($this->thread, 'bbb');

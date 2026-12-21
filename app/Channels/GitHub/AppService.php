@@ -969,8 +969,11 @@ class AppService
      * exist has no runs. Throws when GitHub cannot be reached or refuses the
      * request, so the caller can tell "no runs" apart from "could not find out".
      *
+     * A run in `waiting` needs a person to approve its environment, which may never happen. It is left out when the
+     * commit has other runs, so theirs is the answer; alone it stays, because then nothing else checked the commit.
+     *
      * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user
-     * @return list<array{id: int, check_suite_id: int, head_sha: string, status: ?string, conclusion: ?string}>
+     * @return list<array{id: int, check_suite_id: int, head_sha: string, status: ?string, conclusion: ?string, run_started_at: ?string}>
      */
     public function latestCommitWorkflowRunsForBranch(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): array
     {
@@ -980,7 +983,7 @@ class AppService
             return [];
         }
 
-        /** @var array<int, array{id?: int, check_suite_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
+        /** @var array<int, array{id?: int, check_suite_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
         $runs = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
@@ -996,6 +999,7 @@ class AppService
             return ($run['head_sha'] ?? '') === $headSha
                 && ($headRepository === null || strcasecmp($headRepository, $repoSlug) === 0);
         });
+        $runsWithoutApproval = array_filter($ownRuns, fn (array $run): bool => ($run['status'] ?? null) !== 'waiting');
 
         return array_values(array_map(
             fn (array $run): array => [
@@ -1004,8 +1008,9 @@ class AppService
                 'head_sha' => $headSha,
                 'status' => $run['status'] ?? null,
                 'conclusion' => $run['conclusion'] ?? null,
+                'run_started_at' => $run['run_started_at'] ?? null,
             ],
-            $ownRuns,
+            $runsWithoutApproval === [] ? $ownRuns : $runsWithoutApproval,
         ));
     }
 
