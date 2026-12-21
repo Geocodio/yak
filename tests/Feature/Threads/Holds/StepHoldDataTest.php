@@ -42,3 +42,20 @@ it('sends a long shell command whole, and the only field of another tool as it i
     expect($shell['command'])->toBe($command)
         ->and($fetch['command'])->toBe("WebFetch\nhttps://203.0.113.7/rates");
 });
+
+it('shows the flags set on a shell command under it', function () {
+    $thread = Thread::factory()->create();
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_name' => 'Bash', 'tool_input' => ['command' => 'npm run serve', 'run_in_background' => true, 'timeout' => 600000, 'dangerouslyDisableSandbox' => false, 'description' => 'Serve']]);
+
+    expect(StepHoldData::for($thread, User::factory()->create())[0]['command'])->toBe("npm run serve\nrun_in_background: true\ntimeout: 600000");
+});
+
+it('carries every open step and only the latest answered ones', function () {
+    $thread = Thread::factory()->create();
+    StepHold::factory()->count(StepHoldData::ANSWERED_SHOWN + 3)->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'answered_at' => now()]);
+    $open = StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    $rows = StepHoldData::for($thread, User::factory()->create());
+
+    expect($rows)->toHaveCount(StepHoldData::ANSWERED_SHOWN + 1)->and(end($rows)['id'])->toBe($open->public_id);
+});

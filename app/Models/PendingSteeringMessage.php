@@ -8,6 +8,13 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
 use App\Jobs\Concerns\StartsThreadTurns;
+use App\Jobs\ResearchFollowUpJob;
+use App\Jobs\ResearchYakJob;
+use App\Jobs\RetryYakJob;
+use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Services\Stacks\StackText;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
@@ -16,7 +23,10 @@ use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Contracts\Database\ModelIdentifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -243,16 +253,30 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Whether the message can be handed to the running agent. A GitHub
-     * review has to wait for the follow-up, which re-requests the review.
+     * The jobs whose start a held step can park, and what their serialized form holds.
      */
+    public const array HELD_JOB_CLASSES = [
+        RunYakJob::class, RetryYakJob::class, RunFollowUpJob::class, ResearchYakJob::class, ResearchFollowUpJob::class,
+        RetryRepositoryCiJob::class, StartRepositoryTurnJob::class, ModelIdentifier::class, CarbonImmutable::class, Carbon::class,
+    ];
+
+    /**
+     * The parked job, restored only as one of the classes that can be parked; anything else reads as null.
+     */
+    public function heldJob(): ?object
+    {
+        $job = $this->held_job === null ? false : @unserialize($this->held_job, ['allowed_classes' => self::HELD_JOB_CLASSES]);
+
+        return is_object($job) && ! $job instanceof \__PHP_Incomplete_Class && in_array($job::class, self::HELD_JOB_CLASSES, true) ? $job : null;
+    }
+
     /**
      * A job's start that a held step parked, given up: its task stops waiting. A retry goes back to failed, so it can
      * be retried again; any other task is cancelled.
      */
     public function releaseHeldTask(): void
     {
-        $job = $this->held_job === null ? null : rescue(fn (): mixed => unserialize($this->held_job), null, false);
+        $job = $this->heldJob();
         $task = is_object($job) && in_array(StartsThreadTurns::class, class_uses_recursive($job), true) && property_exists($job, 'task') ? $job->task : null;
 
         if (! $task instanceof YakTask) {
@@ -268,6 +292,10 @@ class PendingSteeringMessage extends Model
         }
     }
 
+    /**
+     * Whether the message can be handed to the running agent. A GitHub
+     * review has to wait for the follow-up, which re-requests the review.
+     */
     public function canSteer(): bool
     {
         return $this->reviewer_login === null && $this->note_set === null && $this->held_job === null && ! $this->isWrittenInAPersonsName();

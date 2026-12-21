@@ -7,6 +7,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadSession;
@@ -258,4 +259,19 @@ it('leaves the restart to the backoff when the auth proxy refuses during it', fu
 
     expect($run->refresh()->restart_count)->toBe(2)
         ->and($run->turn_state)->toBe(TurnState::Running);
+});
+
+it('ends the turn without a restart or a recovery note while a step is held', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $commands->shouldReceive('kill')->once();
+    $commands->shouldNotReceive('startRunner');
+    $commands->shouldNotReceive('turn');
+    $commands->shouldNotReceive('steer');
+    $commands->shouldReceive('releaseSlot', 'syncSession')->zeroOrMoreTimes();
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed)
+        ->and(StepHold::isOpenIn($thread->id))->toBeTrue();
 });

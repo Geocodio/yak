@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\NotificationType;
 use App\Enums\StepHoldAnswer;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
+use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
@@ -160,4 +163,14 @@ it('lists a parked start by its label, lets a person only remove it, and cancels
     app(QueuedMessages::class)->withdraw($thread->messagesRootTask(), $parked->id, $viewer);
 
     expect($task->refresh()->status)->toBe(TaskStatus::Cancelled);
+});
+
+it('restores a parked job only as a class that can be parked', function () {
+    $task = YakTask::factory()->create();
+    $parked = (new PendingSteeringMessage)->forceFill(['held_job' => serialize(new RunYakJob($task))]);
+    $other = (new PendingSteeringMessage)->forceFill(['held_job' => serialize(new SendNotificationJob($task, NotificationType::Progress, 'x'))]);
+
+    expect($parked->heldJob())->toBeInstanceOf(RunYakJob::class)
+        ->and($parked->heldJob()->task->is($task))->toBeTrue()
+        ->and($other->heldJob())->toBeNull();
 });

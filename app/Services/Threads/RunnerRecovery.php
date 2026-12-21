@@ -11,6 +11,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\ClaudeAccount;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -112,7 +113,7 @@ class RunnerRecovery
             return;
         }
 
-        $this->restartRunner($thread, $run, $account, null, countsTowardCap: true);
+        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: true);
     }
 
     /**
@@ -242,7 +243,7 @@ class RunnerRecovery
                 if ($run !== null && $this->endIfRepositoryBecamePublic($thread, $run, $events)) {
                     // Nothing restarts for a thread that lost its private access.
                 } elseif ($run !== null && ($restarted && $account !== null)) {
-                    $this->restartRunner($thread, $run, $account, $pending['note'], countsTowardCap: false);
+                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: false);
                 } elseif ($run !== null) {
                     $this->failOutOfMemory($thread, $run, $events);
                 }
@@ -307,8 +308,20 @@ class RunnerRecovery
         return true;
     }
 
-    private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, bool $countsTowardCap): void
+    /**
+     * @param  list<object>  $events
+     */
+    private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, array &$events, bool $countsTowardCap): void
     {
+        // A held step waits for a person, so nothing may reach Claude: the turn ends here and the answer starts the next.
+        if (StepHold::isOpenIn($thread->id)) {
+            $this->commands->kill($thread);
+            ThreadTurns::abandonStarted($run);
+            $this->finisher->finish($thread, $run, TurnState::Completed, $events);
+
+            return;
+        }
+
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();
         $promptUuid = (string) $run->getAttribute('prompt_uuid');
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->uuid === $promptUuid);

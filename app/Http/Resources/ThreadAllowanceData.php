@@ -19,6 +19,9 @@ use App\Services\Threads\Holds\HoldAnswerers;
  */
 final class ThreadAllowanceData
 {
+    /** How many ended allowances the page carries. */
+    public const int ENDED_SHOWN = 20;
+
     /**
      * Every allowance comes from the answer to a held step, so a thread without one has none and asks nothing.
      *
@@ -36,7 +39,8 @@ final class ThreadAllowanceData
         $people = User::query()->whereIn('id', $allowances->pluck('user_id')->unique()->all())->get()->keyBy('id');
         $canRemove = HoldAnswerers::canAnswer($thread, $viewer);
         $active = $allowances->filter(fn (ThreadAllowance $allowance): bool => $allowance->ended_at === null);
-        $ended = $allowances->filter(fn (ThreadAllowance $allowance): bool => $allowance->ended_at !== null);
+        // The latest ended ones only: every new session ends the allowances of the one before.
+        $ended = $allowances->filter(fn (ThreadAllowance $allowance): bool => $allowance->ended_at !== null)->sortByDesc('id')->take(self::ENDED_SHOWN)->sortBy('id');
 
         return [
             'allowances' => array_values($active->map(fn (ThreadAllowance $allowance): array => [

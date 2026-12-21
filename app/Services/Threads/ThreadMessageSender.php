@@ -289,7 +289,7 @@ class ThreadMessageSender
                 try {
                     $run = $this->turns->start(
                         // An answer continues the work of the turn that held the step, never a task whose own job has yet to start it.
-                        $input->isHoldAnswer ? (TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->task ?? $task) : $task,
+                        $input->isHoldAnswer ? (TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()?->task ?? $task) : $task,
                         $prompt,
                         $user,
                         $input->model,

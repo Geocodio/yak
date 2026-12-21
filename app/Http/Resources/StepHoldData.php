@@ -11,7 +11,8 @@ use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\TurnOrigin;
 
 /**
- * The held steps of a thread, oldest first, as the conversation shows them. Mirrored by `StepHold` in
+ * The held steps of a thread, oldest first, as the conversation shows them: every open one and the latest answered
+ * ones. Mirrored by `StepHold` in
  * resources/js/types/threads.ts.
  *
  * @phpstan-type HoldPerson array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
@@ -19,12 +20,20 @@ use App\Services\Threads\TurnOrigin;
  */
 final class StepHoldData
 {
+    /** How many answered steps the page carries; older ones stay in the database. */
+    public const int ANSWERED_SHOWN = 20;
+
+    /** The Bash flags that change what a command does, shown under it when set. */
+    private const array BASH_FLAGS = ['run_in_background', 'timeout', 'dangerouslyDisableSandbox'];
+
     /**
      * @return list<StepHoldProp>
      */
     public static function for(Thread $thread, User $viewer): array
     {
-        $holds = $thread->holds()->orderBy('id')->get();
+        $holds = $thread->holds()->whereNull('answer')->get()
+            ->concat($thread->holds()->whereNotNull('answer')->latest('id')->limit(self::ANSWERED_SHOWN)->get())
+            ->sortBy('id')->values();
 
         if ($holds->isEmpty()) {
             return [];
@@ -64,8 +73,8 @@ final class StepHoldData
     }
 
     /**
-     * Exactly what a person approves, as stored: a shell command in full; for any other tool its name and every input
-     * field, the field itself when it is the only one.
+     * Exactly what a person approves, as stored: a shell command in full with any flag set on it; for any other tool its
+     * name and every input field, the field itself when it is the only one.
      */
     private static function command(StepHold $hold): string
     {
@@ -73,7 +82,9 @@ final class StepHoldData
         $command = $input['command'] ?? null;
 
         if ($hold->tool_name === 'Bash' && is_string($command)) {
-            return $command;
+            $flags = array_filter(array_intersect_key($input, array_flip(self::BASH_FLAGS)), fn (mixed $value): bool => $value !== null && $value !== false);
+
+            return $command . implode('', array_map(fn (string $name, mixed $value): string => "\n{$name}: " . json_encode($value), array_keys($flags), $flags));
         }
 
         $only = count($input) === 1 ? reset($input) : null;

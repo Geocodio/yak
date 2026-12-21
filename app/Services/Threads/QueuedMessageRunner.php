@@ -258,9 +258,9 @@ class QueuedMessageRunner
                 }
 
                 try {
-                    $job = unserialize((string) $row->held_job);
+                    $job = $row->heldJob();
 
-                    if (! is_object($job) || $job instanceof \__PHP_Incomplete_Class) {
+                    if ($job === null) {
                         throw new \RuntimeException("Held start {$row->id} cannot be restored.");
                     }
 
