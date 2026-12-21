@@ -62,6 +62,7 @@ test('dates read in the time zone of the database, with a clock only when one ma
 
 test('dates make lines and a short list of names makes bars', () => {
     assert.deepEqual(chartFor([day, total], days(3)), { kind: 'line', dimension: 0, measures: [1] });
+    assert.deepEqual(chartFor([column('seen_at', 'Instant'), total], [['2026-03-01T09:00:00Z', 1], ['2026-03-01T10:00:00Z', 2]]), { kind: 'line', dimension: 0, measures: [1] });
     assert.deepEqual(chartFor([total, status], [[3, 'open'], [5, 'done']]), { kind: 'bar', dimension: 1, measures: [0] });
     assert.deepEqual(chartFor([column('user_id', 'Integer'), total], [[7, 3], [9, 5]]), { kind: 'bar', dimension: 0, measures: [1] });
 });

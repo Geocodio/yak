@@ -49,7 +49,7 @@ function parseCut(json: string): Record<string, unknown> | null {
 function columnKind(type: unknown): QueryColumn['kind'] {
     const name = String(type);
 
-    return /Integer|Float|Decimal|Number/.test(name) ? 'number' : /Date/.test(name) ? 'date' : 'text';
+    return /Integer|Float|Decimal|Number/.test(name) ? 'number' : /Date|Instant/.test(name) ? 'date' : 'text';
 }
 
 /** The rows of a Metabase answer, which is one line of JSON between two marker lines; null for any other text. */
