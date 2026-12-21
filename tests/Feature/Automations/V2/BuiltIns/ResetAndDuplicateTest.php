@@ -26,6 +26,16 @@ it('resets a built-in automation to the version of Yak and leaves its switch and
         ->and($fresh->excluded_repository_ids)->toBe([4]);
 });
 
+it('brings back the runs per day of Yak when a built-in is reset', function () {
+    $previews = app(BuiltInAutomations::class)->row(BuiltInAutomation::PreviewRepairs);
+    $previews->update(['daily_limit' => 11, 'is_active' => false]);
+
+    $this->actingAs($this->admin)->post(route('automations.reset', $previews))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($previews->fresh()->daily_limit)->toBe(BuiltInAutomation::PreviewRepairs->defaultGuardrails()['runs_per_day'])
+        ->and(app(BuiltInAutomations::class)->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', 99))->toBe(BuiltInAutomation::PreviewRepairs->defaultGuardrails()['runs_per_day']);
+});
+
 it('refuses to reset an automation that Yak did not ship, and a person who may not change it', function () {
     $custom = Automation::factory()->create(['created_by_user_id' => $this->admin->id, 'is_draft' => false, 'prompt' => 'Mine']);
 

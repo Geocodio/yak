@@ -63,6 +63,7 @@ class BuiltInAutomations
             'steps' => $automation->defaultSteps(),
             'guardrails' => $automation->defaultGuardrails() ?: null,
             'outcomes' => $automation->defaultOutcomes(),
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::DEFAULTS['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
         ];
     }
 
