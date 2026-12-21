@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
+use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 
@@ -75,6 +76,17 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'changed event filters' => [['event_trigger' => ['kinds' => [], 'batch' => 'each', 'filters' => ['labels' => ['bug']]]], true],
     'only the name' => [['name' => 'New name'], false],
 ]);
+
+it('counts clearing the batch of the When box as loosening when the team default batches less', function () {
+    app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
+    $this->automation->update(['trigger' => 'event', 'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'day']]);
+    $this->versions->snapshot($this->automation, $this->owner);
+    $this->automation->update(['consented_version_id' => $this->automation->current_version_id]);
+
+    $this->versions->save($this->automation, ['event_trigger' => ['kinds' => ['pull_request.merged']]], $this->admin);
+
+    expect($this->automation->refresh()->is_active)->toBeFalse();
+});
 
 it('lets the person it acts for loosen it and keeps it on, as the new consent', function () {
     $this->versions->save($this->automation, ['daily_limit' => 20], $this->owner);

@@ -378,7 +378,7 @@ class AutomationVersions
             || $this->gained($from['allowed_writes'] ?? null, $to['allowed_writes'] ?? null) !== []
             || $this->gained($this->stepNames($from), $this->stepNames($to)) !== []
             || $this->gained($from['event_trigger']['kinds'] ?? null, $to['event_trigger']['kinds'] ?? null) !== []
-            || $rank(self::BATCHES, $to['event_trigger']['batch'] ?? null) > $rank(self::BATCHES, $from['event_trigger']['batch'] ?? null)) {
+            || $rank(self::BATCHES, $this->batchOf($to)) > $rank(self::BATCHES, $this->batchOf($from))) {
             return true;
         }
 
@@ -571,5 +571,15 @@ class AutomationVersions
             $policy['dailyLimit'] = is_numeric($limit) ? (int) $limit : null;
             $repository->forceFill(['sentry_policy' => SentryPolicy::overrides($policy)])->saveQuietly();
         }
+    }
+
+    /**
+     * The batch the drain uses for a card: the When box, else the card's guardrail, else the team default.
+     *
+     * @param  array<string, mixed>  $card
+     */
+    private function batchOf(array $card): mixed
+    {
+        return $card['event_trigger']['batch'] ?? $card['guardrails']['event_batch'] ?? $this->guardrails->defaults()['event_batch'] ?? null;
     }
 }
