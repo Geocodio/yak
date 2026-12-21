@@ -61,7 +61,7 @@ export function OpenInMacApp() {
 
     if (state === 'ask') {
         return (
-            <div role="dialog" aria-labelledby="open-in-mac-app-title" data-testid="open-in-mac-app-ask" className="fixed right-6 bottom-6 z-[60] flex w-[360px] flex-col gap-3 rounded-xl border border-hair bg-panel p-4 text-body shadow-overlay max-sm:inset-x-3 max-sm:w-auto">
+            <div role="region" aria-labelledby="open-in-mac-app-title" data-testid="open-in-mac-app-ask" className="fixed right-6 bottom-6 z-[60] flex w-[360px] flex-col gap-3 rounded-xl border border-hair bg-panel p-4 text-body shadow-overlay max-sm:inset-x-3 max-sm:w-auto">
                 <div className="flex items-start gap-3">
                     <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text">
                         <LaptopMinimal className="size-[17px]" />

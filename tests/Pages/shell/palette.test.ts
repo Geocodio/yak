@@ -12,7 +12,7 @@ test.describe('the palette on any page', () => {
 
         await expect(dialog).toContainText('Create');
         await expect(action(page, 'new-thread')).toContainText('New thread');
-        await expect(action(page, 'new-thread')).toContainText('C');
+        await expect(action(page, 'new-thread')).toContainText('O');
         await expect(dialog).toContainText('Go to');
         await expect(action(page, 'go-repositories')).toContainText('Repositories');
         // The palette lists every destination, so Channels is reachable from any page.
@@ -264,9 +264,7 @@ test.describe('search results', () => {
 
 test.describe('keys', () => {
     test('an open palette blocks plain-key hotkeys even when focus is outside the input', async ({ yak, page }) => {
-        await yak.open('shell/palette', (props) => {
-            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
-        });
+        await yak.open('shell/palette');
         await openPalette(page);
 
         await page.evaluate(() => {
@@ -274,10 +272,10 @@ test.describe('keys', () => {
             popup.setAttribute('tabindex', '-1');
             popup.focus();
         });
-        await page.keyboard.press('c');
+        await page.keyboard.press('?');
         await page.clock.fastForward(1000);
 
         await expect(palette(page)).toBeVisible();
-        await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+        await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
     });
 });

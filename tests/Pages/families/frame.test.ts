@@ -70,3 +70,17 @@ test('keeps the output closed in the address when a reload that started while it
     });
     await expect(frame.getByTestId('thread-dock')).toBeVisible();
 });
+
+test('Cmd+Shift+O in the composer of a sub-thread panel opens the new thread dialog of the page', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    yak.serve('thread/families/sub-thread');
+    await yak.open('thread/families/pull-requests', (props) => {
+        const { repos, picker, defaultRepo, defaultVisibility } = savedPage('home/start').props;
+        props.newThread = { repos, picker, defaultRepo, defaultVisibility, lastPicks: null };
+    }, '/threads/thread01#panel=thread:cd000001');
+
+    await page.frameLocator('[data-testid="sub-thread-frame"]').getByTestId('thread-composer-input').click();
+    await page.keyboard.press('Meta+Shift+o');
+
+    await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+});

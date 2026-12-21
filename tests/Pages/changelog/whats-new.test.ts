@@ -16,7 +16,7 @@ test.describe("the What's new card", () => {
         });
         await waitForCard(page);
 
-        const card = page.getByRole('dialog', { name: 'New in Yak' });
+        const card = page.getByRole('region', { name: 'New in Yak' });
         await expect(card).toContainText('New since your last visit');
         await expect(card).toContainText('Example feature gamma');
         await expect(card.locator('strong')).toHaveText('point');

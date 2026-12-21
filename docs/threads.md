@@ -6,7 +6,7 @@ A thread is where you work with Claude on a change or a piece of research. Start
 
 ## Start a thread
 
-Select **New thread** at the top of the thread list, or press `C`. A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
+Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ctrl+Shift+O` outside a Mac). A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
 
 ![The new thread form with the mode switch, the Runs on strip and the repository picker](screenshot-new-thread.png)
 

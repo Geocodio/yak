@@ -2,7 +2,7 @@
 export const SHORTCUTS = {
     openPalette: { keys: ['mod', 'K'], label: 'Open the command palette', group: 'General' },
     showShortcuts: { keys: ['?'], label: 'Keyboard shortcuts', group: 'General' },
-    newThread: { keys: ['C'], label: 'New thread', group: 'General' },
+    newThread: { keys: ['mod', 'shift', 'O'], label: 'New thread', group: 'General' },
     toggleSidebar: { keys: ['['], label: 'Toggle the sidebar', group: 'General' },
     goHome: { keys: ['G', 'H'], label: 'Go to Home', group: 'General' },
     nextNeedsYou: { keys: ['G', 'N'], label: 'Next thread that needs you', group: 'General' },
@@ -34,11 +34,11 @@ export const PALETTE_KEYS: { keys: string[]; label: string }[] = [
 /** Keys the focused board row handles itself, because the global listener reads single characters only. */
 export const BOARD_ROW_KEYS: { keys: string[]; label: string }[] = [{ keys: ['Enter'], label: 'Open the row' }];
 
-/** The keycaps to render for a shortcut, with `mod` resolved for the platform. */
+/** The keycaps to render for a shortcut, with `mod` and `shift` resolved for the platform. */
 export function keycapsFor(id: ShortcutId, isMac: boolean): string[] {
-    const modifier = isMac ? '⌘' : 'Ctrl';
+    const modifiers: Record<string, string> = isMac ? { mod: '⌘', shift: '⇧' } : { mod: 'Ctrl', shift: 'Shift' };
 
-    return SHORTCUTS[id].keys.map((key) => (key === 'mod' ? modifier : key));
+    return SHORTCUTS[id].keys.map((key) => modifiers[key] ?? key);
 }
 
 /** One-line text for a tooltip: "⌘K" on Mac, "Ctrl+K" elsewhere. */
@@ -82,6 +82,19 @@ export function createSequenceMatcher(timeoutMilliseconds: number): (key: string
 
         return null;
     };
+}
+
+/** The `mod` shortcut a keydown stands for. These work while the user types too. */
+export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): 'openPalette' | 'newThread' | null {
+    if ((!event.metaKey && !event.ctrlKey) || event.altKey) {
+        return null;
+    }
+    const pressed = event.key.toUpperCase();
+    if (pressed === SHORTCUTS.openPalette.keys[1]) {
+        return 'openPalette';
+    }
+
+    return event.shiftKey && pressed === SHORTCUTS.newThread.keys[2] ? 'newThread' : null;
 }
 
 /** True while focus is somewhere the user is typing, where hotkeys must stay quiet. */
