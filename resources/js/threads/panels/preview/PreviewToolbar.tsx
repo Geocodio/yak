@@ -23,6 +23,8 @@ type Props = {
     onDeviceChange: (device: DeviceWidth) => void;
     openUrl: string | null;
     isEnabled: boolean;
+    /** The frame has not fired its load event yet: a thin bar runs along the address field. */
+    isLoading?: boolean;
     /** The Preview docs, behind the question mark at the end of the bar. */
     docsUrl: string;
     /** The Highlighted and Raw switch of a text page; null for a page of the app. */
@@ -43,7 +45,7 @@ type Props = {
     isRequestsShown?: boolean;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, docsUrl, textSwitch = null, picker, apps = null, following = null, noteToggle = null, pointerToggle = null, viewSwitch = null, isRequestsShown = false }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, isLoading = false, docsUrl, textSwitch = null, picker, apps = null, following = null, noteToggle = null, pointerToggle = null, viewSwitch = null, isRequestsShown = false }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
@@ -79,7 +81,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
             </button>
 
             <form
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-chip border border-hair bg-app px-2.5 py-1"
+                className="relative flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-chip border border-hair bg-app px-2.5 py-1"
                 onSubmit={(event) => {
                     event.preventDefault();
                     onPathChange(draft);
@@ -108,6 +110,11 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     className="min-w-8 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
                     data-testid="preview-path"
                 />
+                {isLoading && (
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" role="progressbar" aria-label="Loading the preview" data-testid="preview-loading">
+                        <span className="block h-full w-2/5 animate-[preview-loading_1.2s_ease-in-out_infinite] bg-accent motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-60" />
+                    </span>
+                )}
                 {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6 @max-[36rem]:hidden" testId="preview-copy" />}
             </form>
 

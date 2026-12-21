@@ -13,7 +13,7 @@ import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
 import { deepLinkTarget, decideFragmentMove, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
-import { installationPartition, routeLink, type TabKind } from './links/linkRules';
+import { allowsSubframeNavigation, installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
     emptyPersistedWindow,
@@ -45,6 +45,8 @@ export type Shell = {
     openDeepLink(url: string): Promise<void>;
     reloadActiveTab(): void;
     navigateActiveTab(direction: 'back' | 'forward'): void;
+    /** Opens or closes Electron's DevTools for the active tab; they cover its frames too. */
+    toggleDevTools(): void;
     /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
     announceUpdateReady(version: string): void;
     announceUpdateStaged(): void;
@@ -461,7 +463,12 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         // window.open report a foreground disposition and jump to the front.
         // An in-page link to a foreign site (in a message from the agent, say) leaves the
         // shell: the tab never shows another origin with the bridge attached.
-        const routeNavigation = (trigger: 'redirect' | 'click') => (event: { preventDefault(): void }, url: string): void => {
+        const routeNavigation = (trigger: 'redirect' | 'click') => (event: { preventDefault(): void; isMainFrame?: boolean }, url: string): void => {
+            // Only the main frame is routed; a subframe redirect is never opened as a tab or in the system browser.
+            if (event.isMainFrame === false) {
+                if (!allowsSubframeNavigation(url)) event.preventDefault();
+                return;
+            }
             const route = routeOf(trigger, url);
             if (route === 'stay') return;
             event.preventDefault();
@@ -473,9 +480,9 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             event.preventDefault();
             callback('');
         });
-        // A subframe may not navigate off-origin either; it is blocked, never handed to the system.
+        // A subframe (the Preview panel's iframe) loads any web page, since it never gets the bridge; other schemes are blocked, never handed to the system.
         view.webContents.on('will-frame-navigate', (event) => {
-            if (event.isMainFrame || event.url.startsWith('about:') || routeOf('redirect', event.url) === 'stay') return;
+            if (event.isMainFrame || allowsSubframeNavigation(event.url)) return;
             event.preventDefault();
         });
 
@@ -607,6 +614,13 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         if (direction === 'forward' && history?.canGoForward()) history.goForward();
     }
 
+    function toggleDevTools(): void {
+        const contents = activeView()?.webContents;
+        if (contents === undefined) return;
+        if (contents.isDevToolsOpened()) contents.closeDevTools();
+        else contents.openDevTools({ mode: 'detach' });
+    }
+
     ipcMain.on('tabs:back', () => navigateActiveTab('back'));
     ipcMain.on('tabs:forward', () => navigateActiveTab('forward'));
 
@@ -693,6 +707,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             if (activeId !== null) views.get(activeId)?.webContents.reload();
         },
         navigateActiveTab,
+        toggleDevTools,
         announceUpdateReady,
         announceUpdateStaged,
         restartToUpdate: () => restartToUpdateIfAllowed(true),
