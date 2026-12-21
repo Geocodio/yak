@@ -92,6 +92,7 @@ use Illuminate\Support\Str;
  * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
  * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
+ * @property CarbonImmutable|null $reopened_by_reply_at a reply opened the merged thread again; it closes again after a quiet day
  * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_comment_at
  * @property int $last_note_number
@@ -213,6 +214,7 @@ class Thread extends Model
             'last_activity_at' => 'immutable_datetime',
             'last_pull_request_event_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
+            'reopened_by_reply_at' => 'immutable_datetime',
             'shared_work_started_at' => 'immutable_datetime',
             'first_comment_at' => 'immutable_datetime',
             'first_teleported_at' => 'immutable_datetime',
