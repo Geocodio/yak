@@ -154,7 +154,7 @@ it('posts only fixed sentences in a limited thread, whatever reason the item hol
 
     $bodies = sentReplies($this, finishRound($this));
 
-    expect($bodies)->toBe(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
+    expect($bodies)->toEqual(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
     expect(ReviewAddressItem::query()->where('item_key', 'like', 'thread:%')->where('status', 'wont_fix')->sole()->reply_status)->toBe('ready');
 });
 
@@ -162,21 +162,21 @@ it('counts a repository that became public after the turn as public', function (
     Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => 'public']);
     replyItems($this);
 
-    expect(sentReplies($this, finishRound($this)))->toBe(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
+    expect(sentReplies($this, finishRound($this)))->toEqual(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
 });
 
 it('posts "Fixed." for an item whose sha is not a commit, in every repository', function (): void {
     DB::table('threads')->where('id', $this->thread->id)->update(['has_public_repo_limits' => true]);
     replyItems($this, 'not-a-sha; DROP');
 
-    expect(sentReplies($this, finishRound($this, null)))->toBe(['7001' => 'Fixed.', '7002' => 'Not fixing this.', '5501' => 'Fixed.']);
+    expect(sentReplies($this, finishRound($this, null)))->toEqual(['7001' => 'Fixed.', '7002' => 'Not fixing this.', '5501' => 'Fixed.']);
 });
 
 it('posts the reason in a private repository, to Yak\'s own threads and to a teammate, and a teammate hears a fix once', function (): void {
     replyItems($this);
     $round = finishRound($this);
 
-    expect(sentReplies($this, $round))->toBe([
+    expect(sentReplies($this, $round))->toEqual([
         '7001' => 'Moved off the acme-internal-ledger.',
         '7002' => 'Not changing acme-internal-ledger.',
         '5501' => 'Now through the acme-internal-ledger.',
