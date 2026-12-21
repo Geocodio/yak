@@ -72,6 +72,11 @@ class AutomationStepGate
 
             if ($step instanceof ScriptStep) {
                 $script = $step->result;
+
+                // Exit 78 stops the run, whatever the other steps found: the script has the last word on whether to go on.
+                if ($script?->exitCode === ScriptStep::NOTHING_TO_DO) {
+                    return new StepGateResult(false, null, (string) end($said), script: $script);
+                }
             }
 
             array_push($items, ...$found);

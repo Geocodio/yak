@@ -16,7 +16,10 @@ use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Steps\CiTimingStep;
+use App\Services\Automations\Steps\CodeStep;
 use App\Services\Automations\Steps\ScriptStep;
+use App\Services\Automations\Steps\WorkItem;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -95,6 +98,19 @@ it('skips the run when the script exits 78, with its last line as the headline',
         ->and($run->headline)->toBe('Nothing is older than a week.')
         ->and($run->thread_id)->toBeNull()
         ->and($run->script_exit_code)->toBe(78);
+});
+
+it('skips the run on exit 78 even when another step on the card found work', function (): void {
+    fakeScriptStepSandbox(ScriptStep::NOTHING_TO_DO, "Not this week.\n");
+    $other = Mockery::mock(CodeStep::class);
+    $other->shouldReceive('defaults')->andReturn([]);
+    $other->shouldReceive('items')->andReturn([new WorkItem('job', 'A slow job', null)]);
+    app()->instance(CiTimingStep::class, $other);
+    $this->automation->update(['steps' => [['step' => 'ci_timing'], ...$this->automation->steps]]);
+
+    $result = app(AutomationStepGate::class)->run($this->automation->refresh(), 'acme/app', false);
+
+    expect($result->shouldRun)->toBeFalse()->and($result->hasFailed)->toBeFalse()->and($result->say)->toBe('Not this week.');
 });
 
 it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
