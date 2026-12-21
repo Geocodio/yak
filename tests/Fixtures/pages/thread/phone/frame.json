@@ -547,6 +547,10 @@
             "title": "Add team invites"
         },
         "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [],
         "researchReport": null,
         "request": {

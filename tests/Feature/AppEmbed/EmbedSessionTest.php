@@ -1,20 +1,32 @@
 <?php
 
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\ThreadShareMode;
 use App\Models\Artifact;
+use App\Models\ClaudeAccount;
 use App\Models\Device;
+use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
+use App\Models\ThreadAllowance;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadSharing;
 use App\Support\AppEmbedRoutes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 /**
  * @return array{user: User, device: Device, thread: Thread, session: array<string, mixed>}
@@ -141,6 +153,28 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
+
+it('lets a phone answer a held step, take an allowance back and settle a settings change', function () {
+    Http::fake();
+    Queue::fake();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'kill');
+    app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet', null));
+    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
+    $user->forceFill(['github_id' => 901])->save();
+    $repository = Repository::query()->where('slug', $thread->repo)->first() ?? Repository::factory()->create(['slug' => $thread->repo]);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $user), 'write');
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $user->id]);
+    $content = '{"permissions":{"allow":["Bash(curl:*)"]}}';
+    $thread->forceFill(['settings_baseline' => ['project' => 'absent'], 'settings_changed_at' => now(), 'settings_stop' => ['file' => '/workspace/.claude/settings.json', 'content' => $content, 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => null, 'threadId' => $thread->id, 'at' => now()->toIso8601String(), 'inspection' => null]])->save();
+    actingAsEmbed($session);
+
+    $this->postJson("/threads/{$thread->public_id}/holds/{$hold->public_id}/answer", ['hold_ids' => [$hold->public_id], 'answer' => 'dont_allow'])->assertSuccessful();
+    $this->deleteJson("/threads/{$thread->public_id}/allowances/{$allowance->getRouteKey()}")->assertNoContent();
+    $this->postJson("/threads/{$thread->public_id}/settings/accept", ['hash' => hash('sha256', $content)])->assertSuccessful();
+    $this->postJson("/threads/{$thread->public_id}/settings/reset")->assertRedirect();
+});
 
 it('serves the walkthrough videos, screenshots and thumbnails of a thread to an embed session', function () {
     Storage::fake('artifacts');

@@ -74,8 +74,8 @@ final class ThreadQueuedMessagesData
     private static function row(PendingSteeringMessage $message, bool $canChange, User $viewer, ?array $author, ?int $position): array
     {
         // Yak's own text shows as one line and cannot be changed. A run of an automation can be dropped, a report from sub-threads not.
-        $canRemove = $canChange && ! $message->isStackReport();
-        $canChange = $canChange && ! $message->isWrittenInAPersonsName();
+        $canRemove = $canChange && ! $message->isStackReport() && ! $message->takesAllowanceBack();
+        $canChange = $canChange && ! $message->isWrittenInAPersonsName() && $message->held_job === null;
 
         return [
             'id' => $message->id,

@@ -160,6 +160,12 @@ class StreamEventHandler
             $this->logMemoryPressure($event);
         }
 
+        if (($event['event'] ?? null) === 'auto_mode_unavailable') {
+            TaskLogger::warning($this->task, ($event['blocked'] ?? false) === true
+                ? 'The turn stopped: ' . self::autoModeOffCause($event) . '.'
+                : 'Auto mode is off for this session: ' . self::autoModeOffCause($event) . '.');
+        }
+
         if (($event['event'] ?? null) === 'swept' && is_array($event['commands'] ?? null)) {
             $commands = implode(', ', array_filter($event['commands'], 'is_string'));
             TaskLogger::info($this->task, 'Stopped leftover processes after the final answer: ' . SecretRedactor::redact($commands));
@@ -169,6 +175,45 @@ class StreamEventHandler
             $descriptions = array_filter(array_map(fn (mixed $task): ?string => is_array($task) && is_string($task['description'] ?? null) ? $task['description'] : null, $event['tasks']));
             TaskLogger::info($this->task, 'Stopped commands left running after the final answer: ' . SecretRedactor::redact(implode(', ', $descriptions)));
         }
+    }
+
+    /**
+     * Why a session runs without auto mode, from an `auto_mode_unavailable` runner line.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public static function autoModeOffCause(array $event): string
+    {
+        if (($event['reason'] ?? null) === 'repository_settings') {
+            $setting = self::autoModeOffSetting($event);
+
+            if (($event['settingsChanged'] ?? false) === true) {
+                return 'the Claude settings changed' . ($setting !== null ? " ({$setting})" : '');
+            }
+
+            return 'the repository settings turn it off' . ($setting !== null ? " ({$setting})" : '');
+        }
+
+        return 'the session runs in ' . (is_string($event['permissionMode'] ?? null) ? $event['permissionMode'] : 'another') . ' mode';
+    }
+
+    /**
+     * The repository setting that turns auto mode off, as `.claude/<file>: <setting>`, from an `auto_mode_unavailable`
+     * runner line; null when the line names none.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public static function autoModeOffSetting(array $event): ?string
+    {
+        $setting = is_string($event['setting'] ?? null) && $event['setting'] !== '' ? $event['setting'] : null;
+
+        if (! is_string($event['file'] ?? null)) {
+            return $setting === null ? null : "Settings {$setting}";
+        }
+
+        $file = '.claude/' . basename($event['file']);
+
+        return $setting === null ? $file : "{$file}: {$setting}";
     }
 
     /**

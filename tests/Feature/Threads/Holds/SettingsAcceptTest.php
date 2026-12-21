@@ -1,0 +1,369 @@
+<?php
+
+use App\Enums\RunnerState;
+use App\Enums\ThreadKind;
+use App\Http\Controllers\Threads\ThreadSettingsAcceptController;
+use App\Http\Resources\SettingsStopData;
+use App\Jobs\Threads\AcceptThreadSettingsJob;
+use App\Jobs\Threads\InspectSettingsStopJob;
+use App\Jobs\Threads\RefreshHoldAnswerersJob;
+use App\Models\ActionRun;
+use App\Models\Repository;
+use App\Models\StepHold;
+use App\Models\TaskLog;
+use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\Holds\SettingsStopInspector;
+use App\Services\Threads\ThreadDriver;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
+
+const MAIN_SETTINGS = '{"permissions":{"allow":["Read"]}}';
+const CURL_SETTINGS = '{"permissions":{"allow":["Read","Bash(curl:*)"]}}';
+
+function settingsStop(array $overrides = []): array
+{
+    return ['file' => '/workspace/.claude/settings.json', 'content' => CURL_SETTINGS, 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => 'toolu_settings', 'threadId' => 0, 'at' => '2026-12-21T09:41:00+00:00', 'inspection' => null, ...$overrides];
+}
+
+beforeEach(function () {
+    $this->repository = Repository::factory()->create(['slug' => 'acme/storefront', 'github_full_name' => 'acme/storefront', 'default_branch' => 'main']);
+    $this->dana = User::factory()->create(['name' => 'Dana Scully', 'github_id' => 701]);
+    $this->reader = User::factory()->create(['name' => 'Sam Reader', 'github_id' => 702]);
+    $this->thread = Thread::factory()->create([
+        'repo' => 'acme/storefront', 'owner_user_id' => $this->dana->id, 'branch' => 'yak/fix-cart',
+        'sandbox_container' => 'yak-thread-1', 'sandbox_state' => 'running', 'runner_state' => RunnerState::Idle,
+        'settings_changed_at' => now(), 'settings_baseline' => ['project' => hash('sha256', MAIN_SETTINGS)], 'settings_baseline_content' => MAIN_SETTINGS,
+        'settings_stop' => settingsStop(),
+    ]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'write');
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->reader), 'read');
+});
+
+/** GitHub with the default branch's file and, for the thread's branch, its own file or none (404). */
+function settingsAcceptGitHub(?string $main = MAIN_SETTINGS, ?string $branch = null, int $branchStatus = 200, string $pullRequestTitle = 'Allow CI tools', ?string $mergeBase = MAIN_SETTINGS): void
+{
+    configureFakeGitHubApp();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/storefront/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => $branch === null && $branchStatus === 200 ? Http::response(['message' => 'Branch not found'], 404) : Http::response(['commit' => ['sha' => str_repeat('b', 40)]], $branchStatus),
+        'api.github.com/repos/acme/storefront/commits/*/pulls' => Http::response([['number' => 412, 'title' => $pullRequestTitle, 'html_url' => 'https://github.com/acme/storefront/pull/412', 'merged_at' => '2026-12-21T10:02:00Z']]),
+        'api.github.com/repos/acme/storefront/commits*' => Http::response([['sha' => str_repeat('c', 40), 'commit' => ['message' => "Allow curl in CI\n\nDetails", 'author' => ['name' => 'Dana', 'date' => '2026-12-21T09:40:00Z']]]]),
+        'api.github.com/repos/acme/storefront/compare/*' => Http::response(['status' => 'diverged', 'merge_base_commit' => ['sha' => str_repeat('d', 40)]]),
+        'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($main, $branch, $mergeBase) {
+            $content = match (true) {
+                str_contains($request->url(), str_repeat('a', 40)) => $main,
+                str_contains($request->url(), str_repeat('d', 40)) => $mergeBase,
+                default => $branch,
+            };
+
+            return $content === null ? Http::response(['message' => 'Not Found'], 404) : Http::response($content);
+        },
+    ]);
+}
+
+function runSettingsAccept(Thread $thread, User $by, ?string $hash = null): ActionRun
+{
+    $run = ActionRuns::start($thread, ThreadSettingsAcceptController::KIND, $by);
+    (new AcceptThreadSettingsJob($run->id, $thread->id, $by->id, $hash ?? hash('sha256', CURL_SETTINGS)))->handle();
+
+    return $run->refresh();
+}
+
+it('keeps what the settings check saw on the stop and queues the look at GitHub', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'changed during the session', 'blocked' => true, 'settingsChanged' => true, 'content' => CURL_SETTINGS, 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => 'toolu_edit']));
+
+    expect($thread->fresh()->settings_stop)->toMatchArray(['file' => '/workspace/.claude/settings.json', 'content' => CURL_SETTINGS, 'isTooLarge' => false, 'toolUseId' => 'toolu_edit', 'threadId' => $thread->id]);
+    Queue::assertPushed(InspectSettingsStopJob::class, fn (InspectSettingsStopJob $job): bool => $job->ownerThreadId === $thread->id);
+});
+
+it('shows the change, the step and who may answer on the stop card', function () {
+    Http::preventStrayRequests();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.variant', 'self')
+        ->where('settingsStop.file', '.claude/settings.json')
+        ->where('settingsStop.changedByStep', ['toolUseId' => 'toolu_settings', 'isInOtherThread' => true, 'label' => null])
+        ->where('settingsStop.diff', [['type' => 'remove', 'text' => MAIN_SETTINGS], ['type' => 'add', 'text' => CURL_SETTINGS]])
+        ->where('settingsStop.addedAllowRules', ['Bash(curl:*)'])
+        ->where('settingsStop.changesMoreThanAllowRules', false)
+        ->where('settingsStop.contentHash', hash('sha256', CURL_SETTINGS))
+        ->where('settingsStop.canAccept', true)
+        ->where('settingsStop.canReset', true)
+        ->where('settingsStop.answerers.0.firstName', 'Dana'));
+    $this->actingAs($this->reader)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.canReset', false));
+});
+
+it('refuses to accept a change that turns auto mode off or is too large or unreadable', function (array $stop, string $reason) {
+    $this->thread->forceFill(['settings_stop' => settingsStop($stop)])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.acceptBlockedReason', $reason)
+        ->where('settingsStop.canReset', true));
+
+    Queue::fake();
+    $hash = SettingsBaseline::stopHash($this->thread->settings_stop);
+    $this->postJson(route('threads.settings.accept', $this->thread), ['hash' => $hash ?? 'absent'])->assertStatus($hash === null ? 409 : 422);
+    Queue::assertNothingPushed();
+})->with([
+    'disableAutoMode' => [['content' => '{"disableAutoMode":"disable"}'], 'turns_auto_mode_off'],
+    'default mode' => [['content' => '{"permissions":{"defaultMode":"bypassPermissions"}}'], 'turns_auto_mode_off'],
+    'unreadable' => [['content' => '{'], 'unreadable'],
+    'not an object' => [['content' => '[]'], 'unreadable'],
+    'two byte order marks' => [['content' => "\u{FEFF}\u{FEFF}" . CURL_SETTINGS], 'unreadable'],
+    'content nobody could read' => [['content' => null], 'unreadable'],
+    'too large' => [['content' => null, 'isTooLarge' => true], 'too_large'],
+    'hooks off' => [['content' => '{"disableAllHooks":true}'], 'turns_hooks_off'],
+    'put back' => [['content' => MAIN_SETTINGS], 'put_back'],
+    'managed settings' => [['file' => '/etc/claude-code/managed-settings.json', 'content' => '{}'], 'other_file'],
+    'another file' => [['file' => '/workspace/.claude/settings.local.json'], 'other_file'],
+]);
+
+it('names the commit of a branch that changes the settings, and the pull request that changed them on main', function () {
+    settingsAcceptGitHub(branch: CURL_SETTINGS);
+    (new InspectSettingsStopJob($this->thread->id))->handle(app(SettingsStopInspector::class));
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.variant', 'branch')
+        ->where('settingsStop.changedInCommit', ['sha' => str_repeat('c', 40), 'message' => 'Allow curl in CI', 'branch' => 'yak/fix-cart', 'url' => 'https://github.com/acme/storefront/commit/' . str_repeat('c', 40)])
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.acceptBlockedReason', 'branch_commit')
+        ->where('settingsStop.canReset', false)
+        ->where('settingsStop.resetBlockedReason', 'branch_commit'));
+});
+
+it('says the settings changed on main when the checkout holds what main holds now', function () {
+    settingsAcceptGitHub(main: CURL_SETTINGS);
+    (new InspectSettingsStopJob($this->thread->id))->handle(app(SettingsStopInspector::class));
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.variant', 'main')
+        ->where('settingsStop.mainChangedIn', ['prNumber' => 412, 'title' => 'Allow CI tools', 'mergedAt' => '2026-12-21T10:02:00Z'])
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.acceptBlockedReason', 'main_changed')
+        ->where('settingsStop.canReset', true));
+});
+
+it('queues the acceptance of the change the person saw, without asking GitHub in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+
+    $this->actingAs($this->dana)->postJson(route('threads.settings.accept', $this->thread), ['hash' => hash('sha256', CURL_SETTINGS)])->assertStatus(202);
+
+    Queue::assertPushed(AcceptThreadSettingsJob::class);
+    expect(ActionRun::query()->where('kind', 'settings.accept')->sole()->status)->toBe('pending');
+});
+
+it('answers 409 when the change is not the one the person saw, and 403 to a person who may not answer', function () {
+    Queue::fake();
+
+    $this->actingAs($this->dana)->postJson(route('threads.settings.accept', $this->thread), ['hash' => hash('sha256', MAIN_SETTINGS)])->assertStatus(409);
+    $this->actingAs($this->reader)->postJson(route('threads.settings.accept', $this->thread), ['hash' => hash('sha256', CURL_SETTINGS)])->assertForbidden();
+
+    Queue::assertNothingPushed();
+});
+
+it('lets the thread go on with the accepted change in the same session', function () {
+    settingsAcceptGitHub();
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/storefront']);
+    $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
+
+    $run = runSettingsAccept($this->thread, $this->dana);
+    $thread = $this->thread->fresh();
+
+    expect($run->status)->toBe('done')
+        ->and($thread->settings_changed_at)->toBeNull()
+        ->and($thread->settings_stop)->toBeNull()
+        ->and($thread->settings_accepted)->toBe(['project' => hash('sha256', CURL_SETTINGS), 'content' => CURL_SETTINGS])
+        ->and($thread->settings_baseline)->toBe(['project' => hash('sha256', MAIN_SETTINGS)])
+        ->and($thread->fresh_session_pending)->toBeFalse()
+        ->and($hold->refresh()->answer)->toBeNull()
+        ->and(SettingsBaseline::forStart($thread, '/workspace', ['user', 'project', 'local'])['/workspace/.claude/settings.json'])->toBe(hash('sha256', CURL_SETTINGS))
+        ->and(collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->pluck('type')->all())->toBe(['kill'])
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload)->toMatchArray(['kind' => 'settings.accepted', 'text' => 'Bash(curl:*)'])
+        ->and(TaskLog::query()->where('yak_task_id', $task->id)->pluck('message'))->toContain('Settings change accepted by Dana Scully');
+});
+
+it('accepts nothing when the change is another one, turns auto mode off, is committed on the branch, or GitHub does not answer', function (Closure $prepare, string $message) {
+    $prepare($this);
+
+    $run = runSettingsAccept($this->thread, $this->dana, hash: hash('sha256', $this->thread->fresh()->settings_stop['content']));
+
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toBe($message)
+        ->and($this->thread->fresh()->settings_accepted)->toBeNull()
+        ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull()
+        ->and($this->thread->fresh()->settings_stop)->not->toBeNull();
+})->with([
+    'turns auto mode off' => [fn ($test) => $test->thread->forceFill(['settings_stop' => settingsStop(['content' => '{"disableAutoMode":true}'])])->save(), 'This change turns auto mode off, so it cannot be accepted.'],
+    'unreadable' => [fn ($test) => $test->thread->forceFill(['settings_stop' => settingsStop(['content' => '{'])])->save(), 'The settings file cannot be read, so the change cannot be accepted.'],
+    'baseline without its content' => [fn ($test) => $test->thread->forceFill(['settings_baseline_content' => null])->save(), 'Yak cannot show what changed, so it cannot be accepted.'],
+    'baseline with other content' => [fn ($test) => $test->thread->forceFill(['settings_baseline_content' => CURL_SETTINGS])->save(), 'Yak cannot show what changed, so it cannot be accepted.'],
+    'committed on the branch' => [fn () => settingsAcceptGitHub(branch: CURL_SETTINGS), 'This branch commits a change to .claude/settings.json, so it cannot be accepted.'],
+    'GitHub does not answer' => [fn () => settingsAcceptGitHub(branch: CURL_SETTINGS, branchStatus: 502), 'Couldn’t check the branch on GitHub. Nothing was changed.'],
+]);
+
+it('refuses a change that is no longer the one the person saw, in the job too', function () {
+    $run = runSettingsAccept($this->thread, $this->dana, hash('sha256', MAIN_SETTINGS));
+
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toBe('The settings changed again. Check the new change.')
+        ->and($this->thread->fresh()->settings_accepted)->toBeNull();
+});
+
+it('sends a sub-thread in its parent sandbox to the parent to accept, and lets it go on once the parent accepted', function () {
+    settingsAcceptGitHub();
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/storefront', 'owner_user_id' => $this->dana->id, 'sandbox_container' => $this->thread->sandbox_container, 'settings_changed_at' => now()]);
+    expect($child->sharesParentSandbox())->toBeTrue();
+
+    $this->actingAs($this->dana)->postJson(route('threads.settings.accept', $child), ['hash' => hash('sha256', CURL_SETTINGS)])->assertForbidden();
+    $this->actingAs($this->dana)->get(route('threads.show', $child))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.ownerThread.url', route('threads.show', $this->thread)));
+
+    runSettingsAccept($this->thread, $this->dana);
+
+    expect($child->fresh()->settings_changed_at)->toBeNull();
+});
+
+it('offers and takes no acceptance of a file nobody could read', function () {
+    Queue::fake();
+    $this->thread->forceFill(['settings_stop' => settingsStop(['content' => null])])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.canAccept', false)->where('settingsStop.contentHash', null));
+    $this->actingAs($this->dana)->postJson(route('threads.settings.accept', $this->thread), ['hash' => 'absent'])->assertStatus(409);
+
+    Queue::assertNothingPushed();
+});
+
+it('says when a change holds more than allow rules', function () {
+    expect(SettingsBaseline::changesMoreThanAllowRules(MAIN_SETTINGS, CURL_SETTINGS))->toBeFalse()
+        ->and(SettingsBaseline::changesMoreThanAllowRules(null, CURL_SETTINGS))->toBeFalse()
+        ->and(SettingsBaseline::changesMoreThanAllowRules(MAIN_SETTINGS, '{"permissions":{"allow":["Read"]},"hooks":{"Stop":[{"hooks":[]}]}}'))->toBeTrue();
+});
+
+it('names the rule and the hook of a file that starts with a byte order mark, as the runner reads it', function () {
+    $content = "\u{FEFF}" . '{"permissions":{"allow":["Read","Bash(curl:*)"]},"hooks":{"Stop":[{"hooks":[]}]}}';
+    $this->thread->forceFill(['settings_stop' => settingsStop(['content' => $content])])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.addedAllowRules', ['Bash(curl:*)'])
+        ->where('settingsStop.changesMoreThanAllowRules', true)
+        ->where('settingsStop.canAccept', true));
+
+    expect(SettingsBaseline::turnsAutoModeOff("\u{FEFF}" . '{"disableAutoMode":"disable"}', null))->toBeTrue();
+});
+
+it('counts every change that is no allow rule', function (string $from, string $to, bool $changesMore) {
+    expect(SettingsBaseline::changesMoreThanAllowRules($from, $to))->toBe($changesMore);
+})->with([
+    'an empty key' => ['{}', '{"hooks":{}}', true],
+    'values PHP compares as equal' => ['{"env":{"A":"1e1"}}', '{"env":{"A":"10"}}', true],
+    'an allow entry that is no rule' => ['{}', '{"permissions":{"allow":[{"tool":"Bash"}]}}', true],
+    'a deny rule taken away' => ['{"permissions":{"deny":["Bash"]}}', '{"permissions":{"allow":["Bash"]}}', true],
+    'unreadable' => ['{}', '{', true],
+    'keys in another order' => ['{"env":{"A":"1","B":"2"},"model":"opus"}', '{"model":"opus","env":{"B":"2","A":"1"}}', false],
+]);
+
+it('shows no diff and takes no acceptance while the baseline content is missing or is not the one compared', function (?string $content) {
+    Queue::fake();
+    $this->thread->forceFill(['settings_baseline_content' => $content])->save();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.diff', null)
+        ->where('settingsStop.addedAllowRules', [])
+        ->where('settingsStop.canAccept', false)
+        ->where('settingsStop.acceptBlockedReason', 'baseline_unknown')
+        ->where('settingsStop.canReset', true));
+    $this->postJson(route('threads.settings.accept', $this->thread), ['hash' => hash('sha256', CURL_SETTINGS)])->assertStatus(422);
+
+    Queue::assertNothingPushed();
+})->with(['missing' => [null], 'other content' => [CURL_SETTINGS]]);
+
+it('accepts on a branch that is only behind the default branch, and not on one that also commits a change', function (string $branch, string $status) {
+    settingsAcceptGitHub(main: '{"env":{"A":"new"}}', branch: $branch);
+
+    expect(runSettingsAccept($this->thread, $this->dana)->status)->toBe($status)
+        ->and($this->thread->fresh()->settings_changed_at === null)->toBe($status === 'done');
+})->with([
+    'only behind' => [MAIN_SETTINGS, 'done'],
+    'behind and changed' => ['{"permissions":{}}', 'failed'],
+]);
+
+it('takes no acceptance of main merged into the checkout of a branch that is behind, and offers the reset', function () {
+    settingsAcceptGitHub(main: CURL_SETTINGS, branch: MAIN_SETTINGS);
+    (new InspectSettingsStopJob($this->thread->id))->handle(app(SettingsStopInspector::class));
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.variant', 'main')->where('settingsStop.canAccept', false)->where('settingsStop.canReset', true));
+});
+
+it('says nobody changed the file when the checkout differed at the start', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+    $thread->forceFill(['repo' => $this->repository->slug])->save();
+    $line = ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'differs from the default branch', 'blocked' => true, 'settingsChanged' => true, 'content' => CURL_SETTINGS, 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => null];
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, $line));
+
+    expect($thread->fresh()->settings_stop['isChangedInSession'])->toBeFalse();
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $thread->id);
+});
+
+it('names the step of a sub-thread in the same sandbox on the card of its parent', function () {
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/storefront', 'sandbox_container' => 'yak-thread-1']);
+    ThreadEvent::query()->create(['thread_id' => $child->id, 'sequence' => 1, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'tool_use', 'id' => 'toolu_edit', 'name' => 'Edit', 'input' => ['file_path' => '/workspace/.claude/settings.json']]]], 'created_at' => now()]);
+    $this->thread->forceFill(['settings_stop' => null])->save();
+
+    SettingsBaseline::recordStop($child->refresh(), ['file' => '/workspace/.claude/settings.json', 'content' => CURL_SETTINGS, 'toolUseId' => 'toolu_edit', 'setting' => 'changed during the session']);
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.changedByStep', ['toolUseId' => 'toolu_edit', 'isInOtherThread' => true, 'label' => 'Edit .claude/settings.json']));
+});
+
+it('starts a sub-thread in the sandbox of a parent with an accepted change on either file', function () {
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/storefront', 'sandbox_container' => 'yak-thread-1']);
+    $this->thread->forceFill(['settings_accepted' => ['project' => hash('sha256', CURL_SETTINGS), 'content' => CURL_SETTINGS]])->save();
+    $sources = ['user', 'project', 'local'];
+
+    expect(SettingsBaseline::forStart($child->refresh(), '/workspace/child', $sources)['/workspace/child/.claude/settings.json'])->toBe([hash('sha256', MAIN_SETTINGS), hash('sha256', CURL_SETTINGS)])
+        ->and(SettingsBaseline::forStart($this->thread->refresh(), '/workspace', $sources)['/workspace/.claude/settings.json'])->toBe(hash('sha256', CURL_SETTINGS))
+        ->and(SettingsBaseline::forStart($child, '/workspace/child', ['user']))->toMatchArray(['/etc/claude-code/managed-settings.json' => 'absent', '/etc/claude-code/managed-settings.d' => 'absent']);
+});
+
+it('accepts a change that keeps the default mode of the default branch, and no change of it', function () {
+    $main = '{"permissions":{"defaultMode":"acceptEdits"}}';
+
+    expect(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"acceptEdits","allow":["Bash(curl:*)"]}}', $main))->toBeFalse()
+        ->and(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"bypassPermissions"}}', $main))->toBeTrue()
+        ->and(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"acceptEdits","disableAutoMode":"disable"}}', $main))->toBeTrue();
+});
+
+it('takes no acceptance of a file whose content Yak redacted, which nobody can read in full', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+    $thread->forceFill(['repo' => 'acme/storefront', 'settings_baseline' => ['project' => hash('sha256', MAIN_SETTINGS)], 'settings_baseline_content' => MAIN_SETTINGS])->save();
+    $content = json_encode(['env' => ['GITHUB_TOKEN' => 'ghp_' . str_repeat('a1B2', 9)]]);
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'changed during the session', 'blocked' => true, 'settingsChanged' => true, 'content' => $content, 'isAbsent' => false, 'isTooLarge' => false]));
+
+    expect($thread->refresh()->settings_stop['content'])->not->toBe($content)
+        ->and(SettingsBaseline::acceptBlockedReason($thread))->toBe('baseline_unknown')
+        ->and(SettingsStopData::for($thread, $this->dana))->diff->toBeNull()->canAccept->toBeFalse();
+});

@@ -14,6 +14,7 @@ use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Settings\WritingStyles;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use Illuminate\Support\Facades\DB;
 
@@ -26,10 +27,14 @@ class ThreadCommands
 {
     private const SANDBOX_USER_ID = 1001;
 
-    private const WORKING_DIRECTORY = '/workspace';
+    public const WORKING_DIRECTORY = '/workspace';
 
-    /** Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of `update_steps`. */
-    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'];
+    /**
+     * Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of
+     * `update_steps`. The plan mode tools always reach the permission callback, which no classifier re-judges, so in auto
+     * mode they could only be held; Yak plans through its own tools.
+     */
+    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'];
 
     public function __construct(
         private readonly BrokerStreams $streams,
@@ -76,6 +81,14 @@ class ThreadCommands
         $plugins = $this->pluginPaths($thread);
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
+        $settingSources = $this->settingSourcesFor($thread);
+        // A fresh session runs on the default branch's settings again: a change accepted for the last session ends with it.
+        // One accepted before the first session started is for the session that starts now.
+        if ($resumeSessionId === null && $thread->fresh_session_pending && $thread->settings_accepted !== null && SettingsBaseline::owner($thread)->id === $thread->id) {
+            $thread->forceFill(['settings_accepted' => null])->save();
+        }
+
+        $settingsBaseline = SettingsBaseline::forStart($thread, $workingDirectory, $settingSources);
 
         $this->send($thread, [
             'type' => 'start_runner',
@@ -83,17 +96,24 @@ class ThreadCommands
             'uid' => self::SANDBOX_USER_ID,
             'cwd' => $workingDirectory,
             'start' => [
-                'type' => 'start',
+                // Only a runner that holds steps and checks the settings knows this start line; an older one refuses it and exits.
+                'type' => 'start_auto',
                 'model' => $thread->model === null ? null : $this->models->resolve($thread->model),
                 'effort' => $this->supportedEffort($thread->model, $thread->effort),
                 'appendSystemPrompt' => $appendSystemPrompt,
-                'permissionMode' => 'bypassPermissions',
+                'permissionMode' => 'auto',
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
-                'connections' => $thread->hasPublicRepoLimits() ? [] : $connections,
+                // Already gated: a public-repo thread gets connections only while its turn meets the three conditions.
+                'connections' => $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
-                'settingSources' => $this->settingSourcesFor($thread),
+                'settingSources' => $settingSources,
+                // The settings files as Yak knows them from outside the sandbox; a file that differs, now or once before, stops the session.
+                'settingsBaseline' => $settingsBaseline === null ? null : (object) $settingsBaseline,
+                'settingsChanged' => SettingsBaseline::changedOnce($thread),
+                // The skills, commands and agents of the default branch: any other one may not start with tools or hooks it grants itself.
+                'trustedSkills' => SettingsBaseline::trustedSkills($thread),
                 // The writing style of the person who started the thread, like their AGENTS.md.
                 'outputStyle' => app(WritingStyles::class)->forThread($thread),
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),
@@ -109,6 +129,8 @@ class ThreadCommands
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),
+                // Only a model known to lack auto mode may run its steps without the safety check; anything else stays held.
+                'allowStepsWithoutAutoMode' => ! $this->models->supportsAutoMode($thread->model),
                 'forwardNestedSubagentToolCalls' => (bool) config('yak.threads.subagents_forward_nested'),
             ],
         ]);

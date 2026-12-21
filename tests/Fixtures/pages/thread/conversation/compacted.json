@@ -395,6 +395,10 @@
             "opus": "Opus 5.5"
         },
         "stackParent": null,
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "holds": [],
         "question": null,
         "milestones": [
             {
@@ -599,7 +603,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

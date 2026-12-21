@@ -558,3 +558,14 @@ it('fixes findings that came back when a person presses Try again on the bar', f
 
     expect(($this->loop)()->advance($this->url))->toBe('fix');
 });
+
+it('lifts a stop for a turn a person spoke for, not for one that Claude wrote in their name', function (?string $source, bool $isLifted): void {
+    ($this->row)()->update(['review_stopped_for' => 'conflict']);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => 'sent', 'text' => 'Rename it', 'author_user_id' => $this->jane->id, 'source' => $source]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => '', 'author_user_id' => $this->jane->id, 'source' => 'thread']);
+
+    ($this->loop)()->afterTurn($this->thread->refresh(), $run);
+
+    expect(($this->row)()->review_acted_at !== null)->toBe($isLifted);
+})->with([['thread', true], ['slack', true], ['agent', false], ['stack', false]]);

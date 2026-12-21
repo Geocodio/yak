@@ -482,6 +482,10 @@
         },
         "stackParent": null,
         "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -1544,7 +1548,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "f5280eb752be18e3ee3b48a70b1d37de",
+    "version": "2fa680578e2e5fcd0c5773e1a147ae92",
     "sharedProps": [
         "errors",
         "userActionRuns",

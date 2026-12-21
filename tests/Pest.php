@@ -359,6 +359,28 @@ function gitHubTokenFake(): array
 }
 
 /**
+ * GitHub answers for the settings baseline a thread's first turn fetches: a branch head and no settings file.
+ */
+function fakeSettingsBaselineGitHub(): void
+{
+    configureFakeGitHubApp();
+    Http::fake([...gitHubTokenFake(), ...settingsBaselineGitHubFakes()]);
+}
+
+/**
+ * The same answers, to put ahead of a catch-all stub of a test's own fake.
+ *
+ * @return array<string, mixed>
+ */
+function settingsBaselineGitHubFakes(): array
+{
+    return [
+        'api.github.com/repos/*/branches/*' => Http::response(['commit' => ['sha' => str_repeat('0', 40)]]),
+        'api.github.com/repos/*/contents/.claude/settings.json*' => Http::response(['message' => 'Not Found'], 404),
+    ];
+}
+
+/**
  * A two-area risk profile: both areas are high, the second matches no file in
  * the usual fake tree, and one question is open.
  */

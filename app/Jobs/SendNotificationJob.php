@@ -235,6 +235,7 @@ class SendNotificationJob implements ShouldQueue
 
         return match ($this->type) {
             NotificationType::Clarification => "Yak needs an answer: {$title}",
+            NotificationType::HeldStep => "Step held: {$title}",
             NotificationType::Reminder => "Still waiting for your answer: {$title}",
             NotificationType::Result => match (true) {
                 $isSetup => "Setup finished: {$repository}",

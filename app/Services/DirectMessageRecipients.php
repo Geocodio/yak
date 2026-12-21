@@ -26,6 +26,7 @@ class DirectMessageRecipients
 
     private const array PUSHING_TYPES = [
         NotificationType::Clarification,
+        NotificationType::HeldStep,
         NotificationType::Reminder,
         NotificationType::Result,
         NotificationType::Error,

@@ -87,7 +87,7 @@ class SendMessage extends YakTool
             return Response::text($waiting);
         }
 
-        $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort));
+        $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');
 
         return Response::text($result->notice ?? 'Sent.');

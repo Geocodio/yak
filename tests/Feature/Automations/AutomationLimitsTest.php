@@ -44,6 +44,7 @@ use Illuminate\Support\Str;
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
+    fakeSettingsBaselineGitHub();
     Queue::fake();
     Mail::fake();
     Repository::factory()->create(['slug' => 'acme/app']);

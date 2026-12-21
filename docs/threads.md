@@ -67,6 +67,7 @@ A thread moves to **Needs you** when something waits on you:
 | Blocked | The thread is waiting or stopped (a usage limit, no free sandbox, a failed rebuild) | Open the thread and read the card |
 | Your token stopped working | The Claude account was rejected or expired | Replace the secret (see [Claude accounts](claude-accounts.md)) |
 | Finished, not seen yet | A turn finished since you last opened the thread | Open it. The label clears |
+| Held step | Yak's safety check held a step and waits for an answer | Answer on the card (see [Held steps](#held-steps)) |
 | N sub-thread(s) need you | A sub-thread under this thread needs you | Open the parent and its stack |
 
 You can also get a push alert for these (see [Notifications](notifications.md)).
@@ -83,6 +84,31 @@ The first time you open a thread you see everything. When you come back, Yak fol
 | What went to a sub-thread and came back from it | One line each, for example "Website asks: ...". Briefs sent together share one line. See [Sub-threads](sub-threads.md) |
 
 While a turn runs, its steps are one line that shows the current step and a clock. Nothing that arrived after your last visit is folded. What people wrote, comments, decisions, answers to questions, failures and replies under 900 characters are never folded. A link to a message opens what holds it.
+
+### Held steps
+
+Yak runs Claude in auto mode. A safety check reviews each step and holds a risky one, for example a push or a public comment after reading untrusted text. A held step shows as a card in the thread, and the thread moves to **Needs you**. While a step is held, only answers to the card reach Yak.
+
+Anyone in the thread with write access to the repository can answer:
+
+- **Allow once** lets this step run. Yak is told "Go on".
+- **Allow similar steps in this thread** lets Yak run steps like this one for the rest of the thread. Yak drafts the scope in plain words and you can edit it.
+- **Don't allow** stops the step. Yak is told "Don't do that."
+
+A hold from the safety check itself offers only **Allow once** and **Don't allow**. If you type in the composer instead, that closes every open hold of the thread as replied. If a step was held after your page last updated, your message waits in the queue and closes nothing. If two people answer at once, the first answer wins.
+
+Allowed statements are listed under **Allowed in this thread**. Remove one and Yak is told it may no longer do that. They end when Yak starts a new Claude session in the thread. The thread then shows "New session" with the number of allowed statements that ended, and a similar step is held once more.
+
+### Changed Claude settings
+
+Claude may not change its own settings. When `.claude/settings.json` in the sandbox differs from the default branch, Yak stops the turn and shows a card with the change. Yak runs nothing in the thread until someone who can answer held steps picks one:
+
+- **Accept change** lets the same session go on with the changed file. It counts for this thread only, and nothing is committed. A later change stops Yak again, and a new Claude session goes back to the default branch's settings. A change that turns auto mode or hooks off, or that Yak can't read or compare with the default branch, can't be accepted. Neither can a file that was changed and put back, or any other settings file, such as Claude Code's managed settings.
+- **Reset settings** puts the file back as it is on the default branch, removes every other settings file, ends the held steps without allowing them, and starts a new Claude session.
+
+When the thread's branch commits the change, revert that commit or merge the change to the default branch first, then reset. A sub-thread that works in its parent's sandbox is reset from the parent thread.
+
+This check runs inside the sandbox, where Claude has root access. It holds only while auto mode holds.
 
 ### Questions
 

@@ -22,12 +22,32 @@ function NoConflictsRow({ base, at }: { base: string | null; at: string }) {
     );
 }
 
+/** A settings stop that a person ended: a result with who did it, on its own line. */
+function SettingsResolvedRow({ action, at }: { action: Action; at: string }) {
+    const isReset = action.kind === 'settings.reset';
+
+    return (
+        <div className="row-enter flex items-center gap-2 rounded-card border border-hair bg-panel px-3.5 py-2.5 text-[13px] text-body @min-[34rem]:ml-9" role="status" data-testid="settings-resolved">
+            <CircleCheck size={16} className="shrink-0 text-ok" aria-hidden />
+            <span className="min-w-0 flex-1 wrap-anywhere">
+                {isReset ? 'Settings reset' : 'Settings change accepted'} by {action.actor.firstName}
+                {isReset ? ' · fresh session' : action.text !== null && ` · ${action.text} allowed in this thread`}
+            </span>
+            <Timestamp at={at} className="shrink-0 text-[12px] text-muted" />
+        </div>
+    );
+}
+
 /** Who stopped Claude or changed the queue, as one quiet centred line. */
 export function ActionRow({ action, at }: { action: Action; at: string }) {
     const isHandover = action.kind === 'queue.started';
 
     if (action.kind === 'conflicts.none_left') {
         return <NoConflictsRow base={action.text} at={at} />;
+    }
+
+    if (action.kind === 'settings.reset' || action.kind === 'settings.accepted') {
+        return <SettingsResolvedRow action={action} at={at} />;
     }
 
     return (

@@ -9,6 +9,8 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -16,6 +18,8 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\ThreadCommands;
@@ -272,4 +276,18 @@ it('keeps a phone user\'s waiting message without a stored pause after a stop, a
     expect($next)->not->toBeNull()
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
         ->and(ThreadTurnMessage::query()->where('task_run_id', $next->id)->where('text', 'Then update the docs')->exists())->toBeTrue();
+});
+
+it('queues a message of the apps behind a held step, because it can be written before the step was held', function () {
+    [$thread, $user] = runningThreadForApp();
+    $repository = Repository::factory()->create();
+    $thread->forceFill(['repo' => $repository->slug])->save();
+    $user->forceFill(['github_id' => 901])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $user), 'write');
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    $this->post(appThreadPath($thread, '/messages'), ['message' => 'Go on with the tests', 'send_key' => APP_SEND_KEY], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertOk();
+
+    expect($hold->refresh()->answer)->toBeNull()
+        ->and(PendingSteeringMessage::query()->sole())->text->toBe('Go on with the tests')->answers_hold_ids->toBeNull();
 });

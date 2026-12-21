@@ -24,6 +24,7 @@ function runningTurnFor(array $runAttributes = []): array
     $thread = Thread::factory()->create(['claude_account_id' => $account->id]);
     $thread->forceFill([
         'runner_generation' => 1,
+        'runner_holds_generation' => 1,
         'runner_state' => RunnerState::Busy,
         'lock_holder' => ThreadLockHolder::Sandbox,
         'lock_turn_id' => 'turn-1',

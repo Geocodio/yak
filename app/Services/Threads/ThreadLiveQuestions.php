@@ -10,6 +10,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Jobs\SendNotificationJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -22,6 +23,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\QuestionAttachments;
 use Carbon\CarbonImmutable;
@@ -56,6 +58,11 @@ class ThreadLiveQuestions
     public const NO_ANSWER = 'No answer given. Use your own judgment.';
 
     public const CANCEL_MESSAGE = 'The person cancelled these questions without answering. Do not ask them again. Stop here and wait for their next message.';
+
+    /** What Claude reads when Claude in another thread cancels the questions. */
+    public const string AGENT_CANCEL_MESSAGE = 'The agent cancelled these questions. No person answered them. Do not ask them again. Stop here and wait for the next message.';
+
+    private const string AGENT_DECIDE_MESSAGE = 'The agent asked you to decide. No person answered.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -125,12 +132,32 @@ class ThreadLiveQuestions
     }
 
     /**
+     * Whether a person's answer to the question may reach Claude now. While a step is held, or its answer is on its way,
+     * an answer could read as consent to it, so only a person who may answer the step gives one; anyone else's waits
+     * until the gate opens, and so does one that Claude gives for a person. Cancelling is no consent and is never held back.
+     */
+    public static function mayReachClaude(YakTask $task, ?User $person, string $via = 'thread'): bool
+    {
+        $thread = $task->thread;
+
+        if (! $thread instanceof Thread || ! StepHold::gateClosedFor($thread->id)) {
+            return true;
+        }
+
+        return $person !== null && $via !== PendingSteeringMessage::AGENT_SOURCE && HoldAnswerers::canAnswer($thread, $person);
+    }
+
+    /**
      * Sends the person's answers to the waiting runner. The caller holds the task row lock.
      *
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null): bool
+    public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
+        if (! self::mayReachClaude($task, $answeredByUser, $via)) {
+            return false;
+        }
+
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
 
@@ -139,7 +166,7 @@ class ThreadLiveQuestions
         }
 
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
-        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id, $via);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -151,10 +178,18 @@ class ThreadLiveQuestions
         // After a timeout nobody waits on the answer: it stays unconsumed and the turn's end resumes with it.
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), self::answerTexts($round, $answers)));
+            $texts = self::answerTexts($round, $answers);
+
+            // The tool's own answer has no room for who gave it, and Claude reads it as the person's. Claude's answer goes in words, under its notice.
+            if ($via === PendingSteeringMessage::AGENT_SOURCE) {
+                $lines = array_map(fn (string $question, string $answer): string => "Q: {$question}\nA: {$answer}", array_keys($texts), $texts);
+                $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], SpeakerLine::fromAgent($answeredBy, implode("\n\n", ['The agent answered your questions:', ...$lines, ...(trim((string) $note) === '' ? [] : ["Note: {$note}"])])));
+            } else {
+                $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), $texts));
+            }
         }
 
-        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)));
+        $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)), $via);
         $this->closeQuestion($task);
 
         return true;
@@ -163,16 +198,20 @@ class ThreadLiveQuestions
     /**
      * Tells the waiting runner the person wants Claude to choose. The caller holds the task row lock.
      */
-    public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null): bool
+    public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        return $this->decline($task, [], 'Let Yak decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser);
+        if (! self::mayReachClaude($task, $answeredByUser, $via)) {
+            return false;
+        }
+
+        return $this->decline($task, [], 'Let Yak decide', $answeredBy, $via === PendingSteeringMessage::AGENT_SOURCE ? self::AGENT_DECIDE_MESSAGE : self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser, $via);
     }
 
     /**
      * Closes the question without an answer: a waiting Claude is told to stop, and Claude hears of it either way.
      * The caller holds the task row lock.
      */
-    public function cancel(YakTask $task, string $cancelledBy, ?User $cancelledByUser = null): bool
+    public function cancel(YakTask $task, string $cancelledBy, ?User $cancelledByUser = null, string $via = 'thread'): bool
     {
         if (! self::isOpen($task)) {
             return false;
@@ -180,26 +219,33 @@ class ThreadLiveQuestions
 
         $task->updateCurrentClarificationRound(['cancelled' => true]);
 
-        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions', $cancelledByUser);
+        $message = self::cancelMessage($via);
+
+        return $this->decline($task, [], $message, $cancelledBy, $message, 'Cancelled the questions', $cancelledByUser, $via);
+    }
+
+    public static function cancelMessage(?string $via): string
+    {
+        return $via === PendingSteeringMessage::AGENT_SOURCE ? self::AGENT_CANCEL_MESSAGE : self::CANCEL_MESSAGE;
     }
 
     /**
      * A message typed in the composer answers the open question: a reply that matches the only question's
      * option or text is its answer, any other reply goes to Claude in words. The caller holds the task row lock.
      */
-    public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null): bool
+    public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        if (trim($text) === '' || ! self::isOpen($task)) {
+        if (trim($text) === '' || ! self::isOpen($task) || ! self::mayReachClaude($task, $answeredByUser, $via)) {
             return false;
         }
 
         $questions = $task->pendingClarificationQuestions();
 
         if (count($questions) === 1) {
-            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser);
+            return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser, $via);
         }
 
-        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser);
+        return $this->decline($task, [], $text, $answeredBy, ($via === PendingSteeringMessage::AGENT_SOURCE ? 'The agent' : 'The person') . ' replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser, $via);
     }
 
     /**
@@ -325,12 +371,13 @@ class ThreadLiveQuestions
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
-        $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], $answered['answered_via'] ?? 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         // A late answer to a recording's question carries the recording on, so that turn counts as a recording.
         // The answer carries the recording on, never its pull request step: the recording that asked has already
         // opened it or left it, and the person answering may not be allowed to publish. A cancel carries nothing.
         $carriesRecording = ($answered['cancelled'] ?? false) !== true && in_array($answered['recording_intent'] ?? null, WalkthroughTurn::INTENTS, true);
-        $row->update(['intent' => $carriesRecording ? 'record_walkthrough' : null]);
+        // The answer belongs to this conversation, also one from Slack or Linear, so it runs as a turn and never as its own task.
+        $row->update(['intent' => $carriesRecording ? 'record_walkthrough' : null, 'starts_as' => null]);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
 
@@ -409,7 +456,7 @@ class ThreadLiveQuestions
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null, ?User $answeredByUser = null): bool
+    private function decline(YakTask $task, array $answers, string $note, string $answeredBy, string $message, ?string $shown = null, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
@@ -418,7 +465,7 @@ class ThreadLiveQuestions
             return false;
         }
 
-        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id, $via);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -429,11 +476,11 @@ class ThreadLiveQuestions
 
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $message);
+            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $via === PendingSteeringMessage::AGENT_SOURCE ? SpeakerLine::fromAgent($answeredBy, $message) : $message);
         }
 
         // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE));
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: in_array($message, [self::DECIDE_MESSAGE, self::AGENT_DECIDE_MESSAGE], true)), $via);
         $this->closeQuestion($task);
 
         return true;
@@ -469,7 +516,7 @@ class ThreadLiveQuestions
      *
      * @param  array<string, mixed>|null  $answeredQuestions
      */
-    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser, ?array $answeredQuestions = null): void
+    private function recordAnswerMessage(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser, ?array $answeredQuestions = null, string $via = 'thread'): void
     {
         $run = $task->thread === null ? null : ThreadTurns::runningTurn($task->thread);
 
@@ -485,6 +532,8 @@ class ThreadLiveQuestions
             'text' => $text,
             'author_name' => $answeredBy,
             'author_user_id' => $answeredByUser?->id,
+            // The Yak web UI, the apps and the person's own local session are the person; any other channel keeps its own name.
+            'source' => $answeredByUser === null ? null : (in_array($via, ['dashboard', 'app', 'mcp'], true) ? 'thread' : $via),
             'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;

@@ -79,8 +79,9 @@ class ConnectionToolRouter implements YakToolRouter
             return;
         }
 
-        $request = ThreadConnectionRequest::query()->firstOrCreate(
+        $request = ThreadConnectionRequest::query()->updateOrCreate(
             ['thread_id' => $thread->id, 'connection_id' => $connection->id, 'user_id' => $exception->person->id, 'kind' => 'sign_in', 'state' => 'open'],
+            ['task_run_id' => $thread->runs()->max('id')],
         );
 
         if ($request->wasRecentlyCreated) {

@@ -142,6 +142,7 @@ it('Slack: @-mentions requester on Clarification/Error/Expiry but not on Progres
         'progress' => false,
         'retry' => false,
         'clarification' => true,
+        'held-step' => true,
         'result' => true,
         'error' => true,
         'expiry' => false,

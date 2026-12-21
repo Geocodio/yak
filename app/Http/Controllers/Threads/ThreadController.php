@@ -32,18 +32,24 @@ use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
 use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadView;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\DeployDrain;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,6 +70,18 @@ class ThreadController extends Controller
         $lastReadSequence = ThreadView::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->value('last_read_sequence');
 
         $page = ThreadShowData::build($thread, $viewer);
+
+        $isSettingsStopped = SettingsBaseline::changedOnce($thread);
+
+        // Answering a held step or a settings stop needs the viewer's write access: ask for it now, in the background, and reload the page when it lands.
+        if ($thread->hasRepository() && ($isSettingsStopped || $thread->holds()->whereNull('answer')->exists()) && ($holdRepository = Repository::query()->where('slug', $thread->repo)->first()) !== null) {
+            app(GitHubWriteAccess::class)->forPage($holdRepository, $viewer, RemoteAudience::forThread($thread));
+        }
+
+        // Where everyone's access decides who may answer, it is read too. The job reloads this page, so it asks once a minute.
+        if ($isSettingsStopped && HoldAnswerers::isCheckingAccess($thread) && Cache::add("settings-stop-access:{$thread->id}", true, 60)) {
+            HoldAnswerers::refreshSoon($thread);
+        }
         $page['thread']['hasRepository'] = $thread->hasRepository();
 
         return Inertia::render('Threads/Show', [

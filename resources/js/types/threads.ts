@@ -269,6 +269,47 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
     isLatestRun: boolean;
 };
 
+/** `skipped`: a blocked step, closed when it was held; `ended`: closed by Stop, `/clear` or a new session. */
+export type StepHoldAnswer = 'allow_once' | 'allow_similar' | 'dont_allow' | 'replied' | 'skipped' | 'ended';
+
+/** A step Claude was stopped from taking until a person answers. Mirrors `App\Http\Resources\StepHoldData`. */
+export type StepHold = {
+    id: string;
+    /** The tool call of the step; the hold sits under the reply that made it. */
+    toolUseId: string;
+    kind: 'held' | 'safety_check' | 'blocked';
+    title: string;
+    /** Exactly what is approved: a shell command, or the tool's name and its input. */
+    command: string;
+    reason: string | null;
+    resultSaid: string | null;
+    source: string | null;
+    similarScope: string | null;
+    answer: StepHoldAnswer | null;
+    answeredBy: PersonRef | null;
+    answeredAt: string | null;
+    createdAt: string | null;
+    canAnswer: boolean;
+    /** Nobody may answer yet: the access of someone who can see the thread is still being read. */
+    isCheckingAccess: boolean;
+    answerers: PersonRef[];
+    /** Who started a turn nobody typed, and the owner told about the hold; null when a person asked. */
+    notified: { originLabel: string; ownerName: string | null } | null;
+};
+
+/** A kind of step a person allowed for the rest of the thread, in their words. Mirrors `App\Http\Resources\ThreadAllowanceData`. */
+export type ThreadAllowance = {
+    id: string;
+    scope: string;
+    by: PersonRef | null;
+    at: string | null;
+    /** The viewer may take it back: they may answer held steps. */
+    canRemove: boolean;
+};
+
+/** An allowance that a new Claude session ended. */
+export type EndedAllowance = Pick<ThreadAllowance, 'id' | 'scope' | 'by'>;
+
 export type ThreadMilestone = {
     key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report' | 'conflicts_resolved' | 'pushing' | 'checks_running' | 'conflicts';
     label: string;
@@ -336,7 +377,7 @@ export type ThreadPageData = {
     teleport: TeleportData;
     publishWarning: boolean;
     /** Present only when the thread works in a public repo; mirrors `App\Http\Resources\PublicRepoLimitsData`. */
-    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
+    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string } | null };
     walkthrough: ThreadWalkthrough | null;
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;
@@ -350,6 +391,13 @@ export type ThreadPageData = {
     notice: ThreadNotice | null;
     capacity: ThreadCapacity | null;
     stackParent: { id: string; name: string; title: string } | null;
+    /** The thread's held steps, oldest first. */
+    holds: StepHold[];
+    /** Set when the settings check stopped the thread; `canReset` for the people who may answer its held steps. A thread in its parent's sandbox names the parent, where the reset is. */
+    settingsStop: SettingsStop | null;
+    /** The allowances that count now, oldest first. */
+    allowances: ThreadAllowance[];
+    endedAllowances: EndedAllowance[];
     /** The open clarification of the head task, or null when nothing waits for answers. */
     question: { taskId: string; expiresAt: string | null; questions: QuestionData[] } | null;
     /** Catalog label of each model id and family alias. */
@@ -565,7 +613,7 @@ export type ThreadMessage = {
     effort: string | null;
     state: 'pending' | 'read' | 'cancelled';
     canEditText: boolean;
-    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | null;
+    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | 'held_step' | 'allowed_list' | null;
     sendKey: string | null;
     mode: 'steer' | 'queue' | null;
     sentAt: string;
@@ -735,3 +783,30 @@ export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'titl
 
 /** The answer of the search route: a remote read the page polls until it is `ready`. */
 export type LinearIssueSearch = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: LinearIssueSearchResult[] | null; updatedAt: string | null; error: string | null };
+
+/** The card of a thread its settings check stopped, as `SettingsStopData` builds it. */
+export type SettingsStop = {
+    variant: 'self' | 'branch' | 'main';
+    file: string;
+    defaultBranch: string;
+    at: string | null;
+    /** False for a checkout that already differed from the default branch when the session started. */
+    isChangedInSession: boolean;
+    /** `label` names a step of another thread; a step of this thread is named from its entries. */
+    changedByStep: { toolUseId: string; isInOtherThread: boolean; label: string | null } | null;
+    changedInCommit: { sha: string; message: string; branch: string; url: string } | null;
+    mainChangedIn: { prNumber: number | null; title: string; mergedAt: string | null } | null;
+    diff: { type: 'add' | 'remove' | 'context' | 'gap'; text: string }[] | null;
+    addedAllowRules: string[];
+    /** The change holds more than allow rules, such as a hook. */
+    changesMoreThanAllowRules: boolean;
+    contentHash: string | null;
+    canAccept: boolean;
+    acceptBlockedReason: 'put_back' | 'turns_auto_mode_off' | 'turns_hooks_off' | 'too_large' | 'other_file' | 'unreadable' | 'baseline_unknown' | 'branch_commit' | 'main_changed' | null;
+    canReset: boolean;
+    /** This person's own right to answer is still being read. */
+    isCheckingAccess: boolean;
+    resetBlockedReason: 'branch_commit' | 'shared_sandbox' | null;
+    ownerThread: { id: string; title: string; url: string } | null;
+    answerers: PersonRef[];
+};

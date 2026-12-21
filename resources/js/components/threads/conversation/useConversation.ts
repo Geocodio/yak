@@ -4,7 +4,7 @@ import { useThreadEventFeed } from '@/threads/realtime/useThreadEventFeed';
 import { livePropsSignature, useRefreshThreadProps } from '@/threads/realtime/useRefreshThreadProps';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import type { ThreadEventState } from '@/types/thread-events';
-import type { ThreadMessage } from '@/types/threads';
+import type { StepHold, ThreadMessage } from '@/types/threads';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import { projectConversation } from './projectConversation';
 import { liveStepCount } from '@/threads/liveSteps';
@@ -13,12 +13,14 @@ import { createReadTracker, mergeConversation, type ConversationEntry } from './
 
 export { mergeConversation, type ConversationEntry };
 
+const NO_HOLDS: StepHold[] = [];
+
 /** The latest record of every decision, the same array while none changed. */
 function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[] {
     return useMemo(() => decisions.map((decision) => decision.data), [decisions]);
 }
 
-export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
+export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0, holds: StepHold[] = NO_HOLDS): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null; transcript: ThreadEventState['entries'] } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
@@ -39,7 +41,7 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
     }, [threadId, liveDiffVersion]);
     const track = useRef(createReadTracker()).current;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- lists the parts of events the projection reads; every event also moves lastSequence
-    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
+    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes, holds), [holds, events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.endedAllowances, events.autoModeOff, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
     const readKey = readUuids.join(',');
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined read uuids, the tracker returns a new array every render
@@ -47,5 +49,5 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
 
     const liveSteps = useMemo(() => liveStepCount(events.entries, entrySequences, events.turnStartSequence ?? fallbackTurnStart), [events.entries, entrySequences, events.turnStartSequence, fallbackTurnStart]);
 
-    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null };
+    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null, transcript: events.entries };
 }

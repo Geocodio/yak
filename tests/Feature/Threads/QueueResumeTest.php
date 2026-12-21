@@ -13,12 +13,15 @@ use App\Enums\TurnState;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Jobs\StartQueuedRequestsAfterWakeJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBlockClearer;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
@@ -38,8 +41,8 @@ function runningTurnWithRequestFromJonas(): array
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'interrupt');
     [$thread, $run] = runningTurnFor();
-    $root = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
-    $head = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $root->id, 'status' => TaskStatus::Running]);
+    $root = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'status' => TaskStatus::Success]);
+    $head = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'parent_task_id' => $root->id, 'status' => TaskStatus::Running]);
     $run->forceFill(['yak_task_id' => $head->id])->save();
     $thread->forceFill(['runner_model' => 'sonnet', 'model' => 'sonnet'])->save();
     $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($thread->claudeAccount, 'sonnet'));
@@ -102,6 +105,9 @@ function endTurnWithoutHandover(Thread $thread, TaskRun $run): void
 
 function sendClear(Thread $thread): ThreadMessageResult
 {
+    // The old conversation's runner is killed with its session.
+    app(ThreadCommands::class)->shouldReceive('kill')->zeroOrMoreTimes();
+
     return app(ThreadMessageSender::class)->send($thread, User::factory()->create(['name' => 'Priya Nair']), new ThreadMessageInput('/clear', null, null, null, MessageDelivery::Steer, null));
 }
 
@@ -120,6 +126,37 @@ it('carries waiting requests to the new thread, which starts the first one', fun
         ->and($started->prompt)->toContain('Rename the helper')
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse()
         ->and(ThreadQueuedMessagesData::for($thread, User::factory()->create()))->toBe([]);
+});
+
+it('gives the thread /clear goes on in the earlier settings baseline and a change its runner saw, without reading the branch', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn');
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('9', 64)], 'settings_baseline_content' => '{}', 'settings_baseline_commit' => str_repeat('8', 40), 'settings_changed_at' => now()])->save();
+    endTurnWithoutHandover($thread, $run);
+
+    sendClear($thread);
+
+    $new = Thread::query()->where('continued_from_thread_id', $thread->id)->firstOrFail();
+    expect($new->settings_baseline)->toBe(['project' => str_repeat('9', 64)])
+        ->and($new->settings_baseline_content)->toBe('{}')
+        ->and($new->settings_baseline_commit)->toBe(str_repeat('8', 40))
+        ->and($new->settings_changed_at)->not->toBeNull();
+});
+
+it('withdraws a queued answer to a held step on /clear instead of carrying it to the new thread', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn');
+    endTurnWithoutHandover($thread, $run);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01']);
+    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', null, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
+
+    sendClear($thread);
+
+    $new = Thread::query()->where('continued_from_thread_id', $thread->id)->firstOrFail();
+    expect(PendingSteeringMessage::query()->whereKey($answer->id)->exists())->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('text', 'Go on')->exists())->toBeFalse()
+        ->and(TaskRun::query()->where('thread_id', $new->id)->first()?->prompt)->not->toContain('Go on')
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
 });
 
 it('lists the waiting requests only on the thread that continues the conversation', function () {

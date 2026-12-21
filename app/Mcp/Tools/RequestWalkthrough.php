@@ -75,7 +75,7 @@ class RequestWalkthrough extends YakTool
         }
 
         ThreadTarget::carryFromCaller($caller, $target);
-        app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput('Record a walkthrough', null, WalkthroughTurn::INTENT, null, MessageDelivery::Steer, null));
+        app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput('Record a walkthrough', null, WalkthroughTurn::INTENT, null, MessageDelivery::Steer, null, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'walkthrough.requested');
 
         return Response::text('Started. Yak records the walkthrough in a turn of that thread.');

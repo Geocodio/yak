@@ -27,6 +27,7 @@ use Tests\Support\FakeSessionFileSync;
 require_once __DIR__ . '/../../Support/PlanHelpers.php';
 
 beforeEach(function () {
+    fakeSettingsBaselineGitHub();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
 });
 

@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildOptions, withoutStdin } from '../lib/options.mjs';
+import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, snapshotSettingsFiles } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
-  assert.deepEqual(buildOptions(start(), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']);
-  assert.deepEqual(buildOptions(start({ disallowedTools: ['CronList', 'WebSearch'] }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'WebSearch']);
+  assert.deepEqual(buildOptions(start({ askUserQuestion: true }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']);
+  assert.deepEqual(buildOptions(start({ askUserQuestion: true, disallowedTools: ['CronList', 'WebSearch'] }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'WebSearch']);
+});
+
+test('it disallows AskUserQuestion when the start takes no live questions', () => {
+  assert.ok(buildOptions(start(), {}).disallowedTools.includes('AskUserQuestion'));
+  assert.ok(!buildOptions(start({ askUserQuestion: true }), {}).disallowedTools.includes('AskUserQuestion'));
 });
 
 test('it passes effort only when start names one', () => {
@@ -33,9 +38,14 @@ test('it leaves options.agents unset without start.agents', () => {
   assert.equal('agents' in buildOptions(start(), {}), false);
 });
 
-test('it sets bypassPermissions with allowDangerouslySkipPermissions', () => {
+test('it defaults to auto mode without allowDangerouslySkipPermissions', () => {
   const options = buildOptions(start(), {});
-  assert.equal(options.permissionMode, 'bypassPermissions');
+  assert.equal(options.permissionMode, 'auto');
+  assert.equal('allowDangerouslySkipPermissions' in options, false);
+});
+
+test('it sets allowDangerouslySkipPermissions only for bypassPermissions', () => {
+  const options = buildOptions(start({ permissionMode: 'bypassPermissions' }), {});
   assert.equal(options.allowDangerouslySkipPermissions, true);
 });
 
@@ -101,22 +111,64 @@ test('it turns the SDK attribution off unless the caller sets it', () => {
   assert.equal(buildOptions(start({ settings: { attribution: false } }), {}).settings.attribution, false);
 });
 
+test('an auto mode run pins the default mode in its flag settings, keeping the caller permissions', () => {
+  assert.deepEqual(buildOptions(start({ settings: { permissions: { allow: ['Read'] } } }), {}).settings.permissions, { allow: ['Read'], defaultMode: 'auto', deny: ['Edit(./.claude/settings.json)', 'Edit(./.claude/settings.local.json)'] });
+  assert.equal(buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings.permissions, undefined);
+});
+
+test('it finds a user or checkout setting that turns auto mode off, and lets another default mode be', () => {
+  const files = (map) => (file) => { if (!(file in map)) throw Object.assign(new Error('missing'), { code: 'ENOENT' }); return map[file]; };
+  assert.equal(readAutoModeOverride(start(), files({})), null);
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"acceptEdits"}}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"acceptEdits","disableAutoMode":"disable"}}' })), { file: '/workspace/.claude/settings.json', setting: 'permissions.disableAutoMode' });
+  assert.equal(readAutoModeOverride(start({ settingSources: ['user'] }), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"permissions":{"defaultMode":"auto"}}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }), { file: '/home/yak/.claude-thread/settings.json', setting: 'unreadable settings' });
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/home/yak/.claude-thread/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/home/yak/.claude-thread/settings.json', setting: 'disableAutoMode' });
+});
+
 test('it selects the thread writing style through options.settings only when the start line names one', () => {
   assert.equal(buildOptions(start({ outputStyle: { name: 'Concise', file: null } }), {}).settings.outputStyle, 'Concise');
   assert.equal('outputStyle' in buildOptions(start({ outputStyle: null }), {}).settings, false);
   assert.equal('outputStyle' in buildOptions(start(), {}).settings, false);
 });
 
-test('it gives every Bash command /dev/null as stdin and keeps the other inputs', async () => {
-  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
-  assert.equal(entry.matcher, 'Bash');
-  const toolInput = { command: 'php artisan tinker seed.php', description: 'Seed', timeout: 60000, run_in_background: false };
-  const output = await entry.hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: toolInput });
-  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: 'exec < /dev/null\nphp artisan tinker seed.php' } } });
+test('no hook of its own changes a tool call: auto mode holds a call that differs from the one it reviewed', () => {
+  assert.equal(buildOptions(start(), {}).hooks, undefined);
+  const hooks = { PreToolUse: [{ hooks: [async () => ({})] }] };
+  assert.equal(buildOptions(start(), {}, {}, undefined, hooks).hooks, hooks);
 });
 
-test('it leaves an empty command as it is', async () => {
-  assert.equal(withoutStdin('   '), '   ');
-  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
-  assert.deepEqual(await entry.hooks[0]({ tool_input: { command: '' } }), {});
+test('managed settings are checked whatever sources a start loads, and their directory counts once it exists', () => {
+  const line = start({ settingSources: ['user'] });
+  const missing = () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); };
+  const baseline = snapshotSettingsFiles(line, missing);
+  assert.deepEqual(Object.keys(baseline).slice(1), MANAGED_SETTINGS_FILES);
+  assert.equal(changedSettingsFile(line, baseline, missing), null);
+  assert.equal(changedSettingsFile(line, baseline, (file) => (file === MANAGED_SETTINGS_FILES[0] ? '{}' : missing())), MANAGED_SETTINGS_FILES[0]);
+  assert.equal(changedSettingsFile(line, baseline, (file) => { throw Object.assign(new Error('directory'), { code: file === MANAGED_SETTINGS_FILES[1] ? 'EISDIR' : 'ENOENT' }); }), MANAGED_SETTINGS_FILES[1]);
+});
+
+test('a file with several states in the baseline may be as any of them', () => {
+  const line = start({ settingSources: ['project'] });
+  const [file] = Object.keys(snapshotSettingsFiles(line));
+  const reads = (text) => (path) => { if (path === file) return text; throw Object.assign(new Error('missing'), { code: 'ENOENT' }); };
+  const baseline = { ...snapshotSettingsFiles(line, reads('main')), [file]: [snapshotSettingsFiles(line, reads('main'))[file], snapshotSettingsFiles(line, reads('accepted'))[file]] };
+  assert.equal(changedSettingsFile(line, baseline, reads('main')), null);
+  assert.equal(changedSettingsFile(line, baseline, reads('accepted')), null);
+  assert.equal(changedSettingsFile(line, baseline, reads('other')), file);
+});
+
+test('a settings file that is not UTF-8 is unreadable, and a byte order mark is kept', () => {
+  assert.deepEqual(settingsFileContent('x', () => Buffer.from([0x7b, 0xff, 0x7d])), { content: null, isAbsent: false, isTooLarge: false });
+  assert.equal(settingsFileContent('x', () => Buffer.from('\uFEFF{}')).content, '\uFEFF{}');
+});
+
+test('an auto mode run pins hooks on, over what the caller sets', () => {
+  assert.equal(buildOptions(start({ settings: { disableAllHooks: true } }), {}).settings.disableAllHooks, false);
+  assert.equal('disableAllHooks' in buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings, false);
 });

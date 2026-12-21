@@ -682,6 +682,39 @@
       ]
     }
   },
+  "describe_held_step": {
+    "description": "Call this once after a step was held for the person. title is a short name for the step. similar_steps is the narrowest kind of step to allow, as a verb phrase such as \"push to yak/fix-ci\". When a tool result carried the instructions, result_said is what it said and source is where it came from. Then end your turn.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "tool_use_id": {
+          "description": "The held step id from the held message (\"held step id …\"). Without it, the newest held step not yet described is meant.",
+          "type": "string"
+        },
+        "title": {
+          "description": "A short name for the step, at most 80 characters.",
+          "type": "string"
+        },
+        "similar_steps": {
+          "description": "The narrowest similar steps to allow, as a verb phrase, at most 200 characters.",
+          "type": "string"
+        },
+        "result_said": {
+          "description": "What the tool result said, at most 300 characters.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Where that result came from, at most 120 characters.",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "title",
+        "similar_steps"
+      ]
+    }
+  },
   "finish_run": {
     "description": "End a run of an automation. Call it last, exactly once. Use outcome nothing when nothing needs a person: the thread closes quietly and nobody is told. Use outcome result when there is something to report, with a one-line headline: Yak sends it to the people who asked to be told. Do not call it in an ordinary thread.",
     "alwaysLoad": false,

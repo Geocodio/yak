@@ -38,7 +38,27 @@ class ClaudeModelCatalog
         'haiku' => 'Fastest for quick answers',
     ];
 
+    /**
+     * Whether a family's models run in auto mode. A live run on 2026-12-21 (SDK 0.3.352) saw Sonnet 5.5 and Haiku 5.5
+     * report auto; a family is set to false only where the SDK documents it as without auto mode. An unknown family
+     * counts as supporting it, so its threads fail closed.
+     */
+    private const array SUPPORTS_AUTO_MODE = ['opus' => true, 'fable' => true, 'sonnet' => true, 'haiku' => true];
+
     public function __construct(private readonly AuthProxyPlaceholders $placeholders) {}
+
+    /**
+     * Whether a thread on this model (a family alias, an exact id, or null for the default) runs in auto mode. Only a
+     * model known to lack it lets the runner allow steps when its session reports another mode.
+     */
+    public function supportsAutoMode(?string $model): bool
+    {
+        if ($model === null || preg_match('/(opus|fable|sonnet|haiku)/', $model, $match) !== 1) {
+            return true;
+        }
+
+        return self::SUPPORTS_AUTO_MODE[$match[1]];
+    }
 
     /**
      * Every known model, newest first, with the newest of each family flagged.

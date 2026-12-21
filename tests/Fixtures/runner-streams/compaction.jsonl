@@ -1,5 +1,5 @@
 {"fixture": "compaction", "source": "a7 (compact1.json result) + synthetic boundary and context_usage lines", "scrubbed": true}
-{"_ms":0,"type":"runner","event":"started","pid":1100}
+{"_ms":0,"type":"runner","event":"started","pid":1100,"holdsSteps":true}
 {"_ms":700,"type":"command_lifecycle","command_uuid":"f429399e-374d-5e1e-a7cc-65fce3bd2a28","state":"queued","uuid":"079f88cf-ae04-55b6-943d-194ed53d929a","session_id":"a46f8256-9427-5ce0-88ae-4d0cc885f796"}
 {"_ms":705,"type":"command_lifecycle","command_uuid":"f429399e-374d-5e1e-a7cc-65fce3bd2a28","state":"started","uuid":"c1ae0389-e77c-52da-ab3d-6439fd023203","session_id":"a46f8256-9427-5ce0-88ae-4d0cc885f796"}
 {"_ms":710,"type":"system","subtype":"status","status":"compacting","uuid":"299ecb60-bd2c-57ed-a355-cdd42bd9d4c5","session_id":"a46f8256-9427-5ce0-88ae-4d0cc885f796"}

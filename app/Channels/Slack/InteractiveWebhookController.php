@@ -8,11 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Jobs\ApplyCoOwnerDecisionJob;
 use App\Jobs\ApplyEarlyWarningChoiceJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\CoOwner\SlackUserResolver;
 use App\Services\RepoClarificationResolver;
 use App\Services\TaskLogger;
+use App\Services\Threads\ThreadLiveQuestions;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -143,13 +145,22 @@ class InteractiveWebhookController extends Controller
             RepoClarificationResolver::resolve($task, $optionText);
             $resolved = $task->fresh()?->status !== TaskStatus::AwaitingClarification;
         } else {
-            $resolved = app(ClarificationAnswerSubmitter::class)->submitReply(
-                $task,
-                $optionText,
-                UserNameResolver::resolve((string) ($payload['user']['id'] ?? '')) ?? 'Slack user',
-                'slack',
-                ($payload['user']['id'] ?? '') === '' ? null : app(SlackUserResolver::class)->userFor((string) $payload['user']['id']),
-            );
+            $slackUserId = (string) ($payload['user']['id'] ?? '');
+            $name = UserNameResolver::resolve($slackUserId);
+            $person = $slackUserId === '' ? null : app(SlackUserResolver::class)->userFor($slackUserId);
+            $resolved = app(ClarificationAnswerSubmitter::class)->submitReply($task, $optionText, $name ?? 'Slack user', 'slack', $person);
+
+            // A held step keeps the answer from Claude for now, so it waits in the queue like a typed reply. The buttons
+            // stay until Slack replaces them, so a second click finds the answer already waiting.
+            if (! $resolved && ! ThreadLiveQuestions::mayReachClaude($task, $person, 'slack')) {
+                $isWaiting = PendingSteeringMessage::waitingFor($task)->contains(fn (PendingSteeringMessage $message): bool => $message->source === 'slack' && $message->text === $optionText && $message->author_name === $name);
+
+                if (! $isWaiting) {
+                    PendingSteeringMessage::queueFor($task, $optionText, 'slack', authorName: $name, authorUserId: $person?->id);
+                }
+
+                $resolved = true;
+            }
         }
 
         if ($resolved) {

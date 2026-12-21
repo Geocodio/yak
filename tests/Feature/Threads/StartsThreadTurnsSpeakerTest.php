@@ -96,7 +96,7 @@ it('names a GitHub reviewer with no Yak account as an unverified speaker', funct
     config()->set('yak.channels.github.installation_id', 4242);
     GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     ReviewFeedbackTriage::fake(['none']);
-    Http::fake([...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/widgets'], 4242, withTokens: true), 'api.github.com/*' => Http::response([], 200)]);
+    Http::fake([...settingsBaselineGitHubFakes(), ...installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/widgets'], 4242, withTokens: true), 'api.github.com/*' => Http::response([], 200)]);
     $context = pendingRunYak(['source' => 'github', 'started_by_user_id' => $this->priya->id, 'branch_name' => 'yak/CSV-1', 'session_id' => 'sess', 'pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9]);
     YakTask::query()->whereKey($context['task']->id)->update(['repo' => 'acme/web', 'status' => TaskStatus::Success->value]);
     Repository::factory()->create(['slug' => 'acme/web', 'path' => '/home/yak/repos/web', 'default_branch' => 'main']);
@@ -146,6 +146,9 @@ it('a thread started in Yak names its starter as verified', function () {
     $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet'));
     Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets', 'default_branch' => 'main']);
     app()->bind(ThreadShell::class, fn () => new FakeSandboxManager);
+    useGitHubAppKey();
+    GitHubInstallationToken::create(['installation_id' => (int) config('yak.channels.github.installation_id'), 'token' => 'test-token', 'expires_at' => now()->addHour()]);
+    Http::fake(settingsBaselineGitHubFakes());
 
     $thread = app(ThreadStarter::class)->start($this->priya, 'acme/widgets', TaskMode::Fix, 'Fix the CSV export', null, null);
     Thread::query()->whereKey($thread->id)->update(['sandbox_state' => 'running']);

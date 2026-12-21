@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $thread_id
  * @property int $user_id
+ * @property int|null $task_run_id the turn that last asked for the card
  * @property string $reason
  * @property 'open'|'done' $state
  */

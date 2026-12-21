@@ -5,6 +5,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnStarted;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
@@ -103,4 +104,26 @@ it('records the session once', function () {
     expect(ThreadSession::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and(ThreadSession::query()->first()->session_id)->toBe('session-abc')
         ->and($run->refresh()->session_id)->toBe('session-abc');
+});
+
+it('marks the held steps an answer is bound to as sent when it completes without a started line', function () {
+    [$thread, $run] = runningTurnFor();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '00000000-0000-4000-8000-000000000005']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000005']);
+
+    pushRunnerLine($thread, 1, lifecycleLine('00000000-0000-4000-8000-000000000005', 'completed'));
+
+    expect($hold->refresh()->reply_sent_at)->not->toBeNull();
+});
+
+it('marks the held steps an answer is bound to as sent only when Claude starts it', function () {
+    [$thread, $run] = runningTurnFor();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '00000000-0000-4000-8000-000000000004']);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000004']);
+
+    pushRunnerLine($thread, 1, lifecycleLine('00000000-0000-4000-8000-000000000004', 'queued'));
+    expect($hold->refresh()->reply_sent_at)->toBeNull();
+
+    pushRunnerLine($thread, 2, lifecycleLine('00000000-0000-4000-8000-000000000004', 'started'));
+    expect($hold->refresh()->reply_sent_at)->not->toBeNull();
 });

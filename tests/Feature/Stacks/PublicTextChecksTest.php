@@ -77,6 +77,7 @@ beforeEach(function () {
             return new RepositoryAccessResult(true);
         }
     });
+    fakeSettingsBaselineGitHub();
     Repository::factory()->create(['slug' => 'acme/app', 'is_active' => true]);
     Repository::factory()->create(['slug' => 'acme/website', 'is_active' => true]);
     Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);

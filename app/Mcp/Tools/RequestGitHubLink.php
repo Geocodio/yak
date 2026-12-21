@@ -58,7 +58,7 @@ class RequestGitHubLink extends YakTool
 
         ThreadGitHubLinkRequest::query()->updateOrCreate(
             ['thread_id' => $thread->id, 'user_id' => $person->id, 'state' => 'open'],
-            ['reason' => $reason],
+            ['reason' => $reason, 'task_run_id' => $thread->runs()->max('id')],
         );
         ThreadPageRevision::bump($thread->id);
 

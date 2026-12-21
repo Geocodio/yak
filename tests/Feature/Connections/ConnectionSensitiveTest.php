@@ -3,10 +3,15 @@
 use App\Enums\ConnectionAccess;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
+use App\Enums\ToolSource;
 use App\Exceptions\ThreadActionRefused;
 use App\Facades\Prompts;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
+use App\Mcp\ThreadTarget;
+use App\Mcp\ToolCaller;
+use App\Mcp\ToolRefused;
 use App\Models\Connection;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
@@ -71,10 +76,12 @@ it('a connection that is not sensitive changes nothing', function () {
 it('with other people in the thread Yak asks first', function () {
     $connection = sensitiveConnection([$this->priya]);
 
-    $sentence = app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya);
-    app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya);
+    [$firstRun, $secondRun] = TaskRun::factory()->count(2)->create(['thread_id' => $this->thread->id])->all();
+    $sentence = app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya, $firstRun->id);
+    app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya, $secondRun->id);
 
     expect($sentence)->toContain('sensitive')
+        ->and(ThreadConnectionRequest::query()->sole()->task_run_id)->toBe($secondRun->id)
         ->and($this->thread->fresh()->visibility)->toBe(ThreadVisibility::Team)
         ->and(ThreadConnectionRequest::query()->where('thread_id', $this->thread->id)->where('kind', 'sensitive')->where('state', 'open')->count())->toBe(1);
 
@@ -219,13 +226,38 @@ it('asks before text of a thread that read a removed connection goes into an ope
     $this->actingAs(User::factory()->admin()->create())->delete(route('connections.destroy', $connection))->assertRedirect();
     $current = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->priya->id]);
 
-    expect(app(ConnectionSensitivity::class)->carryInto($current, $this->thread, $this->priya))->toBeFalse();
+    expect(app(ConnectionSensitivity::class)->carryInto($current, $this->thread, $this->priya, null))->toBeFalse();
 
     $card = ThreadConnectionRequestsData::for($current->fresh(), $this->priya)[0];
     expect($card['connection'])->toBe($connection->name)->and($card['canAllow'])->toBeTrue();
     $this->actingAs($this->priya)->post(route('threads.connection-requests.decide', [$current, $card['id']]), ['allow' => true])->assertRedirect();
     expect($current->fresh()->visibility)->toBe(ThreadVisibility::Private);
 });
+
+it('a turn of another thread never becomes the turn on a card', function (string $from) {
+    $connection = sensitiveConnection([$this->priya]);
+    $target = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->priya->id]);
+    $own = TaskRun::factory()->create(['thread_id' => $target->id]);
+    $other = $from === 'sub-thread' ? Thread::factory()->child($target)->create() : $this->thread;
+    $foreign = TaskRun::factory()->create(['thread_id' => $other->id]);
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id]);
+    $ask = function () use ($from, $connection, $target, $other, $foreign): void {
+        if ($from === 'sub-thread') {
+            app(ConnectionSensitivity::class)->guard($other, $connection, $this->priya, $foreign->id);
+        } else {
+            expect(fn () => ThreadTarget::carryFromCaller(new ToolCaller($this->priya, $this->thread, ToolSource::Thread), $target))->toThrow(ToolRefused::class);
+        }
+    };
+    $card = fn () => ThreadConnectionRequest::query()->where('thread_id', $target->id)->sole();
+
+    $ask();
+    expect($card()->task_run_id)->toBeNull();
+
+    // The thread's own turn stays on an open card when another thread asks again.
+    app(ConnectionSensitivity::class)->guard($target, $connection, $this->priya, $own->id);
+    $ask();
+    expect($card()->task_run_id)->toBe($own->id);
+})->with(['moved text', 'sub-thread']);
 
 it('turning a sensitive connection off does not close the files for the people it is for', function () {
     $connection = sensitiveConnection([$this->priya]);

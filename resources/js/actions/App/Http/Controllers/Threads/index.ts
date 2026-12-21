@@ -20,6 +20,8 @@ import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
+import StepHoldAnswerController from './StepHoldAnswerController'
+import ThreadAllowanceController from './ThreadAllowanceController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
 import ThreadQueueController from './ThreadQueueController'
@@ -86,6 +88,8 @@ const Threads = {
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
+    StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),
+    ThreadAllowanceController: Object.assign(ThreadAllowanceController, ThreadAllowanceController),
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
     ThreadQueueController: Object.assign(ThreadQueueController, ThreadQueueController),

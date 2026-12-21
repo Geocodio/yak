@@ -237,8 +237,14 @@ class ThreadFactory
         $resolved = $this->resolve($root, $starter, $repo);
         $headline = AttachmentReferences::stripFromText($root->headline());
         // A thread that goes on from another keeps its title, so the conversation reads as the same one.
-        $earlierTitle = $continuedFromThreadId === null ? null : Thread::query()->withoutGlobalScopes()->whereKey($continuedFromThreadId)->value('title');
+        $earlier = $continuedFromThreadId === null ? null : Thread::query()->withoutGlobalScopes()->find($continuedFromThreadId);
+        $earlierTitle = $earlier?->title;
         $title = filled($earlierTitle) ? (string) $earlierTitle : Str::limit($headline !== '' ? $headline : $repo, 120, '');
+        // The earlier thread's agent may have pushed to the branch this one goes on with, so this one keeps the earlier
+        // settings baseline from GitHub, and a change the earlier runner saw, instead of reading the branch again.
+        $settings = $earlier !== null && $earlier->repo === $repo && $earlier->settings_baseline_commit !== null
+            ? ['settings_baseline' => $earlier->settings_baseline, 'settings_baseline_content' => $earlier->settings_baseline_content, 'settings_baseline_commit' => $earlier->settings_baseline_commit, 'settings_changed_at' => $earlier->settings_changed_at]
+            : [];
 
         $thread = Thread::query()->create([
             'name' => Str::limit(Str::slug($title), 40, '') . '-' . Str::lower(Str::random(6)),
@@ -250,6 +256,7 @@ class ThreadFactory
             'model' => $resolved->model,
             'effort' => $resolved->effort,
             'branch' => $branch,
+            ...$settings,
             ...$this->origin->forRequest($root),
         ]);
 

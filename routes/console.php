@@ -11,6 +11,7 @@ use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SweepShellGitHubTokensJob;
 use App\Jobs\SyncSentryAlertsJob;
+use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\ActionRun;
 use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
@@ -44,6 +45,8 @@ Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlappi
 // Waits for other threads are answered by a job that queues its own next pass 5 seconds later while waits are open.
 // This entry only restarts that chain when it stopped; the job is unique, so it never starts a second chain.
 Schedule::job(new AnswerThreadWaitsJob)->everyMinute();
+// Keeps the write access of the people of a thread with a held step fresh, so they can answer it.
+Schedule::call(fn () => RefreshHoldAnswerersJob::dispatchForOpenHolds())->everyFiveMinutes()->name('threads:refresh-hold-answerers')->withoutOverlapping(10);
 Schedule::command('yak:review-loops:sweep')->everyMinute()->withoutOverlapping(5);
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
 // Inside the 45-minute life of a sandbox's credentials marker, so a shell on an idle sandbox never waits on GitHub.

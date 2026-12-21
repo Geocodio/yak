@@ -4,14 +4,18 @@ use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\ConflictFixState;
 use App\Enums\QueuePauseReason;
+use App\Enums\StepHoldAnswer;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadComposerData;
 use App\Http\Resources\ThreadMilestonesData;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\FixMergeConflictsJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -19,14 +23,19 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\PullRequests\AskToFix;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Process\FakeProcessResult;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -213,3 +222,67 @@ it('ends the turn of a conflict fix soon after its reply', function () {
 
     expect($graceOf(RepositoryTurnPrompts::mergeConflicts($this->row, 'main')))->toBe(2)->and($graceOf('Rename the menu'))->toBe(30);
 });
+
+/** A step is held in the thread, and the fix a person asked for met it. */
+function parkedConflictFix(): StepHold
+{
+    test()->row->forceFill(['conflict_fix_state' => ConflictFixState::Asked])->save();
+    $hold = StepHold::factory()->create(['thread_id' => test()->thread->id]);
+    $sandbox = test()->mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('isHeld')->andReturn(false);
+    $sandbox->shouldNotReceive('ensureAwake');
+    gitHubSaysMergeable(false, 'dirty');
+    runConflictJob(test()->row)->assertNotReleased();
+
+    return $hold;
+}
+
+function answerHeldStep(Thread $thread): void
+{
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
+    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+}
+
+it('keeps a fix that a held step blocks, however long it takes, and starts it once after the answer', function () {
+    parkedConflictFix();
+    $this->travel(2)->days();
+    // GitHub reports the conflicts again meanwhile, which runs the job a second time.
+    runConflictJob($this->row)->assertNotReleased();
+
+    expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked)
+        ->and(PendingSteeringMessage::queuedRequestsFor($this->thread)->whereNotNull('held_job')->count())->toBe(1);
+    Queue::assertNothingPushed();
+
+    // The run that parked the job is still letting go of its unique lock.
+    (new UniqueLock(Cache::driver()))->acquire(new FixMergeConflictsJob($this->row->id));
+    answerHeldStep($this->thread);
+    answerHeldStep($this->thread);
+    Queue::assertPushed(FixMergeConflictsJob::class, 1);
+
+    sandboxIsReady();
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andReturn(TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]));
+    runConflictJob($this->row);
+    runConflictJob($this->row);
+
+    expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Fixing);
+});
+
+it('drops a parked fix that is no longer needed, when the job goes on or a person removes it', function (Closure $change) {
+    parkedConflictFix();
+    $change($this);
+
+    if ($this->row->refresh()->conflict_fix_state !== null) {
+        answerHeldStep($this->thread);
+        sandboxIsReady();
+        runConflictJob($this->row);
+    }
+
+    expect($this->row->refresh()->conflict_fix_state)->toBeNull()
+        ->and(PendingSteeringMessage::queuedRequestsFor($this->thread)->exists())->toBeFalse()
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->exists())->toBeFalse();
+})->with([
+    'the conflicts are gone' => [fn () => gitHubSaysMergeable(true, 'clean')],
+    'the thread is closed' => [fn ($test) => $test->thread->forceFill(['status' => ThreadStatus::Closed])->save()],
+    'removed from the queue' => [fn ($test) => app(QueuedMessages::class)->withdraw($test->thread->messagesRootTask(), PendingSteeringMessage::queuedRequestsFor($test->thread)->sole()->id, $test->jane)],
+]);
