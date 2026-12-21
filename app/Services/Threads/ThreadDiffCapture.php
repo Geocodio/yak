@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\RepositoryDiffCapture;
+use App\Support\Numstat;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -118,7 +119,7 @@ class ThreadDiffCapture
         $this->git($thread, $directory, ['add', '-A'], $env);
 
         $statuses = $this->parseNameStatus($this->git($thread, $directory, ['diff', '--cached', '-M', '--name-status', '-z', $baseSha], $env)->output());
-        $counts = $this->parseNumstat($this->git($thread, $directory, ['diff', '--cached', '-M', '--numstat', '-z', $baseSha], $env)->output());
+        $counts = Numstat::parse($this->git($thread, $directory, ['diff', '--cached', '-M', '--numstat', '-z', $baseSha], $env)->output());
 
         $maxFile = self::maxFileBytes();
         $maxTotal = (int) config('yak.threads.diff_max_bytes');
@@ -276,28 +277,5 @@ class ThreadDiffCapture
         }
 
         return $files;
-    }
-
-    /**
-     * @return array<string, array{0: int|null, 1: int|null}> keyed by the new path; null counts mean binary
-     */
-    private function parseNumstat(string $output): array
-    {
-        $tokens = explode("\0", rtrim($output, "\0\n"));
-        $counts = [];
-
-        for ($i = 0; $i < count($tokens) && $tokens[$i] !== ''; $i++) {
-            [$additions, $deletions, $path] = explode("\t", $tokens[$i], 3) + [2 => ''];
-
-            // A rename lists an empty path, then the old and new paths as separate tokens.
-            if ($path === '') {
-                $path = $tokens[$i + 2] ?? '';
-                $i += 2;
-            }
-
-            $counts[$path] = $additions === '-' ? [null, null] : [(int) $additions, (int) $deletions];
-        }
-
-        return $counts;
     }
 }

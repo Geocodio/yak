@@ -3,7 +3,7 @@ import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/ty
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { failedStepReason, isProgressShownOnPhone, withStoppedStep } from '@/threads/phoneHeader';
+import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
 import { clearCardDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
@@ -27,7 +27,6 @@ import { useBoardRefresh } from '@/components/threads/board/useBoardRefresh';
 import { ChildBriefCard } from '@/components/threads/header/ChildBriefCard';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { MoveRepositoryDialog } from '@/components/threads/header/MoveRepositoryDialog';
-import { ProgressRow } from '@/components/threads/header/ProgressRow';
 import { PanelFrameHeader } from '@/components/threads/header/PanelFrameHeader';
 import { ThreadHeader } from '@/components/threads/header/ThreadHeader';
 import { readableName } from '@/components/threads/conversation/stackLine';
@@ -734,7 +733,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 following={following}
                 onFollow={followPerson}
             />}
-            {progress !== null && !isFrame && <ProgressRow progress={progress} isShownOnPhone={isProgressShownOnPhone(request.status.key)} />}
             <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />
             <PrivateThreadBanner thread={thread} />
             <AccessRequestCard threadId={thread.id} accessRequests={accessRequests} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideLink, installationPartition, routeLink } from '../links/linkRules';
+import { allowsSubframeNavigation, decideLink, installationPartition, routeLink } from '../links/linkRules';
 
 const installation = { origin: 'https://yak.example.test', previewHostSuffix: 'preview.example.test' };
 
@@ -72,5 +72,21 @@ describe('routeLink', () => {
 describe('partitions', () => {
     it('names one partition per installation', () => {
         expect(installationPartition('a')).not.toBe(installationPartition('b'));
+    });
+});
+
+describe('allowsSubframeNavigation', () => {
+    it('lets a frame load a preview whether or not the preview suffix is known', () => {
+        const url = 'https://t-abc1234567.preview.example.test/';
+        expect(decideLink(url, { ...installation, previewHostSuffix: null })).toBe('external');
+        expect(allowsSubframeNavigation(url)).toBe(true);
+    });
+
+    it.each(['https://other.example.test/', 'http://localhost:3000/', 'about:blank'])('lets a frame load %s', (url) => {
+        expect(allowsSubframeNavigation(url)).toBe(true);
+    });
+
+    it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,hi', 'yak://x', 'not a url', ''])('blocks %s', (url) => {
+        expect(allowsSubframeNavigation(url)).toBe(false);
     });
 });

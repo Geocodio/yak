@@ -60,6 +60,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\GitHubDiffLines;
+use App\Support\Numstat;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
 use App\Support\ReviewSuggestion;
@@ -557,12 +558,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         if ($scope === 'incremental' && $incrementalBase !== null) {
             $fetchResult = $sandbox->run(
                 $containerName,
-                "cd {$workspace} && git fetch origin " . escapeshellarg((string) $incrementalBase),
+                // After a force-push the last reviewed commit is not in the branch, and fixes made since can be gone.
+                "cd {$workspace} && git fetch origin " . escapeshellarg((string) $incrementalBase) . ' && git merge-base --is-ancestor ' . escapeshellarg((string) $incrementalBase) . ' ' . escapeshellarg($head),
                 timeout: 30,
             );
 
             if ($fetchResult->exitCode() !== 0) {
-                Log::warning('Incremental base SHA not fetchable, degrading to full', [
+                Log::warning('Incremental base SHA not fetchable or not in the branch, degrading to full', [
                     'task_id' => $this->task->id,
                     'base_sha' => $incrementalBase,
                 ]);
@@ -586,11 +588,27 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $changedList = $sandbox->run(
             $containerName,
-            "cd {$workspace} && git diff --name-only " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
+            "cd {$workspace} && git diff --name-only -z " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
             timeout: 30,
         )->output();
 
-        $changedFiles = array_values(array_filter(array_map('trim', explode("\n", $changedList))));
+        $changedFiles = $this->paths($changedList);
+        $pullRequestFiles = [];
+
+        // A merge of the base branch brings in files the pull request does not change: they are not its new commits.
+        if ($scope === 'incremental') {
+            $ownList = $sandbox->run(
+                $containerName,
+                // The stored base commit can be older than the merge, so the base branch itself decides.
+                "cd {$workspace} && base=$(git fetch -q origin " . escapeshellarg('refs/heads/' . ($metadata['base_ref'] ?? $repository->default_branch)) . ' 2>/dev/null && git rev-parse FETCH_HEAD || echo ' . escapeshellarg((string) $metadata['base_sha']) . ') && git diff --name-only -z "$base"...' . escapeshellarg($head),
+                timeout: 30,
+            );
+
+            if ($ownList->exitCode() === 0) {
+                $pullRequestFiles = $this->paths($ownList->output());
+                $changedFiles = array_values(array_intersect($changedFiles, $pullRequestFiles));
+            }
+        }
 
         /** @var array<int, string> $pathExcludes */
         $pathExcludes = $repository->settings()->reviewPathExcludes()
@@ -603,7 +621,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $isDeepReviewAvailable = $repository->settings()->deepReviewEnabled();
         if ($isDeepReviewAvailable) {
-            $this->diffStats = $this->diffStats($sandbox, $containerName, $effectiveBase, $head, $pathExcludes);
+            $this->diffStats = $this->diffStats($sandbox, $containerName, $effectiveBase, $head, $pathExcludes, $pullRequestFiles === [] ? null : $changedFiles);
             $recorder->gitStats([
                 'commits' => 0,
                 'files' => $this->diffStats['files_changed'],
@@ -635,6 +653,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'diffSummary' => trim($diffStat),
             'reviewScope' => $scope,
             'changedFiles' => $changedFiles,
+            'pullRequestBase' => (string) $metadata['base_sha'],
+            'otherFiles' => array_values(array_filter(
+                array_diff($pullRequestFiles, $changedFiles),
+                fn (string $file): bool => ! PathMatcher::matches($file, $pathExcludes),
+            )),
             'repoAgentInstructions' => $repository->settings()->agentInstructions(),
             'pathExcludes' => $pathExcludes,
             'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
@@ -647,26 +670,37 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * The paths of `git diff --name-only -z`, spelled as `--numstat -z` spells them.
+     *
+     * @return list<string>
+     */
+    private function paths(string $output): array
+    {
+        return array_values(array_filter(explode("\0", rtrim($output, "\n")), fn (string $path): bool => $path !== ''));
+    }
+
+    /**
      * Counts added and removed lines of the reviewed diff, leaving excluded paths out.
      * A binary file shows `-` for both counts: it adds no lines and counts as one file.
      * `code_lines` leaves out the paths the deep review's large-change rule ignores, such as tests and docs.
      *
      * @param  array<int, string>  $pathExcludes
+     * @param  list<string>|null  $onlyFiles  the files to count, or null for all of them
      * @return array{lines_added: int, lines_removed: int, files_changed: int, code_lines: int}
      */
-    private function diffStats(IncusSandboxManager $sandbox, string $containerName, string $base, string $head, array $pathExcludes): array
+    private function diffStats(IncusSandboxManager $sandbox, string $containerName, string $base, string $head, array $pathExcludes, ?array $onlyFiles = null): array
     {
         $output = $sandbox->run(
             $containerName,
-            'cd ' . IncusSandboxManager::workspacePath() . ' && git diff --numstat ' . escapeshellarg($base) . '...' . escapeshellarg($head),
+            'cd ' . IncusSandboxManager::workspacePath() . ' && git diff --numstat -z ' . escapeshellarg($base) . '...' . escapeshellarg($head),
             timeout: 30,
         )->output();
 
         $stats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0, 'code_lines' => 0];
         $ignored = (array) config('yak.pr_review.deep.large_change_ignore', []);
-        foreach (array_filter(explode("\n", $output)) as $line) {
-            [$added, $removed, $path] = array_pad(explode("\t", $line, 3), 3, '');
-            if ($path === '' || PathMatcher::matches($path, $pathExcludes)) {
+        foreach (Numstat::parse($output) as $path => [$added, $removed]) {
+            $path = (string) $path;
+            if (PathMatcher::matches($path, $pathExcludes) || ($onlyFiles !== null && ! in_array($path, $onlyFiles, true))) {
                 continue;
             }
 
@@ -794,6 +828,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->keyBy('github_comment_id');
 
             foreach ($priorFindings as $pf) {
+                // A finding without a comment has no thread to reply on.
+                if ($pf->commentId < 0) {
+                    PrReviewFinding::query()->withoutThread((string) $this->task->pr_url)->whereKey(-$pf->commentId)
+                        // Untouched says nothing new about a finding a person will not fix.
+                        ->when($pf->status === ParsedPriorFinding::STATUS_UNTOUCHED, fn ($query) => $query->where(fn ($open) => $open->whereNull('resolution_status')->orWhere('resolution_status', '!=', PrReviewFinding::STATUS_WONT_FIX)))
+                        ->update(['resolution_status' => $pf->status]);
+                }
+
                 $row = $existingComments->get($pf->commentId);
                 if ($row === null) {
                     continue;
@@ -804,8 +846,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $wasAnswered = $row->resolution_reply_github_id !== null
                     && in_array($row->resolution_status, [ParsedPriorFinding::STATUS_FIXED, PrReviewFinding::STATUS_WONT_FIX], true);
 
-                if ($row->resolution_reply_github_id !== null && ! $wasAnswered) {
+                $wasOutstanding = $row->resolution_status === ParsedPriorFinding::STATUS_STILL_OUTSTANDING;
+
+                if ($row->resolution_reply_github_id !== null && ! $wasAnswered && ! $wasOutstanding) {
                     // Already handled on a prior attempt — idempotent skip.
+                    continue;
+                }
+
+                // An earlier review already told the author that this one is not solved.
+                if ($wasOutstanding && in_array($pf->status, [ParsedPriorFinding::STATUS_STILL_OUTSTANDING, ParsedPriorFinding::STATUS_UNTOUCHED], true)) {
                     continue;
                 }
 
@@ -1118,10 +1167,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
                 ->whereNotIn('github_comment_id', $unconfirmed)
                 ->whereNull('resolved_in_review_id')
+                // One that is still open waits for the review that closes it.
+                ->whereIn('resolution_status', [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN])
                 ->update(['resolved_in_review_id' => $review->id]);
         }
 
-        if ((string) ($metadata['review_scope'] ?? 'full') === 'full') {
+        // Where Yak can ask for changes or approve, only its newest review may stand on GitHub.
+        if ((string) ($metadata['review_scope'] ?? 'full') === 'full' || $repository->approvalLevel() >= 2) {
             $priorReviews = PrReview::where('pr_url', $this->task->pr_url)
                 ->whereNull('dismissed_at')
                 ->where('id', '!=', $review->id)

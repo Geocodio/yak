@@ -167,16 +167,4 @@ test.describe('the stop card', () => {
 
         await expect(page.getByTestId('thread-status-pill')).toHaveText('Paused for update');
     });
-
-    test.describe('on a phone', () => {
-        test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
-
-        test('scrolls the progress row so the failed step is in view', async ({ yak, page }) => {
-            await yak.open('thread/cards/stopped');
-            await expect(page.getByTestId('thread-progress-row')).toBeVisible();
-
-            await expect(page.getByTestId('thread-progress-row').locator('[data-focus="true"]')).toBeInViewport({ ratio: 1 });
-            expect(await page.evaluate(() => document.documentElement.scrollLeft)).toBe(0);
-        });
-    });
 });

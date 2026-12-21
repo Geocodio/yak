@@ -1602,3 +1602,8 @@ details[open] > summary > .activity-chevron {
     background-image: conic-gradient(light-dark(#eceef1, #26272a) 25%, transparent 0 50%, light-dark(#eceef1, #26272a) 0 75%, transparent 0);
     background-size: 16px 16px;
 }
+
+@keyframes preview-loading {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
+}

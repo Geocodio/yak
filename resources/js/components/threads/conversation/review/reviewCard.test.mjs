@@ -4,7 +4,7 @@ import { cardChecks, cardEventOf, cardTitle, clipFor, firstMoment, needsMp4, nex
 
 const url = 'https://github.com/acme/app/pull/214';
 const event = (key, at, extra = {}) => ({ key, kind: 'review_posted', at, pullRequest: { number: 214, url, repo: 'acme/app' }, findings: [], totalFindings: 0, ...extra });
-const review = (key) => ({ pullRequest: { number: 214, url, repo: 'acme/app' }, status: { key } });
+const review = (key) => ({ pullRequest: { number: 214, url, repo: 'acme/app' }, status: { key, blockers: [] } });
 const status = (key, blockers = []) => ({ key, tone: 'good', counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 }, at: null, reason: null, blockers, hasOpenQuestion: false });
 
 const first = event('r1', '2026-12-19T10:00:00Z');
@@ -27,6 +27,8 @@ test('a newest review with findings is no card, nor is another kind of event or 
     assert.equal(cardEventOf([first, { ...second, findings: [{}] }], review('ready')), null);
     assert.equal(cardEventOf([first, { ...second, kind: 'deep_finished' }], review('ready'))?.key, 'r1');
     assert.equal(cardEventOf([{ ...first, pullRequest: elsewhere }], review('ready')), null);
+    assert.equal(cardEventOf([{ ...first, round: 1 }, { ...second, kind: 'deep_finished', round: 1, totalFindings: 8 }], review('ready')), null);
+    assert.equal(cardEventOf([first], { ...review('reviewed'), status: { key: 'reviewed', blockers: [{ kind: 'findings', name: null }] } }), null);
 });
 
 test('plays a clip only for a change, and stamps each review once', () => {

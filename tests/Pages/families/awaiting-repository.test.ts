@@ -3,12 +3,11 @@ import { expect, test } from '../support/yak.ts';
 const awaiting = 'thread/families/awaiting-repository';
 const answer = '/threads/thread01/repository-answer';
 
-test('shows the header, the progress row and the overview of a thread without a repository', async ({ yak, page }) => {
+test('shows the header and the overview of a thread without a repository', async ({ yak, page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await yak.open(awaiting);
 
     await expect(page.getByTestId('thread-no-repository-pill')).toContainText('No repository yet');
-    await expect(page.getByTestId('thread-progress-row')).toContainText('Waiting for a repository');
     await expect(page.getByTestId('overview-no-sandbox')).toContainText('No sandbox yet. Yak creates one when the repository is known.');
     await expect(page.getByTestId('overview-no-links')).toContainText('Preview, branch and pull request appear here once work starts.');
     for (const absent of ['thread-header-branch', 'thread-dock-toggles', 'thread-message-not-read', 'thread-queued']) {

@@ -56,3 +56,18 @@ export function routeLink(kind: TabKind, trigger: LinkTrigger, url: string, inst
     if (trigger === 'redirect') return 'stay';
     return trigger === 'click' ? 'tab' : 'external';
 }
+
+/**
+ * Whether a subframe of a tab may load an address. A subframe never gets the bridge (the preload exposes it to the
+ * main frame of the installation's origin only), so any web page may load in one, whether or not Quick has told the shell
+ * the installation's preview host suffix yet. Other schemes stay blocked.
+ */
+export function allowsSubframeNavigation(url: string): boolean {
+    if (url.startsWith('about:')) return true;
+    try {
+        const { protocol } = new URL(url);
+        return protocol === 'http:' || protocol === 'https:';
+    } catch {
+        return false;
+    }
+}

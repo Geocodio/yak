@@ -62,6 +62,20 @@ test.describe('the review history in the conversation', () => {
     });
 });
 
+test('a follow-up says which round it checked and what it found, and its deep review the same', async ({ yak, page }) => {
+    await yak.open('thread/reviews/result-card', ({ reviews }) => {
+        const [first] = reviews.events;
+        reviews.events = [
+            { ...first, findings: [] },
+            { ...first, key: 'second', at: '2026-03-02T09:20:00+00:00', round: 2, isFollowUp: true, confirmed: 13, totalFindings: 0, mustFix: 0, findings: [] },
+            { ...first, key: 'deep', kind: 'deep_finished', at: '2026-03-02T09:25:00+00:00', round: 2, isFollowUp: true, totalFindings: 8, mustFix: 1, added: 8, findings: [] },
+        ];
+    });
+
+    await expect(page.getByTestId('review-history-review').filter({ hasText: 'Round 1 checked' })).toContainText('Round 1 checked · 13 confirmed, nothing new');
+    await expect(page.getByTestId('review-history-deep')).toContainText('Deep review · 8 new, 1 must fix');
+});
+
 test('the review page of a pull request links to the thread that holds it', async ({ yak, page }) => {
     await yak.open('pr-reviews/for-pr', (props) => {
         props.threadHold = { isHeld: true, threadUrl: '/threads/thread01', startUrl: null };

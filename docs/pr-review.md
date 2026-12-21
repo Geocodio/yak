@@ -32,14 +32,14 @@ A message you send goes first: Yak finishes the fix it is on, does what you aske
 | Status | Why | What you do |
 |---|---|---|
 | **N questions for you** | The answer changes what users see, data, security, cost or the scope of the pull request. The other fixes go on | Answer |
-| **N fixes need you** | 3 rounds did not settle it, the same finding came back, or the fix did not work | **Try again** or **Don't fix** |
+| **N fixes did not work**, **N not fixed** | The same finding came back, the fix did not work, or 3 rounds did not settle it. Next to a question, this is the second line of the status | **Try again** or **Keep fixing**, or **Don't fix** on an item |
 | **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
 | **N to fix** | Yak cannot start. The status says why, such as *Waits for a Claude account* | Remove the cause; Yak then goes on |
 | **Review failed** | The review stopped before it finished | **Retry** |
 | A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
 | **Ready to merge** | Reviewed, checks passed, approvals are in | **Merge**. Yak merges only when a person asks |
 
-The 3 rounds count from the last time a person answered, pressed **Try again** or sent new work, or a teammate submitted a new review. When you answer some questions, the others stay open. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
+The 3 rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a review found nothing. A message in the thread does not restart them. A review after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
 
 ## Enabling It
 
@@ -131,7 +131,9 @@ A lead agent (Opus) dispatches the specialists in parallel. Each hunts for one k
 | compatibility | Opus | routes, API resources, events, API controllers, schemas | callers the diff did not update, a second path to the same outcome, changed API and payload contracts |
 | performance | Opus | when the lead sees queries, loops, request handlers or outside calls | N+1 queries, unbounded results, queries on unindexed columns, slow work on the request path |
 
-On a critical change, logic and security run 3 times (`YAK_PR_REVIEW_DEEP_REPEAT_RUNS`). Each run reads the changed files in a different order, so the runs do not all stop in the same place. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` changes a specialist's model and `YAK_PR_REVIEW_DEEP_LEAD_MODEL` the lead's. Deployment findings are filed under Compatibility. Ticket alignment stays with the fast review.
+On a large change, each specialist that is certain to run gets one run per part of the changed files (at most 6), so every file is read. Logic also gets one run that follows what the parts pass to each other. A specialist names the files it did not read, and the lead sends another one for them. A deep review of a very large pull request therefore takes longer and uses more of the account.
+
+On a smaller critical change, logic and security run 3 times (`YAK_PR_REVIEW_DEEP_REPEAT_RUNS`). Each run reads the changed files in a different order, so the runs do not all stop in the same place. `YAK_PR_REVIEW_DEEP_MODEL_<NAME>` changes a specialist's model and `YAK_PR_REVIEW_DEEP_LEAD_MODEL` the lead's. Deployment findings are filed under Compatibility. Ticket alignment stays with the fast review.
 
 ### Proof
 

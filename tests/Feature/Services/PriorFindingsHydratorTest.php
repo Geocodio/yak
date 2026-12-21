@@ -98,7 +98,7 @@ it('skips sticky decisions whose reply failed (does not retry on next push)', fu
         'resolution_status' => 'fixed',
         'resolution_reply_github_id' => null,
     ]);
-    // STILL_OUTSTANDING with no reply id: sticky, do not re-present.
+    // STILL_OUTSTANDING: a later push may solve it, so it is judged again.
     PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 4002,
@@ -130,7 +130,7 @@ it('skips sticky decisions whose reply failed (does not retry on next push)', fu
         ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', ['app/Foo.php']);
 
     $ids = array_column($hydrated, 'comment_id');
-    expect($ids)->toBe([4003]);
+    expect($ids)->toBe([4002, 4003]);
 });
 
 it('returns empty array and logs warning when GraphQL fails', function () {
@@ -146,8 +146,8 @@ it('returns empty array and logs warning when GraphQL fails', function () {
     expect($hydrated)->toBe([]);
 });
 
-it('caps at max_findings_per_review and drops oldest first', function () {
-    config()->set('yak.pr_review.max_findings_per_review', 2);
+it('caps at max_prior_findings and drops oldest first', function () {
+    config()->set('yak.pr_review.max_prior_findings', 2);
 
     $review = PrReview::factory()->create([
         'pr_url' => 'https://github.com/acme/api/pull/77',
@@ -252,4 +252,35 @@ it('keeps raising a won\'t-fix answer whose lines were never recorded', function
 
     expect(array_column($hydrated, 'comment_id'))->toBe([5001, 5002])
         ->and($finding->refresh()->lines_hash)->toBeNull();
+});
+
+it('returns the open findings without a comment since the last whole review, under their own negative id', function (): void {
+    $url = 'https://github.com/acme/api/pull/77';
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listReviewThreads')->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+    $finding = fn (PrReview $review, array $attributes = []): PrReviewFinding => PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'pr_review_comment_id' => null, 'pr_url' => $url, 'severity' => 'must_fix', 'resolution_status' => null, ...$attributes]);
+    $finding(PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']));
+    $whole = PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']);
+    $open = $finding($whole);
+    $finding($whole, ['resolution_status' => 'fixed']);
+    $finding($whole, ['severity' => 'consider']);
+
+    $hydrated = app(PriorFindingsHydrator::class)->hydrate('acme/api', 77, $url, []);
+
+    expect(array_column($hydrated, 'comment_id'))->toBe([-$open->id])
+        ->and($hydrated[0]['has_no_thread'])->toBeTrue();
+});
+
+it('returns a must-fix without a comment that will not be fixed only when its lines changed', function (): void {
+    $url = 'https://github.com/acme/api/pull/77';
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listReviewThreads')->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+    $review = PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']);
+    $finding = PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'pr_review_comment_id' => null, 'pr_url' => $url, 'severity' => 'must_fix', 'line_number' => 2, 'resolution_status' => 'wont_fix', 'lines_hash' => ReferencedLines::hash("one\ntwo\nthree", 2, 2)]);
+    $idsWith = fn (string $content): array => array_column(app(PriorFindingsHydrator::class)->hydrate('acme/api', 77, $url, [], readFileAtHead: fn (): string => $content), 'comment_id');
+
+    expect($idsWith("one\ntwo\nthree"))->toBe([])
+        ->and($idsWith("one\nrewritten\nthree"))->toBe([-$finding->id]);
 });
