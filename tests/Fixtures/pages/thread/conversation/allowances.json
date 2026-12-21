@@ -355,7 +355,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "b4ed326a-8d27-32ac-bf1c-fc791868a379",
+                "uuid": "c6cae205-1522-3fe4-b9cf-01b6383f902f",
                 "text": "For the rest of this thread you may push to yak/fix-ci.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -494,7 +494,7 @@
         "question": null,
         "holds": [
             {
-                "id": "01maazhqg5kvb0xm15krpt3r5v",
+                "id": "01mabs8pmytwcansep30xy3qnf",
                 "toolUseId": "toolu_held",
                 "kind": "held",
                 "title": "Push branch yak/fix-ci",
@@ -515,13 +515,14 @@
                 "answeredAt": "2026-03-02T09:30:00+00:00",
                 "createdAt": "2026-03-02T09:30:00+00:00",
                 "canAnswer": false,
+                "isCheckingAccess": false,
                 "answerers": [],
                 "notified": null
             }
         ],
         "allowances": [
             {
-                "id": "01maazhqg7v6jbjsf7d7nkbb66",
+                "id": "01mabs8pn0zx2tsd2t9jdr5hw6",
                 "scope": "push to yak/fix-ci",
                 "by": {
                     "id": 3,
@@ -535,7 +536,7 @@
                 "canRemove": true
             },
             {
-                "id": "01maazhqg7v6jbjsf7d7nkbb67",
+                "id": "01mabs8pn0zx2tsd2t9jdr5hw7",
                 "scope": "comment on pull requests in acme/storefront",
                 "by": {
                     "id": 4,
@@ -591,10 +592,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 2,
-            "stepCount": 122,
+            "stepCount": 73,
             "attempts": null,
-            "durationSeconds": 1383,
-            "costUsd": 1.8121,
+            "durationSeconds": 817,
+            "costUsd": 0.9063,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -652,8 +653,8 @@
             {
                 "runId": "2",
                 "afterSequence": 9,
-                "durationSeconds": 703,
-                "stepCount": 76,
+                "durationSeconds": 137,
+                "stepCount": 27,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -756,7 +757,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "866a43fe6c02fa769e9e92d24d19e8ac",
+    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
     "sharedProps": [
         "errors",
         "userActionRuns",

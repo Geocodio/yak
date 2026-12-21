@@ -397,7 +397,7 @@
         "question": null,
         "holds": [
             {
-                "id": "01mabnptkyh9n0bsr1kq6w6k71",
+                "id": "01mabs8pe8ftm64g3vyxn0fxnh",
                 "toolUseId": "toolu_held",
                 "kind": "held",
                 "title": "Push branch yak/fix-ci",
@@ -411,6 +411,7 @@
                 "answeredAt": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
                 "canAnswer": false,
+                "isCheckingAccess": false,
                 "answerers": [
                     {
                         "id": 4,
@@ -596,7 +597,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "48b62fdef02ff4f44c15353485be4bb1",
+    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
     "sharedProps": [
         "errors",
         "userActionRuns",

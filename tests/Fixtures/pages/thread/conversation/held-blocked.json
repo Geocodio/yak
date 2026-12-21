@@ -458,7 +458,7 @@
         "question": null,
         "holds": [
             {
-                "id": "01mabnptggbj1vbcznq2w8m6ny",
+                "id": "01mabs8pbdqa9sp4aw8mh5yp80",
                 "toolUseId": "toolu_held",
                 "kind": "blocked",
                 "title": "Send a credentials file to an outside address",
@@ -472,6 +472,7 @@
                 "answeredAt": "2026-03-02T09:30:00+00:00",
                 "createdAt": "2026-03-02T09:30:00+00:00",
                 "canAnswer": false,
+                "isCheckingAccess": false,
                 "answerers": [],
                 "notified": null
             }
@@ -640,7 +641,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "48b62fdef02ff4f44c15353485be4bb1",
+    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
     "sharedProps": [
         "errors",
         "userActionRuns",

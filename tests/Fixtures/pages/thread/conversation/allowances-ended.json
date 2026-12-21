@@ -530,7 +530,7 @@
         "question": null,
         "holds": [
             {
-                "id": "01maazhqpcpcs94dyb2nz4js4p",
+                "id": "01mabs8ps975x8q7qmrpawryvz",
                 "toolUseId": "toolu_held",
                 "kind": "held",
                 "title": "Push branch yak/fix-ci",
@@ -551,6 +551,7 @@
                 "answeredAt": "2026-03-02T09:30:00+00:00",
                 "createdAt": "2026-03-02T09:30:00+00:00",
                 "canAnswer": false,
+                "isCheckingAccess": false,
                 "answerers": [],
                 "notified": null
             }
@@ -558,7 +559,7 @@
         "allowances": [],
         "endedAllowances": [
             {
-                "id": "01maazhqpdakm42303h9gd9xpz",
+                "id": "01mabs8psbjw3kyacpsfs0mtrr",
                 "scope": "push to yak/fix-ci",
                 "by": {
                     "id": 3,
@@ -570,7 +571,7 @@
                 }
             },
             {
-                "id": "01maazhqpdakm42303h9gd9xq0",
+                "id": "01mabs8psbjw3kyacpsfs0mtrs",
                 "scope": "comment on pull requests in acme/storefront",
                 "by": {
                     "id": 4,
@@ -832,7 +833,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "866a43fe6c02fa769e9e92d24d19e8ac",
+    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -969,8 +970,8 @@
                     "data": {
                         "count": 2,
                         "ids": [
-                            "01maazhqpdakm42303h9gd9xpz",
-                            "01maazhqpdakm42303h9gd9xq0"
+                            "01mabs8psbjw3kyacpsfs0mtrr",
+                            "01mabs8psbjw3kyacpsfs0mtrs"
                         ]
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
