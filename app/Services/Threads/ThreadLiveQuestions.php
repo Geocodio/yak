@@ -85,6 +85,8 @@ class ThreadLiveQuestions
             $task === null => 'No turn is waiting for an answer, so the question was not asked.',
             $questions === null => 'Ask 1 to ' . self::MAX_QUESTIONS . ' questions, each with 2 to ' . ClarificationQuestion::MAX_OPTIONS . ' options.',
             $task->liveClarificationRound() !== null => 'Another question is still open. Wait for its answer first.',
+            // Another question would hold the turn open for one more wait and hide the one the person can still answer.
+            self::hasParkMark($task) && ! CarbonImmutable::parse((string) self::latestRound($task)['asked_at'])->lt($run->started_at) => self::TIMEOUT_MESSAGE,
             default => null,
         };
 

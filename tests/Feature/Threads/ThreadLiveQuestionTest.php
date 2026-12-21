@@ -373,6 +373,25 @@ it('keeps asking in one turn for as long as the person answers', function () {
         ->and($task->clarificationRoundCount())->toBe(6);
 });
 
+it('declines another question in a turn whose last question timed out, and takes one in the next turn', function () {
+    [$thread, $run, $task] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()], 1, 'rq-1');
+    $this->travel(31)->minutes();
+    app(ThreadDriver::class)->tick();
+
+    questionLineFor($thread, [colourQuestion()], 2, 'rq-2');
+
+    expect(array_column(runnerCommands($thread, 'decline_question'), 'id'))->toBe(['rq-1', 'rq-2'])
+        ->and($task->refresh()->clarificationRoundCount())->toBe(1)
+        ->and(ThreadLiveQuestions::isOpen($task))->toBeTrue();
+
+    $run->update(['started_at' => now()->addSecond()]);
+    $this->travel(2)->seconds();
+    questionLineFor($thread, [colourQuestion()], 3, 'rq-3');
+
+    expect($task->refresh()->liveClarificationRound()['runner_question_id'])->toBe('rq-3');
+});
+
 it('counts a live question as needing the person until it is answered', function () {
     [$thread, , $task, $user] = threadWithRunningTurn();
     $needsYou = fn () => collect(ThreadList::for($user, ThreadListFilter::Mine)['needsYou'])->firstWhere('id', $thread->public_id);
