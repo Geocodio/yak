@@ -28,6 +28,12 @@ class ProceedAutomationRunJob implements ShouldQueue
 
     public int $timeout = 300;
 
+    /**
+     * A script job makes a sandbox, runs the script for up to 150 s and deletes the sandbox, one after the other. The
+     * `yak-deployments` worker kills a job after 900 s, so the job stops itself just before that.
+     */
+    public const int SCRIPT_TIMEOUT_SECONDS = 870;
+
     /** retryUntil() lets a drain hold the job for long; an error or a timeout still ends it at once, so a script never runs twice. */
     public int $maxExceptions = 1;
 

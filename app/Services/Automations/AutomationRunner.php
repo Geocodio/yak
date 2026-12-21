@@ -112,7 +112,13 @@ class AutomationRunner
 
         if (($stepsInBackground || $hasScript) && ($automation->steps ?? []) !== []) {
             // A script holds its worker for minutes, so it goes to the workers that already wait on sandboxes.
-            ProceedAutomationRunJob::dispatch($run->id, $continued?->id, $automation->is_active, $checkText)->onQueue($hasScript ? 'yak-deployments' : 'default');
+            $job = new ProceedAutomationRunJob($run->id, $continued?->id, $automation->is_active, $checkText);
+
+            if ($hasScript) {
+                $job->timeout = ProceedAutomationRunJob::SCRIPT_TIMEOUT_SECONDS;
+            }
+
+            dispatch($job->onQueue($hasScript ? 'yak-deployments' : 'default'));
 
             return $run;
         }
