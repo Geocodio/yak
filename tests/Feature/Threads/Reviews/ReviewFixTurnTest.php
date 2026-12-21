@@ -112,10 +112,10 @@ it('puts a person\'s message in its own turn, gives the fix turn one note to fin
         ->and(ReviewLoop::isFixTurn($janesRun))->toBeFalse()
         ->and(ThreadTurnMessage::query()->where('task_run_id', $janesRun->id)->whereNotNull('author_user_id')->exists())->toBeTrue();
 
-    ($this->row)()->update(['review_rounds' => 2]);
+    ($this->row)()->update(['review_rounds' => 2, 'review_stopped_for' => 'no_push']);
     app(ReviewLoop::class)->afterTurn($this->thread->refresh(), $janesRun);
 
-    expect(($this->row)()->review_rounds)->toBeNull();
+    expect(($this->row)())->review_rounds->toBe(2)->review_stopped_for->toBeNull();
     Queue::assertPushed(AdvanceReviewLoopJob::class);
 });
 
@@ -184,7 +184,7 @@ it('stores failed when the fix turn failed, and person when a person stopped it'
 });
 
 it('opens a fix again when its turn ended before the push', function (TurnState $state): void {
-    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]], status: 'diverged');
     $item = ReviewAddressItem::query()->where('task_run_id', $this->run->id)->firstOrFail();
     $item->update(['status' => 'fixed', 'sha' => str_repeat('f', 40)]);
 
@@ -618,4 +618,42 @@ it('waits for GitHub to show the push of a fix turn before it decides', function
     endFixTurn($this);
     expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull()
         ->and(ReviewAddressRound::query()->sole()->pushed_shas)->toBe([FIX_AFTER]);
+});
+
+it('goes on when a turn pushed nothing because its fixes are in the head already', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    $left = addressFinding($this->review, 'should_fix');
+    $waiting = $this->item->replicate()->fill(['item_key' => "finding:{$left->id}", 'status' => 'queued']);
+    $waiting->save();
+    $this->item->update(['status' => 'fixed', 'sha' => 'f843641dc']);
+
+    endFixTurn($this, attributes: ['finished_at' => now()->subMinutes(5)]);
+
+    expect(($this->row)()->review_stopped_for)->toBeNull()
+        ->and($this->item->refresh()->status)->toBe('fixed')
+        ->and(ReviewAddressRound::query()->sole())->state->toBe('done')->pushed_shas->toBe([]);
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    expect(app(ReviewLoop::class)->nextStep(($this->row)())['step'])->not->toBe('stop')
+        ->and(array_column(app(ReviewLoop::class)->itemsToFix(($this->row)()), 'key'))->toBe(["finding:{$left->id}"]);
+});
+
+it('stores the commit GitHub shows when the agent named another one', function (): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'pr_url' => $this->url, 'sha' => 'd50ae95b3']);
+
+    endFixTurn($this, attributes: ['finished_at' => now()->subMinutes(5)]);
+
+    expect(ReviewAddressRound::query()->sole()->sha)->toBe(FIX_AFTER);
+});
+
+it('gives Yak its rounds again for an answer in a person\'s own words too', function (): void {
+    $this->run->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+    $this->thread->update(['lock_holder' => ThreadLockHolder::None]);
+    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'review_fix_run_id' => null]);
+
+    sendAnswerDuringFixTurn($this, ['choices' => [], 'other' => 'Call it usage.csv']);
+
+    expect(($this->row)())->review_rounds->toBeNull()->review_stopped_for->toBeNull();
 });

@@ -63,7 +63,7 @@ class DeepReviewPlanner
             return DeepReviewPlan::none('no_trigger', $lines);
         }
 
-        [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical, $settings['specialists']);
+        [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical, $settings['specialists'], self::linesByFile($pullRequestFiles));
 
         return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists, $request->requested ? $request->reason : '', '', $lines);
     }
@@ -192,9 +192,10 @@ class DeepReviewPlanner
     /**
      * @param  list<string>  $changedFiles
      * @param  array<string, array{model: string, runs: int, repeat_on_critical: bool, enabled: bool}>  $settings  the resolved values, see {@see DeepReviewSettings}
-     * @return array{0: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>, 1: list<array{name: string, model: string}>}
+     * @param  array<string, int>  $lines  the changed lines of each file
+     * @return array{0: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>, is_split: bool}>, 1: list<array{name: string, model: string}>}
      */
-    private function specialists(array $changedFiles, bool $isCritical, array $settings): array
+    private function specialists(array $changedFiles, bool $isCritical, array $settings, array $lines): array
     {
         $required = [];
         $optional = [];
@@ -223,10 +224,83 @@ class DeepReviewPlanner
                 $setting['runs'],
                 $isCritical && $setting['repeat_on_critical'] ? (int) config('yak.pr_review.deep.repeat_runs') : 1,
             );
-            $required[] = ['name' => $name, 'model' => $model, 'runs' => $runs, 'file_orders' => $this->fileOrders($name, $changedFiles, $runs)];
+            $parts = $this->parts($this->filesFor($name, (array) ($definition['paths'] ?? []), $changedFiles), $lines);
+
+            // Nobody reads a very large change in one go. Each run then reads one part in full, and one more run of
+            // `logic` follows what the parts pass to each other.
+            if (count($parts) > 1) {
+                $orders = $name === 'logic' ? [...$parts, []] : $parts;
+                $required[] = ['name' => $name, 'model' => $model, 'runs' => count($orders), 'file_orders' => $orders, 'is_split' => true];
+
+                continue;
+            }
+
+            $required[] = ['name' => $name, 'model' => $model, 'runs' => $runs, 'file_orders' => $this->fileOrders($name, $changedFiles, $runs), 'is_split' => false];
         }
 
         return [$required, $optional];
+    }
+
+    /**
+     * The files a specialist reads when the change is split: those its paths name, or else the code. Only `tests` reads
+     * the tests as well.
+     *
+     * @param  array<int, string>  $paths
+     * @param  list<string>  $files
+     * @return list<string>
+     */
+    private function filesFor(string $name, array $paths, array $files): array
+    {
+        if ($name === 'tests') {
+            return $files;
+        }
+
+        $ignored = (array) config('yak.pr_review.deep.large_change_ignore');
+        $own = array_values(array_filter($files, fn (string $file): bool => $paths === [] ? ! PathMatcher::matches($file, $ignored) : PathMatcher::matches($file, $paths)));
+
+        return $own === [] ? $files : $own;
+    }
+
+    /**
+     * Splits the files into parts of about `part_lines` changed lines and at most `part_files` files. The files keep
+     * their order, so a part holds files of the same folders. Past `max_parts` the parts grow instead.
+     *
+     * @param  list<string>  $files
+     * @param  array<string, int>  $lines
+     * @return list<list<string>>
+     */
+    private function parts(array $files, array $lines): array
+    {
+        $settings = (array) config('yak.pr_review.deep');
+        $weights = array_map(fn (string $file): int => $lines[$file] ?? 0, $files);
+        $count = (int) min($settings['max_parts'], max(1, ceil(array_sum($weights) / $settings['part_lines']), ceil(count($files) / $settings['part_files'])));
+        $lineShare = max(1, array_sum($weights) / $count);
+        $fileShare = max(1, count($files) / $count);
+        $parts = [];
+        $position = 0.0;
+
+        // A file counts for its lines and for itself, so neither many small files nor a few long ones fill a part alone.
+        foreach ($files as $index => $file) {
+            $parts[min($count - 1, (int) $position)][] = $file;
+            $position += ($weights[$index] / $lineShare + 1 / $fileShare) / 2;
+        }
+
+        return array_values($parts);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $pullRequestFiles
+     * @return array<string, int>
+     */
+    private static function linesByFile(array $pullRequestFiles): array
+    {
+        $lines = [];
+
+        foreach ($pullRequestFiles as $file) {
+            $lines[(string) ($file['filename'] ?? '')] = (int) ($file['additions'] ?? 0) + (int) ($file['deletions'] ?? 0);
+        }
+
+        return $lines;
     }
 
     /**

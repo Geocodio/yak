@@ -11,7 +11,8 @@ import { ItemMeta, ReviewItemDetail } from './ReviewItemDetail';
 import { ErrorLine, Sentence, StatusMark } from './ReviewParts';
 import { ReviewQuestion } from './ReviewQuestion';
 import { AssignReviewer } from './AssignReviewer';
-import { STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
+import { ReviewWaitTip } from './ReviewWaitTip';
+import { KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
 import { focusOf, groupsOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
@@ -69,8 +70,8 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
     const codeActions = useReviewCodeActions();
     const [isResuming, setIsResuming] = useState(false);
     const menuId = codeActions?.mergeMenuId ?? null;
-    const canMergeEarly = ['reviewing', 'fixing', 'checking', 'unreviewed_commits', 'reviewed'].includes(status.key);
-    const canReviewAgain = review.isPrimary && ['needs_you', 'reply', 'reviewed'].includes(status.key);
+    const canMergeEarly = ['needs_you', 'reviewing', 'fixing', 'checking', 'unreviewed_commits', 'reviewed'].includes(status.key);
+    const canReviewAgain = review.isPrimary && status.stop === null && ['needs_you', 'reply', 'reviewed'].includes(status.key);
 
     return (
         <>
@@ -125,7 +126,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
             </span>
             <div className="min-w-0 flex-1 basis-40">
                 <h2 className="m-0 text-[20px] leading-[26px] font-semibold tracking-[-0.01em] text-body" role="status" data-testid="review-status-title">{title}</h2>
-                {detail !== null && <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid="review-status-detail">{detail}</p>}
+                {detail !== null && <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid="review-status-detail">{detail}<ReviewWaitTip status={view.status} /></p>}
                 {problem !== null && <ErrorLine testId="review-status-refusal">{problem}</ErrorLine>}
             </div>
             {!canDrive && (
@@ -137,6 +138,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
             {canAct && (
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     <QuietActions threadId={threadId} view={view} onRefusal={setRefusal} />
+                    <KeepFixingButton threadId={threadId} view={view} variant="secondary" onRefusal={setRefusal} testId="review-status-keep-fixing" className="max-sm:h-11" />
                     {!isQuestionShown && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />}
                 </div>
             )}
@@ -164,7 +166,6 @@ function teammateVoice(teammate: ReviewTeammate, isWorking: boolean): Voice {
 
 function yakVoice({ status }: ReviewView): Voice {
     const { counts, key, tone } = status;
-    const needed = counts.questions + counts.stuck + counts.replies;
     const isDone = key === 'ready' || key === 'reviewed';
     const words = (() => {
         switch (key) {
@@ -176,7 +177,7 @@ function yakVoice({ status }: ReviewView): Voice {
             case 'paused': return 'Paused';
             case 'failed': return 'Failed';
             case 'needs_you':
-            case 'reply': return counts.questions > 0 ? `${counts.questions} ${counts.questions === 1 ? 'question' : 'questions'}` : counts.stuck > 0 ? `${counts.stuck} ${counts.stuck === 1 ? 'fix' : 'fixes'} failed` : `${needed} ${needed === 1 ? 'reply' : 'replies'} ready`;
+            case 'reply': return [counts.questions > 0 ? `${counts.questions} ${counts.questions === 1 ? 'question' : 'questions'}` : null, counts.stuck > 0 ? `${counts.stuck} not fixed` : null].filter(Boolean).join(', ') || `${counts.replies} ${counts.replies === 1 ? 'reply' : 'replies'} ready`;
             case 'blocked': return `${counts.toFix} to fix`;
             case 'ready':
             case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Reviewed' : 'Looks good';
@@ -216,7 +217,7 @@ function Voices({ view }: { view: ReviewView }) {
     );
 }
 
-function ItemRow({ item, view, isSelected, onSelect }: { item: ReviewTabItem; view: ReviewView; isSelected: boolean; onSelect: () => void }) {
+function ItemRow({ item, question, view, isSelected, onSelect }: { item: ReviewTabItem; /** What Yak asks about the item, in place of its finding. */ question: string | null; view: ReviewView; isSelected: boolean; onSelect: () => void }) {
     const { mark, tone, word, group } = itemView(item, view.status);
     const place = item.file === null ? null : `${item.file.split('/').pop()}${item.line === null ? '' : `:${item.line}`}`;
 
@@ -231,12 +232,13 @@ function ItemRow({ item, view, isSelected, onSelect }: { item: ReviewTabItem; vi
         >
             <span className={cn('grid h-5 place-items-center', STATUS_TEXT[tone])}><StatusMark mark={mark} /></span>
             <span className="min-w-0">
-                <span className={cn('block text-[13.5px] leading-5', group === 'needs_you' ? 'line-clamp-2' : 'truncate')}><Sentence text={item.sentence} /></span>
+                <span className={cn('block text-[13.5px] leading-5', group === 'needs_you' || group === 'questions' ? 'line-clamp-2' : 'truncate')}><Sentence text={question ?? item.sentence} /></span>
                 <span className="block truncate text-[11.5px] leading-4 text-muted">
                     {group === 'choices' && item.choice !== null ? item.choice.label : item.source === 'teammate' && item.authorLogin !== null ? nameOf(view.review, item.authorLogin) : <span className="font-mono text-[11px]">{place}</span>}
                 </span>
             </span>
-            {word !== '' && <span className="text-[12px] leading-5 whitespace-nowrap text-muted" data-testid={`review-item-word-${item.key}`}>{word}</span>}
+            {/* The group already says that an item is not fixed. */}
+            {word !== '' && word !== 'Not fixed' && <span className="text-[12px] leading-5 whitespace-nowrap text-muted" data-testid={`review-item-word-${item.key}`}>{word}</span>}
         </button>
     );
 }
@@ -372,7 +374,7 @@ export function ReviewPanel(props: PanelProps) {
                                     <h3 className="m-0 mx-2 mt-2.5 mb-1 text-[12.5px] leading-5 font-semibold text-body">
                                         {group.title} <span className="font-medium text-muted tabular-nums">{group.items.length}</span>
                                     </h3>
-                                    {group.items.map((entry) => <ItemRow key={entry.key} item={entry} view={view} isSelected={entry.key === selected} onSelect={() => select(entry.key)} />)}
+                                    {group.items.map((entry) => <ItemRow key={entry.key} item={entry} question={entry.state === 'decide' ? (questions?.steps.find((candidate) => candidate.id === entry.stepId)?.question ?? null) : null} view={view} isSelected={entry.key === selected} onSelect={() => select(entry.key)} />)}
                                 </section>
                             ))}
                         </nav>

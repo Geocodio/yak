@@ -1,5 +1,5 @@
 import { Button, Dialog, Field, RadioGroup, TextInput, Toggle } from '@geocodio/console-ui';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { PeopleChecklist } from '@/components/connections/PeopleDialog';
 import { Disclosure } from '@/components/Disclosure';
@@ -16,10 +16,11 @@ function fieldsOf(connection: ConnectionRow): Fields {
 }
 
 /** Add a connection, or change the address and sign-in of one. The other settings live on the row, where they save as soon as they change. */
-export function ConnectionDialog({ open, onOpenChange, connection, people }: { open: boolean; onOpenChange: (open: boolean) => void; connection: ConnectionRow | null; people: ConnectionPerson[] }) {
+export function ConnectionDialog({ open, onOpenChange, connection, people, onSignInNeeded }: { open: boolean; onOpenChange: (open: boolean) => void; connection: ConnectionRow | null; people: ConnectionPerson[]; onSignInNeeded: (connection: ConnectionRow) => void }) {
     const form = useForm<Fields>(blank);
     const isEditing = connection !== null;
     const isLinear = connection?.kind === 'linear';
+    const rows = usePage<{ connections: ConnectionRow[] }>().props.connections;
 
     useEffect(() => {
         if (open) {
@@ -33,7 +34,16 @@ export function ConnectionDialog({ open, onOpenChange, connection, people }: { o
         const options = { preserveScroll: true, only: ['connections', 'people', 'flash'], onSuccess: () => onOpenChange(false) };
 
         if (connection === null) {
-            form.post(store.url(), options);
+            const knownIds = new Set(rows.map((row) => row.id));
+            // Only the Mac app's page gets here for a sign-in: in a browser the server sends the page to the sign-in itself.
+            form.post(store.url(), { ...options, onSuccess: (page) => {
+                onOpenChange(false);
+                const added = (page.props as { connections?: ConnectionRow[] }).connections?.find((row) => !knownIds.has(row.id));
+
+                if (added?.auth === 'oauth') {
+                    onSignInNeeded(added);
+                }
+            } });
 
             return;
         }
@@ -98,6 +108,7 @@ export function ConnectionDialog({ open, onOpenChange, connection, people }: { o
                             <div className="flex flex-col gap-1.5">
                                 <span className="text-[13px] font-medium">Whose account</span>
                                 <Segmented label="Whose account" value={data.account_mode} onChange={(value) => form.setData('account_mode', value)} options={[{ value: 'shared', label: 'One shared account' }, { value: 'personal', label: 'Each person signs in' }]} />
+                                <p className="text-[12.5px] text-muted" data-testid="connection-account-hint">{data.account_mode === 'shared' ? 'Yak uses your account for everybody who may use it.' : 'You sign in now. Everyone else signs in with their own account the first time a thread needs it.'}</p>
                             </div>
                         )}
                     </>
@@ -107,6 +118,7 @@ export function ConnectionDialog({ open, onOpenChange, connection, people }: { o
                         <div className="flex flex-col gap-1.5">
                             <span className="text-[13px] font-medium">Who may use it</span>
                             <Segmented label="Who may use it" value={data.access} onChange={(value) => form.setData('access', value)} options={[{ value: 'everyone', label: 'Everyone' }, { value: 'chosen', label: 'Chosen people' }]} />
+                            <p className="text-[12.5px] text-muted" data-testid="connection-access-hint">{data.access === 'everyone' ? 'All people in Yak, and all automations.' : 'Only the people you pick. Others do not see it.'}</p>
                             {data.access === 'chosen' && (
                                 <div className="mt-2 rounded-control border border-hair p-3">
                                     <PeopleChecklist people={people} ids={data.user_ids} onChange={(ids) => form.setData('user_ids', ids)} />

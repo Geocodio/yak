@@ -1481,5 +1481,83 @@
       ]
     },
     "alwaysLoad": false
+  },
+  "create_thread": {
+    "description": "Start a new Yak thread in your name, with the options of the new-thread form. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, your default. `claude_account` is the name or id of one of your accounts or a shared one; leave out `claude_account`, `model` and `effort` to use your defaults. `branch` or `pull_request` continues existing work in `repo`. An unknown repo or account answers with the ones you may pick. Answers with the id and link of the new thread.",
+    "inputSchema": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "mode": {
+          "default": "change",
+          "enum": [
+            "change",
+            "research"
+          ],
+          "type": "string"
+        },
+        "repositories": {
+          "items": {
+            "properties": {
+              "repo": {
+                "type": "string"
+              },
+              "role": {
+                "enum": [
+                  "changes",
+                  "context"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "repo",
+              "role"
+            ]
+          },
+          "type": "array"
+        },
+        "visibility": {
+          "enum": [
+            "team",
+            "private"
+          ],
+          "type": "string"
+        },
+        "claude_account": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "type": "string"
+        },
+        "branch": {
+          "type": "string"
+        },
+        "pull_request": {
+          "type": "integer"
+        }
+      },
+      "type": "object",
+      "required": [
+        "description",
+        "repo"
+      ]
+    },
+    "alwaysLoad": false
   }
 }

@@ -540,17 +540,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
             reviewsAfter.set(index, [...(reviewsAfter.get(index) ?? []), event]);
         }
     });
-    // Each posted review is a round of its pull request, and a deep review belongs to the round before it.
-    const roundKeys = new Map<string, string>();
-    const roundsSoFar = new Map<string, number>();
-    reviewEvents.forEach((event) => {
-        if (event.kind === 'review_posted') {
-            roundsSoFar.set(event.pullRequest.url, (roundsSoFar.get(event.pullRequest.url) ?? 0) + 1);
-            roundKeys.set(event.key, `r${roundsSoFar.get(event.pullRequest.url)}`);
-        } else if (event.kind === 'deep_finished') {
-            roundKeys.set(event.key, `deep${roundsSoFar.get(event.pullRequest.url) ?? 1}`);
-        }
-    });
+    const isOnlyPullRequest = (threadReviews?.pullRequests.length ?? 0) < 2;
     const renderReviewEvents = (events: ConversationReviewEntry[]) =>
         events.map((event) => {
             switch (event.kind) {
@@ -562,10 +552,10 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                     // The newest clean review is a card; every other review is one line of history.
                     const card = reviewCards.get(event.key);
 
-                    return card === undefined ? <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
+                    return card === undefined ? <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
                 }
                 default:
-                    return <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
+                    return <ReviewEventLine key={event.key} event={event} isOnlyPullRequest={isOnlyPullRequest} />;
             }
         });
 

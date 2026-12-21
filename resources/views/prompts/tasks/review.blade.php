@@ -5,7 +5,9 @@ You are reviewing pull request #{{ $prNumber }} in `{{ $baseBranch ?: 'main' }}`
 **Scope:** {{ $reviewScope }} review
 
 @if ($reviewScope === 'incremental')
-This is an **incremental review**. Only review changes since the previous Yak review; do NOT re-review code outside that range.
+This is an **incremental review**. Yak has read the rest of this pull request before. Review the new commits only: what they change, and the code around it that they can break, also when an earlier commit of this pull request wrote that code. Keep the whole pull request in mind as context (`git diff {{ $pullRequestBase ?? ($baseBranch ?: 'origin/main') }}...HEAD --stat` lists it), but do not review it again.
+
+Only the changed files listed below are in scope. The commands in Step 1 can also show files that a merge of the base branch brought in: they are not part of this pull request.
 @endif
 @if (! empty($priorFindings ?? []))
 ## Prior findings (unresolved threads)
@@ -26,6 +28,9 @@ Findings:
   File changed in this push: {{ $pf['file_changed_in_this_push'] ? 'yes' : 'no' }}
 @if (! empty($pf['already_answered']))
   Already answered on the thread: yes. Write no `Reply:` line for FIXED or UNTOUCHED. Reply only when you disagree with that answer (STILL_OUTSTANDING or WITHDRAWN).
+@endif
+@if (! empty($pf['has_no_thread']))
+  This one has no thread. Copy its id with the minus sign, and write no `Reply:` line.
 @endif
   Original comment:
   {!! $pf['body'] !!}

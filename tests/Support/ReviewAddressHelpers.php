@@ -61,5 +61,5 @@ function addressFinding(PrReview $review, string $severity = 'should_fix', array
 
 function reviewStep(string $itemKey): array
 {
-    return ['id' => 's1', 'itemKey' => $itemKey, 'findingId' => null, 'question' => 'Which name?', 'options' => [], 'removedReason' => null, 'sentAt' => null, 'answer' => null];
+    return ['id' => 's1', 'pr' => null, 'header' => 'Name', 'itemKey' => $itemKey, 'findingId' => null, 'question' => 'Which name?', 'why' => null, 'multiSelect' => false, 'addedInVersion' => 1, 'options' => [], 'removedReason' => null, 'sentAt' => null, 'answer' => null];
 }

@@ -16,7 +16,7 @@ class StartSecondRound
     public function __construct(private readonly EnqueuePrReview $enqueuePrReview) {}
 
     /**
-     * Starts a full review when the developer signals that fixes are ready:
+     * Reviews what is new when the developer signals that fixes are ready:
      * the repository is at approval level 2 or higher, Yak's latest standing
      * review had findings, and the current head has not been reviewed yet.
      * The trigger is threads_resolved or quiet_period.
@@ -61,12 +61,12 @@ class StartSecondRound
             return false;
         }
 
-        return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null;
+        return $this->enqueuePrReview->dispatchReReview($repository, $pullRequest) !== null;
     }
 
     /**
-     * Answers a `/yak review` comment at any approval level: reviews the commits since Yak's last review, or
-     * the whole pull request when that review stopped before finishing. Null when a review starts, otherwise
+     * Answers a `/yak review` comment at any approval level: reviews the commits Yak has not read
+     * yet, those of a review that stopped before finishing too. Null when a review starts, otherwise
      * the sentence that tells the person why none did. A stopped review starts again only on this comment, so
      * a usage limit that resets does not set off every stopped review at once.
      *
@@ -88,7 +88,7 @@ class StartSecondRound
         $headSha = (string) ($pullRequest['head']['sha'] ?? '');
 
         if ($this->lastReviewStopped($prUrl)) {
-            return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null
+            return $this->enqueuePrReview->dispatchReReview($repository, $pullRequest) !== null
                 ? null
                 : 'A review of this commit is already running.';
         }

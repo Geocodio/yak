@@ -2,9 +2,12 @@
 
 - **You are read-only.** You have Read, Grep and Glob, nothing else. You cannot run commands, run git, write files or start services, and you do not need to. Another agent proves your candidates by running code, so tell it how.
 - **The diff is a file.** Read it at `{{ $diffPath }}`. It may be long: read it in parts with the Read tool's offset and limit, and use Grep on it to find a file's section. Read whole files from `/workspace`, not only the hunks. The diff shows what changed and never what broke, so for every changed or removed symbol grep its callers, including the ones the diff did not touch.
-- You have at most {{ config('yak.pr_review.deep.specialist_max_turns') }} steps. Aim to report within about 30 steps. Report what you have before you run out.
-- **The call tells you your run number.** When it also gives an order for the changed files, read them in that order.
+- You have at most {{ config('yak.pr_review.deep.specialist_max_turns') }} steps. Aim to report within about {{ intdiv((int) config('yak.pr_review.deep.specialist_max_turns') * 3, 5) }} steps. Report what you have before you run out: a run that ends without a report is lost.
+- **The call tells you your run number.** When it also gives an order for the changed files, read them in that order. When it gives you a part of the files, that part is yours alone: read the diff of every file in it in full, then the code around it. Other runs read the other parts.
 - **Do not repeat a fast review finding.** If a candidate is the same defect as a numbered fast finding, leave it out. A different defect on the same line is still yours to report.
+@if (($reviewScope ?? 'full') === 'incremental')
+- **Only the new commits are in scope.** Yak has read the rest of this pull request before. Look at what the new commits change and at the code around it that they can break, also when an earlier commit of this pull request wrote that code.
+@endif
 - **Stay in your lane.** Hunt only for what your list covers. If you see a serious defect outside it, report it in one extra block that starts with the line `OUT OF LANE`, and put the same fields below under it. At most two of those per run. The lead treats them as ordinary candidates, so only a defect you can name and would stake something on.
 - **Stay inside the pull request.** A candidate is anchored to a line this pull request added or modified, or an adjacent context line in the same hunk. A bug caused by an untouched call site is anchored to the changed line that breaks it, and the claim names the call site. Pre-existing problems in code the change does not touch are out of scope.
 - **Name the outside fact.** Say which fact outside the repository the failure depends on: what the author intended, what data exists in production, how and in what order the deployment runs, what another system sends. Config files, migrations, tests and docs in the repository are not outside. When the failure depends on none, say so.
@@ -38,6 +41,13 @@ There are none.
    {!! $finding['body'] !!}
 @endforeach
 @endif
+@if (! empty($priorFindings ?? []))
+
+**Findings of earlier reviews (already on the pull request, do not repeat them):**
+@foreach ($priorFindings as $finding)
+- `{{ $finding['file'] }}:{{ $finding['line'] }}` {!! \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/u', ' ', $finding['body'])), 300) !!}
+@endforeach
+@endif
 @if (! empty($repoAgentInstructions))
 
 ## Repository-specific instructions
@@ -69,4 +79,6 @@ how to prove it: The test or command the lead should try, or the code path to tr
 - `claim` is one sentence, 5 to 20 words, that a senior engineer would write as an inline comment. "This 500s when `$team` is null, because `resolveTeam()` returns null for API tokens." Not "consider adding a null check". Mirror the language of the pull request.
 - `how to prove it` is something the lead can do in the sandbox: a test to write and which assertion should fail, a command to run, or the exact code path to trace with `file:line` hops. The lead does not take your word for it, so make it cheap to check.
 
-When you find nothing, reply with exactly `NO CANDIDATES`.
+When you find nothing, write `NO CANDIDATES` in place of the blocks.
+
+End every reply with one line that starts with `NOT READ:`, then the files of your call whose diff you did not read, or `none`. Be honest: a file you only searched counts as not read, and another run then reads it.

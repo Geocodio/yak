@@ -1,15 +1,16 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Button, ConfirmDialog, EmptyState, PageHeader } from '@geocodio/console-ui';
 import { Lock, Plug, Plus } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { FetchedSection } from '@/components/async/FetchedSection';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { ConnectionDialog } from '@/components/connections/ConnectionDialog';
 import { ConnectionItem, YakConnectionItem } from '@/components/connections/ConnectionItem';
 import { LegacyServers } from '@/components/connections/LegacyServers';
 import { PeopleDialog } from '@/components/connections/PeopleDialog';
+import { SignInWaitingDialog } from '@/components/connections/SignInWaitingDialog';
 import { AppLayout } from '@/layouts/AppLayout';
-import { destroy, update } from '@/routes/connections';
+import { destroy, signIn, update } from '@/routes/connections';
 import mcp from '@/routes/mcp';
 import type { ConnectionRow, ConnectionsPageProps, LegacyMcpServer } from '@/types/connections';
 import type { PageProps } from '@/types/shared';
@@ -28,10 +29,15 @@ export default function Connections({ connections, people, canManage, legacyServ
     const [removing, setRemoving] = useState<ConnectionRow | null>(null);
     const [removingLegacy, setRemovingLegacy] = useState<LegacyMcpServer | null>(null);
     const [isBusy, setIsBusy] = useState(false);
+    const [waitingForId, setWaitingForId] = useState<string | null>(null);
+    const stopWaiting = useCallback(() => setWaitingForId(null), []);
+    const isDesktopSession = usePage<PageProps>().props.isDesktopSession === true;
     const { runs } = useUserActionRuns(['connections', 'legacyServers'], legacyServers.state !== 'ready');
     const removingNames = Object.entries(runs).filter(([kind, run]) => kind.startsWith('skills.mcp-remove:') && run.status === 'pending').map(([kind]) => kind.slice('skills.mcp-remove:'.length));
     const toggle = (slug: string) => setOpenSlug((current) => (current === slug ? null : slug));
     const done = () => setIsBusy(false);
+    // The Mac app sends the service's sign-in page to the browser, so its page waits for the browser to finish.
+    const startSignIn = (connection: ConnectionRow) => (isDesktopSession && connection.kind === 'mcp' ? setWaitingForId(connection.id) : window.location.assign(signIn.url(connection.id)));
 
     const savePeople = (ids: number[]) => {
         if (choosingFor === null) {
@@ -80,7 +86,7 @@ export default function Connections({ connections, people, canManage, legacyServ
 
                     <ul className="mt-4 overflow-hidden rounded-card border border-hair bg-panel shadow-card" aria-label="Connections">
                         {connections.map((connection) => (
-                            <ConnectionItem key={connection.id} connection={connection} people={people} isOpen={openSlug === connection.slug} onToggle={() => toggle(connection.slug)} onEdit={() => setEditing(connection)} onRemove={() => setRemoving(connection)} onChoosePeople={() => setChoosingFor(connection)} />
+                            <ConnectionItem key={connection.id} connection={connection} people={people} isOpen={openSlug === connection.slug} onToggle={() => toggle(connection.slug)} onEdit={() => setEditing(connection)} onRemove={() => setRemoving(connection)} onChoosePeople={() => setChoosingFor(connection)} onSignIn={() => startSignIn(connection)} />
                         ))}
                         <YakConnectionItem isOpen={openSlug === 'yak'} onToggle={() => toggle('yak')} />
                     </ul>
@@ -100,7 +106,8 @@ export default function Connections({ connections, people, canManage, legacyServ
                 </div>
             </div>
 
-            <ConnectionDialog open={isAdding || editing !== null} onOpenChange={(open) => { if (!open) { setIsAdding(false); setEditing(null); } }} connection={editing} people={people} />
+            <ConnectionDialog open={isAdding || editing !== null} onOpenChange={(open) => { if (!open) { setIsAdding(false); setEditing(null); } }} connection={editing} people={people} onSignInNeeded={startSignIn} />
+            <SignInWaitingDialog connection={connections.find((connection) => connection.id === waitingForId) ?? null} onClose={stopWaiting} />
             <PeopleDialog open={choosingFor !== null} onOpenChange={(open) => !open && setChoosingFor(null)} title={`Who may use ${choosingFor?.name ?? ''}`} people={people} selectedIds={choosingFor?.personIds ?? []} isSaving={isBusy} onSave={savePeople} />
             <ConfirmDialog
                 open={removing !== null}

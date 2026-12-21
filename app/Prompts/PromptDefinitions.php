@@ -181,7 +181,7 @@ class PromptDefinitions
                     'baseBranch', 'headBranch', 'diffSummary',
                     'reviewScope', 'changedFiles', 'reviewBase',
                     'repoAgentInstructions', 'pathExcludes', 'linearTicket',
-                    'deepReviewAvailable',
+                    'deepReviewAvailable', 'pullRequestBase', 'priorFindings',
                 ],
             ],
             'tasks-review-deep' => [
@@ -195,6 +195,7 @@ class PromptDefinitions
                     'baseBranch', 'headBranch', 'diffSummary',
                     'reviewScope', 'changedFiles', 'reviewBase',
                     'repoAgentInstructions', 'pathExcludes', 'linearTicket',
+                    'pullRequestBase', 'otherFiles', 'priorFindings',
                     'plan', 'fastFindings', 'fastSummary', 'diffPath',
                     'optionalWhen', 'timeBudgetMinutes', 'stepLimit',
                 ],

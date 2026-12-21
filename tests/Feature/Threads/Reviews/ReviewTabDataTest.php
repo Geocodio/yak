@@ -106,3 +106,32 @@ it('sends the note a person wrote with the answer, picked option or not', functi
     expect($text)->toContain('File name: What name? → Team; and they added: "Add the month too" (answered by Jane Cooper)')
         ->toContain('Volume: Big teams? → no option picked, they wrote: "Ask finance first" (answered by Jane Cooper)');
 });
+
+it('lists every open question, also about a finding of a replaced review, and none about a settled one', function (): void {
+    $replaced = addressFinding($this->review, 'must_fix');
+    $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    $forgotten = addressFinding($this->review, 'should_fix');
+    ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$replaced->id}"), [...reviewStep("finding:{$settled->id}"), 'id' => 's2']]]);
+    $this->review->update(['dismissed_at' => now()]);
+    $current = addressReview(214, ['verdict' => 'Request changes']);
+    $new = addressFinding($current, 'must_fix');
+
+    $items = collect(reviewTabOf()['items'])->keyBy('findingId');
+
+    expect($items[$replaced->id]['state'])->toBe('decide')
+        ->and($items[$settled->id]['state'])->not->toBe('decide')
+        ->and($items->has($forgotten->id))->toBeFalse()
+        ->and($items[$new->id]['state'])->toBe('open');
+
+    app(ReviewQuestionCards::class)->withdrawSettled($this->thread);
+
+    expect(ReviewQuestionCards::waitingItemKeys($this->thread->id))->toBe(["finding:{$replaced->id}"]);
+});
+
+it('keeps what an earlier turn decided when a later plan only queued the item', function (): void {
+    $finding = addressFinding($this->review, 'should_fix');
+    tabPlanItem("finding:{$finding->id}", 'handled', ['why' => 'The other exports use the same name.']);
+    tabPlanItem("finding:{$finding->id}", 'queued', ['task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id])->id]);
+
+    expect(reviewTabOf()['items'][0]['state'])->toBe('already_fine');
+});

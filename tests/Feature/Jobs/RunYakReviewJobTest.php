@@ -788,7 +788,7 @@ function runLevelTwoReviewWithPriorFinding(string $status): array
         'repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => $task->pr_url, 'github_review_id' => 11,
         'dismissed_at' => now(),
     ]);
-    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777]);
+    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777, 'severity' => 'must_fix']);
     $parser = mock(ReviewOutputParser::class);
     $parser->shouldReceive('parse')->andReturn(new ParsedReview('Docs.', 'Approve', 'Verified.', [],
         priorFindings: [new ParsedPriorFinding(777, $status, 'reply')], risk: 'low'));
@@ -812,10 +812,10 @@ function runLevelTwoReviewWithPriorFinding(string $status): array
     return [$event, PrReview::where('yak_task_id', $task->id)->firstOrFail()];
 }
 
-it('holds a level 2 full re-review while an earlier finding is still outstanding', function () {
+it('asks for changes again in a level 2 re-review while an earlier must-fix is still outstanding', function () {
     [$event, $review] = runLevelTwoReviewWithPriorFinding(ParsedPriorFinding::STATUS_STILL_OUTSTANDING);
 
-    expect($event)->toBe('COMMENT')
+    expect($event)->toBe('REQUEST_CHANGES')
         ->and($review->risk_assessment['reasons'])->toContain('An earlier finding is still open.');
 });
 
@@ -855,7 +855,7 @@ it('holds a level 2 review when hydrating prior findings fails', function () {
         'yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review]),
         'repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => $task->pr_url, 'github_review_id' => 11, 'dismissed_at' => now(),
     ]);
-    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777]);
+    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777, 'severity' => 'consider']);
     $github->shouldReceive('listReviewThreads')->andThrow(new RuntimeException('502'));
     $github->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'docs/guide.md', 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+Docs"]]);
     $github->shouldReceive('listPullRequestCommits')->andReturn([]);
