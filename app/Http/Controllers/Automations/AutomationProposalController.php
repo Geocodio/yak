@@ -76,7 +76,7 @@ class AutomationProposalController extends Controller
                 throw ValidationException::withMessages(['allowedWrites' => implode(', ', $unknownWrites) . ' is not a write tool that you may use.']);
             }
 
-            $checked = $proposals->validate($user, $proposals->inputFrom($locked->proposal ?? []), fresh: true);
+            $checked = $proposals->validate($user, $proposals->inputFrom($locked->proposal ?? [], $locked->repository), fresh: true);
 
             if (is_string($checked)) {
                 throw ValidationException::withMessages(['proposal' => $checked]);
@@ -147,7 +147,7 @@ class AutomationProposalController extends Controller
         $content = (string) $proposal['memory']['value'];
         $slugs = $automation->repository_mode === RepositoryMode::All
             ? Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all()
-            : ($automation->repositories ?? []);
+            : ($automation->repositories ?: array_filter([$automation->repository]));
 
         $memory = app(AutomationMemory::class);
 

@@ -181,6 +181,20 @@ it('refuses to turn on a proposal with a kind of work the card cannot hold', fun
     expect($draft->refresh()->is_active)->toBeFalse();
 });
 
+it('turns on a proposal for one repository that carries a starting memory', function () {
+    $thread = ($this->setup)();
+    ($this->propose)($thread, [
+        'repo' => 'acme/app',
+        'memory' => ['text' => 'Known: lint takes a minute.', 'reason' => 'Measured.'],
+    ]);
+    $draft = Automation::query()->sole();
+
+    $this->actingAs($this->person)->post(route('automations.proposal.turn-on', $draft), ['revision' => $draft->revision()])->assertSessionDoesntHaveErrors()->assertRedirect();
+
+    expect($draft->refresh()->is_active)->toBeTrue()
+        ->and(AutomationMemoryVersion::query()->where('automation_id', $draft->id)->pluck('content', 'repository')->all())->toBe(['acme/app' => 'Known: lint takes a minute.']);
+});
+
 it('turns on: copies the proposal, saves memory version 1 for each repository, makes version 1 and switches it on', function () {
     $thread = ($this->setup)();
     ($this->propose)($thread, [

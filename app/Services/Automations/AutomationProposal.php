@@ -105,11 +105,12 @@ class AutomationProposal
      * The tool arguments that a stored proposal came from, so Turn on can check it again.
      *
      * @param  Proposal  $proposal
+     * @param  string|null  $repository  the one repository the draft was proposed for, which the proposal itself does not keep
      * @return array<string, mixed>
      */
-    public function inputFrom(array $proposal): array
+    public function inputFrom(array $proposal, ?string $repository = null): array
     {
-        $input = [];
+        $input = $repository === null ? [] : ['repo' => $repository];
 
         foreach (['trigger', 'schedule', 'tell'] as $field) {
             if (isset($proposal[$field])) {
