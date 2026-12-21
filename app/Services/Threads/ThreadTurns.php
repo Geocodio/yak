@@ -15,6 +15,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ClaudeAccount;
@@ -662,7 +663,7 @@ class ThreadTurns
                         Cache::add($failureKey, 0, now()->addDay());
 
                         if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
-                            if (SettingsBaseline::owner($thread)->refresh()->settings_baseline === null) {
+                            if ($exception instanceof SettingsBaselineUnavailable) {
                                 // The turn never ran: the settings it would be judged by could not be read from GitHub.
                                 rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
                             }

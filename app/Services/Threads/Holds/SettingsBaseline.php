@@ -3,17 +3,19 @@
 namespace App\Services\Threads\Holds;
 
 use App\Channels\GitHub\AppService;
+use App\Exceptions\SettingsBaselineUnavailable;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Throwable;
 
 /**
  * The Claude settings files a thread's session may run with, as hashes the runner compares the files against. The
  * baseline never comes from the sandbox, where the agent can write, nor from the thread's branch: the project file is
- * the one at the head of the default branch, fetched from GitHub; a checkout whose file differs does not run; the local file is never committed, so any copy is the agent's; Yak writes
+ * the one at the head of the default branch, fetched from GitHub, and nothing the sandbox reports, such as the commit its work started from, adds another; a checkout whose file differs does not run; the local file is never committed, so any copy is the agent's; Yak writes
  * no user settings file. It belongs to the sandbox owner: the parent, for a research sub-thread in its parent's sandbox.
  */
 class SettingsBaseline
@@ -53,7 +55,13 @@ class SettingsBaseline
             // The content only serves the card of a stop, so the turn runs without it when GitHub does not answer.
             rescue(fn () => $this->fillContent($owner));
         } else {
-            $this->store($owner, $this->defaultBranchFile($owner));
+            try {
+                $file = $this->defaultBranchFile($owner);
+            } catch (Throwable $exception) {
+                throw new SettingsBaselineUnavailable('The settings could not be read from GitHub.', previous: $exception);
+            }
+
+            $this->store($owner, $file);
         }
 
         // Without the list the runner refuses only the skills that grant themselves tools or hooks, so the turn runs.

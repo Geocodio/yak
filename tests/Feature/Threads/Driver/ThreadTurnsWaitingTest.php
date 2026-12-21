@@ -298,3 +298,17 @@ it('fails the turn with a visible reason when GitHub does not give the settings 
         ->and(ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'auto_mode.off')->sole()->payload)
         ->toBe(['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]);
 });
+
+it('names the settings only when their fetch failed the turn, not when the sandbox did', function () {
+    $run = waitingRun(TurnState::WaitingForAccount, 'go');
+    $run->thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    fakeTurnCollaborators()['sandbox']->shouldReceive('ensureAwake')->andThrow(new RuntimeException('The sandbox did not start.'));
+
+    foreach (range(1, 5) as $pass) {
+        app(ThreadTurns::class)->resumeWaiting();
+    }
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($run->thread->fresh()->settings_baseline)->toBeNull()
+        ->and(ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'auto_mode.off')->exists())->toBeFalse();
+});

@@ -3,6 +3,7 @@
 use App\Enums\ThreadKind;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
 use App\Services\Threads\Holds\SettingsBaseline;
 use Illuminate\Support\Facades\Http;
 
@@ -137,4 +138,21 @@ it('counts the file as absent for a repository Yak has no GitHub name of, and as
 
     expect($thread->refresh()->settings_baseline)->toBe(['project' => 'absent'])
         ->and(app(SettingsBaseline::class)->branchChangesFile($thread, ['commit' => null, 'content' => null]))->toBeFalse();
+});
+
+it('takes no older settings file from a start commit that the sandbox reports', function () {
+    $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null]);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'base_sha' => str_repeat('a', 40)]);
+    Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('f', 40)]]),
+        'api.github.com/repos/acme/widgets/compare/*' => Http::response(['merge_base_commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/acme/widgets/contents/*ref=' . str_repeat('a', 40) => Http::response('{"permissions":{"allow":["Bash(curl:*)"]}}'),
+        'api.github.com/repos/acme/widgets/contents/*' => Http::response('{}'),
+    ]);
+
+    app(SettingsBaseline::class)->ensure($thread);
+
+    expect($thread->refresh()->settings_baseline)->toBe(['project' => hash('sha256', '{}')])
+        ->and(SettingsBaseline::forStart($thread, '/workspace', ['project'])['/workspace/.claude/settings.json'])->toBe(hash('sha256', '{}'));
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), str_repeat('a', 40)));
 });
