@@ -62,8 +62,12 @@ export async function bringOnScreen(page: Page, selector: string): Promise<void>
   const { ratio } = await visiblePart(page, selector);
   if (ratio === 1) return;
   await page.locator(selector).first().evaluate(
-    (element, block) => element.scrollIntoView({ behavior: 'smooth', block }),
-    ratio === 0 ? 'center' as const : 'nearest' as const,
+    (element, isOffScreen) => {
+      // The middle of the screen is clear of sticky headers and footers. A focus too tall for that only moves as far as it must.
+      const fits = element.getBoundingClientRect().height <= window.innerHeight;
+      element.scrollIntoView({ behavior: 'smooth', block: fits || isOffScreen ? 'center' : 'nearest' });
+    },
+    ratio === 0,
   );
   await holdFocus(page, selector);
 }

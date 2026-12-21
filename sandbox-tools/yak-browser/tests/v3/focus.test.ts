@@ -101,3 +101,23 @@ test('a hidden focus is refused, and one larger than the screen is cut to what s
     await server.close();
   }
 });
+
+test('a focus cut off at the top is scrolled clear of a sticky header', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(siteRoot);
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+    await page.goto(`${server.url}/focus.html`);
+    await page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<header style="position:fixed;inset:0 0 auto;height:80px;background:#000"></header>');
+      document.getElementById('far')!.scrollIntoView();
+      document.getElementById('scroller')!.scrollBy(0, 50);
+    });
+    await bringOnScreen(page, '#far');
+    const { rect } = await holdFocus(page, '#far');
+    assert.ok(rect.y >= 80, `the focus sits at y ${rect.y}, under the 80px header`);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
