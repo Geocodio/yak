@@ -220,13 +220,6 @@ it('keeps the full error of a server that settles on a version Yak cannot speak'
     expect($connection->fresh()->last_error)->toContain('The server chose protocol version [2024-11-05]');
 });
 
-it('shows the full check error to admins only', function () {
-    Connection::factory()->personal()->create(['name' => 'Reports', 'last_error' => 'Reports: ClientException The server at https://reports.example.com answered 500.']);
-
-    $this->actingAs($this->admin)->get(route('connections.index'))->assertInertia(fn ($page) => $page->where('connections.0.lastError', 'Reports: ClientException The server at https://reports.example.com answered 500.'));
-    $this->actingAs($this->member)->get(route('connections.index'))->assertInertia(fn ($page) => $page->where('connections.0.lastError', 'Reports did not pass its last check.'));
-});
-
 it('signs a person out of their own account only', function () {
     $connection = Connection::factory()->personal()->create();
     $mine = ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => $this->member->id]);

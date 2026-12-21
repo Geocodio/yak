@@ -91,7 +91,7 @@ final class ConnectionsPageData
                 $connection->last_error !== null => 'broken',
                 default => 'works',
             },
-            'lastError' => $canManage || $connection->last_error === null ? $connection->last_error : $connection->name . ' did not pass its last check.',
+            'lastError' => $connection->last_error,
             'toolsCheckedAt' => $connection->tools_checked_at?->toIso8601String(),
             'tools' => array_map(fn (array $tool): array => [
                 'name' => $tool['name'],
