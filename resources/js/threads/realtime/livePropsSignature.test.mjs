@@ -31,3 +31,7 @@ test('changes when a decision is raised or answered, so the queue reloads, and n
     assert.notEqual(sign([decision('open')]), sign([decision('settled', 'first')]));
     assert.equal(sign([decision('variants', 'both')]), sign([decision('variants', 'both')]));
 });
+
+test('changes when a step is held or answered, so the held steps reload', () => {
+    assert.notEqual(livePropsSignature('t1', { turn: null, thread: thread(), holdVersion: 0 }), livePropsSignature('t1', { turn: null, thread: thread(), holdVersion: 1 }));
+});

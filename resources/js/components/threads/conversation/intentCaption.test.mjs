@@ -11,3 +11,8 @@ test('a public repo names the public pull request in the walkthrough lines, and 
 test('another repo keeps the lines', () => {
     assert.equal(intentCaption('record_walkthrough_and_open_pr', false), 'Sent from the Open PR menu: record a walkthrough and open the PR');
 });
+
+test('a held step answer and an allowed list change carry a marker instead of a caption', () => {
+    assert.equal(intentCaption('held_step', false), null);
+    assert.equal(intentCaption('allowed_list', true), null);
+});

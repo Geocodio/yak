@@ -501,3 +501,42 @@ test('a compaction that ends without a boundary stops showing once Claude writes
 
     assert.deepEqual(items.map((item) => item.kind), ['text']);
 });
+
+const hold = (id, toolUseId, answer = null) => ({ id, toolUseId, answer, title: id, createdAt: at });
+
+test('a held step ends the turn that made its call, and one card stands for every open step', () => {
+    const feed = feedOf(
+        assistant(1, 'm1', [use('t1', 'Bash'), use('t2', 'Bash')]),
+        toolResult(2, 't1', 'held'),
+        assistant(3, 'm2', [{ type: 'text', text: 'Waiting for an answer.' }]),
+        assistant(4, 'm3', [use('t0', 'Bash')]),
+    );
+    const { items } = projectConversation(feed.state, feed.entrySequences, [], [hold('h0', 'gone', 'allow_once'), hold('h1', 't1'), hold('h2', 't2')]);
+    const holds = items.filter((item) => item.kind === 'hold');
+
+    assert.deepEqual(holds.map((item) => [item.key, item.sequence, item.otherHolds.map((other) => other.id)]), [['hold:h2', 4, ['h1']]]);
+    assert.deepEqual(items.filter((item) => item.kind === 'tools').map((item) => item.steps.map((step) => step.key)), [['tool:t0']]);
+});
+
+test('an answered step stays where its turn ended, before the reply that answered it', () => {
+    const feed = feedOf(
+        assistant(1, 'm1', [use('t1', 'Bash')]),
+        assistant(2, 'm2', [{ type: 'text', text: 'Waiting.' }]),
+        entry(3, { role: 'user', uuid: 'u1', text: 'Go on', kind: 'steer' }),
+        assistant(4, 'm3', [{ type: 'text', text: 'Pushed.' }]),
+    );
+    const { items } = projectConversation(feed.state, feed.entrySequences, [], [hold('h1', 't1', 'allow_once')]);
+
+    assert.deepEqual(items.filter((item) => item.kind === 'hold').map((item) => [item.key, item.sequence, item.otherHolds]), [['hold:h1', 2, undefined]]);
+});
+
+test('a held step stops at the result of its turn when no message of a person follows', () => {
+    const feed = feedOf(
+        assistant(1, 'm1', [use('t1', 'Bash')]),
+        entry(2, { role: 'result', subtype: 'success', isError: false, text: '' }),
+        assistant(3, 'm2', [{ type: 'text', text: 'Pushed.' }]),
+    );
+    const { items } = projectConversation(feed.state, feed.entrySequences, [], [hold('h1', 't1', 'allow_once')]);
+
+    assert.equal(items.find((item) => item.kind === 'hold').sequence, 2);
+});

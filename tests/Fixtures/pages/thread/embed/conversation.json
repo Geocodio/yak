@@ -368,6 +368,7 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "holds": [],
         "question": {
             "taskId": "s4rqdaj3",
             "expiresAt": "2026-03-09T09:30:00+00:00",

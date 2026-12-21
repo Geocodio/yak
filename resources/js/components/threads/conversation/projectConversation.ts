@@ -1,5 +1,6 @@
 import type { AssistantBlock, ThreadEventState, TranscriptEntry } from '@/types/thread-events';
 import type { StepView } from '@/components/activity/types';
+import type { StepHold } from '@/types/threads';
 import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMarkdown.ts';
 import type { ConversationItem } from './conversationItem';
 
@@ -114,7 +115,7 @@ function editItem(messageId: string, sequence: number, edits: ToolUse[]): Conver
     return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed, editCount: edits.length };
 }
 
-function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>, sequence: number, results: Map<string, ToolResult>, model: string | undefined): ConversationItem[] {
+function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>, sequence: number, results: Map<string, ToolResult>, model: string | undefined, heldToolIds: ReadonlySet<string>): ConversationItem[] {
     const items: ConversationItem[] = [];
     const edits: ToolUse[] = [];
     let run: { firstIndex: number; tools: ToolUse[] } | null = null;
@@ -138,7 +139,8 @@ function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>
 
     entry.blocks.forEach((block, index) => {
         if (block.type === 'tool_use') {
-            if (isShownElsewhere(block.name)) {
+            // A held step draws its own card, so it is not a step as well.
+            if (isShownElsewhere(block.name) || heldToolIds.has(block.id)) {
                 return;
             }
 
@@ -193,8 +195,66 @@ function joinRuns(previous: ConversationItem, item: ConversationItem): Conversat
     };
 }
 
+/**
+ * The sequence each held step sits at: the last of Claude's entries in the turn that made its tool call, up to its result,
+ * so the card ends that turn. An open step whose call is not loaded sits at the end; an answered one is left out.
+ */
+function holdSequences(state: Source, entrySequences: number[], holds: StepHold[]): Map<string, number> {
+    const toolAt = new Map<string, number>();
+    state.entries.forEach((entry, index) => {
+        if (entry.role === 'assistant') {
+            entry.blocks.forEach((block) => block.type === 'tool_use' && toolAt.set(block.id, index));
+        }
+    });
+    const sequences = new Map<string, number>();
+
+    holds.forEach((hold) => {
+        const start = toolAt.get(hold.toolUseId);
+
+        if (start === undefined) {
+            if (hold.answer === null) {
+                sequences.set(hold.id, state.lastSequence);
+            }
+
+            return;
+        }
+
+        let last = start;
+
+        // The turn ends at its result, or where a person's message starts the next one.
+        for (let index = start + 1; index < state.entries.length && state.entries[index].role !== 'user' && state.entries[last].role !== 'result'; index++) {
+            if (state.entries[index].role !== 'system') {
+                last = index;
+            }
+        }
+
+        sequences.set(hold.id, entrySequences[last] ?? state.lastSequence);
+    });
+
+    return sequences;
+}
+
+/**
+ * One item per answered step, and one for the newest open step that lists the other open ones: a single answer closes them all.
+ */
+function holdItems(state: Source, entrySequences: number[], holds: StepHold[]): ConversationItem[] {
+    const open = holds.filter((hold) => hold.answer === null);
+    const latest = open.at(-1);
+    const sequences = holdSequences(state, entrySequences, holds);
+
+    return holds.flatMap((hold): ConversationItem[] => {
+        const sequence = sequences.get(hold.id);
+
+        if (sequence === undefined || (hold.answer === null && hold !== latest)) {
+            return [];
+        }
+
+        return [{ kind: 'hold', key: `hold:${hold.id}`, sequence, role: 'assistant', ...(hold.createdAt ? { at: hold.createdAt } : {}), hold, ...(hold === latest ? { otherHolds: open.slice(0, -1) } : {}) }];
+    });
+}
+
 /** Turns the live thread state into conversation items plus the sequence at which each user message was read. */
-export function projectConversation(state: Source, entrySequences: number[], entryTimes: string[] = []): { items: ConversationItem[]; readSequences: Record<string, number> } {
+export function projectConversation(state: Source, entrySequences: number[], entryTimes: string[] = [], holds: StepHold[] = []): { items: ConversationItem[]; readSequences: Record<string, number> } {
     const results = new Map<string, ToolResult>();
     state.entries.forEach((entry) => {
         if (entry.role === 'tool_result') {
@@ -202,6 +262,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         }
     });
 
+    const heldToolIds = new Set(holds.map((hold) => hold.toolUseId));
     let model: string | undefined;
     let lastAssistantText = '';
     let personSpoke = false;
@@ -218,7 +279,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         }
 
         if (entry.role === 'assistant') {
-            projectAssistant(entry, sequence, results, model).forEach((projected) => {
+            projectAssistant(entry, sequence, results, model, heldToolIds).forEach((projected) => {
                 const item = entryTimes[index] && !projected.at ? { ...projected, at: entryTimes[index] } : projected;
                 const previous = items[items.length - 1];
                 const joinsPrevious = item.kind === 'tools' && previous?.kind === 'tools' && !personSpoke;
@@ -317,6 +378,8 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     Object.entries(state.apiRequestCards ?? {}).forEach(([turnId, { sequence, data }]) => {
         items.push({ kind: 'apiRequests', key: `api-requests:${turnId}`, sequence, role: 'assistant', apiRequests: data });
     });
+
+    items.push(...holdItems(state, entrySequences, holds));
 
     // A text block shows from its first visible words, already formatted; until then the waiting row stays.
     Object.entries(state.streamingBlocks)

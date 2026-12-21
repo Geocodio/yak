@@ -395,6 +395,7 @@
             "opus": "Opus 5.5"
         },
         "stackParent": null,
+        "holds": [],
         "question": null,
         "milestones": [
             {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cn } from '@geocodio/console-ui';
-import { Clock, Laptop, RotateCw } from 'lucide-react';
+import { Clock, Laptop, ListChecks, RotateCw, ShieldCheck } from 'lucide-react';
 import { MessageWithAttachments } from '@/components/attachments/Attachments';
 import { Prose } from '@/components/Prose';
 import { effortLabel } from '@/components/accounts/accountAppearance';
@@ -73,6 +73,12 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                             Your computer
                         </span>
                     )}
+                    {(message.intent === 'held_step' || message.intent === 'allowed_list') && (
+                        <span className="inline-flex items-center gap-1 rounded-pill bg-panel-2 py-px pr-2 pl-1.5 text-[11px] text-muted" data-testid="thread-message-hold-marker">
+                            {message.intent === 'held_step' ? <ShieldCheck className="size-[11px]" aria-hidden /> : <ListChecks className="size-[11px]" aria-hidden />}
+                            {message.intent === 'held_step' ? 'From held step' : 'From allowed list'}
+                        </span>
+                    )}
                     {(message.decision?.role === 'request' || message.decision?.role === 'both') && (
                         <span className="text-faint" data-testid="message-after-decision">
                             After the decision
@@ -96,7 +102,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                         {isRequest ? 'Show the full request' : 'Show the full message'}
                     </button>
                 )}
-                {message.intent !== null && (
+                {message.intent !== null && intentCaption(message.intent, isPublicRepo) !== null && (
                     <p className="mt-1 text-[12px] text-faint" data-testid="thread-message-intent">
                         {intentCaption(message.intent, isPublicRepo)}
                     </p>

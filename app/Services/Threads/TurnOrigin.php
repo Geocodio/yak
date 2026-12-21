@@ -58,6 +58,18 @@ final class TurnOrigin
      */
     public static function footer(Thread $thread): ?string
     {
+        $notified = self::notified($thread);
+
+        return $notified === null ? null : "Started by {$notified['originLabel']}" . ($notified['ownerName'] === null ? '' : " · {$notified['ownerName']} notified");
+    }
+
+    /**
+     * What started the current turn and the first name of the owner told about its held step, or null when a person typed the request.
+     *
+     * @return array{originLabel: string, ownerName: ?string}|null
+     */
+    public static function notified(Thread $thread): ?array
+    {
         $origin = self::for($thread);
 
         if ($origin->isPerson()) {
@@ -66,6 +78,6 @@ final class TurnOrigin
 
         $owner = $thread->rootThread()->owner;
 
-        return "Started by {$origin->label()}" . ($owner === null ? '' : ' · ' . Str::before($owner->name, ' ') . ' notified');
+        return ['originLabel' => $origin->label(), 'ownerName' => $owner === null ? null : Str::before($owner->name, ' ')];
     }
 }

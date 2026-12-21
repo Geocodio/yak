@@ -32,6 +32,16 @@ class HoldAnswerers
      */
     public static function names(Thread $thread): array
     {
+        return array_map(fn (User $person): string => explode(' ', trim($person->name))[0], self::people($thread));
+    }
+
+    /**
+     * The thread's people who may answer, the owner first.
+     *
+     * @return list<User>
+     */
+    public static function people(Thread $thread): array
+    {
         $repository = self::repository($thread);
 
         if ($repository === null) {
@@ -39,17 +49,16 @@ class HoldAnswerers
         }
 
         $ownerId = $thread->effectiveOwnerUserId();
-        $people = User::query()->whereIn('id', $thread->participants()->pluck('user_id')->push($ownerId)->filter()->unique()->all())->get()->keyBy('id');
-        $orderedIds = collect([$ownerId])->merge($thread->participants()->pluck('user_id'))->filter()->unique();
+        $participantIds = $thread->participants()->pluck('user_id');
+        $people = User::query()->whereIn('id', $participantIds->concat([$ownerId])->filter()->unique()->all())->get()->keyBy('id');
 
-        /** @var list<string> $names */
-        $names = $orderedIds
+        /** @var list<User> $answerers */
+        $answerers = collect([$ownerId])->merge($participantIds)->filter()->unique()
             ->map(fn (int $id): ?User => $people->get($id))
             ->filter(fn (?User $person): bool => $person !== null && GitHubWriteAccess::isCachedWrite($repository, $person))
-            ->map(fn (?User $person): string => explode(' ', trim((string) $person?->name))[0])
             ->values()->all();
 
-        return $names;
+        return $answerers;
     }
 
     /**

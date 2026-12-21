@@ -265,6 +265,30 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
     isLatestRun: boolean;
 };
 
+export type StepHoldAnswer = 'allow_once' | 'allow_similar' | 'dont_allow' | 'replied';
+
+/** A step Claude was stopped from taking until a person answers. Mirrors `App\Http\Resources\StepHoldData`. */
+export type StepHold = {
+    id: string;
+    /** The tool call of the step; the hold sits under the reply that made it. */
+    toolUseId: string;
+    kind: 'held' | 'safety_check' | 'blocked';
+    title: string;
+    command: string | null;
+    reason: string | null;
+    resultSaid: string | null;
+    source: string | null;
+    similarScope: string | null;
+    answer: StepHoldAnswer | null;
+    answeredBy: PersonRef | null;
+    answeredAt: string | null;
+    createdAt: string | null;
+    canAnswer: boolean;
+    answerers: PersonRef[];
+    /** Who started a turn nobody typed, and the owner told about the hold; null when a person asked. */
+    notified: { originLabel: string; ownerName: string | null } | null;
+};
+
 export type ThreadMilestone = {
     key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report' | 'conflicts_resolved' | 'pushing' | 'checks_running' | 'conflicts';
     label: string;
@@ -346,6 +370,8 @@ export type ThreadPageData = {
     notice: ThreadNotice | null;
     capacity: ThreadCapacity | null;
     stackParent: { id: string; name: string; title: string } | null;
+    /** The thread's held steps, oldest first. */
+    holds: StepHold[];
     /** The open clarification of the head task, or null when nothing waits for answers. */
     question: { taskId: string; expiresAt: string | null; questions: QuestionData[] } | null;
     /** Catalog label of each model id and family alias. */

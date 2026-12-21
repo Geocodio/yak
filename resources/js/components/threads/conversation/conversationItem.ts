@@ -1,10 +1,11 @@
 import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ArmedMerge } from '@/types/thread-pull-requests';
+import type { StepHold } from '@/types/threads';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -68,6 +69,10 @@ export type ConversationItem = {
     fold?: 'conclusion';
     /** What a `compaction` item left: who started it and the tokens before and after. */
     compaction?: { trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null };
+    /** The held step of a `hold` item. */
+    hold?: StepHold;
+    /** The other open steps, older first, that the answer to the open `hold` item answers too. */
+    otherHolds?: StepHold[];
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

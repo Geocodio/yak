@@ -178,7 +178,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge' | 'hold';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -214,6 +214,8 @@ export type ThreadEventDataMap = {
     'stack.message': StackMessageData;
     repository: RepositoryCardData;
     question: { open: boolean };
+    /** A held step opened or was answered; the page reloads its held steps. */
+    hold: { open: boolean };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
@@ -283,6 +285,8 @@ export type ThreadEventState = {
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
     apiRequestsVersion: number;
+    /** How many `hold` events arrived; the held steps read again when it changes. */
+    holdVersion: number;
     /** How many `diff.updated` events arrived; the diff and the change totals read again when it changes. */
     diffVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
