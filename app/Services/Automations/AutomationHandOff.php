@@ -148,7 +148,7 @@ class AutomationHandOff
             throw ValidationException::withMessages(['draft' => 'This draft was started, skipped or expired already.']);
         }
 
-        $this->noteInMemory($draft, 'was skipped' . ($reason === null ? '' : ". Reason: {$reason}"), $by);
+        $this->noteInMemory($draft, 'was skipped', $by, $reason);
     }
 
     /**
@@ -175,14 +175,20 @@ class AutomationHandOff
 
     /**
      * Appends one line to the memory of the automation for the repository of the draft's run. A line that would take
-     * the notes past 8,000 characters is not written: people's notes are never cut.
+     * the notes past 8,000 characters is not written: people's notes are never cut. Memory is read by the whole team, so a
+     * draft from a private thread is noted without its title, key or reason.
      */
-    private function noteInMemory(AutomationDraft $draft, string $what, ?User $by = null): void
+    private function noteInMemory(AutomationDraft $draft, string $what, ?User $by = null, ?string $reason = null): void
     {
         $automation = $draft->automation;
         $repository = $this->memoryRepositoryOf($draft);
-        $title = Str::limit(preg_replace('/\s+/', ' ', $draft->title) ?? '', 100);
-        $line = '- A person saw the draft "' . $title . '"' . ($draft->key === null ? '' : " ({$draft->key})") . ' and it ' . preg_replace('/\s+/', ' ', $what);
+
+        if ($draft->run?->thread?->isPrivate() === true) {
+            $line = "- A person saw a draft from a private thread and it {$what}";
+        } else {
+            $title = Str::limit(preg_replace('/\s+/', ' ', $draft->title) ?? '', 100);
+            $line = '- A person saw the draft "' . $title . '"' . ($draft->key === null ? '' : " ({$draft->key})") . " and it {$what}" . ($reason === null ? '' : '. Reason: ' . preg_replace('/\s+/', ' ', $reason));
+        }
 
         DB::transaction(function () use ($automation, $repository, $line, $by): void {
             Automation::query()->lockForUpdate()->find($automation->id);

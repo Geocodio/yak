@@ -91,6 +91,15 @@ it('skips without a reason and starts the memory when it is empty', function () 
     expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->number)->toBe(1);
 });
 
+it('notes a skipped draft of a private run without its title, key or reason, since the team reads memory', function () {
+    $this->run->forceFill(['thread_id' => Thread::factory()->private($this->person)->create(['repo' => 'acme/app'])->id])->save();
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]), ['reason' => 'Customer asked'])->assertRedirect();
+
+    expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)
+        ->toBe('- A person saw a draft from a private thread and it was skipped');
+});
+
 it('leaves drafts of other automations and people who may not change it alone', function () {
     $stranger = User::factory()->create();
     $foreign = AutomationDraft::factory()->create();
