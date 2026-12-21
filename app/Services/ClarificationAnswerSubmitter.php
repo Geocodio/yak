@@ -95,9 +95,9 @@ class ClarificationAnswerSubmitter
      */
     public function cancel(YakTask $task, string $cancelledBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy, $user): bool {
+        $claimed = $this->claim($task, function (YakTask $locked) use ($cancelledBy, $user, $via): bool {
             $locked->updateCurrentClarificationRound(['cancelled' => true]);
-            $locked->recordClarificationAnswers([], ThreadLiveQuestions::CANCEL_MESSAGE, $cancelledBy, $user?->id);
+            $locked->recordClarificationAnswers([], ThreadLiveQuestions::cancelMessage($via), $cancelledBy, $user?->id, $via);
             $locked->update([
                 'status' => TaskStatus::Pending,
                 'clarification_expires_at' => null,

@@ -59,6 +59,11 @@ class ThreadLiveQuestions
 
     public const CANCEL_MESSAGE = 'The person cancelled these questions without answering. Do not ask them again. Stop here and wait for their next message.';
 
+    /** What Claude reads when Claude in another thread cancels the questions. */
+    public const string AGENT_CANCEL_MESSAGE = 'The agent cancelled these questions. No person answered them. Do not ask them again. Stop here and wait for the next message.';
+
+    private const string AGENT_DECIDE_MESSAGE = 'The agent asked you to decide. No person answered.';
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly ThreadQuestionEvents $events,
@@ -173,7 +178,15 @@ class ThreadLiveQuestions
         // After a timeout nobody waits on the answer: it stays unconsumed and the turn's end resumes with it.
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), self::answerTexts($round, $answers)));
+            $texts = self::answerTexts($round, $answers);
+
+            // The tool's own answer has no room for who gave it, and Claude reads it as the person's. Claude's answer goes in words, under its notice.
+            if ($via === PendingSteeringMessage::AGENT_SOURCE) {
+                $lines = array_map(fn (string $question, string $answer): string => "Q: {$question}\nA: {$answer}", array_keys($texts), $texts);
+                $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], SpeakerLine::fromAgent($answeredBy, implode("\n\n", ['The agent answered your questions:', ...$lines, ...(trim((string) $note) === '' ? [] : ["Note: {$note}"])])));
+            } else {
+                $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), $texts));
+            }
         }
 
         $this->recordAnswerMessage($task, self::shownAnswers($task), $answeredBy, $answeredByUser, ThreadBuilder::answeredQuestions(self::latestRound($task)), $via);
@@ -191,7 +204,7 @@ class ThreadLiveQuestions
             return false;
         }
 
-        return $this->decline($task, [], 'Let Yak decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser, $via);
+        return $this->decline($task, [], 'Let Yak decide', $answeredBy, $via === PendingSteeringMessage::AGENT_SOURCE ? self::AGENT_DECIDE_MESSAGE : self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser, $via);
     }
 
     /**
@@ -206,7 +219,14 @@ class ThreadLiveQuestions
 
         $task->updateCurrentClarificationRound(['cancelled' => true]);
 
-        return $this->decline($task, [], self::CANCEL_MESSAGE, $cancelledBy, self::CANCEL_MESSAGE, 'Cancelled the questions', $cancelledByUser, $via);
+        $message = self::cancelMessage($via);
+
+        return $this->decline($task, [], $message, $cancelledBy, $message, 'Cancelled the questions', $cancelledByUser, $via);
+    }
+
+    public static function cancelMessage(?string $via): string
+    {
+        return $via === PendingSteeringMessage::AGENT_SOURCE ? self::AGENT_CANCEL_MESSAGE : self::CANCEL_MESSAGE;
     }
 
     /**
@@ -225,7 +245,7 @@ class ThreadLiveQuestions
             return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser, $via);
         }
 
-        return $this->decline($task, [], $text, $answeredBy, 'The person replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser, $via);
+        return $this->decline($task, [], $text, $answeredBy, ($via === PendingSteeringMessage::AGENT_SOURCE ? 'The agent' : 'The person') . ' replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser, $via);
     }
 
     /**
@@ -455,11 +475,11 @@ class ThreadLiveQuestions
 
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $message);
+            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $via === PendingSteeringMessage::AGENT_SOURCE ? SpeakerLine::fromAgent($answeredBy, $message) : $message);
         }
 
         // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.
-        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: $message === self::DECIDE_MESSAGE), $via);
+        $this->recordAnswerMessage($task, $shown ?? $note, $answeredBy, $answeredByUser, $shown === null ? null : ThreadBuilder::answeredQuestions(self::latestRound($task), leftToClaude: in_array($message, [self::DECIDE_MESSAGE, self::AGENT_DECIDE_MESSAGE], true)), $via);
         $this->closeQuestion($task);
 
         return true;

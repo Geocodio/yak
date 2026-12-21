@@ -8,6 +8,7 @@ use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Facades\Prompts;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -22,6 +23,7 @@ use App\Services\ThreadBuilder;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
+use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadPublishGuard;
 
@@ -342,14 +344,17 @@ class YakPromptBuilder
         $round = $task->clarificationAnswersAwaitingResume() ?? [];
 
         if (($round['cancelled'] ?? false) === true) {
-            return ThreadLiveQuestions::CANCEL_MESSAGE;
+            return ThreadLiveQuestions::cancelMessage($round['answered_via'] ?? null);
         }
 
-        return Prompts::render('tasks-clarification-answers', [
+        // An installation may have its own version of the template, so the notice stands in front of it.
+        $notice = self::isAgentsRound($round) ? SpeakerLine::agentAnswered((string) ($round['answered_by'] ?? 'a person')) . "\n\n" : '';
+
+        return $notice . Prompts::render('tasks-clarification-answers', [
             'taskDescription' => (string) $task->description,
             'answers' => self::answerLines($round),
-            'note' => $round['note'] ?? null,
-            'answeredBy' => (string) ($round['answered_by'] ?? 'the user'),
+            'note' => self::roundNote($round),
+            'answeredBy' => self::roundAuthor($round),
             'isLastRound' => $task->clarificationRoundCount() >= YakTask::MAX_CLARIFICATION_ROUNDS,
             'otherRepositories' => self::otherRepositories($task),
         ]);
@@ -371,12 +376,38 @@ class YakPromptBuilder
 
                 return [
                     'question' => (string) $question['question'],
-                    'answer' => $choices !== [] ? implode(', ', $choices) : ($other !== null ? 'See below.' : 'No answer. Use your judgment and say what you assumed.'),
-                    'other' => $other,
+                    'answer' => $choices !== [] ? SpeakerLine::neutralise(implode(', ', $choices)) : ($other !== null ? 'See below.' : 'No answer. Use your judgment and say what you assumed.'),
+                    'other' => $other === null ? null : SpeakerLine::neutralise($other),
                 ];
             })
             ->values()
             ->all();
+    }
+
+    /**
+     * Whether Claude in another thread gave the answers of the round for the person it names.
+     *
+     * @param  array<string, mixed>  $round
+     */
+    private static function isAgentsRound(array $round): bool
+    {
+        return ($round['answered_via'] ?? null) === PendingSteeringMessage::AGENT_SOURCE;
+    }
+
+    /**
+     * @param  array<string, mixed>  $round
+     */
+    private static function roundAuthor(array $round): string
+    {
+        return (self::isAgentsRound($round) ? 'an agent, for ' : '') . SpeakerLine::neutralise((string) ($round['answered_by'] ?? 'the user'));
+    }
+
+    /**
+     * @param  array<string, mixed>  $round
+     */
+    private static function roundNote(array $round): ?string
+    {
+        return isset($round['note']) ? SpeakerLine::neutralise((string) $round['note']) : null;
     }
 
     /**
@@ -404,8 +435,9 @@ class YakPromptBuilder
             ->filter(fn (array $round): bool => $round['answers'] !== null && $round !== $awaitingResume)
             ->map(fn (array $round): array => [
                 'answers' => self::answerLines($round),
-                'note' => $round['note'] ?? null,
-                'answeredBy' => (string) ($round['answered_by'] ?? 'the user'),
+                'note' => self::roundNote($round),
+                'answeredBy' => self::roundAuthor($round),
+                'agentNotice' => self::isAgentsRound($round) ? SpeakerLine::agentAnswered((string) ($round['answered_by'] ?? 'a person')) : null,
             ])
             ->values()
             ->all();
