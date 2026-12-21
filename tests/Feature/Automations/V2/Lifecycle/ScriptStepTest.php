@@ -131,6 +131,28 @@ it('lets a check fire again once its script skipped the run in the queued job, a
     'went on' => [0, true],
 ]);
 
+it('leaves a run alone that settled while its script ran, and starts no thread for it', function (): void {
+    $run = ($this->run)();
+    Process::fake(function (PendingProcess $process) use ($run) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
+
+        if (str_contains($command, 'yak-step.out')) {
+            $run->forceFill(['state' => AutomationRunState::Failed, 'headline' => 'The steps before the agent did not finish.'])->save();
+
+            return Process::result("Two issues.\n");
+        }
+
+        return str_contains($command, 'systemctl is-system-running') ? Process::result('running') : (str_starts_with($command, 'incus info ') ? Process::result('', '', 1) : Process::result());
+    });
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    $run->refresh();
+    expect($run->state)->toBe(AutomationRunState::Failed)
+        ->and($run->headline)->toBe('The steps before the agent did not finish.')
+        ->and($run->thread_id)->toBeNull();
+});
+
 it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
     fakeScriptStepSandbox($exitCode, "gh: command failed\n");
     $run = ($this->run)();

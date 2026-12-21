@@ -141,6 +141,11 @@ class AutomationRunner
             return $this->outcomes->failed($run, 'A step before the agent failed.');
         }
 
+        // The steps can take minutes. A run that settled meanwhile (the sweep of lost steps, a person removed it) stays as it is.
+        if ($run->refresh()->state !== AutomationRunState::Waiting) {
+            return $run;
+        }
+
         if ($gate->script !== null) {
             $run->forceFill(['script_exit_code' => $gate->script->exitCode, 'script_output' => $gate->script->output])->save();
         }
