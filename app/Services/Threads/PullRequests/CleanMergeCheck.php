@@ -47,6 +47,7 @@ class CleanMergeCheck
                 'hasRequiredChecks' => (bool) $row->base_has_required_checks,
                 'isYakReviewRunning' => false,
                 'isYakFixing' => false,
+                'hasOpenReviewFindings' => false,
                 'isReviewedByViewer' => false,
                 'isReviewRequestedFromViewer' => false,
                 'hasChangesRequested' => false,

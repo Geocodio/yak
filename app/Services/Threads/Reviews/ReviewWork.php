@@ -13,20 +13,23 @@ use App\Services\Threads\ThreadReviews;
 use Illuminate\Support\Collection;
 
 /**
- * Whether Yak still works on the review of a pull request, for a whole list at once: the same answer as the header of
- * the thread. While it does, the pull request is not ready to merge, also between two turns when nothing runs.
+ * What is left of Yak's review of a pull request, for a whole list at once: the same answer as the header of the thread.
+ * While something is left, the pull request is not ready to merge. `fixing` and `reviewing` are Yak's own work, also
+ * between two turns when nothing runs. `left_open` are findings that Yak stopped on, so a person has to act.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ *
+ * @phpstan-type ReviewWorkState 'fixing'|'reviewing'|'left_open'
  */
 final class ReviewWork
 {
     /**
-     * What Yak still does for the review of each open pull request, by id of its row. {@see ReviewStatusData} reads one
+     * What is left of the review of each open pull request, by id of its row. {@see ReviewStatusData} reads one
      * pull request at a time, so it is asked only about those where something is left to do.
      *
      * @param  Collection<int, ThreadRepository>  $repositories
      * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>|null  $openReviews  {@see openReviews()} when the caller has it already
-     * @return array<int, 'fixing'|'reviewing'>
+     * @return array<int, ReviewWorkState>
      */
     public static function for(Collection $repositories, ?array $openReviews = null): array
     {
@@ -50,6 +53,8 @@ final class ReviewWork
 
             if ($status['tone'] === 'work') {
                 $work[$repository->id] = $status['key'] === 'fixing' ? 'fixing' : 'reviewing';
+            } elseif (in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true) && $status['counts']['toFix'] + $status['counts']['stuck'] + $status['counts']['questions'] > 0) {
+                $work[$repository->id] = 'left_open';
             }
         }
 
@@ -94,14 +99,14 @@ final class ReviewWork
     }
 
     /**
-     * Whether the review loop can have a next step on the pull request, told from its row and its review alone.
+     * Whether anything can be left of the review, told from the row and its review alone.
      *
      * @param  ReviewRow  $review
      */
     private static function hasWorkLeft(ThreadRepository $row, array $review): bool
     {
-        if ($row->review_stopped_for !== null || ReviewLoop::isHeldBacklog($row)) {
-            return false;
+        if (ReviewLoop::isHeldBacklog($row)) {
+            return $review['findings']['open'] > 0;
         }
 
         return $row->review_fix_run_id !== null

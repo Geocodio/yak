@@ -1,4 +1,4 @@
 ---
-title: The sidebar no longer says "Ready to merge" while Yak still fixes or checks its review findings
+title: The sidebar says "Ready to merge" only when no review finding is left to fix or check
 kind: fix
 ---

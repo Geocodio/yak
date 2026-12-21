@@ -122,19 +122,27 @@ it('does not call a sub-thread ready, in the sidebar or on the board, while Yak 
 
     expect($states())->toBe([['checks', 'Fixing review feedback'], ['checks', 'Fixing review feedback'], 0]);
 
+    $repository->update(['review_stopped_for' => 'person']);
+
+    expect($states())->toBe([['waiting', 'Review findings open'], ['waiting', 'Review findings open'], 0]);
+
     $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
-    $repository->update(['review_fix_run_id' => 1]);
+    $repository->update(['review_stopped_for' => null, 'review_fix_run_id' => 1]);
 
     expect($states())->toBe([['checks', 'Yak reviewing'], ['checks', 'Yak reviewing'], 0]);
 });
 
-it('is ready to merge when Yak stopped fixing and leaves the open findings to a person', function () {
+it('is the turn of the owner when Yak stopped and left findings open, until they are settled', function (string $stop) {
     ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
-    addressFinding($review);
-    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => 'person']);
+    $finding = addressFinding($review);
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop]);
+
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Review findings open']);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
 
     expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
-});
+})->with(['person', 'rounds', 'usage_limit']);
 
 it('no longer waits for the walkthrough video before it asks for review', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);

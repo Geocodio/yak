@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type Wait from ThreadWaits
  * @phpstan-import-type PullRequestLink from PullRequestLinkData
+ * @phpstan-import-type ReviewWorkState from ReviewWork
  *
  * @phpstan-type BoardRowState 'planned'|'starting'|'waiting'|'working'|'needs_you'|'checks'|'ready'|'merged'|'closed'|'failed'|'stopped'|'done'
  * @phpstan-type SubThread array{state: BoardRowState, text: string, stackState: string, question: ?array{id: string, text: string}, pullRequest: ?PullRequestLink, takenOver: ?string}
@@ -53,7 +54,7 @@ final class SubThreadState
     /**
      * @param  Collection<int, Thread>  $children
      * @param  array<int, Wait|null>|null  $waits  what `ThreadWaits::for` answered for them, when the caller has it
-     * @param  array<int, 'fixing'|'reviewing'>|null  $reviewWork  what `ReviewWork::for` answered for their pull requests, when the caller has it
+     * @param  array<int, ReviewWorkState>|null  $reviewWork  what `ReviewWork::for` answered for their pull requests, when the caller has it
      * @return array<int, SubThread> by thread id
      */
     public static function for(Collection $children, User $viewer, ?array $waits = null, ?array $reviewWork = null): array
@@ -139,7 +140,7 @@ final class SubThreadState
     /**
      * @param  ?Wait  $wait
      * @param  Collection<int, PullRequestLink>  $pullRequests
-     * @param  list<'fixing'|'reviewing'>  $reviewWork
+     * @param  list<ReviewWorkState>  $reviewWork
      * @return array{0: BoardRowState, 1: string}
      */
     private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart, array $reviewWork): array
@@ -180,7 +181,8 @@ final class SubThreadState
             $live->contains('ciStatus', 'pending') => ['checks', 'Checks are running'],
             // No turn runs, so this is no `working`, which offers to stop one.
             in_array('fixing', $reviewWork, true) => ['checks', 'Fixing review feedback'],
-            $reviewWork !== [] => ['checks', 'Yak reviewing'],
+            in_array('reviewing', $reviewWork, true) => ['checks', 'Yak reviewing'],
+            $reviewWork !== [] => ['waiting', 'Review findings open'],
             $live->isNotEmpty() => ['ready', 'Ready to merge'],
             $hasEnded => ['closed', 'Pull request closed'],
             $isHeld => ['waiting', 'Waits for the owner to publish'],

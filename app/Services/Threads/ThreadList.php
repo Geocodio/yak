@@ -73,6 +73,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Wait from ThreadWaits
  * @phpstan-import-type PullRequestFacts from ThreadStateRule
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type ReviewWorkState from ReviewWork
  *
  * The facets count the tab's rows; a picked source or starter without rows is appended with count 0.
  */
@@ -1109,7 +1110,7 @@ class ThreadList
      *
      * @param  array<string, mixed>  $row
      * @param  array<int, ?Wait>  $waits
-     * @param  array<int, 'fixing'|'reviewing'>  $reviewWork  what Yak still does for the review, by id of the pull request row
+     * @param  array<int, ReviewWorkState>  $reviewWork  what is left of the review, by id of the pull request row
      * @param  list<ThreadState>  $childStates
      * @return array<string, mixed>
      */
@@ -1162,7 +1163,7 @@ class ThreadList
     /**
      * What the state rule needs to know about one pull request, as the viewer sees it.
      *
-     * @param  'fixing'|'reviewing'|null  $reviewWork
+     * @param  ReviewWorkState|null  $reviewWork
      * @return PullRequestFacts
      */
     private static function pullRequestFacts(ThreadRepository $repository, ?string $login, ?string $reviewWork): array
@@ -1181,6 +1182,7 @@ class ThreadList
             'hasRequiredChecks' => (bool) $repository->base_has_required_checks,
             'isYakReviewRunning' => $reviewWork === 'reviewing',
             'isYakFixing' => $reviewWork === 'fixing',
+            'hasOpenReviewFindings' => $reviewWork === 'left_open',
             'isReviewedByViewer' => $isApprovedOnHead || $isMarkedOnHead,
             'isReviewRequestedFromViewer' => $login !== null && in_array($login, $requested, true),
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
