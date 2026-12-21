@@ -26,6 +26,8 @@ return new class extends Migration
             // Who may answer, decided when the step is held: 'writers' of the repository, or 'drivers' of the thread
             // where nobody who could see it could write. Later changes to visibility or shares do not move it.
             $table->string('answerable_by', 10)->default('writers');
+            // For 'drivers': the people who could drive the thread then. Someone who gains access later never answers.
+            $table->json('answerer_ids')->nullable();
             $table->string('answer', 20)->nullable();
             $table->unsignedBigInteger('answered_by_user_id')->nullable();
             $table->timestamp('answered_at')->nullable();

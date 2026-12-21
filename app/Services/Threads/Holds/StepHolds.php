@@ -56,7 +56,7 @@ class StepHolds
                 'tool_name' => $toolName,
                 'tool_input' => $input,
                 'kind' => $kind,
-                'answerable_by' => HoldAnswerers::ruleForNewHold($thread),
+                ...HoldAnswerers::forNewHold($thread),
                 'reason' => is_string($reason) && $reason !== '' ? $reason : null,
                 'title' => is_string($description) && trim($description) !== '' ? Str::limit(trim($description), 255, '') : $toolName,
                 ...($isSkipped ? ['answer' => StepHoldAnswer::Skipped, 'answered_at' => now()] : []),

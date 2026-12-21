@@ -441,7 +441,7 @@ class PendingSteeringMessage extends Model
         }
 
         // While a step is held only a hold answer reaches the agent; Yak's notes wait for the answer.
-        if (StepHold::isOpenIn($task->thread_id)) {
+        if (StepHold::isOpenOrBeingRepliedIn($task->thread_id)) {
             return new Collection;
         }
 

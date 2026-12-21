@@ -21,6 +21,7 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBlockClearer;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Mockery\MockInterface;
@@ -102,6 +103,9 @@ function endTurnWithoutHandover(Thread $thread, TaskRun $run): void
 
 function sendClear(Thread $thread): ThreadMessageResult
 {
+    // The old conversation's runner stops with its session.
+    app(ThreadSandbox::class)->shouldReceive('stop')->zeroOrMoreTimes();
+
     return app(ThreadMessageSender::class)->send($thread, User::factory()->create(['name' => 'Priya Nair']), new ThreadMessageInput('/clear', null, null, null, MessageDelivery::Steer, null));
 }
 

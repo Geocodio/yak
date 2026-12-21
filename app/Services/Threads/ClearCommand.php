@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\DecisionState;
+use App\Enums\RunnerState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -41,8 +42,13 @@ class ClearCommand
         }
 
         $thread = app(ThreadFactory::class)->continuing($previous, $task);
-        // The old conversation drops its Claude session, so no later message reaches the session that saw the held
-        // steps; they end without an answer.
+        // The old conversation drops its Claude session and the runner that holds it, so no later message reaches the
+        // session that saw the held steps; they end without an answer.
+        if ($previous->runner_state !== RunnerState::None) {
+            app(ThreadSandbox::class)->stop($previous);
+            $previous->refresh();
+        }
+
         $previous->forceFill(['fresh_session_pending' => true])->save();
         app(StepHolds::class)->endFor($previous);
 

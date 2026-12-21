@@ -236,7 +236,7 @@ class ThreadTurns
             // typed reply has closed the holds before it gets here.
             $isHoldAnswer = $request !== null ? $request->isHoldAnswer() : in_array($intent, ['held_step', 'allowed_list'], true);
 
-            if (! $isHoldAnswer && StepHold::isOpenIn($thread->id)) {
+            if (! $isHoldAnswer && StepHold::isOpenOrBeingRepliedIn($thread->id)) {
                 throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
             }
 
@@ -463,6 +463,12 @@ class ThreadTurns
         // of the default branch may be asked for. A turn starts with both worked out now: a runner that started with
         // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
+        // A live runner holds the old session, so a thread that must start a new one never reuses it.
+        if ($thread->runner_state !== RunnerState::None && $thread->fresh_session_pending && self::runningTurn($thread) === null) {
+            $this->commands->kill($thread);
+            $thread->forceFill(['runner_state' => RunnerState::None]);
+        }
+
         if ($thread->runner_state !== RunnerState::None && self::runningTurn($thread) === null) {
             $pushable = YakPromptBuilder::pushableRepositories($run->task ?? throw new \LogicException('A turn has a task.'), $thread);
 

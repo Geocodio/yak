@@ -2,12 +2,14 @@
 
 use App\Enums\NotificationType;
 use App\Enums\QueuePauseReason;
+use App\Enums\RunnerState;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadShare;
@@ -16,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\ClearCommand;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -110,4 +113,23 @@ it('/clear please is an ordinary message', function () {
         ->and($child->thread_id)->toBe($this->thread->id)
         ->and(Thread::query()->count())->toBe(1);
     Queue::assertPushed(RunFollowUpJob::class);
+});
+
+it('/clear stops the live runner of the old session before its held steps end', function () {
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'clear-repo']);
+    $this->head->update(['thread_id' => $this->thread->id]);
+    $this->thread->forceFill(['runner_state' => RunnerState::Idle])->save();
+    $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $openWhenStopped = null;
+    $this->mock(ThreadSandbox::class)->shouldReceive('stop')->once()->andReturnUsing(function (Thread $thread) use ($hold, &$openWhenStopped): void {
+        $openWhenStopped = $hold->fresh()->answer === null;
+        $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    });
+
+    ClearCommand::apply($this->thread, $this->head);
+
+    expect($openWhenStopped)->toBeTrue()
+        ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None)
+        ->and($this->thread->fresh_session_pending)->toBeTrue()
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
 });

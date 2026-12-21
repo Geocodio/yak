@@ -10,6 +10,7 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -102,9 +103,13 @@ it('keeps who may answer as it was when the step was held, whatever the visibili
     $drivers = holdStep($workspace, 'toolu_2');
     expect($drivers->refresh()->answerable_by)->toBe('drivers');
 
-    // Opening the thread to the team afterwards does not take the answer from its driver.
+    // Opening the thread to the team afterwards neither takes the answer from its driver nor gives it to a teammate.
+    $teammate = User::factory()->create(['name' => 'Lee Chen', 'github_id' => 704]);
     $workspace->forceFill(['visibility' => 'team'])->save();
-    expect(HoldAnswerers::canAnswer($workspace->refresh(), $this->dana))->toBeTrue();
+    expect(HoldAnswerers::canAnswer($workspace->refresh(), $this->dana))->toBeTrue()
+        ->and(app(ThreadAccess::class)->canDrive($teammate, $workspace))->toBeTrue()
+        ->and(HoldAnswerers::canAnswer($workspace, $teammate))->toBeFalse()
+        ->and($drivers->answerer_ids)->toBe([$this->dana->id]);
 });
 
 it('queues a refresh of the answerers when a step is held, and the job asks GitHub for the owner and participants', function () {

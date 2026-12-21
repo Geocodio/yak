@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\StepHoldAnswer;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -274,4 +275,17 @@ it('ends the turn without a restart or a recovery note while a step is held', fu
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Completed)
         ->and(StepHold::isOpenIn($thread->id))->toBeTrue();
+});
+
+it('ends the turn without a restart while a typed reply to a held step is still being sent', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::Replied, 'answered_at' => now(), 'reply_sent_at' => null]);
+    $commands->shouldReceive('kill')->once();
+    $commands->shouldNotReceive('startRunner');
+    $commands->shouldNotReceive('turn');
+    $commands->shouldReceive('releaseSlot', 'syncSession')->zeroOrMoreTimes();
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
 });

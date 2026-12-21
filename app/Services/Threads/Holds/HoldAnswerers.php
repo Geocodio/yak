@@ -17,8 +17,9 @@ use Illuminate\Support\Arr;
 /**
  * Who may answer a held step: people who can see the thread and, as far as the cache knows, write to its repository.
  * Where nobody who could see the thread could write when the step was held (a workspace thread, or a private thread
- * whose people were all unlinked or read only), the people who may drive the thread answer instead. That choice is
- * stored on the hold, so changing the visibility or the shares later does not move it. Never asks GitHub, so a request
+ * whose people were all unlinked or read only), the people who could drive the thread then answer instead, as long as
+ * they still may drive it. Both are stored on the hold, so changing the visibility or the shares later hands the
+ * answer to nobody new. Never asks GitHub, so a request
  * can call it; {@see refreshSoon()} keeps the cache fresh while a step is held.
  */
 class HoldAnswerers
@@ -78,13 +79,22 @@ class HoldAnswerers
     }
 
     /**
-     * Who may answer a step held now: the drivers where nobody who can see the thread can have write access.
+     * Who may answer a step held now: the people who may drive the thread where nobody who can see it can have write
+     * access, else the writers.
      *
-     * @return self::WRITERS|self::DRIVERS
+     * @return array{answerable_by: self::WRITERS|self::DRIVERS, answerer_ids: list<int>|null}
      */
-    public static function ruleForNewHold(Thread $thread): string
+    public static function forNewHold(Thread $thread): array
     {
-        return self::nobodyCanWrite($thread, self::repository($thread)) ? self::DRIVERS : self::WRITERS;
+        if (! self::nobodyCanWrite($thread, self::repository($thread))) {
+            return ['answerable_by' => self::WRITERS, 'answerer_ids' => null];
+        }
+
+        $access = app(ThreadAccess::class);
+        $ids = $access->peopleWhoCanSee($thread)->get()->filter(fn (User $person): bool => $access->canDrive($person, $thread))->pluck('id')->map(intval(...))->values()->all();
+        $ids = array_values($ids);
+
+        return ['answerable_by' => self::DRIVERS, 'answerer_ids' => $ids];
     }
 
     /**
@@ -126,7 +136,10 @@ class HoldAnswerers
         return $ordered;
     }
 
-    private static function mayAnswer(Thread $thread, User $user, string $rule, ?Repository $repository, bool $isStrict): bool
+    /**
+     * @param  array{0: self::WRITERS|self::DRIVERS, 1: list<int>|null}  $rule
+     */
+    private static function mayAnswer(Thread $thread, User $user, array $rule, ?Repository $repository, bool $isStrict): bool
     {
         $access = app(ThreadAccess::class);
 
@@ -134,8 +147,8 @@ class HoldAnswerers
             return false;
         }
 
-        if ($rule === self::DRIVERS) {
-            return $access->canDrive($user, $thread);
+        if ($rule[0] === self::DRIVERS) {
+            return ($rule[1] === null || in_array($user->id, $rule[1], true)) && $access->canDrive($user, $thread);
         }
 
         if ($repository === null) {
@@ -146,28 +159,33 @@ class HoldAnswerers
     }
 
     /**
-     * The stored rule of the open holds: writers when any of them asks for writers. Without an open hold (an allowance
-     * being taken back), the newest hold's rule, or drivers for a workspace thread.
+     * The stored rule of the open holds: writers when any of them asks for writers, else the drivers every one of them
+     * named. Without an open hold (an allowance being taken back), the newest hold's rule; without any hold, the drivers
+     * of a workspace thread.
      *
-     * @return self::WRITERS|self::DRIVERS
+     * @return array{0: self::WRITERS|self::DRIVERS, 1: list<int>|null}
      */
-    private static function rule(Thread $thread): string
+    private static function rule(Thread $thread): array
     {
-        $open = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->distinct()->pluck('answerable_by');
+        $holds = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->get(['answerable_by', 'answerer_ids']);
 
-        if ($open->isNotEmpty()) {
-            return $open->contains(self::WRITERS) ? self::WRITERS : self::DRIVERS;
+        if ($holds->isEmpty()) {
+            $holds = StepHold::query()->where('thread_id', $thread->id)->latest('id')->limit(1)->get(['answerable_by', 'answerer_ids']);
         }
 
-        $latest = StepHold::query()->where('thread_id', $thread->id)->latest('id')->value('answerable_by');
+        if ($holds->isEmpty()) {
+            $repository = self::repository($thread);
 
-        if ($latest !== null) {
-            return $latest === self::DRIVERS ? self::DRIVERS : self::WRITERS;
+            return [$repository === null || ! self::hasGitHubSide($repository) ? self::DRIVERS : self::WRITERS, null];
         }
 
-        $repository = self::repository($thread);
+        if ($holds->contains(fn (StepHold $hold): bool => $hold->answerable_by !== self::DRIVERS)) {
+            return [self::WRITERS, null];
+        }
 
-        return $repository === null || ! self::hasGitHubSide($repository) ? self::DRIVERS : self::WRITERS;
+        $lists = $holds->map(fn (StepHold $hold): array => $hold->answerer_ids ?? [])->values()->all();
+
+        return [self::DRIVERS, count($lists) === 1 ? $lists[0] : array_values(array_intersect(...$lists))];
     }
 
     private static function nobodyCanWrite(Thread $thread, ?Repository $repository): bool

@@ -48,11 +48,13 @@ it('resumes the active session without the flag', function () {
     app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));
 });
 
-it('does not restart a live runner on the flag alone', function () {
+it('replaces a live idle runner, which holds the old session, when a fresh session is pending', function () {
     [$thread, $task] = threadWithTask();
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'old-session']);
     $thread->forceFill(['fresh_session_pending' => true, 'runner_state' => RunnerState::Idle, 'runner_model' => 'sonnet'])->save();
     $fakes = fakeTurnCollaborators();
-    $fakes['commands']->shouldNotReceive('startRunner');
+    $fakes['commands']->shouldReceive('kill')->once()->ordered();
+    $fakes['commands']->shouldReceive('startRunner')->once()->ordered()->withArgs(fn ($t, $a, $resume) => $resume === null);
     $fakes['commands']->shouldReceive('turn')->once();
 
     app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));

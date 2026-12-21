@@ -84,7 +84,7 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
         }
 
         // A held step waits for a person, which can take hours: the sandbox is not kept awake for it.
-        if (StepHold::isOpenIn($thread->id)) {
+        if (StepHold::isOpenOrBeingRepliedIn($thread->id)) {
             $this->release(self::HELD_STEP_RECHECK_SECONDS);
 
             return;

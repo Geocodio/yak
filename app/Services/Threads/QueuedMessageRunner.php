@@ -241,7 +241,7 @@ class QueuedMessageRunner
      */
     private function dispatchHeldStarts(Thread $thread): void
     {
-        if (StepHold::isOpenIn($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
+        if (StepHold::isOpenOrBeingRepliedIn($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
             return;
         }
 

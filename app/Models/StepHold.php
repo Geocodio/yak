@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $source
  * @property string|null $similar_scope
  * @property 'writers'|'drivers' $answerable_by
+ * @property list<int>|null $answerer_ids
  * @property StepHoldAnswer|null $answer
  * @property int|null $answered_by_user_id
  * @property CarbonImmutable|null $answered_at
@@ -60,6 +61,7 @@ class StepHold extends Model
     {
         return [
             'tool_input' => 'array',
+            'answerer_ids' => 'array',
             'kind' => StepHoldKind::class,
             'answer' => StepHoldAnswer::class,
             'answered_at' => 'datetime',
@@ -78,9 +80,9 @@ class StepHold extends Model
      * Open, or closed by a writer's typed reply that is still being sent. A reply that never finished stops counting
      * after a few minutes, so a crashed send cannot hold the thread for good.
      */
-    public static function isOpenOrBeingRepliedIn(int $threadId): bool
+    public static function isOpenOrBeingRepliedIn(?int $threadId): bool
     {
-        return self::query()
+        return $threadId !== null && self::query()
             ->where('thread_id', $threadId)
             ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($replying) => $replying
                 ->where('answer', StepHoldAnswer::Replied->value)
