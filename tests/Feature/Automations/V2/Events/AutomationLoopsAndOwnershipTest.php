@@ -4,8 +4,10 @@ use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\RepositoryMode;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationAttention;
 use App\Services\Automations\AutomationEvents;
@@ -26,11 +28,10 @@ function chainListener(array $kinds = ['pull_request.merged'], array $attributes
 
 it('refuses an automation that is already in the chain of an event, and tells its owner', function () {
     Queue::fake();
-    $notice = $this->mock(AutomationNotice::class);
+    Repository::factory()->create(['slug' => 'acme/app']);
     $a = chainListener();
     $b = chainListener();
     $c = chainListener();
-    $notice->shouldReceive('tellCreator')->once()->withArgs(fn (Automation $told): bool => $told->is($a));
 
     $taken = app(AutomationEvents::class)->record(AutomationEventKind::PullRequestMerged, 'acme/app', ['number' => 1], 'pr-1', originAutomationId: $b->id, triggerDepth: 2, originChain: [$a->id, $b->id]);
 
@@ -38,6 +39,7 @@ it('refuses an automation that is already in the chain of an event, and tells it
         ->and(AutomationEvent::query()->sole())->toMatchArray(['automation_id' => $c->id])
         ->and(AutomationEvent::query()->sole()->origin_chain)->toBe([$a->id, $b->id])
         ->and($a->fresh()->events_dropped)->toBe(1);
+    Queue::assertPushed(TellAutomationCreatorJob::class, fn (TellAutomationCreatorJob $job): bool => $job->automationId === $a->id);
 });
 
 it('builds the chain from the run that caused the work', function () {

@@ -23,6 +23,8 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -67,36 +69,45 @@ class AutomationHandOff
 
         $runRepository = $this->repositoryOf($run);
         $repository = trim((string) ($input['repo'] ?? '')) ?: $runRepository;
-        $refusal = $this->refuseRepository($automation, $runThread, $runRepository, $repository)
-            ?? $this->refuseLimits($run, $automation, $kind, $repository, $key);
 
-        if ($refusal !== null) {
-            return $this->refuse($refusal);
-        }
-
-        if ($automation->threadStartMode() === StartMode::Draft) {
-            $draft = $automation->drafts()->create([
-                'automation_run_id' => $run->id,
-                'kind' => $kind,
-                'title' => $title,
-                'key' => $key,
-                'payload' => ['what' => $what, 'repo' => $repository],
-                'state' => AutomationDraftState::Waiting,
-                'expires_at' => now()->addDays(self::DRAFT_DAYS),
-            ]);
-            $this->ledger->record($run, AutomationEffectKind::DraftCreated, 'draft', $draft->public_id, ['title' => $title, 'kind' => $kind, 'repo' => $repository]);
-            $this->notice->tellResult($run, $runThread, "A draft waits for you to start it: {$title}");
-
-            return new YakToolResult(false, "Saved \"{$title}\" as a draft. A person starts it or skips it, and it expires after " . self::DRAFT_DAYS . ' days. Do not start it again.');
-        }
-
+        // The limits are read and the thread starts under one lock, so two calls at once cannot both pass the same limit;
+        // the pull request budget counts every automation of a repository, so the lock is one for all of them.
         try {
-            $thread = $this->launch($automation, $run, $kind, $title, $what, $key, $repository);
-        } catch (ThreadAccountUnavailable|ValidationException $exception) {
-            return $this->refuse($this->firstMessage($exception));
-        }
+            return Cache::lock('automation-start-thread', 60)->block(15, function () use ($run, $runThread, $automation, $runRepository, $repository, $kind, $key, $title, $what): YakToolResult {
+                $refusal = $this->refuseRepository($automation, $runThread, $runRepository, $repository)
+                    ?? $this->refuseLimits($run, $automation, $kind, $repository, $key);
 
-        return new YakToolResult(false, "Started thread {$thread->public_id}: \"{$title}\". It works on its own now; do not start it again.");
+                if ($refusal !== null) {
+                    return $this->refuse($refusal);
+                }
+
+                if ($automation->threadStartMode() === StartMode::Draft) {
+                    $draft = $automation->drafts()->create([
+                        'automation_run_id' => $run->id,
+                        'kind' => $kind,
+                        'title' => $title,
+                        'key' => $key,
+                        'payload' => ['what' => $what, 'repo' => $repository],
+                        'state' => AutomationDraftState::Waiting,
+                        'expires_at' => now()->addDays(self::DRAFT_DAYS),
+                    ]);
+                    $this->ledger->record($run, AutomationEffectKind::DraftCreated, 'draft', $draft->public_id, ['title' => $title, 'kind' => $kind, 'repo' => $repository]);
+                    $this->notice->tellResult($run, $runThread, "A draft waits for you to start it: {$title}");
+
+                    return new YakToolResult(false, "Saved \"{$title}\" as a draft. A person starts it or skips it, and it expires after " . self::DRAFT_DAYS . ' days. Do not start it again.');
+                }
+
+                try {
+                    $thread = $this->launch($automation, $run, $kind, $title, $what, $key, $repository);
+                } catch (ThreadAccountUnavailable|ValidationException $exception) {
+                    return $this->refuse($this->firstMessage($exception));
+                }
+
+                return new YakToolResult(false, "Started thread {$thread->public_id}: \"{$title}\". It works on its own now; do not start it again.");
+            });
+        } catch (LockTimeoutException) {
+            return $this->refuse('Another automation thread is starting. Try again in a moment.');
+        }
     }
 
     /**
@@ -148,7 +159,7 @@ class AutomationHandOff
             throw ValidationException::withMessages(['draft' => 'This draft was started, skipped or expired already.']);
         }
 
-        $this->noteInMemory($draft, 'was skipped' . ($reason === null ? '' : ". Reason: {$reason}"), $by);
+        $this->noteInMemory($draft, 'was skipped', $by, $reason);
     }
 
     /**
@@ -175,14 +186,23 @@ class AutomationHandOff
 
     /**
      * Appends one line to the memory of the automation for the repository of the draft's run. A line that would take
-     * the notes past 8,000 characters is not written: people's notes are never cut.
+     * the notes past 8,000 characters is not written: people's notes are never cut. Memory is read by the whole team, so a
+     * draft from a private thread is noted without its title, key or reason.
      */
-    private function noteInMemory(AutomationDraft $draft, string $what, ?User $by = null): void
+    private function noteInMemory(AutomationDraft $draft, string $what, ?User $by = null, ?string $reason = null): void
     {
         $automation = $draft->automation;
         $repository = $this->memoryRepositoryOf($draft);
-        $title = Str::limit(preg_replace('/\s+/', ' ', $draft->title) ?? '', 100);
-        $line = '- A person saw the draft "' . $title . '"' . ($draft->key === null ? '' : " ({$draft->key})") . ' and it ' . preg_replace('/\s+/', ' ', $what);
+
+        $thread = $draft->run?->thread;
+
+        // A draft whose thread is gone may have been private, so it is noted the same way.
+        if ($thread === null || $thread->isPrivate()) {
+            $line = "- A person saw a draft from a private thread and it {$what}";
+        } else {
+            $title = Str::limit(preg_replace('/\s+/', ' ', $draft->title) ?? '', 100);
+            $line = '- A person saw the draft "' . $title . '"' . ($draft->key === null ? '' : " ({$draft->key})") . " and it {$what}" . ($reason === null ? '' : '. Reason: ' . preg_replace('/\s+/', ' ', $reason));
+        }
 
         DB::transaction(function () use ($automation, $repository, $line, $by): void {
             Automation::query()->lockForUpdate()->find($automation->id);
@@ -221,7 +241,7 @@ class AutomationHandOff
             throw ValidationException::withMessages(['draft' => 'Nobody is left that this automation acts for. An admin can adopt it first.']);
         }
 
-        $resolved = $automation->resolveAccount($this->accounts, $person);
+        $resolved = $automation->resolveAccount($this->accounts, $person, $repository);
 
         if (! $automation->is_private && $resolved->account === null) {
             throw new ThreadAccountUnavailable('An automation for the team needs a shared Claude account, and none works now. An admin can add one.');

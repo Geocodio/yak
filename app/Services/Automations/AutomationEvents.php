@@ -5,9 +5,11 @@ namespace App\Services\Automations;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationTrigger;
 use App\Enums\RepositoryMode;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use App\Models\Repository;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -27,8 +29,6 @@ class AutomationEvents
 
     private const int TEXT_LIMIT = 1000;
 
-    public function __construct(private readonly AutomationNotice $notice) {}
-
     /**
      * Called once at each source. Costs one query when no automation waits.
      *
@@ -43,13 +43,15 @@ class AutomationEvents
     public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0, ?int $onlyForPrivateOwnerId = null, array $originChain = []): int
     {
         $originChain = array_values(array_unique(array_filter([...$originChain, $originAutomationId])));
+        // Filters see every path of a push; only the copy that is stored and shown to the agent is cut.
+        $full = $payload;
         $payload = $this->clip($payload);
         $taken = 0;
 
         foreach ($this->listeners() as $automation) {
             $isDeniedPrivate = $onlyForPrivateOwnerId !== null && (! $automation->is_private || $automation->created_by_user_id !== $onlyForPrivateOwnerId);
 
-            if ($isDeniedPrivate || $automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $payload, hasPathsPending: true)) {
+            if ($isDeniedPrivate || $automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $full, hasPathsPending: true)) {
                 continue;
             }
 
@@ -141,8 +143,11 @@ class AutomationEvents
     {
         $slugs = $automation->repositories ?: array_filter([$automation->repository]);
 
+        // All means the repositories that are on in Yak, the same ones a run of the card would start in. An event of no
+        // repository, or of the workspace, still reaches it.
         if ($automation->repository_mode === RepositoryMode::All) {
-            return true;
+            return $repository === null || $repository === Repository::WORKSPACE_SLUG
+                || Repository::query()->selectable()->where('slug', $repository)->where('is_active', true)->exists();
         }
 
         // An automation in list mode with no repositories listens nowhere; one without a mode works in the workspace.
@@ -214,7 +219,7 @@ class AutomationEvents
         self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-depth:{$automation->id}", true, now()->addDay())) {
-            $this->notice->tellCreator($automation, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
+            TellAutomationCreatorJob::dispatch($automation->id, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
         }
     }
 
@@ -227,7 +232,7 @@ class AutomationEvents
         self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-loop:{$automation->id}", true, now()->addDay())) {
-            $this->notice->tellCreator($automation, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');
+            TellAutomationCreatorJob::dispatch($automation->id, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');
         }
     }
 

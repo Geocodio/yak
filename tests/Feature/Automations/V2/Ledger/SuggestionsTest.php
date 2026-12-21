@@ -127,6 +127,11 @@ it('puts an accepted batch on the When box of an event automation, where the dra
         ->and($this->automation->guardrails['event_batch'] ?? null)->toBeNull();
 });
 
+it('stores a suggested schedule in the shape a person saves, with the days the agent named', function () {
+    expect(app(AutomationSuggestions::class)->normalize('schedule', ['every' => 'week', 'at' => '07:30', 'days_of_week' => [2, 4]]))
+        ->toBe(['value' => ['every' => 'week', 'at' => '07:30', 'daysOfWeek' => [2, 4]], 'refusal' => null]);
+});
+
 it('lets only an admin accept a limit above the team ceiling and raises the ceiling', function () {
     app(Guardrails::class)->saveTeam([], ['runs_per_day' => 6]);
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'runs_per_day', 'to' => 9]);
@@ -154,6 +159,16 @@ it('never grants a repository that Yak does not have', function () {
     expect($this->automation->refresh()->repositories)->toBe(['acme/widgets', 'acme/secret'])->and($this->automation->repository_mode->value)->toBe('list');
 });
 
+it('narrows an all-repositories card to the one repository a suggestion names', function () {
+    $this->automation->update(['repository_mode' => 'all', 'repositories' => null]);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => true]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'repositories', 'from' => null, 'to' => ['acme/widgets']]);
+
+    $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertRedirect();
+
+    expect($this->automation->refresh()->repositories)->toBe(['acme/widgets'])->and($this->automation->repository_mode->value)->toBe('one');
+});
+
 it('lets only a person who may use the connection allow its write tool', function () {
     $connection = Connection::factory()->create(['slug' => 'tracker', 'access' => 'chosen']);
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'allowed_writes', 'from' => [], 'to' => ['tracker.save_issue']]);
@@ -175,6 +190,17 @@ it('dismisses with a reason that becomes the next version of the memory', functi
     expect($suggestion->refresh()->state)->toBe(AutomationSuggestionState::Dismissed)->and($suggestion->dismiss_reason)->toBe('Costs too much')
         ->and($memory->number)->toBe(4)->and($memory->content)->toContain('weekly report is late')->toContain('Costs too much')
         ->and($memory->sha256)->toBe(hash('sha256', $memory->content))->and($memory->created_by_user_id)->toBe($this->owner->id);
+});
+
+it('leaves a dismissal out of a memory it does not fit in, so no note of a person is cut', function () {
+    $full = '# Start' . str_repeat('x', 7990);
+    AutomationMemoryVersion::factory()->content($full)->create(['automation_id' => $this->automation->id, 'repository' => 'acme/widgets', 'number' => 3]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'setting' => 'runs_per_day']);
+
+    $this->actingAs($this->owner)->post(route('automations.suggestions.dismiss', [$this->automation, $suggestion]), ['reason' => 'Costs too much'])->assertRedirect();
+
+    expect($suggestion->refresh()->state)->toBe(AutomationSuggestionState::Dismissed)
+        ->and(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->orderByDesc('number')->first()->content)->toBe($full);
 });
 
 it('dismisses without a reason and writes nothing to memory', function () {

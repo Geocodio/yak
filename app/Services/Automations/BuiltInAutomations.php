@@ -63,7 +63,8 @@ class BuiltInAutomations
             'steps' => $automation->defaultSteps(),
             'guardrails' => $automation->defaultGuardrails() ?: null,
             'outcomes' => $automation->defaultOutcomes(),
-            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::DEFAULTS['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
+            // The Sentry job's runs per day is the team's saved Sentry limit, a setting of its own that a reset keeps.
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::global()->values['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
         ];
     }
 
@@ -194,16 +195,42 @@ class BuiltInAutomations
     }
 
     /**
-     * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
-     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board.
+     * The Sentry threads Yak starts in a repository each day: the repository's runs per day on the job's board, which is
+     * the same number as its Sentry limit and is used in full (Sentry settings allow more than the board's ceiling); then
+     * the guardrail `runs_per_day` of the job; then the repository's own Sentry limit; then the runs per day on the board.
      */
     public function sentryDailyLimit(Repository $repository): int
     {
         $row = $this->row(BuiltInAutomation::SentryIssues);
+        $ofRepository = ($row->guardrails ?? [])[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] ?? null;
 
-        return app(Guardrails::class)->explicitCap($row, 'runs_per_day', $repository)
+        return (is_numeric($ofRepository) ? max(1, (int) $ofRepository) : null)
+            ?? app(Guardrails::class)->explicitCap($row, 'runs_per_day')
             ?? SentryPolicy::overridesOf($repository)['dailyLimit']
             ?? max(1, $row->daily_limit);
+    }
+
+    /**
+     * A repository's Sentry limit and its runs per day on the Sentry job's board are one number, so saving the
+     * repository's settings moves the board's.
+     */
+    public function syncSentryRepositoryLimit(Repository $repository): void
+    {
+        $row = $this->row(BuiltInAutomation::SentryIssues);
+        $guardrails = $row->guardrails ?? [];
+        $limit = SentryPolicy::overridesOf($repository)['dailyLimit'];
+
+        if (($guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] ?? null) === $limit) {
+            return;
+        }
+
+        if ($limit === null) {
+            unset($guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day']);
+        } else {
+            $guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] = $limit;
+        }
+
+        $row->forceFill(['guardrails' => $guardrails])->saveQuietly();
     }
 
     /**
@@ -230,6 +257,9 @@ class BuiltInAutomations
         DB::transaction(function () use ($automation, $change): void {
             $row = Automation::query()->lockForUpdate()->findOrFail($this->row($automation)->id);
             $row->update($change($row));
+
+            // The previous release reads the switch from the setting, so it is kept in step for one deploy.
+            Setting::query()->updateOrCreate(['key' => $this->key($automation)], ['value' => ['isOn' => $row->is_active, 'excludedRepositoryIds' => $row->excluded_repository_ids ?? []]]);
         });
     }
 

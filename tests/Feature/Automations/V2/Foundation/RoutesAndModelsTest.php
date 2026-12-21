@@ -67,7 +67,7 @@ it('renders a first page for the automation board and refuses another person a p
 
 it('renders the team settings with the guardrails', function () {
     $this->actingAs(User::factory()->create())->get(route('settings.automations.show'))
-        ->assertInertia(fn (Assert $page) => $page->component('Settings/Automations')->where('guardrails.defaults.runs_per_day', 4)->where('guardrails.ceilings.runs_per_day', 24));
+        ->assertInertia(fn (Assert $page) => $page->component('Settings/Automations')->where('guardrails.defaults.runs_per_day', 4)->where('guardrails.ceilings.runs_per_day', 48));
 });
 
 it('refuses another person on a stubbed endpoint', function () {

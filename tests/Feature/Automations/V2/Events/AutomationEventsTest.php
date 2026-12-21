@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\AutomationEventKind;
 use App\Enums\RepositoryMode;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
@@ -16,6 +17,8 @@ beforeEach(function () {
     Queue::fake();
     $this->notice = $this->mock(AutomationNotice::class);
     $this->events = app(AutomationEvents::class);
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    Repository::factory()->create(['slug' => 'acme/other', 'github_full_name' => 'acme/other']);
 });
 
 function listening(array $trigger = [], array $attributes = []): Automation
@@ -80,7 +83,6 @@ it('never wakes the automation whose work caused the event', function () {
 
 it('refuses a chain deeper than three, counts it as dropped and tells the owner once a day', function () {
     $automation = listening(attributes: ['repository_mode' => RepositoryMode::All]);
-    $this->notice->shouldReceive('tellCreator')->once()->withArgs(fn (Automation $told): bool => $told->is($automation));
 
     expect($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(), 'pr-7', originAutomationId: 999, triggerDepth: 2))->toBe(1)
         ->and($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(), 'pr-8', originAutomationId: 999, triggerDepth: 3))->toBe(0)
@@ -88,6 +90,8 @@ it('refuses a chain deeper than three, counts it as dropped and tells the owner 
 
     expect($automation->events()->count())->toBe(1)
         ->and($automation->refresh()->events_dropped)->toBe(2);
+    Queue::assertPushed(TellAutomationCreatorJob::class, 1);
+    Queue::assertPushed(TellAutomationCreatorJob::class, fn (TellAutomationCreatorJob $job): bool => $job->automationId === $automation->id);
 });
 
 it('cuts long text so an issue body cannot fill a prompt', function () {
@@ -103,7 +107,6 @@ it('asks a job for the files of a pull request when a filter names paths, and ke
     $billing = listening(['filters' => ['paths' => ['app/Billing/*']]], ['repository_mode' => RepositoryMode::All]);
     $docs = listening(['filters' => ['paths' => ['docs/*']]], ['repository_mode' => RepositoryMode::All]);
     config()->set('yak.channels.github.installation_id', 5);
-    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
 
     $payload = ['number' => 7, 'author' => 'ada', 'labels' => []];
     $this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', $payload, 'pr-7');
@@ -145,4 +148,22 @@ it('reads each dropped event in one daily digest only', function () {
 
     $this->travelTo(now()->setDate(2027, 3, 3)->setTime(8, 0));
     expect(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(0);
+});
+
+it('takes events of an all-repositories card only from repositories that are on in Yak', function () {
+    $automation = listening(attributes: ['repository_mode' => RepositoryMode::All]);
+    Repository::factory()->create(['slug' => 'acme/off', 'is_active' => false]);
+
+    expect($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeTrue()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/off', merged()))->toBeFalse()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/unknown', merged()))->toBeFalse()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, null, merged()))->toBeTrue();
+});
+
+it('matches a paths filter against every path of a push, not only the first 100 it keeps', function () {
+    $billing = listening(['filters' => ['paths' => ['app/Billing/*']]], ['repository_mode' => RepositoryMode::All]);
+    $paths = [...array_map(fn (int $number): string => "docs/page-{$number}.md", range(1, 150)), 'app/Billing/Invoice.php'];
+
+    expect($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(['paths' => $paths]), 'push-1'))->toBe(1)
+        ->and(count($billing->events()->sole()->payload['paths']))->toBe(100);
 });

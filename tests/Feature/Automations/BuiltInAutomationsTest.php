@@ -5,6 +5,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadVisibility;
 use App\Http\Resources\BuiltInAutomationData;
 use App\Models\Repository;
+use App\Models\Setting;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -58,6 +59,15 @@ it('keeps a job out of the chosen repositories, also after a switch and a rename
         ->and($this->builtIns->allows(BuiltInAutomation::FlakyTests, $web))->toBeTrue()
         ->and($this->builtIns->allows(BuiltInAutomation::FlakyTests, Repository::factory()->create()))->toBeTrue()
         ->and($this->builtIns->allows(BuiltInAutomation::CiFailures, $api->fresh()))->toBeTrue();
+});
+
+it('keeps the setting the previous release reads in step with the switch and the left-out repositories', function () {
+    $api = Repository::factory()->create(['slug' => 'acme/api']);
+
+    $this->actingAs($this->admin)->patch(route('automations.built-in.update', 'flaky-test'), ['excludedRepositories' => ['acme/api']])->assertRedirect();
+    $this->patch(route('automations.built-in.update', 'flaky-test'), ['on' => false]);
+
+    expect(Setting::query()->where('key', 'built_in_automations.flaky-test')->sole()->value)->toBe(['isOn' => false, 'excludedRepositoryIds' => [$api->id]]);
 });
 
 it('keeps the choice of a repository that the page does not offer now', function () {

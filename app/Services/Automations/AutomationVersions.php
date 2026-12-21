@@ -9,6 +9,7 @@ use App\Enums\RepositoryMode;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
+use App\Models\Repository;
 use App\Models\User;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -101,6 +102,11 @@ class AutomationVersions
             // The runs per day on the Sentry job's board is the team's Sentry daily limit, which its settings show too.
             if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('daily_limit')) {
                 SentryPolicy::saveGlobal([...SentryPolicy::global()->values, 'dailyLimit' => $locked->daily_limit]);
+            }
+
+            // So is the runs per day of one repository on the board and that repository's own Sentry limit.
+            if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('guardrails')) {
+                $locked->guardrails = $this->syncSentryRepositoryLimits((array) ($locked->getOriginal('guardrails') ?? []), (array) ($locked->guardrails ?? []));
             }
 
             $locked->save();
@@ -367,11 +373,12 @@ class AutomationVersions
         if ($rank(self::MODES, $to['repository_mode'] ?? null) > $rank(self::MODES, $from['repository_mode'] ?? null)
             || $rank(self::LEVELS, $to['start_mode'] ?? null) > $rank(self::LEVELS, $from['start_mode'] ?? null)
             || (int) ($to['daily_limit'] ?? 0) > (int) ($from['daily_limit'] ?? 0)
-            || $this->gained($from['repositories'] ?? null, $to['repositories'] ?? null) !== []
+            // A card that ran in all repositories already covered any it now lists.
+            || (($from['repository_mode'] ?? null) !== RepositoryMode::All->value && $this->gained($from['repositories'] ?? null, $to['repositories'] ?? null) !== [])
             || $this->gained($from['allowed_writes'] ?? null, $to['allowed_writes'] ?? null) !== []
             || $this->gained($this->stepNames($from), $this->stepNames($to)) !== []
             || $this->gained($from['event_trigger']['kinds'] ?? null, $to['event_trigger']['kinds'] ?? null) !== []
-            || $rank(self::BATCHES, $to['event_trigger']['batch'] ?? null) > $rank(self::BATCHES, $from['event_trigger']['batch'] ?? null)) {
+            || $rank(self::BATCHES, $this->batchOf($to)) > $rank(self::BATCHES, $this->batchOf($from))) {
             return true;
         }
 
@@ -541,5 +548,51 @@ class AutomationVersions
     private function hash(array $card): string
     {
         return sha1((string) json_encode($card));
+    }
+
+    /**
+     * @param  array<string, mixed>  $from
+     * @param  array<string, mixed>  $to
+     * @return array<string, mixed> the new guardrails, with a limit above the ceiling kept when the board saved it unchanged
+     */
+    private function syncSentryRepositoryLimits(array $from, array $to): array
+    {
+        $before = (array) ($from[Guardrails::REPOSITORIES] ?? []);
+        $after = (array) ($to[Guardrails::REPOSITORIES] ?? []);
+
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $slug) {
+            $limit = $after[$slug]['runs_per_day'] ?? null;
+            $old = $before[$slug]['runs_per_day'] ?? null;
+            // The board shows a Sentry limit above its ceiling as the ceiling; saving that shown value again keeps the limit.
+            $shown = is_numeric($old) ? min((int) $old, $this->guardrails->ceilings()['runs_per_day'] ?? PHP_INT_MAX) : null;
+
+            if (is_numeric($limit) && $old !== $limit && (int) $limit === $shown) {
+                $to[Guardrails::REPOSITORIES][$slug]['runs_per_day'] = $old;
+
+                continue;
+            }
+
+            $repository = Repository::query()->where('slug', $slug)->first();
+
+            if ($repository === null || $old === $limit) {
+                continue;
+            }
+
+            $policy = $repository->sentry_policy ?? [];
+            $policy['dailyLimit'] = is_numeric($limit) ? (int) $limit : null;
+            $repository->forceFill(['sentry_policy' => SentryPolicy::overrides($policy)])->saveQuietly();
+        }
+
+        return $to;
+    }
+
+    /**
+     * The batch the drain uses for a card: the When box, else the card's guardrail, else the team default.
+     *
+     * @param  array<string, mixed>  $card
+     */
+    private function batchOf(array $card): mixed
+    {
+        return $card['event_trigger']['batch'] ?? $card['guardrails']['event_batch'] ?? $this->guardrails->defaults()['event_batch'] ?? null;
     }
 }

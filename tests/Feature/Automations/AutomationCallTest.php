@@ -2,10 +2,13 @@
 
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Jobs\Automations\ProceedAutomationRunJob;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\AutomationStepGate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -81,4 +84,18 @@ it('starts one run in each repository of the automation', function () {
     $this->postJson('/webhooks/automations/secret-token', ['a' => 1])->assertStatus(202)->assertJson(['state' => 'started']);
 
     expect($this->automation->runs()->orderBy('repository')->pluck('repository')->all())->toBe(['acme/app', 'acme/web']);
+});
+
+it('queues the code steps of a called automation, so the webhook never waits on them', function () {
+    Http::preventStrayRequests();
+    $this->automation->update(['steps' => [['step' => 'ci_timing']]]);
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldNotReceive('run');
+    app()->instance(AutomationStepGate::class, $gate);
+
+    $this->postJson('/webhooks/automations/secret-token', ['a' => 1])->assertStatus(202);
+
+    $run = $this->automation->runs()->sole();
+    expect($run->state)->toBe(AutomationRunState::Waiting);
+    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id);
 });

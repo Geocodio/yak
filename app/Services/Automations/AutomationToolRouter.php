@@ -75,7 +75,8 @@ class AutomationToolRouter implements YakToolRouter
         $tool = (string) ($call->input['tool'] ?? '');
         $connection = Connection::query()->where('slug', (string) ($call->input['connection'] ?? ''))->first();
         $message = $turn === null ? null : ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->oldest('id')->first();
-        $run = $message?->send_key === null ? $this->finishRun->runOf($thread->rootThread()) : AutomationRun::ofSendKey($message->send_key);
+        // A nudge sends under the key of its run plus a suffix, and its turn keeps the writes of that run.
+        $run = $message?->send_key === null ? $this->finishRun->runOf($thread->rootThread()) : AutomationRun::ofSendKey(preg_replace('/-nudge-\d+$/', '', $message->send_key));
 
         if ($connection === null || $this->toolKind->isRead($connection, $tool) || in_array(ConnectionToolKind::writeName($connection, $tool), $run?->allowedWrites() ?? [], true)) {
             return null;

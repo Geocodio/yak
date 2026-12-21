@@ -33,6 +33,8 @@ beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]']);
     (new ChannelServiceProvider(app()))->boot();
     Queue::fake()->except([ProcessWebhookJob::class]);
+    // The default repository of a thread, so events of threads reach automations of all repositories.
+    Repository::factory()->create(['slug' => 'acme/widgets']);
     $this->repository = Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true, 'deployments_enabled' => false, 'default_branch' => 'main', 'sentry_projects' => ['backend']]);
 });
 

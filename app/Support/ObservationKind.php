@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\Observation;
-use App\Services\PreviewRepair\PreviewFailureReporter;
 use Illuminate\Support\Str;
 
 /**
@@ -66,7 +65,7 @@ final readonly class ObservationKind
         'preview_repair.loop_guard' => ['A repair of its own', 'This branch is itself a preview repair, and Yak does not repair its repairs.', [], 'Repair branch'],
         'preview_repair.duplicate' => ['Same cause as another preview', 'An open thread already looks at this cause.', ['Not a repair branch'], 'Known cause'],
         'preview_repair.already_investigated' => ['Already investigated', 'Yak already looked at this preview at the same commit.', ['Not a repair branch', 'New cause'], 'Same commit'],
-        'preview_repair.capped' => ['Daily limit reached', 'Yak investigates at most ' . PreviewFailureReporter::DAILY_CAP_PER_REPOSITORY . ' failed previews per repository each day.', ['Not a repair branch', 'New cause', 'New commit'], 'Limit reached'],
+        'preview_repair.capped' => ['Daily limit reached', 'Yak investigates a limited number of failed previews per repository each day, as the preview repair automation sets.', ['Not a repair branch', 'New cause', 'New commit'], 'Limit reached'],
 
         'sentry.task_created' => [self::ACTED, self::ACTED_WHY['sentry'], ['Fixable in code', 'Linked to a repository', 'New issue'], null],
         'sentry.missing_tag' => ['Missing tag', 'The issue lacks the tag that opts it in to Yak.', [], 'No opt-in tag'],

@@ -221,8 +221,8 @@ final class AutomationRowData
         $repositories = $automations->map(fn (Automation $automation): string => $automation->repository ?? Repository::WORKSPACE_SLUG)->unique()->values();
 
         return [
-            'runs' => self::ranked($ids, null)->where('rank_in_automation', '<=', self::RUNS_SHOWN)->orderByDesc('automation_runs.id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
-            'lastResults' => self::ranked($ids, AutomationRunState::Result)->where('rank_in_automation', 1)->get()->keyBy('automation_id'),
+            'runs' => self::newest($ids, null, self::RUNS_SHOWN)->orderByDesc('automation_runs.id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
+            'lastResults' => self::newest($ids, AutomationRunState::Result, 1)->get()->keyBy('automation_id'),
             'users' => User::query()->whereIn('id', $automations->flatMap(fn (Automation $automation): array => $automation->tell_user_ids ?? [])->unique()->all())->get(['id', 'name'])->keyBy('id'),
             'connections' => $connections->pluck('name', 'id'),
             'readableConnectionIds' => array_values($connections->filter(fn (Connection $connection): bool => app(ConnectionAccess::class)->mayUse($viewer, $connection))->pluck('id')->all()),
@@ -231,19 +231,22 @@ final class AutomationRowData
     }
 
     /**
-     * The runs of the automations, numbered newest first inside each automation, with their thread.
+     * The newest runs of each automation, with their thread. Each automation reads only its own newest ids from the
+     * (automation_id, id) index, so a long history of runs costs nothing on a poll of the list.
      *
      * @param  list<int>  $ids
      * @return Builder<AutomationRun>
      */
-    private static function ranked(array $ids, ?AutomationRunState $state): Builder
+    private static function newest(array $ids, ?AutomationRunState $state, int $limit): Builder
     {
-        // Only the ids are numbered, so a long history of runs is not copied, payloads and all, on every poll of the list.
-        $numbered = AutomationRun::query()->whereIn('automation_id', $ids)->when($state, fn (Builder $query) => $query->where('state', $state))
-            ->selectRaw('id as ranked_id, row_number() over (partition by automation_id order by id desc) as rank_in_automation');
+        $newestIds = AutomationRun::query()->select('id as newest_id')->whereRaw('1 = 0');
+
+        foreach ($ids as $id) {
+            $newestIds->unionAll(AutomationRun::query()->select('id as newest_id')->where('automation_id', $id)->when($state, fn (Builder $query) => $query->where('state', $state))->orderByDesc('id')->limit($limit));
+        }
 
         return AutomationRun::query()
-            ->joinSub($numbered, 'ranked', 'ranked.ranked_id', '=', 'automation_runs.id')
+            ->joinSub($newestIds, 'newest', 'newest.newest_id', '=', 'automation_runs.id')
             ->select('automation_runs.*')
             ->with('thread');
     }

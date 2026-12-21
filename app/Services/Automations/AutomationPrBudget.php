@@ -37,7 +37,7 @@ class AutomationPrBudget
         $fixesWithoutPullRequest = (clone $startedThreads)
             ->where('repo', $repository)
             ->where('status', ThreadStatus::Open)
-            ->whereIn('id', YakTask::query()->where('mode', TaskMode::Fix->value)->select('thread_id'))
+            ->whereIn('id', YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Fix->value)->select('thread_id'))
             ->whereNotIn('id', ThreadRepository::query()->whereNotNull('pull_request_url')->select('thread_id'))
             ->count();
 

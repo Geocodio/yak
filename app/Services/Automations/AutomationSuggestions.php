@@ -87,7 +87,12 @@ class AutomationSuggestions
             'start_mode' => is_string($value) && StartMode::tryFrom($value) !== null ? $accepted($value) : $refusal('start_mode is one of: by_itself, draft, never.'),
             'repositories' => $this->repositories($value),
             'allowed_writes' => $this->writes($value),
-            'schedule' => is_array($value) && in_array($value['every'] ?? null, self::SCHEDULE_EVERY, true) ? $accepted($value) : $refusal('schedule is an object with `every` set to one of: ' . implode(', ', self::SCHEDULE_EVERY) . '.'),
+            // The agent writes a schedule as propose_automation takes it, so it is stored in the shape a person's schedule has.
+            'schedule' => is_array($value) && in_array($value['every'] ?? null, self::SCHEDULE_EVERY, true) ? $accepted(AutomationSchedule::normalize([
+                ...$value,
+                'daysOfWeek' => $value['daysOfWeek'] ?? $value['days_of_week'] ?? $value['day_of_week'] ?? null,
+                'dayOfMonth' => $value['dayOfMonth'] ?? $value['day_of_month'] ?? null,
+            ])) : $refusal('schedule is an object with `every` set to one of: ' . implode(', ', self::SCHEDULE_EVERY) . '.'),
             'event_trigger' => $this->eventTrigger($value),
             default => $refusal("{$setting} is not a setting you may suggest a change to. You may suggest: " . implode(', ', $this->settings()) . '.'),
         };
@@ -253,7 +258,12 @@ class AutomationSuggestions
         if ($setting === 'repositories') {
             $slugs = array_values((array) $suggestion->to);
 
-            return ['repositories' => $slugs, 'repository_mode' => count($slugs) > 1 ? RepositoryMode::List : $automation->repository_mode];
+            // A named list narrows a card that ran in all repositories, so the mode follows the list.
+            return ['repositories' => $slugs, 'repository_mode' => match (true) {
+                count($slugs) > 1 => RepositoryMode::List,
+                $automation->repository_mode === RepositoryMode::All => RepositoryMode::One,
+                default => $automation->repository_mode,
+            }];
         }
 
         return [$setting => $suggestion->to];
@@ -289,7 +299,12 @@ class AutomationSuggestions
         $last = AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('repository', $repository)->orderByDesc('number')->first();
 
         $line = "\n\n{$by->name} dismissed the suggestion to change {$suggestion->setting} on " . now()->toDateString() . ". Their reason: {$reason}\n";
-        $content = mb_substr(trim((string) $last?->content), -max(0, self::MEMORY_LIMIT - mb_strlen($line))) . $line;
+        $content = trim((string) $last?->content) . $line;
+
+        // The memory is people's notes as much as the agent's, so a dismissal that does not fit is left out, never cut in.
+        if (mb_strlen($content) > self::MEMORY_LIMIT) {
+            return;
+        }
 
         AutomationMemoryVersion::query()->create([
             'automation_id' => $automation->id,

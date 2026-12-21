@@ -41,7 +41,7 @@ class Guardrails
      * @var array<string, int>
      */
     public const array CEILINGS = [
-        'runs_per_day' => 24,
+        'runs_per_day' => 48,
         'threads_per_run' => 10,
         'open_at_once' => 15,
     ];

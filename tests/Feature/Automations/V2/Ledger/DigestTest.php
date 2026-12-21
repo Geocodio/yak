@@ -110,12 +110,12 @@ it('waits for the time of the person, skips a person who turned it off and sends
     $this->artisan('automations:send-digests')->assertSuccessful();
 });
 
-it('sends the digest by email when the person chose Yak', function () {
+it('keeps the digest in Yak, with no email, when the person chose Yak', function () {
     $this->travelTo(now()->setTime(8, 10));
     DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'yak']);
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
     $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
-    $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $thread !== null && $channel === 'email');
+    $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $thread !== null && $channel === 'yak');
 
     $this->artisan('automations:send-digests')->assertSuccessful();
 });
@@ -142,6 +142,7 @@ it('holds the digest in a private thread without any agent turn', function () {
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
     $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
     Mail::fake();
+    Mail::shouldReceive('raw')->never();
 
     $this->artisan('automations:send-digests')->assertSuccessful();
 

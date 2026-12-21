@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
 use App\Enums\StartMode;
 use App\Models\Automation;
@@ -34,6 +35,27 @@ it('brings back the runs per day of Yak when a built-in is reset', function () {
 
     expect($previews->fresh()->daily_limit)->toBe(BuiltInAutomation::PreviewRepairs->defaultGuardrails()['runs_per_day'])
         ->and(app(BuiltInAutomations::class)->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', 99))->toBe(BuiltInAutomation::PreviewRepairs->defaultGuardrails()['runs_per_day']);
+});
+
+it('keeps the team Sentry daily limit when the Sentry job is reset', function () {
+    SentryPolicy::saveGlobal([...SentryPolicy::global()->values, 'dailyLimit' => 9]);
+    $sentry = app(BuiltInAutomations::class)->row(BuiltInAutomation::SentryIssues);
+    $sentry->update(['daily_limit' => 9, 'is_active' => false, 'prompt' => 'Changed']);
+
+    $this->actingAs($this->admin)->post(route('automations.reset', $sentry))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(SentryPolicy::global()->values['dailyLimit'])->toBe(9)
+        ->and($sentry->fresh()->daily_limit)->toBe(9)
+        ->and($sentry->fresh()->prompt)->toBe(BuiltInAutomation::SentryIssues->defaultPrompt());
+});
+
+it('keeps the limits of each repository when a built-in is reset', function () {
+    $previews = app(BuiltInAutomations::class)->row(BuiltInAutomation::PreviewRepairs);
+    $previews->update(['is_active' => false, 'guardrails' => ['open_at_once' => 9, 'repositories' => ['acme/api' => ['runs_per_day' => 2]]]]);
+
+    $this->actingAs($this->admin)->post(route('automations.reset', $previews))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($previews->fresh()->guardrails)->toBe([...(BuiltInAutomation::PreviewRepairs->defaultGuardrails()), 'repositories' => ['acme/api' => ['runs_per_day' => 2]]]);
 });
 
 it('refuses to reset an automation that Yak did not ship, and a person who may not change it', function () {

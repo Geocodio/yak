@@ -3,8 +3,11 @@
 use App\Actions\RecordPullRequestOutcome;
 use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
+use App\Enums\BuiltInAutomation;
 use App\Enums\GitHubVisibility;
 use App\Enums\StartMode;
+use App\Enums\TaskMode;
+use App\Enums\ThreadStatus;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationMemoryVersion;
@@ -19,6 +22,8 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationAttention;
 use App\Services\Automations\AutomationMergeRate;
 use App\Services\Automations\AutomationOwnership;
+use App\Services\Automations\AutomationPrBudget;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -32,7 +37,7 @@ beforeEach(function () {
     $this->automation = Automation::factory()->active()->time()->create([
         'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'claude_account_id' => $this->shared->id, 'start_mode' => StartMode::Draft,
     ]);
-    $this->run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $this->run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id, 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])->id]);
     $this->draft = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'key' => 'flaky-1', 'title' => 'Fix the flaky test', 'payload' => ['what' => 'Make it stable.', 'repo' => 'acme/app']]);
 });
 
@@ -86,6 +91,23 @@ it('skips without a reason and starts the memory when it is empty', function () 
     $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]))->assertRedirect();
 
     expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->number)->toBe(1);
+});
+
+it('notes a skipped draft of a private run without its title, key or reason, since the team reads memory', function () {
+    $this->run->forceFill(['thread_id' => Thread::factory()->private($this->person)->create(['repo' => 'acme/app'])->id])->save();
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]), ['reason' => 'Customer asked'])->assertRedirect();
+
+    expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)
+        ->toBe('- A person saw a draft from a private thread and it was skipped');
+});
+
+it('notes a skipped draft whose thread is gone without its details, since it may have been private', function () {
+    $this->run->forceFill(['thread_id' => null])->save();
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]), ['reason' => 'Customer asked'])->assertRedirect();
+
+    expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)->not->toContain('Fix the flaky test')->not->toContain('Customer asked');
 });
 
 it('leaves drafts of other automations and people who may not change it alone', function () {
@@ -240,6 +262,15 @@ it('does not adopt an automation that still has its person', function () {
     $this->actingAs(User::factory()->admin()->create())->post(route('automations.adopt', $this->automation))->assertSessionHasErrors('automation');
 });
 
+it('does not adopt a built-in that is switched off', function () {
+    $builtIn = app(BuiltInAutomations::class)->row(BuiltInAutomation::CiFailures);
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::CiFailures, false);
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.adopt', $builtIn))->assertSessionHasErrors('automation');
+
+    expect($builtIn->fresh())->is_active->toBeFalse()->created_by_user_id->toBeNull();
+});
+
 it('keeps the run and the key of a started thread when the conversation goes on in a new one', function () {
     $thread = Thread::factory()->create(['started_by_run_id' => $this->run->id, 'automation_key' => 'flaky-1']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
@@ -262,4 +293,15 @@ it('refuses to start a draft in a repository the card left, or one that turned p
     $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $elsewhere]))->assertSessionHasErrors('draft');
 
     expect($elsewhere->fresh()->state)->toBe(AutomationDraftState::Waiting)->and(Thread::query()->where('automation_key', 'api-1')->exists())->toBeFalse();
+});
+
+it('counts the private fix threads of other people against the budget, whoever is signed in', function () {
+    $owner = User::factory()->create();
+    $private = Thread::factory()->private($owner)->create(['repo' => 'acme/app', 'started_by_run_id' => $this->run->id, 'status' => ThreadStatus::Open]);
+    YakTask::factory()->create(['thread_id' => $private->id, 'mode' => TaskMode::Fix]);
+    ThreadRepository::query()->where('thread_id', $private->id)->update(['pull_request_url' => null]);
+
+    $this->actingAs($this->person);
+
+    expect(app(AutomationPrBudget::class)->used('acme/app'))->toBe(1);
 });

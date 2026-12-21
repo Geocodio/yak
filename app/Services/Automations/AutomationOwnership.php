@@ -47,6 +47,11 @@ class AutomationOwnership
      */
     public function adopt(Automation $automation, User $admin, bool $mayIssueCallAddress = true): ?string
     {
+        // A built-in acts for nobody by design, so there is nothing to take over.
+        if ($automation->built_in !== null) {
+            throw ValidationException::withMessages(['automation' => 'An automation that Yak ships acts for nobody, so it cannot be adopted.']);
+        }
+
         if ($automation->is_active || User::query()->whereKey($automation->created_by_user_id)->exists()) {
             throw ValidationException::withMessages(['automation' => 'This automation still has the person it acts for.']);
         }

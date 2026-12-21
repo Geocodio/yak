@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
+use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 
@@ -66,6 +67,14 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'another write' => [['allowed_writes' => ['x.y', 'x.z']], true],
     'fewer writes' => [['allowed_writes' => []], false],
     'raised guardrail' => [['guardrails' => ['runs_per_day' => 6]], true],
+    'more threads per run' => [['guardrails' => ['runs_per_day' => 4, 'threads_per_run' => 9]], true],
+    'fewer threads per run' => [['guardrails' => ['runs_per_day' => 4, 'threads_per_run' => 1]], false],
+    'more closed pull requests before a pause' => [['guardrails' => ['runs_per_day' => 4, 'merge_rate_closed' => 9]], true],
+    'fewer closed pull requests before a pause' => [['guardrails' => ['runs_per_day' => 4, 'merge_rate_closed' => 1]], false],
+    'more failures before a pause' => [['guardrails' => ['runs_per_day' => 4, 'failure_pause' => 9]], true],
+    'fewer failures before a pause' => [['guardrails' => ['runs_per_day' => 4, 'failure_pause' => 1]], false],
+    'more days without attention' => [['guardrails' => ['runs_per_day' => 4, 'attention_days' => 90]], true],
+    'fewer days without attention' => [['guardrails' => ['runs_per_day' => 4, 'attention_days' => 1]], false],
     'lowered guardrail' => [['guardrails' => ['runs_per_day' => 2]], false],
     'longer same work wait' => [['guardrails' => ['same_work_days' => 60]], false],
     'shorter same work wait' => [['guardrails' => ['same_work_days' => 3]], true],
@@ -75,6 +84,17 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'changed event filters' => [['event_trigger' => ['kinds' => [], 'batch' => 'each', 'filters' => ['labels' => ['bug']]]], true],
     'only the name' => [['name' => 'New name'], false],
 ]);
+
+it('counts clearing the batch of the When box as loosening when the team default batches less', function () {
+    app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
+    $this->automation->update(['trigger' => 'event', 'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'day']]);
+    $this->versions->snapshot($this->automation, $this->owner);
+    $this->automation->update(['consented_version_id' => $this->automation->current_version_id]);
+
+    $this->versions->save($this->automation, ['event_trigger' => ['kinds' => ['pull_request.merged']]], $this->admin);
+
+    expect($this->automation->refresh()->is_active)->toBeFalse();
+});
 
 it('lets the person it acts for loosen it and keeps it on, as the new consent', function () {
     $this->versions->save($this->automation, ['daily_limit' => 20], $this->owner);
@@ -121,7 +141,7 @@ it('clamps guardrails, drops unknown keys and keeps the source run', function ()
 
     $version = $this->automation->refresh()->currentVersion;
 
-    expect($version->card['guardrails'])->toBe(['runs_per_day' => 24])->and($version->note)->toBe('From a suggestion')->and($version->source_run_id)->toBe($run->id);
+    expect($version->card['guardrails'])->toBe(['runs_per_day' => 48])->and($version->note)->toBe('From a suggestion')->and($version->source_run_id)->toBe($run->id);
 });
 
 it('restores an earlier version as a new one', function () {
@@ -195,7 +215,7 @@ it('accepts every card field on update and refuses what is not allowed', functio
 
     $automation = $this->automation->refresh();
 
-    expect($automation->repositories)->toBe(['acme/api', 'acme/web'])->and($automation->guardrails)->toBe(['runs_per_day' => 24, 'open_at_once' => 2])
+    expect($automation->repositories)->toBe(['acme/api', 'acme/web'])->and($automation->guardrails)->toBe(['runs_per_day' => 48, 'open_at_once' => 2])
         ->and($automation->start_mode->value)->toBe('by_itself')->and($automation->steps)->toBe([['step' => 'flaky_tests', 'settings' => ['days' => 7]]])
         ->and($automation->daily_limit)->toBe(6)->and($automation->repository_notes)->toBe(['acme/api' => 'Mind the monolith']);
 

@@ -3,6 +3,7 @@
 use App\Console\Commands\DrainAutomationEventsCommand;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
 use App\Models\AutomationRun;
@@ -12,7 +13,6 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationEventDrain;
 use App\Services\Automations\AutomationEvents;
-use App\Services\Automations\AutomationNotice;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\Guardrails;
@@ -22,6 +22,9 @@ use Mockery\MockInterface;
 beforeEach(function () {
     Queue::fake();
     app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
+    foreach (['acme/app', 'acme/other', 'acme/blocked', 'acme/fresh'] as $slug) {
+        Repository::factory()->create(['slug' => $slug]);
+    }
 });
 
 function waiting(Automation $automation, int $number = 1, string $repository = 'acme/app', array $attributes = []): AutomationEvent
@@ -212,12 +215,12 @@ it('drops a thread event whose origin, read again now, makes the chain too deep'
     $deep = Automation::factory()->create();
     $run = $deep->runs()->create(['reason' => AutomationRunReason::Event, 'state' => AutomationRunState::Running, 'trigger_depth' => AutomationEvents::MAX_DEPTH]);
     waiting($automation, 1, attributes: ['kind' => 'thread.opened', 'payload' => ['thread_id' => Thread::factory()->create(['started_by_run_id' => $run->id])->id], 'trigger_depth' => 0]);
-    $this->mock(AutomationNotice::class)->shouldReceive('tellCreator')->once();
     runnerThatStarts()->shouldNotReceive('startFor');
 
     app(AutomationEventDrain::class)->drain();
 
     expect($automation->events()->count())->toBe(0)->and($automation->fresh()->events_dropped)->toBe(1);
+    Queue::assertPushed(TellAutomationCreatorJob::class, 1);
 });
 
 it('gives an event automation that is turned on no time to run, as only its events start it', function () {

@@ -5,12 +5,15 @@ use App\Enums\BuiltInAutomation;
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
 use App\Models\Automation;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\Automations\Guardrails;
 use App\Services\Automations\Steps\AutomationSteps;
+use Illuminate\Support\Facades\Queue;
 
 it('makes one automation row for each built-in job, holding Yak\'s version of it', function () {
     $rows = app(BuiltInAutomations::class)->ensureRows();
@@ -149,6 +152,49 @@ it('takes the Sentry daily limit from the guardrails, and from the saved Sentry 
 
     expect($builtIns->sentryDailyLimit($repository))->toBe(9)
         ->and($builtIns->sentryDailyLimit(Repository::factory()->create()))->toBe(2);
+});
+
+it('keeps a repository\'s runs a day on the Sentry board and its Sentry limit on the settings page as one number', function () {
+    linkGitHubPerson();
+    Queue::fake();
+    $builtIns = app(BuiltInAutomations::class);
+    $admin = User::factory()->admin()->create();
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $row = $builtIns->row(BuiltInAutomation::SentryIssues);
+
+    app(AutomationVersions::class)->save($row, ['guardrails' => ['repositories' => ['acme/api' => ['runs_per_day' => 9]]]], $admin);
+
+    expect($repository->fresh()->sentry_policy)->toBe(['dailyLimit' => 9]);
+
+    $this->actingAs($admin)->patch(route('repos.update', $repository), ['sentry_policy' => ['dailyLimit' => 3]])->assertRedirect();
+
+    expect($row->fresh()->guardrails['repositories']['acme/api']['runs_per_day'])->toBe(3)
+        ->and($builtIns->sentryDailyLimit($repository->fresh()))->toBe(3);
+});
+
+it('keeps a repository Sentry limit above the board ceiling in full, also when the board is saved again', function () {
+    linkGitHubPerson();
+    Queue::fake();
+    $builtIns = app(BuiltInAutomations::class);
+    $admin = User::factory()->admin()->create();
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $row = $builtIns->row(BuiltInAutomation::SentryIssues);
+
+    $this->actingAs($admin)->patch(route('repos.update', $repository), ['sentry_policy' => ['dailyLimit' => 200]])->assertRedirect();
+    expect($builtIns->sentryDailyLimit($repository->fresh()))->toBe(200);
+
+    // The board shows the limit as its ceiling of 48 and sends it back with another change.
+    app(AutomationVersions::class)->save($row->fresh(), ['guardrails' => ['open_at_once' => 2, 'repositories' => ['acme/api' => ['runs_per_day' => 48]]]], $admin);
+
+    expect($repository->fresh()->sentry_policy['dailyLimit'])->toBe(200)
+        ->and($builtIns->sentryDailyLimit($repository->fresh()))->toBe(200);
+
+    app(AutomationVersions::class)->save($row->fresh(), ['guardrails' => ['open_at_once' => 2, 'repositories' => ['acme/api' => ['runs_per_day' => 10]]]], $admin);
+
+    expect($repository->fresh()->sentry_policy['dailyLimit'])->toBe(10)
+        ->and($builtIns->sentryDailyLimit($repository->fresh()))->toBe(10);
 });
 
 it('limits runs a day by the daily limit of the card held under the team ceiling, and the board value of a built-in', function () {

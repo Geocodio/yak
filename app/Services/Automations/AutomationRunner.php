@@ -184,13 +184,13 @@ class AutomationRunner
             'run' => $run,
         ])->render();
 
-        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository ?? $automation->repository, $automation->check !== null);
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository ?? $automation->repository, $this->readsConnection($automation));
 
         if ($refusal !== null) {
             return $this->outcomes->failed($run, $refusal);
         }
 
-        $sensitive = $this->sensitiveConnectionOfCheck($automation);
+        $sensitive = $this->sensitiveConnectionsRead($automation);
         $turnsBefore = $continued === null ? 0 : (int) TaskRun::query()->where('thread_id', $continued->id)->max('id');
 
         try {
@@ -353,13 +353,13 @@ class AutomationRunner
         // A run goes on only in a thread that works in the repository of the automation as it is now, and what a check
         // read never reaches a thread with limits or one that lost its private access.
         if ($thread !== null && ($thread->repo !== ($run->repository ?? $automation->repository ?? Repository::workspace()->slug)
-            || ($automation->check !== null && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
+            || ($this->readsConnection($automation) && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
             return null;
         }
 
         // What a private automation reads stays with its person, and the team can open what one for the team finds. Only a check
         // of sensitive data keeps the thread of a team automation private.
-        if ($thread !== null && $thread->isPrivate() !== ($automation->is_private || $this->sensitiveConnectionOfCheck($automation) !== null)) {
+        if ($thread !== null && $thread->isPrivate() !== ($automation->is_private || $this->sensitiveConnectionsRead($automation) !== [])) {
             return null;
         }
 
@@ -373,13 +373,40 @@ class AutomationRunner
     }
 
     /**
-     * The connection a check reads when it holds sensitive data: the number it reads must not reach people who may not use it.
+     * The connections a check or a `connection_check` step reads that hold sensitive data: what they read must not
+     * reach people who may not use them.
+     *
+     * @return list<Connection>
      */
-    private function sensitiveConnectionOfCheck(Automation $automation): ?Connection
+    private function sensitiveConnectionsRead(Automation $automation): array
     {
-        $connection = $automation->check === null ? null : Connection::query()->whereKey($automation->check['connectionId'] ?? 0)->first();
+        $ids = $this->connectionIdsRead($automation);
 
-        return $connection?->is_sensitive ? $connection : null;
+        return $ids === [] ? [] : array_values(Connection::query()->whereIn('id', $ids)->where('is_sensitive', true)->orderBy('id')->get()->all());
+    }
+
+    /**
+     * Whether a run reads a connection before its thread starts, from its check or a `connection_check` step.
+     */
+    private function readsConnection(Automation $automation): bool
+    {
+        return $automation->check !== null || $this->connectionIdsRead($automation) !== [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function connectionIdsRead(Automation $automation): array
+    {
+        $ids = [$automation->check['connectionId'] ?? null];
+
+        foreach ($automation->steps ?? [] as $step) {
+            if ($step['step'] === 'connection_check') {
+                $ids[] = $step['settings']['connection_id'] ?? null;
+            }
+        }
+
+        return array_values(array_map(intval(...), array_filter($ids, is_numeric(...))));
     }
 
     /**
@@ -399,7 +426,7 @@ class AutomationRunner
         // A question of the question tool holds back every message, so the text goes in as its answer.
         $isSent = $head !== null && $head->hasOpenQuestion()
             ? app(ClarificationAnswerSubmitter::class)->submit($head, [], $text, 'Yak', 'automation')
-            : $this->continueIn($thread, $creator, $run, $text, null, sendKey: "{$run->sendKey()}-nudge-" . now()->timestamp);
+            : $this->continueIn($thread, $creator, $run, $text, [], sendKey: "{$run->sendKey()}-nudge-" . now()->timestamp);
 
         if ($isSent) {
             $run->forceFill(['asked_at' => now()])->save();
@@ -411,15 +438,23 @@ class AutomationRunner
     /**
      * Sends the run into the open thread as Yak's own request for the person the automation acts for. It starts at once
      * or waits for the turn that runs. Returns false when the thread can take it in neither way, so it gets its own.
+     *
+     * @param  list<Connection>  $sensitive  the sensitive connections the run read, each guarded in the thread
      */
-    private function continueIn(Thread $thread, User $creator, AutomationRun $run, string $text, ?Connection $sensitive, ?string $sendKey = null): bool
+    private function continueIn(Thread $thread, User $creator, AutomationRun $run, string $text, array $sensitive = [], ?string $sendKey = null): bool
     {
         if (! $this->access->canDrive($creator, $thread) || ! $thread->hasRepository()) {
             return false;
         }
 
-        if ($sensitive !== null && ($thread->visibility !== ThreadVisibility::Private || $this->sensitivity->guard($thread, $sensitive, $creator) !== null)) {
+        if ($sensitive !== [] && $thread->visibility !== ThreadVisibility::Private) {
             return false;
+        }
+
+        foreach ($sensitive as $connection) {
+            if ($this->sensitivity->guard($thread, $connection, $creator) !== null) {
+                return false;
+            }
         }
 
         try {
@@ -439,10 +474,13 @@ class AutomationRunner
         }
     }
 
-    private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, ?Connection $sensitive, ?string $repository): Thread
+    /**
+     * @param  list<Connection>  $sensitive  the sensitive connections the run read, each guarded in the new thread
+     */
+    private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, array $sensitive, ?string $repository): Thread
     {
         $repository ??= Repository::workspace()->slug;
-        $resolved = $automation->resolveAccount($this->resolver, $creator);
+        $resolved = $automation->resolveAccount($this->resolver, $creator, $repository);
 
         // Without an account the thread would take the one of the person.
         if (! $automation->is_private && $resolved->account === null) {
@@ -459,12 +497,12 @@ class AutomationRunner
             sendKey: $run->sendKey(),
             effort: $resolved->effort,
             source: ThreadSource::Automation,
-            visibility: $automation->is_private || $sensitive !== null ? ThreadVisibility::Private : ThreadVisibility::Team,
+            visibility: $automation->is_private || $sensitive !== [] ? ThreadVisibility::Private : ThreadVisibility::Team,
             automationRunId: $run->id,
         );
 
-        if ($sensitive !== null) {
-            $this->sensitivity->guard($thread, $sensitive, $creator);
+        foreach ($sensitive as $connection) {
+            $this->sensitivity->guard($thread, $connection, $creator);
         }
 
         $thread->forceFill(['title' => $automation->name, 'title_source' => ThreadTitleSource::Typed])->save();

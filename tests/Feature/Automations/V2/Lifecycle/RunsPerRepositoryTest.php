@@ -3,17 +3,20 @@
 use App\DataTransferObjects\StepGateResult;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Enums\ClaudeAccountWork;
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -129,4 +132,20 @@ it('prints the prompt rules for questions and for starting threads', function ()
     expect($render(StartMode::Draft))->toContain('Use the question tool')->not->toContain('Ask no questions')->toContain('`start_thread`')->not->toContain('Do the work in this thread')
         ->and($render(StartMode::Never))->toContain('Do the work in this thread')->not->toContain('`start_thread`')
         ->and($render(StartMode::Draft))->toContain('`outcome: "finished"`');
+});
+
+it('takes the shared account each repository routes to, when the card names none', function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $routed = ClaudeAccount::factory()->system()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/two', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $routed->id]);
+    $this->automation->update(['claude_account_id' => null]);
+
+    expect($this->automation->resolveAccount(app(ClaudeAccountResolver::class), null, 'acme/two')->account?->id)->toBe($routed->id)
+        ->and($this->automation->resolveAccount(app(ClaudeAccountResolver::class), null)->account?->id)->not->toBe($routed->id);
+});
+
+it('tries a card of several repositories once, in its first repository', function () {
+    $this->actingAs($this->person)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->revision()])->assertSessionHasNoErrors();
+
+    expect($this->automation->runs()->pluck('repository')->all())->toBe(['acme/one']);
 });

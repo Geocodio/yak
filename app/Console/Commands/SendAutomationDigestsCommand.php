@@ -48,7 +48,7 @@ class SendAutomationDigestsCommand extends Command
                     $thread = $threads->create($person, $digest->markdown($content));
                     $summary = $digest->summary($content) . ' ' . $digest->openUrl(null, $thread);
 
-                    $notice->deliverDigest($person, $summary, $thread, $preference->channel === 'yak' ? 'email' : $preference->channel);
+                    $notice->deliverDigest($person, $summary, $thread, $preference->channel);
                 }
             } catch (Throwable $exception) {
                 report($exception);

@@ -180,6 +180,19 @@ it('a run writes only what was allowed when it started and is still allowed', fu
     expect(($this->mayWrite)($thread))->toBeFalse();
 });
 
+it('lets the turn of a nudge write what its run may write', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin)->patch(route('automations.update', $this->automation), ['allowedWrites' => ['analytics.delete_report']])->assertSessionHasNoErrors();
+    $run = ($this->run)();
+    $thread = Thread::query()->findOrFail($run->thread_id);
+    ($this->useFakeRunner)();
+    $turn = ($this->startFirstTurn)($thread);
+    ThreadTurnMessage::query()->where('task_run_id', $turn->id)->delete();
+    ThreadTurnMessage::query()->create(['task_run_id' => $turn->id, 'uuid' => (string) Str::uuid(), 'kind' => 'steer', 'source' => PendingSteeringMessage::AUTOMATION_SOURCE, 'send_key' => "{$run->sendKey()}-nudge-" . now()->timestamp, 'text' => 'Any news?']);
+
+    expect(($this->mayWrite)($thread))->toBeTrue();
+});
+
 it('keeps the limits for a sender without a Yak account, also when a person presses Keep going on their turn', function () {
     $thread = ($this->threadWithResult)();
     // Sam Lee has no Yak account and replies to the automation in Slack.

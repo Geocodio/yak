@@ -16,6 +16,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadList;
@@ -191,4 +192,17 @@ it('finish_run outside an automation run says so', function () {
     $result = app(YakToolRouter::class)->handle(Thread::factory()->create(), new YakToolCall('f1', 'finish_run', ['outcome' => 'nothing']));
 
     expect($result->isError)->toBeTrue();
+});
+
+it('counts failures in a row per repository, so one failed tick in two repositories does not pause it', function () {
+    $automation = $this->automation->refresh();
+    $outcomes = app(AutomationOutcomes::class);
+    $runIn = fn (string $repository): AutomationRun => AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => $repository, 'state' => AutomationRunState::Running]);
+
+    $outcomes->failed($runIn('acme/app'), 'Broke');
+    $outcomes->failed($runIn('acme/api'), 'Broke');
+    expect($automation->refresh()->is_active)->toBeTrue();
+
+    $outcomes->failed($runIn('acme/api'), 'Broke again');
+    expect($automation->refresh()->is_active)->toBeFalse();
 });
