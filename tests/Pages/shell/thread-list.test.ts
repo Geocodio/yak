@@ -43,6 +43,21 @@ test('the Everyone tab shows teammates and who started a thread', async ({ yak, 
     await expect(page.getByTestId('thread-starter-team0001').locator('img')).toBeVisible();
 });
 
+test('the Everyone tab keeps its own list when the server says the list changed', async ({ yak, page, live }) => {
+    const saved = await yak.open('threads/new');
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    const everyone = saved.answers!['/threads/list?filter=everyone'];
+    yak.answer('GET', '/threads/list', ({ query }) => ({ json: query.filter === 'everyone' ? everyone : saved.props.threadList }));
+    await page.getByTestId('thread-filter-everyone').click();
+    await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
+
+    everyone.threads.find((row: { id: string }) => row.id === 'team0001').title = 'Renamed by a teammate';
+    live.send('private-user.1', 'thread-list.changed', {});
+
+    await expect(page.getByTestId('thread-row-team0001')).toContainText('Renamed by a teammate');
+    expect(yak.sentTo('GET', '/threads/list').map(({ query }) => query.filter)).not.toContain('mine');
+});
+
 test('a profile picture that fails to load falls back to initials', async ({ yak, page }) => {
     const { everyone } = await openWithLists(yak);
     everyone.threads.find((row: { id: string }) => row.id === 'team0001').starter.avatarUrl = 'https://pictures.example.test/missing.png';
