@@ -353,3 +353,38 @@ it('lets only the owning device complete', function () {
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($otherToken))
         ->assertNotFound()->assertJsonPath('error', 'teleport_not_found');
 });
+
+it('moves a session from a folder without a repository into a workspace thread', function () {
+    $begin = $this->postJson('/api/cli/v1/teleports', [
+        'direction' => 'up',
+        'session_id' => COMPLETE_SESSION,
+        'title_hint' => 'Brainstorm the importer',
+        'local_path' => '/Users/ada/notes',
+        'repos' => [['repo' => Repository::WORKSPACE_SLUG, 'role' => 'primary', 'local_path' => '/Users/ada/notes']],
+    ], cliHeaders($this->token))
+        ->assertOk()
+        ->assertJsonPath('repos.0.repo', Repository::WORKSPACE_SLUG)
+        ->assertJsonPath('repos.0.branch', null)
+        ->json();
+
+    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
+    $chunk = "{\"type\":\"user\"}\n";
+    $rel = COMPLETE_SESSION . '.jsonl';
+    $this->postJson("{$base}/append", [
+        'session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'offset' => 0,
+        'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', ''),
+    ], cliHeaders($this->token))->assertOk();
+    $this->postJson("{$base}/checkpoint", ['session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($this->token))->assertOk();
+    $this->heads->shouldNotReceive('headOf');
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", ['repos' => [['repo' => Repository::WORKSPACE_SLUG]]], cliHeaders($this->token))
+        ->assertOk()
+        ->assertJsonPath('teleport.state', 'completed')
+        ->assertJsonPath('ownership', 'yak');
+
+    $thread = Thread::withoutGlobalScopes()->findOrFail($begin['thread']['id']);
+    expect($thread->isWorkspaceOnly())->toBeTrue()
+        ->and($thread->branch)->toBeNull()
+        ->and($thread->local_repo_path)->toBe('/Users/ada/notes')
+        ->and($thread->owner_side)->toBe(ThreadOwnerSide::Yak);
+});
