@@ -543,3 +543,11 @@ it('keeps asking for changes while an earlier must-fix is open', function (bool 
     'no comment, not judged' => [false, null, 'REQUEST_CHANGES'],
     'no comment, will not be fixed' => [false, 'wont_fix', 'COMMENT'],
 ]);
+
+it('keeps a finding without a comment that a whole review called open', function (string $scope, string $status) {
+    findingWithoutThread('must_fix', $status);
+    PrReview::factory()->create(['pr_url' => POLICY_PR_URL, 'review_scope' => 'full', 'commit_sha_reviewed' => 'two']);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview(), ['review_scope' => $scope, 'incremental_base_sha' => $scope === 'full' ? null : 'two'])['candidate'])->toBe('REQUEST_CHANGES');
+})->with(['full', 'incremental'], ['still_outstanding', 'untouched']);

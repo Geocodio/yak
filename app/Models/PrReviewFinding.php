@@ -64,6 +64,9 @@ class PrReviewFinding extends Model
     /** A person decided not to act on the finding; Yak's gates count it as closed. */
     public const CLOSED_STATUSES = ['fixed', 'withdrawn', self::STATUS_WONT_FIX];
 
+    /** A review looked at the finding and left it open. */
+    public const JUDGED_OPEN_STATUSES = ['still_outstanding', 'untouched'];
+
     protected $guarded = [];
 
     /**
@@ -134,7 +137,8 @@ class PrReviewFinding extends Model
 
     /**
      * The must-fix and should-fix findings without a comment of their own, such as those listed in the review's text,
-     * since the last review of the whole pull request. That review read the code of every earlier one again.
+     * since the last review of the whole pull request. That review read the code of every earlier one again; an earlier
+     * one that a review called open stays until a review closes it.
      *
      * @param  Builder<PrReviewFinding>  $query
      * @return Builder<PrReviewFinding>
@@ -144,7 +148,9 @@ class PrReviewFinding extends Model
         return $query->where('pr_url', $prUrl)
             ->whereNull('pr_review_comment_id')
             ->whereIn('severity', ['must_fix', 'should_fix'])
-            ->where('pr_review_id', '>=', (int) PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->where('review_scope', 'full')->max('id'));
+            ->where(fn (Builder $standing) => $standing
+                ->where('pr_review_id', '>=', (int) PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->where('review_scope', 'full')->max('id'))
+                ->orWhereIn('resolution_status', self::JUDGED_OPEN_STATUSES));
     }
 
     public function isOpen(): bool

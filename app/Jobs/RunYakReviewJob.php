@@ -588,12 +588,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $changedList = $sandbox->run(
             $containerName,
-            // Plain paths, the same as `--numstat -z` gives.
-            "cd {$workspace} && git config core.quotePath false && git diff --name-only " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
+            "cd {$workspace} && git diff --name-only -z " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
             timeout: 30,
         )->output();
 
-        $changedFiles = array_values(array_filter(array_map('trim', explode("\n", $changedList))));
+        $changedFiles = $this->paths($changedList);
         $pullRequestFiles = [];
 
         // A merge of the base branch brings in files the pull request does not change: they are not its new commits.
@@ -601,12 +600,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $ownList = $sandbox->run(
                 $containerName,
                 // The stored base commit can be older than the merge, so the base branch itself decides.
-                "cd {$workspace} && base=$(git fetch -q origin " . escapeshellarg('refs/heads/' . ($metadata['base_ref'] ?? $repository->default_branch)) . ' 2>/dev/null && git rev-parse FETCH_HEAD || echo ' . escapeshellarg((string) $metadata['base_sha']) . ') && git diff --name-only "$base"...' . escapeshellarg($head),
+                "cd {$workspace} && base=$(git fetch -q origin " . escapeshellarg('refs/heads/' . ($metadata['base_ref'] ?? $repository->default_branch)) . ' 2>/dev/null && git rev-parse FETCH_HEAD || echo ' . escapeshellarg((string) $metadata['base_sha']) . ') && git diff --name-only -z "$base"...' . escapeshellarg($head),
                 timeout: 30,
             );
 
             if ($ownList->exitCode() === 0) {
-                $pullRequestFiles = array_values(array_filter(array_map('trim', explode("\n", $ownList->output()))));
+                $pullRequestFiles = $this->paths($ownList->output());
                 $changedFiles = array_values(array_intersect($changedFiles, $pullRequestFiles));
             }
         }
@@ -668,6 +667,16 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ? app(StaleDeepReviews::class)->hints($this->task->pr_url, (string) $head)
                 : [],
         ];
+    }
+
+    /**
+     * The paths of `git diff --name-only -z`, spelled as `--numstat -z` spells them.
+     *
+     * @return list<string>
+     */
+    private function paths(string $output): array
+    {
+        return array_values(array_filter(explode("\0", rtrim($output, "\n")), fn (string $path): bool => $path !== ''));
     }
 
     /**
@@ -820,7 +829,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             foreach ($priorFindings as $pf) {
                 // A finding without a comment has no thread to reply on.
-                if ($pf->commentId < 0 && $pf->status !== ParsedPriorFinding::STATUS_UNTOUCHED) {
+                if ($pf->commentId < 0) {
                     PrReviewFinding::query()->withoutThread((string) $this->task->pr_url)->whereKey(-$pf->commentId)->update(['resolution_status' => $pf->status]);
                 }
 

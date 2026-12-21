@@ -68,7 +68,7 @@ function bootIncrementalScenario(callable $configureGithub): array
 
     $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
     $sandbox->shouldReceive('create')->andReturn('container');
-    $sandbox->shouldReceive('run')->andReturn(Process::result(output: "app/Foo.php\napp/Bar.php\n", exitCode: 0));
+    $sandbox->shouldReceive('run')->andReturn(Process::result(output: "app/Foo.php\0app/Bar.php\0", exitCode: 0));
     $sandbox->shouldReceive('destroy');
     app()->instance(IncusSandboxManager::class, $sandbox);
 
