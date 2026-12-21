@@ -768,7 +768,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                         <div className="px-4 sm:px-8">
                             <p className="mx-auto mt-0 mb-2 flex max-w-[760px] items-center gap-1.5 px-1 text-[12px] leading-4 text-muted" data-testid="settings-stopped-line">
                                 <span className="size-1.5 shrink-0 rounded-full bg-fail" aria-hidden />
-                                Yak is stopped until the settings are reset.
+                                Yak is stopped: Claude’s settings changed.
                             </p>
                         </div>
                     )}

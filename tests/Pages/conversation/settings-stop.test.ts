@@ -61,7 +61,6 @@ test('the card says what Claude changed, which step changed it, and why Yak stop
     await expect(card(page)).toContainText('Claude may not widen its own permissions. Until the settings match main, Yak runs nothing in this thread.');
     await expect(card(page).getByRole('button', { name: 'Accept change…' })).toBeVisible();
     await expect(card(page).getByRole('button', { name: 'Reset settings…' })).toBeVisible();
-    await expect(page.getByTestId('settings-stopped-line')).toHaveText('Yak is stopped until the settings are reset.');
     await expect(page.getByTestId('auto-mode-blocked')).toHaveCount(0);
 
     await card(page).getByRole('button', { name: 'Show step' }).click();
@@ -122,7 +121,7 @@ test('a change the server refuses closes the question and shows why', async ({ y
 });
 
 test('a reset ticks its three steps off and ends in one line', async ({ yak, page }) => {
-    await openStopped(yak, page, {}, (props) => { props.allowances = [{ id: 'a1', scope: 'push', by: null }, { id: 'a2', scope: 'npm', by: null }]; });
+    await openStopped(yak, page, {}, (props) => { props.allowances = [{ id: 'a1', scope: 'push', by: dana, at: '2026-03-02T09:35:00+00:00', canRemove: true }, { id: 'a2', scope: 'npm', by: sam, at: '2026-03-02T09:35:00+00:00', canRemove: true }]; });
 
     await page.getByTestId('settings-reset').click();
     const panel = page.getByTestId('settings-reset-panel');
@@ -231,6 +230,8 @@ const states: Record<string, { change: Partial<SettingsStop>; texts: string[]; b
 for (const [name, state] of Object.entries(states)) {
     test(`the ${name} card shows its own words and only the actions that can work, in light, dark and on a phone`, async ({ yak, page }) => {
         await openStopped(yak, page, state.change);
+
+        await expect(page.getByTestId('settings-stopped-line')).toHaveText('Yak is stopped: Claude’s settings changed.');
 
         for (const text of state.texts) {
             await expect(card(page)).toContainText(text);
