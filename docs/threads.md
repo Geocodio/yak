@@ -95,7 +95,7 @@ Anyone in the thread with write access to the repository can answer:
 - **Allow similar steps in this thread** lets Yak run steps like this one for the rest of the thread. Yak drafts the scope in plain words and you can edit it.
 - **Don't allow** stops the step. Yak is told "Don't do that."
 
-A hold from the safety check itself offers only **Allow once** and **Don't allow**. If you type in the composer instead, that closes every open hold of the thread as replied. If two people answer at once, the first answer wins.
+A hold from the safety check itself offers only **Allow once** and **Don't allow**. If you type in the composer instead, that closes every open hold of the thread as replied. If a step was held after your page last updated, your message waits in the queue and closes nothing. If two people answer at once, the first answer wins.
 
 Allowed statements are listed under **Allowed in this thread**. Remove one and Yak is told it may no longer do that. They end when Yak starts a new Claude session in the thread. The thread then shows "New session" with the number of allowed statements that ended, and a similar step is held once more.
 
