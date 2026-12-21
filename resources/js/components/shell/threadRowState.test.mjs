@@ -49,6 +49,10 @@ test('the tooltip says more than the name of the state, or nothing', () => {
     assert.equal(stateDetail(row), null);
     assert.equal(stateDetail({ ...row, viewerState: 'review_for_you', stateLine: 'Checks passed · your review' }), 'Checks passed · your review');
     assert.equal(stateDetail({ ...row, viewerState: 'merged', stateLine: 'Merged' }), null);
+    assert.equal(stateDetail({ ...row, isFailed: true }), 'Failed');
+    assert.equal(stateDetail({ ...row, isFailed: true, viewerState: 'needs_you', stateLine: 'Failed' }), 'Failed');
+    // A teammate's thread waits on them, and still says that it failed.
+    assert.equal(stateDetail({ ...row, isFailed: true, viewerState: 'waiting_on_others', stateLine: 'Waiting on Priya Shah' }), 'Failed · Waiting on Priya Shah');
     assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', isPausedForUpdate: true }), 'Paused for update');
     assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', children: children('working') }), '1 sub-thread working');
 });

@@ -61,13 +61,15 @@ export function stateDetail(row: ThreadListRow): string | null {
     const detail =
         row.stateLine ||
         row.needsYouLabel ||
-        (row.isFailed ? 'Failed' : null) ||
         (row.isPausedForUpdate ? 'Paused for update' : null) ||
         (row.status === 'waiting_for_repository' ? 'Waiting for repository setup' : null) ||
         (row.isQueued === true ? 'Waits for a free place' : null) ||
         familyState(row)?.text;
 
-    return detail && detail !== STATE_LABELS[stateOf(row)] ? detail : null;
+    // A teammate's failure asks nothing of the viewer, so the line of the state does not name it.
+    const failure = row.isFailed && detail !== 'Failed' ? 'Failed' : null;
+
+    return [failure, detail === STATE_LABELS[stateOf(row)] ? null : detail].filter(Boolean).join(' · ') || null;
 }
 
 /** "3: 1 working, 2 done", or "3 done" when all are the same, for the sub-threads of a main thread; null without any. */
