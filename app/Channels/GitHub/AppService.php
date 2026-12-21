@@ -27,13 +27,13 @@ class AppService
         'low' => '1a9e8f',
     ];
 
+    /** The conclusions that stop nothing: GitHub lets a pull request with a skipped or neutral check merge. */
+    public const PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
+
     /**
      * What the agent's `gh` token may do: write issues and pull requests,
      * read the rest. Contents stay read, so the token cannot push or merge.
      */
-    /** The conclusions that stop nothing: GitHub lets a pull request with a skipped or neutral check merge. */
-    public const PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
-
     private const AGENT_PERMISSIONS = ['actions' => 'read', 'checks' => 'read', 'contents' => 'read', 'issues' => 'write', 'metadata' => 'read', 'pull_requests' => 'write', 'statuses' => 'read'];
 
     /**
