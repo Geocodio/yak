@@ -911,8 +911,6 @@ return [
         // A call that nobody answered after this long gets an error sentence.
         'call_wait_seconds' => (int) env('YAK_CONNECTIONS_CALL_WAIT_SECONDS', 90),
         'max_text_bytes' => (int) env('YAK_CONNECTIONS_MAX_TEXT_BYTES', 64 * 1024),
-        // The most a server may send, read or not, before the call is dropped.
-        'max_response_bytes' => (int) env('YAK_CONNECTIONS_MAX_RESPONSE_BYTES', 256 * 1024),
         'calls_per_minute' => (int) env('YAK_CONNECTIONS_CALLS_PER_MINUTE', 60),
         'log_input_max_characters' => (int) env('YAK_CONNECTIONS_LOG_INPUT_MAX_CHARACTERS', 2000),
     ],

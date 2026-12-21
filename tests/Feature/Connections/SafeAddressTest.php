@@ -79,11 +79,3 @@ it('a redirect is not followed', function () {
     expect(fn () => $transport->send('{"jsonrpc":"2.0","id":1,"method":"ping"}'))->toThrow(Exception::class);
     Http::assertSentCount(1);
 });
-
-it('refuses an answer larger than the limit', function () {
-    config(['yak.connections.max_response_bytes' => 100]);
-    Http::fake(['*' => Http::response(str_repeat('x', 500), 200)]);
-    $transport = new SafeHttpTransport('https://tools.example.com/mcp', addressOf(['tools.example.com' => ['93.184.216.34']])->assertAllowed('https://tools.example.com/mcp'));
-
-    expect(fn () => $transport->send('{"jsonrpc":"2.0","id":1,"method":"ping"}'))->toThrow(Exception::class);
-});

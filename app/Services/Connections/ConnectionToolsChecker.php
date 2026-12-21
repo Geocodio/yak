@@ -60,7 +60,6 @@ class ConnectionToolsChecker
             $exception instanceof ConnectionNeedsSignIn, $exception instanceof ConnectionRefused => $exception->getMessage(),
             $exception instanceof AuthorizationRequiredException => $connection->name . ' refused the sign-in.',
             str_contains($message, 'did not answer'), str_contains($message, 'timed out') => $connection->name . ' did not answer in time.',
-            str_contains($message, 'more data') => $connection->name . ' answered with more data than Yak reads.',
             str_contains($message, 'could not be reached') => 'Yak could not reach ' . $connection->name . '.',
             default => $connection->name . ' answered with something that is not a tool list.',
         };

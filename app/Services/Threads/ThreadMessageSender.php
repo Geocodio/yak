@@ -149,6 +149,13 @@ class ThreadMessageSender
             return $this->continueLegacy($thread, $user, $input);
         }
 
+        $reopener = app(ThreadReopener::class);
+
+        if (! $thread->isOpen() && $reopener->replyUntil($thread) !== null) {
+            $reopener->reopen($thread, isByReply: true);
+            $thread->refresh();
+        }
+
         if (! $thread->isOpen()) {
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
         }

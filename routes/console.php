@@ -38,6 +38,7 @@ Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
 Schedule::command('yak:rebuild-stale-templates')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('threads:record-dust')->hourly()->withoutOverlapping(30);
+Schedule::command('threads:close-quiet-replies')->everyFifteenMinutes()->withoutOverlapping(15);
 Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);
