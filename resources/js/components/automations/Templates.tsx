@@ -79,7 +79,10 @@ export function Templates({ onPick }: { onPick: (template: Template) => void }) 
                     })}
                 </div>
             </div>
-            <div id={ideasId} aria-live="polite">
+            <p className="sr-only" role="status" data-testid="automation-ideas-announcement">
+                {isSearching || group !== null ? (ideas.length === 0 ? 'No idea matches' : `${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'}`) : ''}
+            </p>
+            <div id={ideasId}>
                 {isSearching && ideas.length === 0 && <p className="px-5 py-4 text-[13.5px] text-body" data-testid="automation-library-empty">No idea matches. Describe what you want in the box above instead.</p>}
                 {ideas.length > 0 && (
                     <div key={isSearching ? 'search' : group} className="row-enter grid grid-cols-1 gap-1 p-3 @xl:grid-cols-2 @3xl:grid-cols-3" data-testid="automation-ideas">

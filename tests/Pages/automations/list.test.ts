@@ -64,6 +64,21 @@ test.describe('a team that has made no automation', () => {
         await expect(page.getByTestId('automation-idea').first()).toContainText('Migration, one step a day');
     });
 
+    test('a screen reader hears how many ideas there are, not every idea', async ({ yak, page }) => {
+        await yak.open('automations/empty');
+        const announcement = page.getByTestId('automation-ideas-announcement');
+        const search = page.getByTestId('automation-library-search');
+
+        await expect(announcement).toBeEmpty();
+        await page.getByRole('button', { name: 'Act like a user' }).click();
+        await expect(announcement).toHaveText('6 ideas');
+        await search.fill('readme');
+        await expect(announcement).toHaveText('1 idea');
+        await search.fill('nothing like this');
+        await expect(announcement).toHaveText('No idea matches');
+        await expect(page.getByTestId('automation-library').locator('[aria-live]')).toHaveCount(0);
+    });
+
     test('the ideas of a yak and of a search come into view on a small laptop screen', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await yak.open('automations/list');
