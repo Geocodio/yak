@@ -217,10 +217,10 @@ test('a settings file the agent writes during the session stops it before the ne
 
   assert.equal(run.calls.prompts.length, 1);
   assert.equal(run.calls.closes, 1);
-  assert.deepEqual(unavailableLines(run).map(({ reason, setting, blocked, uuid }) => [reason, setting, blocked, uuid]), [
-    ['repository_settings', 'permissions.defaultMode', true, undefined],
-    ['repository_settings', 'permissions.defaultMode', true, 'u-2'],
-    ['repository_settings', 'permissions.defaultMode', true, 'u-3'],
+  assert.deepEqual(unavailableLines(run).map(({ reason, file, setting, blocked, uuid }) => [reason, file, setting, blocked, uuid]), [
+    ['repository_settings', path.join(cwd, '.claude', 'settings.local.json'), 'changed during the session', true, undefined],
+    ['repository_settings', path.join(cwd, '.claude', 'settings.local.json'), 'changed during the session', true, 'u-2'],
+    ['repository_settings', path.join(cwd, '.claude', 'settings.local.json'), 'changed during the session', true, 'u-3'],
   ]);
   assert.equal(await finish(run), 0);
   rmSync(cwd, { recursive: true, force: true });
@@ -263,7 +263,30 @@ test('a tool call after a mid-turn settings edit is denied by the hook, and the 
   assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny');
   assert.equal(run.calls.interrupts, 1);
   assert.equal(run.calls.closes, 1);
-  assert.deepEqual(unavailableLines(run).map(({ setting, blocked }) => [setting, blocked]), [['disableAutoMode', true]]);
+  assert.deepEqual(unavailableLines(run).map(({ setting, blocked }) => [setting, blocked]), [['changed during the session', true]]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('an allow rule written into the settings mid-turn stops the session, and an untouched settings file does not', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Read'] } }));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [preToolUse] = run.calls.options.hooks.PreToolUse[0].hooks;
+  assert.deepEqual(await preToolUse({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} }, 't1', {}), {});
+  assert.equal(unavailableLines(run).length, 0);
+
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Read', 'Bash(npm publish)'] } }));
+  const denied = await preToolUse({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm publish' } }, 't2', {});
+  await run.tick();
+
+  assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(run.calls.closes, 1);
+  assert.deepEqual(unavailableLines(run).map(({ file, setting }) => [file, setting]), [[path.join(cwd, '.claude', 'settings.json'), 'changed during the session']]);
   assert.equal(await finish(run), 0);
   rmSync(cwd, { recursive: true, force: true });
 });

@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions, readAutoModeOverride } from './options.mjs';
+import { buildOptions, changedSettingsFile, readAutoModeOverride, snapshotSettingsFiles } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
@@ -214,8 +214,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     // Every tool call reads the settings again first, so a setting written mid-turn stops the call, even one a
     // repository allow rule would let through without the callback.
     const preToolUse = async () => {
-      const override = blocked ? null : readAutoModeOverride(start);
-      if (override) block(repositoryLine(override));
+      checkSettings();
       if (!blocked) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
     };
@@ -229,9 +228,14 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('done');
       return;
     }
+    // Mid-session, any change to the checkout's settings files stops the session, whatever it sets.
+    const snapshot = isAutoMode ? snapshotSettingsFiles(start) : {};
+    const checkSettings = () => {
+      const changed = blocked ? null : changedSettingsFile(start, snapshot);
+      if (changed) block(repositoryLine({ file: changed, setting: 'changed during the session' }));
+    };
     mayPrompt = (message) => {
-      const override = isAutoMode && !blocked ? readAutoModeOverride(start) : null;
-      if (override) block(repositoryLine(override));
+      checkSettings();
       if (!blocked) return true;
       runnerLine('auto_mode_unavailable', { ...blocked, uuid: message.uuid });
       return false;

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildChildEnvironment } from './environment.mjs';
@@ -72,6 +73,29 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
     if (defaultMode !== undefined && defaultMode !== 'auto') return { file, setting: 'permissions.defaultMode' };
   }
   return null;
+}
+
+// The checkout's project and local settings files as the session starts: each file's sha256, or 'absent'.
+export function snapshotSettingsFiles(start, read = (file) => readFileSync(file)) {
+  const sources = start.settingSources || ['user', 'project', 'local'];
+  const files = [['project', 'settings.json'], ['local', 'settings.local.json']].filter(([source]) => sources.includes(source));
+  return Object.fromEntries(files.map(([, name]) => {
+    const file = path.join(start.cwd || '/workspace', '.claude', name);
+    let state;
+    try {
+      state = createHash('sha256').update(read(file)).digest('hex');
+    } catch (error) {
+      state = error?.code === 'ENOENT' ? 'absent' : 'unreadable';
+    }
+    return [file, state];
+  }));
+}
+
+// The first settings file that is no longer as it was when the session started, or null. Any change counts: an allow
+// rule, a hook or an extra directory the agent writes would widen what the session may do.
+export function changedSettingsFile(start, snapshot, read) {
+  const now = snapshotSettingsFiles(start, read);
+  return Object.keys(snapshot).find((file) => now[file] !== snapshot[file]) ?? null;
 }
 
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
