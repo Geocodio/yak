@@ -365,7 +365,7 @@ class ThreadTurns
 
             app(ThreadComments::class)->markDelivered($comments, $run);
             PendingSteeringMessage::drain($task, $drained, $run);
-            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->writtenAs]);
+            $message = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => $shownText, 'intent' => $intent, 'send_key' => $request !== null && ConnectionReadyTurn::isFor($request) ? $request->send_key : $sendKey, 'answered_questions' => $answeredQuestions, 'note_set' => $noteSet, 'author_user_id' => $speaker->user?->id, 'author_name' => $speaker->name, 'source' => $speaker->writtenAs]);
 
             if ($storeAttachments !== null) {
                 $storeAttachments($message);

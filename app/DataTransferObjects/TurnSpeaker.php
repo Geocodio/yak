@@ -6,7 +6,6 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\TurnOrigin;
 
@@ -137,8 +136,7 @@ final readonly class TurnSpeaker
         $author = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->first();
 
         return match (true) {
-            // The person answered a card in Yak, and the text says only that.
-            $author !== null => self::person($author, ConnectionReadyTurn::isFor($message) ? null : $message->source),
+            $author !== null => self::person($author, $message->source),
             $message->isStackReport() => self::betweenThreads(null),
             default => self::outside($message->author_name, (string) ($message->source ?? 'thread')),
         };

@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Facades\Prompts;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Models\Connection;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
@@ -71,10 +72,12 @@ it('a connection that is not sensitive changes nothing', function () {
 it('with other people in the thread Yak asks first', function () {
     $connection = sensitiveConnection([$this->priya]);
 
-    $sentence = app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya);
-    app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya);
+    [$firstRun, $secondRun] = TaskRun::factory()->count(2)->create(['thread_id' => $this->thread->id])->all();
+    $sentence = app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya, $firstRun->id);
+    app(ConnectionSensitivity::class)->guard($this->thread, $connection, $this->priya, $secondRun->id);
 
     expect($sentence)->toContain('sensitive')
+        ->and(ThreadConnectionRequest::query()->sole()->task_run_id)->toBe($secondRun->id)
         ->and($this->thread->fresh()->visibility)->toBe(ThreadVisibility::Team)
         ->and(ThreadConnectionRequest::query()->where('thread_id', $this->thread->id)->where('kind', 'sensitive')->where('state', 'open')->count())->toBe(1);
 

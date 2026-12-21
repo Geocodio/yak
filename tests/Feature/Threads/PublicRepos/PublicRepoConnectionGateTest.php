@@ -16,6 +16,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -71,7 +72,7 @@ function publicGateThread(array $attributes = []): Thread
  *
  * @return array{0: Thread, 1: PendingSteeringMessage}
  */
-function publicGateQueuedStackText(?string $cardKey = null): array
+function publicGateQueuedStackText(?string $cardKey = null, string $askedBySource = 'thread', ?string $betweenSource = null): array
 {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn')->byDefault();
     $account = ClaudeAccount::factory()->create();
@@ -79,7 +80,18 @@ function publicGateQueuedStackText(?string $cardKey = null): array
     $thread->runs()->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
     YakTask::factory()->success()->create(['thread_id' => $thread->id, 'repo' => 'acme/storefront']);
     test()->dana->forceFill(['github_access_token' => 'token', 'github_refresh_token' => 'refresh'])->save();
-    $card = $cardKey === null ? null : ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'connection_id' => Connection::query()->value('id'), 'user_id' => test()->dana->id, 'decided_by_user_id' => test()->dana->id, 'kind' => 'sign_in', 'state' => 'allowed']);
+    ThreadTurnMessage::query()->update(['source' => $askedBySource]);
+    $card = match ($cardKey) {
+        null => null,
+        'github-link-' => ThreadGitHubLinkRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->dana->id, 'state' => 'done', 'task_run_id' => $thread->runs()->max('id')]),
+        default => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'connection_id' => Connection::query()->value('id'), 'user_id' => test()->dana->id, 'decided_by_user_id' => test()->dana->id, 'kind' => 'sign_in', 'state' => 'allowed', 'task_run_id' => $thread->runs()->max('id')]),
+    };
+
+    if ($betweenSource !== null) {
+        publicGateTurn($thread, $betweenSource, test()->dana);
+        $thread->runs()->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+    }
+
     $request = app(ThreadTurns::class)->steer($thread->fresh(), 'Go on with the work.', null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $card === null ? null : $cardKey . $card->id, isQueueOnly: true, author: TurnSpeaker::betweenThreads(test()->dana));
 
     return [$thread->fresh(), $request];
@@ -147,6 +159,14 @@ function publicGateTurn(Thread $thread, string $source, ?User $author = null, bo
         ? TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo])->id, 'thread_id' => $thread->id, 'started_at' => now()])
         : $thread->runs()->latest('id')->first();
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => $source, 'author_user_id' => $author?->id]);
+}
+
+/** The text of a connection card of Dana, in a turn of its own or in the running one. */
+function publicGateCardTurn(Thread $thread, ?int $askedByRunId, bool $joins = false): void
+{
+    $card = ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->dana->id, 'state' => 'done', 'task_run_id' => $askedByRunId]);
+    publicGateTurn($thread, 'stack', test()->dana, startsTurn: ! $joins);
+    ThreadTurnMessage::query()->latest('id')->first()->update(['send_key' => 'connection-ready-' . $card->id]);
 }
 
 it('turns connections off for a turn that an automation started', function (): void {
@@ -332,13 +352,68 @@ it('keeps the real source of every text a person did not type, and says in whose
     ...array_map(fn (string $source): array => [$source, 'thread'], ['thread', 'dashboard', 'cli', 'teleport', 'app', 'manual']),
 ]);
 
-it('keeps connections on in the turn that goes on after a person signed in to one', function (): void {
-    [$thread, $request] = publicGateQueuedStackText('connection-ready-');
+it('gives the turn that follows a connection card the origin of the turn that asked for the card', function (string $cardKey, string $askedBy, ?string $betweenSource, bool $isOpen): void {
+    [$thread, $request] = publicGateQueuedStackText($cardKey, $askedBy, $betweenSource);
 
     app(ThreadTurns::class)->startRequest($thread->headTask(), $request->id);
 
-    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh()))->toBeNull();
-});
+    $run = $thread->runs()->latest('id')->first();
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->pluck('source')->unique()->all())->toBe(['stack'])
+        ->and(TurnRequester::of($run)->user?->id)->toBe($this->dana->id)
+        ->and(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'] ?? null)->toBe($isOpen ? null : ConnectionsOffReason::TurnNotFromPerson);
+})->with(['connection-ready-', 'github-link-'])->with([
+    'a person' => ['thread', null, true],
+    'Claude in their name' => ['agent', null, false],
+    'a person, before a turn of Claude' => ['thread', 'agent', true],
+    'Claude, before a turn of a person' => ['agent', 'thread', false],
+]);
+
+it('follows a chain of connection cards back to the first turn with a message of its own', function (string $firstSource, bool $isOpen): void {
+    $thread = publicGateThread();
+    ThreadTurnMessage::query()->update(['source' => $firstSource]);
+    publicGateCardTurn($thread, $thread->runs()->max('id'));
+    publicGateCardTurn($thread, $thread->runs()->max('id'));
+
+    expect($thread->runs()->count())->toBe(3)
+        ->and(app(PublicRepoConnectionGate::class)->offReason($thread) === null)->toBe($isOpen);
+
+    // A card that this turn asked for itself and that was answered while it ran changes nothing.
+    publicGateCardTurn($thread, $thread->runs()->max('id'), joins: true);
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread) === null)->toBe($isOpen);
+})->with(['a person' => ['thread', true], 'Claude in their name' => ['agent', false]]);
+
+it('is not a person turn when a connection card has no turn behind it, or work of a person and of Claude', function (string $case): void {
+    $thread = publicGateThread();
+
+    if ($case === 'a mixed turn') {
+        publicGateTurn($thread, 'agent', $this->dana, startsTurn: false);
+    }
+
+    publicGateCardTurn($thread, match ($case) {
+        'nobody knows the turn' => null,
+        'a mixed turn' => $thread->runs()->max('id'),
+        'a turn without messages' => TaskRun::factory()->create(['yak_task_id' => $thread->runs()->value('yak_task_id'), 'thread_id' => $thread->id])->id,
+    });
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+})->with(['nobody knows the turn', 'a mixed turn', 'a turn without messages']);
+
+it('is not a person turn when the key names a card of another thread or no card', function (bool $hasCard): void {
+    $thread = publicGateThread();
+    publicGateCardTurn($thread, $thread->runs()->max('id'));
+    ThreadTurnMessage::query()->latest('id')->first()->update(['send_key' => 'connection-ready-' . ($hasCard ? ThreadConnectionRequest::factory()->create(['thread_id' => publicGateThread()->id, 'task_run_id' => $thread->runs()->min('id')])->id : 999999)]);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+})->with(['another thread' => [true], 'no card' => [false]]);
+
+it('lets the messages of a running turn decide when the text of a connection card joins it', function (string $source, bool $isOpen): void {
+    $thread = publicGateThread();
+    $personRunId = $thread->runs()->max('id');
+    publicGateTurn($thread, $source, $this->dana);
+    publicGateCardTurn($thread, $personRunId, joins: true);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread) === null)->toBe($isOpen);
+})->with(['a person' => ['thread', true], 'Claude in their name' => ['agent', false]]);
 
 it('hands a connection call to the job when only the cached access went stale, and never when GitHub said no', function (): void {
     Queue::fake();

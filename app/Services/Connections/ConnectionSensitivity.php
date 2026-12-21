@@ -31,14 +31,16 @@ class ConnectionSensitivity
 
     /**
      * Null when the call may go on, else the sentence for the agent.
+     *
+     * @param  int|null  $taskRunId  the turn that makes the call; none for an automation, which asks before its turn
      */
-    public function guard(Thread $thread, Connection $connection, ?User $person): ?string
+    public function guard(Thread $thread, Connection $connection, ?User $person, ?int $taskRunId = null): ?string
     {
         if (! $connection->is_sensitive) {
             return null;
         }
 
-        return DB::transaction(function () use ($thread, $connection, $person): ?string {
+        return DB::transaction(function () use ($thread, $connection, $person, $taskRunId): ?string {
             $root = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->root_thread_id ?? $thread->id);
 
             $requests = ThreadConnectionRequest::query()
@@ -66,8 +68,10 @@ class ConnectionSensitivity
             }
 
             if ($request?->state !== 'open') {
-                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open']);
+                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open', 'task_run_id' => $taskRunId]);
                 ThreadPageRevision::bump($root->id);
+            } else {
+                $request->forceFill(['task_run_id' => $taskRunId])->save();
             }
 
             return $connection->name . ' holds sensitive data and other people can see this thread. Yak asked on the thread whether to make it private. Wait for the answer, then try again.';

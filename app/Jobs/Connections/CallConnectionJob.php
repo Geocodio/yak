@@ -74,7 +74,7 @@ class CallConnectionJob implements ShouldQueue
             }
 
             $person = $this->userId === null ? null : User::query()->find($this->userId);
-            $sentence = app(ConnectionSensitivity::class)->guard($thread, $connection, $person);
+            $sentence = app(ConnectionSensitivity::class)->guard($thread, $connection, $person, $thread->runs()->max('id'));
 
             if ($sentence !== null) {
                 $answers->answer($thread, $this->callId, new YakToolResult(true, $sentence));

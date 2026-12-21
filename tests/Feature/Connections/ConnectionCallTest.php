@@ -247,7 +247,7 @@ describe('whose account', function () {
         routeConnectionCall($thread, connectionCallLine('22222222-2222-4222-8222-222222222222'));
 
         expect($result->isError)->toBeTrue()->and($result->content)->toContain('Priya Shah must sign in to Analytics')
-            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $priya->id)->where('kind', 'sign_in')->where('state', 'open')->count())->toBe(1);
+            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $priya->id)->where('kind', 'sign_in')->where('state', 'open')->sole()->task_run_id)->toBe($thread->runs()->max('id'));
     });
 
     it('a person who lost access is refused at the next call', function () {

@@ -6,12 +6,14 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
  * Who sent the messages of the thread's current turn. The turn is from a person only when it has messages and every one
  * has a Yak user as author and a source that means somebody typed or clicked in Yak. Anything else, a missing author or an
- * unknown source included, is not a person. Yak's line that a connection is ready counts as the click on its card. A recovery message carries no new content, so it is left out.
+ * unknown source included, is not a person. The text of a connection card has the origin of the work it goes on with. A
+ * recovery message carries no new content, so it is left out.
  */
 final class TurnOrigin
 {
@@ -26,11 +28,54 @@ final class TurnOrigin
     public static function for(Thread $thread): self
     {
         $runId = $thread->runs()->latest('id')->value('id');
-        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'send_key', 'author_user_id']);
-        $existing = User::query()->whereIn('id', $messages->pluck('author_user_id')->filter())->pluck('id')->all();
-        $offender = $messages->first(fn (ThreadTurnMessage $message): bool => ! (in_array($message->source, self::PERSON_SOURCES, true) || ConnectionReadyTurn::isFor($message)) || ! in_array($message->author_user_id, $existing, true));
+        $messages = self::messagesOf($runId);
+        $visited = $runId === null ? [] : [$runId];
+        $deciding = self::decidingMessages($thread, $messages, $visited);
+        $existing = User::query()->whereIn('id', $messages->concat($deciding)->pluck('author_user_id')->filter())->pluck('id')->all();
+        $offender = $deciding->first(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
 
-        return new self($messages->isNotEmpty() && $offender === null, (string) ($offender->source ?? ''), array_values($existing));
+        return new self($deciding->isNotEmpty() && $offender === null, (string) ($offender->source ?? ''), array_values($existing));
+    }
+
+    /**
+     * The messages that say whose turn this is. The text of a connection card goes on with earlier work, so it never
+     * decides itself: the other messages of its turn do, else those of the turn that asked for the card, back to the first
+     * turn that is not only cards. A card whose turn nobody knows stays, and it is not a person's message.
+     *
+     * @param  Collection<int, ThreadTurnMessage>  $messages  of one turn
+     * @param  list<int>  $visited  the turns read so far
+     * @return Collection<int, ThreadTurnMessage>
+     */
+    private static function decidingMessages(Thread $thread, Collection $messages, array &$visited): Collection
+    {
+        $own = $messages->reject(fn (ThreadTurnMessage $message): bool => ConnectionReadyTurn::isFor($message));
+
+        if ($own->isNotEmpty()) {
+            return $own;
+        }
+
+        $deciding = new Collection;
+
+        foreach ($messages as $card) {
+            $runId = $card->author_user_id === null ? null : ConnectionReadyTurn::askedByRunId($card, $thread);
+
+            // A turn that was read already has had its say.
+            if ($runId !== null && in_array($runId, $visited, true)) {
+                continue;
+            }
+
+            $visited[] = (int) $runId;
+            $earlier = self::decidingMessages($thread, self::messagesOf($runId), $visited);
+            $deciding = $deciding->concat($earlier->isEmpty() ? [$card] : $earlier);
+        }
+
+        return $deciding->isEmpty() ? $messages : $deciding;
+    }
+
+    /** @return Collection<int, ThreadTurnMessage> */
+    private static function messagesOf(?int $runId): Collection
+    {
+        return ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'send_key', 'author_user_id'])->toBase();
     }
 
     public function isPerson(): bool

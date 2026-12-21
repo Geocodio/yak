@@ -107,6 +107,19 @@ class ConnectionReadyTurn
     }
 
     /**
+     * The turn that asked for the card of this text, or null when the thread has no such card or nobody knows the turn.
+     */
+    public static function askedByRunId(ThreadTurnMessage $message, Thread $thread): ?int
+    {
+        $key = (string) $message->send_key;
+        $card = str_starts_with($key, self::GITHUB_LINK_SEND_KEY)
+            ? ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::GITHUB_LINK_SEND_KEY))
+            : ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SEND_KEY));
+
+        return $card?->task_run_id;
+    }
+
+    /**
      * Whether a waiting request still speaks for its author at the moment it starts: what was true when the card was
      * answered can change while the text waits. True for every request that does not come from a card.
      */
