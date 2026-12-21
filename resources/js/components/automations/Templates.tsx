@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { Search } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { scrollToId } from './board/parts';
 import { HerdYak } from './HerdYak';
 import { findTemplates, TEMPLATE_GROUPS, type Template, type TemplateGroup } from './templates';
 
@@ -8,11 +9,19 @@ import { findTemplates, TEMPLATE_GROUPS, type Template, type TemplateGroup } fro
 export function Templates({ onPick }: { onPick: (template: Template) => void }) {
     const [group, setGroup] = useState<TemplateGroup | null>(null);
     const [search, setSearch] = useState('');
+    const libraryId = useId();
     const headingId = useId();
     const ideasId = useId();
     const isSearching = search.trim() !== '';
     // A search looks through every yak's ideas, so nobody has to know who keeps the one they want.
     const ideas = isSearching ? findTemplates(search) : group === null ? [] : findTemplates('', group);
+
+    // The ideas open below the yaks, which is often below the bottom of the screen.
+    useEffect(() => {
+        if (isSearching || group !== null) {
+            scrollToId(libraryId, 'nearest');
+        }
+    }, [libraryId, isSearching, group]);
 
     const pickGroup = (key: TemplateGroup) => {
         setSearch('');
@@ -20,7 +29,7 @@ export function Templates({ onPick }: { onPick: (template: Template) => void }) 
     };
 
     return (
-        <section aria-labelledby={headingId} className="@container mt-6 overflow-hidden rounded-[20px] border border-hair bg-panel shadow-card" data-testid="automation-library">
+        <section id={libraryId} aria-labelledby={headingId} className="@container mt-6 scroll-my-4 max-lg:scroll-mb-28 overflow-hidden rounded-[20px] border border-hair bg-panel shadow-card" data-testid="automation-library">
             <div className="bg-linear-to-b from-paper to-paper-deep px-3 pt-5 sm:px-5">
                 <div className="relative flex flex-col items-center gap-3 text-center">
                     <div>

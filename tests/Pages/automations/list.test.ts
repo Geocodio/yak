@@ -64,6 +64,21 @@ test.describe('a team that has made no automation', () => {
         await expect(page.getByTestId('automation-idea').first()).toContainText('Migration, one step a day');
     });
 
+    test('the ideas of a yak and of a search come into view on a small laptop screen', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await yak.open('automations/list');
+        await page.getByTestId('automation-library-search').scrollIntoViewIfNeeded();
+
+        await page.getByRole('button', { name: 'Reliability and cost' }).click();
+        await expect(page.getByTestId('automation-idea').last()).toBeInViewport({ ratio: 1 });
+
+        await page.getByTestId('automation-text').scrollIntoViewIfNeeded();
+        await page.getByTestId('automation-library-search').pressSequentially('cloud bill');
+        await expect(page.getByTestId('automation-idea')).toHaveText([/Cloud bill/]);
+        await expect(page.getByTestId('automation-idea')).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId('automation-library-search')).toBeInViewport({ ratio: 1 });
+    });
+
     test('a yak plays its move when somebody points at it, and stands still for less motion', async ({ yak, page }) => {
         await yak.open('automations/empty');
         const goal = page.getByRole('button', { name: 'Reliability and cost' });
