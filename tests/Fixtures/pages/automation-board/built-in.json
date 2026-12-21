@@ -262,7 +262,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             }
         ],
         "drafts": [],

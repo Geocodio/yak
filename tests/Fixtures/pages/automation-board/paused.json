@@ -304,7 +304,8 @@
                         "skipReason": null
                     }
                 ],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 10,
@@ -346,7 +347,8 @@
                         "skipReason": "The runner is shared."
                     }
                 ],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 9,
@@ -359,7 +361,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 8,
@@ -372,7 +375,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 7,
@@ -385,7 +389,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 6,
@@ -411,7 +416,8 @@
                     }
                 ],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 5,
@@ -424,7 +430,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 4,
@@ -450,7 +457,8 @@
                     }
                 ],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 3,
@@ -483,7 +491,8 @@
                     "before": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: idea\n",
                     "after": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
                     "note": null
-                }
+                },
+                "script": null
             },
             {
                 "id": 2,
@@ -496,7 +505,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             },
             {
                 "id": 1,
@@ -509,7 +519,8 @@
                 "threadId": null,
                 "threads": [],
                 "drafts": [],
-                "memory": null
+                "memory": null,
+                "script": null
             }
         ],
         "drafts": [
