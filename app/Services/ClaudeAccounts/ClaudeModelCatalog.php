@@ -57,7 +57,7 @@ class ClaudeModelCatalog
             return true;
         }
 
-        return self::SUPPORTS_AUTO_MODE[$match[1]] ?? true;
+        return self::SUPPORTS_AUTO_MODE[$match[1]];
     }
 
     /**
