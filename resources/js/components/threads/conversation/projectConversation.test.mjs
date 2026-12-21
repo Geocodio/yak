@@ -364,7 +364,7 @@ test('the queue action kinds project to rows', () => {
 });
 
 test('an action of a kind the client does not know projects to nothing', () => {
-    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.renamed')));
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.unknown')));
 
     assert.deepEqual(items.map((item) => item.key), ['m1:0']);
 });
@@ -416,7 +416,7 @@ test('an open decision projects only the card', () => {
 });
 
 test('the plan and checklist action kinds project to rows', () => {
-    for (const kind of ['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared']) {
+    for (const kind of ['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'thread.renamed']) {
         const { items } = project(feedOf(actionEvent(2, kind)));
 
         assert.equal(items.filter((item) => item.kind === 'action').length, 1, kind);
@@ -553,4 +553,30 @@ test('a session without auto mode shows as one line at its place', () => {
 
     assert.deepEqual(items.map((item) => [item.kind, item.sequence]), [['text', 1], ['autoModeOff', 2]]);
     assert.deepEqual(items[1].autoModeOff, { cause: 'the session runs in default mode' });
+});
+
+const question = { type: 'tool_use', id: 'q', name: 'AskUserQuestion', input: { questions: [] } };
+
+test('a note right before a question shows as a normal reply, also when it came as thinking', () => {
+    const { items } = project(
+        feedOf(
+            entry(1, { role: 'system', subtype: 'init', model: 'claude-opus-5-5' }),
+            assistant(2, 'm1', [{ type: 'thinking', text: '' }]),
+            entry(3, { role: 'assistant', messageId: 'm1', blocks: [{ type: 'thinking', text: 'I propose **two** steps.' }], blockIndex: 1 }),
+            assistant(4, 'm1', [question]),
+        ),
+    );
+
+    assert.deepEqual(items.map((item) => [item.kind, item.key, item.isQuestionNote]), [['text', 'm1:1', true], ['tools', 'tools:m1:0', undefined]]);
+    assert.match(items[0].html, /<strong>two<\/strong>/);
+    assert.equal(items[0].model, 'claude-opus-5-5');
+});
+
+test('thinking stays thinking when another step or message sits between it and the question', () => {
+    const note = { type: 'thinking', text: 'hm' };
+    const kinds = (...events) => project(feedOf(...events)).items.filter((item) => item.kind !== 'tools').map((item) => [item.kind, item.isQuestionNote]);
+
+    assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read'), question])), [['thinking', undefined]]);
+    assert.deepEqual(kinds(assistant(1, 'm1', [note]), assistant(2, 'm2', [question])), [['thinking', undefined]]);
+    assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read')])), [['thinking', undefined]]);
 });

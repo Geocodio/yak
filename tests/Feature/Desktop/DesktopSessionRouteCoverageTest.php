@@ -129,6 +129,8 @@ function desktopCoverageAllowed(): array
             'threads.clarification-answers.store',
             'threads.close',
             'threads.holds.answer',
+            'threads.settings.accept',
+            'threads.settings.reset',
             'threads.co-owner.approve',
             'threads.co-owner.check-access',
             'threads.co-owner.decline',
@@ -291,6 +293,7 @@ function desktopCoverageAllowed(): array
         ],
         'Settings of the person or the install; none signs anyone in' => [
             'settings.agents-md.update',
+            'settings.writing-style.update',
             'unnamed settings',
             'profile.direct-messages.update',
             'profile.default-thread-visibility.update',

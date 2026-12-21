@@ -63,3 +63,7 @@ test('tool action sentences', () => {
     assert.equal(lineOf('decision.chosen', 'Option B'), 'Priya chose Option B');
     assert.equal(lineOf('automation.run'), 'Priya ran an automation');
 });
+
+test('a rename says both names', () => {
+    assert.equal(actionSentence({ kind: 'thread.renamed', actor, forPerson: null, from: 'Usage export', text: 'Export usage as CSV' }), 'renamed this thread from “Usage export” to “Export usage as CSV”');
+});

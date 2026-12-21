@@ -31,6 +31,8 @@ export type ConversationItem = {
     cutOff?: boolean;
     /** Who ended the block: the person (`stopped`) or a session restart (`restarted`). */
     cutReason?: CutReason;
+    /** True on the words written right before a question; they never fold into the steps. */
+    isQuestionNote?: boolean;
     files?: string[];
     /** How many edits an `edits` item holds; one file can be edited more than once. */
     editCount?: number;

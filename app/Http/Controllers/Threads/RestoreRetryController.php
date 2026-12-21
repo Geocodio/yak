@@ -22,7 +22,7 @@ class RestoreRetryController extends Controller
         }
 
         try {
-            if (! $recovery->retryRestore($thread)) {
+            if (! $recovery->retryRestore($thread, $request->user())) {
                 return back()->with('error', 'The restore is already running.');
             }
         } catch (ThreadActionRefused $refused) {

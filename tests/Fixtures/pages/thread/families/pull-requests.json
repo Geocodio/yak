@@ -352,7 +352,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "doloremque-impedit-esse-consequatur",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Launch the widget",
             "repo": "acme/app",
             "kind": "general",
@@ -560,11 +560,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -634,7 +634,7 @@
             "subThreads": [
                 {
                     "id": "cd000001",
-                    "name": "id-et-et-aspernatur",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Widget API",
                     "kind": "implement",
                     "state": "starting",
@@ -676,7 +676,7 @@
             "anchorSequence": 2,
             "rows": [
                 {
-                    "key": "id-et-et-aspernatur",
+                    "key": "occaecati-nihil-quam-quaerat",
                     "threadId": "cd000001",
                     "position": 1,
                     "name": "Widget API",
@@ -884,6 +884,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/7",
@@ -909,7 +911,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 },
                 {
@@ -947,6 +959,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 2,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/website/12",
@@ -972,7 +986,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -1028,7 +1052,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 },
                 {
@@ -1059,7 +1093,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -1074,7 +1118,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1156,7 +1200,7 @@
             "children": [
                 {
                     "id": "cd000001",
-                    "name": "id-et-et-aspernatur",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Widget API",
                     "kind": "implement",
                     "model": "sonnet",
@@ -1172,7 +1216,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "cd000002",
@@ -1192,7 +1237,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 }
             ],
             "limit": {

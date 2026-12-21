@@ -475,11 +475,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -670,9 +670,12 @@
                         {
                             "login": "ana",
                             "state": "approved",
-                            "openThreads": 0
+                            "openThreads": 0,
+                            "name": "Ana"
                         }
                     ],
+                    "rowId": 1,
+                    "canAskToFix": true,
                     "startedAt": null,
                     "settingsUrl": "/repos/acme/api/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/api/418",
@@ -698,7 +701,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -747,7 +760,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -762,7 +785,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1053,7 +1076,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     },
                     "approval": {
                         "approvedBy": [

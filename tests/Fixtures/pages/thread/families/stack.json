@@ -390,7 +390,7 @@
             "views": []
         },
         "nav": {
-            "activeTaskCount": 2,
+            "activeTaskCount": 3,
             "needsYouCount": 1
         },
         "operationsPanel": null,
@@ -539,13 +539,13 @@
                         "threadId": "sct00001",
                         "title": "Scout the API",
                         "kind": "implement",
-                        "url": "https://t-oawp0a858h.yak.example.com/",
+                        "url": "https://t-tpwgii92wr.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-oawp0a858h.yak.example.com/",
+                                "url": "https://t-tpwgii92wr.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -753,11 +753,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -1093,7 +1093,13 @@
                             "at": "2026-03-02T09:30:00+00:00"
                         }
                     ],
-                    "spans": [],
+                    "spans": [
+                        {
+                            "kind": "working",
+                            "from": "2026-03-02T09:25:00+00:00",
+                            "to": "2026-03-02T09:29:00+00:00"
+                        }
+                    ],
                     "question": null,
                     "takenOver": null,
                     "repoIsPublic": false,
@@ -1101,9 +1107,9 @@
                     "publicTextIsSentAndWaits": false,
                     "publicTextDecider": null,
                     "createdAt": "2026-03-02T09:30:00+00:00",
-                    "startedAt": null,
-                    "finishedAt": null,
-                    "seconds": null,
+                    "startedAt": "2026-03-02T09:25:00+00:00",
+                    "finishedAt": "2026-03-02T09:29:00+00:00",
+                    "seconds": 240,
                     "actions": {
                         "canRerun": true,
                         "canEdit": false,
@@ -1313,6 +1319,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1320,14 +1330,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "4d87d687b60c4d260c1362696c6dc8fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1511,7 +1517,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "set00001",
@@ -1531,7 +1538,8 @@
                     "queued": true,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "bdr00001",
@@ -1551,7 +1559,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": true
+                    "canOverride": true,
+                    "startFailedAt": null
                 },
                 {
                     "id": "ask00001",
@@ -1571,7 +1580,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "mrg00001",
@@ -1591,7 +1601,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "rdr00001",
@@ -1611,7 +1622,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 }
             ],
             "limit": {
@@ -1690,7 +1702,7 @@
             ],
             "parentAccountName": null,
             "usage": {
-                "turnCount": 1,
+                "turnCount": 2,
                 "costUsd": 0,
                 "activeHours": 0.33,
                 "note": "API-equivalent estimate. Subscription accounts are not billed per token."

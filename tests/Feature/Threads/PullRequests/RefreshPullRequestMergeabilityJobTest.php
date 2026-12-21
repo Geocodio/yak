@@ -10,6 +10,7 @@ use App\Models\ThreadRepository;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use Illuminate\Bus\UniqueLock;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -124,4 +125,24 @@ it('ignores a push to another branch', function () {
     postMergeabilityWebhook('push', ['ref' => 'refs/heads/feature', 'after' => 'def', 'repository' => ['full_name' => 'acme/app']]);
 
     Queue::assertNotPushed(RefreshPullRequestMergeabilityJob::class);
+});
+
+it('stores whether GitHub wants an approval, and keeps it when GitHub does not answer', function () {
+    $github = Mockery::mock(AppService::class)->makePartial();
+    $github->shouldReceive('installationClient')->andReturnUsing(fn () => Http::acceptJson());
+    Http::swap(new Factory);
+    Http::fakeSequence('api.github.com/graphql')
+        ->push(['data' => ['repository' => ['pullRequest' => ['reviewDecision' => 'REVIEW_REQUIRED', 'baseRef' => ['branchProtectionRule' => ['requiredApprovingReviewCount' => 1]]]]]])
+        ->push(['message' => 'Server Error'], 500)
+        ->push(['data' => ['repository' => ['pullRequest' => ['reviewDecision' => null, 'baseRef' => ['branchProtectionRule' => null]]]]]);
+    $facts = new PullRequestFacts($github);
+    $stored = function () use ($facts): array {
+        $facts->refreshReviewDecision('acme/app', 42);
+
+        return array_values($this->row->fresh()->only(['pull_request_review_decision', 'pull_request_required_approvals']));
+    };
+
+    expect($stored())->toBe(['review_required', 1])
+        ->and($stored())->toBe(['review_required', 1])
+        ->and($stored())->toBe(['none', null]);
 });

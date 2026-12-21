@@ -43,7 +43,9 @@ class CodeFingerprint
 
     /**
      * Argument: the checkout directory. Prints the tree id of its working tree. The temporary directory is removed
-     * on every exit, also after HUP, INT and TERM, which stop the running git first. After a KILL nothing runs: the
+     * on every exit, also after HUP, INT and TERM, which stop the running git first. The cleanup ignores further signals:
+     * `timeout` sends TERM to the script and then to its whole group, and a second TERM inside the EXIT trap would end it
+     * before the removal. After a KILL nothing runs: the
      * directory stays until the next run removes it, once it is an hour old. The script exits 1 when git does not take
      * settings from the environment (git before 2.31), because then filters and a split index would not be switched off. It reads back a key that nobody else sets.
      */
@@ -53,6 +55,7 @@ find "$base" -maxdepth 1 -type d -name 'yak-fingerprint.*' -user "$(id -u)" -mmi
 temporary=$(mktemp -d "$base/yak-fingerprint.XXXXXX") || exit 125
 pid=
 cleanup() {
+  trap '' HUP INT TERM
   if [ -n "$pid" ]; then
     kill "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null

@@ -9,7 +9,7 @@ type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequen
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun', 'settings.reset', 'settings.accepted']);
 
-const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
+const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'thread.renamed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write']);
 
@@ -115,6 +115,8 @@ function editItem(messageId: string, sequence: number, edits: ToolUse[]): Conver
     return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed, editCount: edits.length, toolUseIds: edits.map((tool) => tool.id) };
 }
 
+const blockKey = (entry: Extract<TranscriptEntry, { role: 'assistant' }>, index: number): string => `${entry.messageId}:${entry.blockIndex ?? index}`;
+
 function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>, sequence: number, results: Map<string, ToolResult>, model: string | undefined, heldToolIds: ReadonlySet<string>): ConversationItem[] {
     const items: ConversationItem[] = [];
     const edits: ToolUse[] = [];
@@ -169,7 +171,7 @@ function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>
             return;
         }
 
-        items.push({ kind: block.type, key: `${entry.messageId}:${entry.blockIndex ?? index}`, sequence, ...(entry.startedAt ? { at: entry.startedAt } : {}), ...(entry.cutOff ? { cutOff: true, ...(entry.cutReason ? { cutReason: entry.cutReason } : {}) } : {}), role: 'assistant', text: block.text, ...(block.type === 'text' && block.html ? { html: block.html } : {}), ...(block.type === 'text' && block.summary ? { summary: block.summary } : {}), ...(block.type === 'text' && block.workSummary ? { workSummary: block.workSummary } : {}), ...(block.type === 'text' && model ? { model } : {}) });
+        items.push({ kind: block.type, key: blockKey(entry, index), sequence, ...(entry.startedAt ? { at: entry.startedAt } : {}), ...(entry.cutOff ? { cutOff: true, ...(entry.cutReason ? { cutReason: entry.cutReason } : {}) } : {}), role: 'assistant', text: block.text, ...(block.type === 'text' && block.html ? { html: block.html } : {}), ...(block.type === 'text' && block.summary ? { summary: block.summary } : {}), ...(block.type === 'text' && block.workSummary ? { workSummary: block.workSummary } : {}), ...(block.type === 'text' && model ? { model } : {}) });
     });
 
     closeRun();
@@ -253,6 +255,42 @@ function holdItems(state: Source, entrySequences: number[], holds: StepHold[]): 
     });
 }
 
+/** A note before a question reads as a normal reply, also when it came as a `thinking` block, which has no rendered markdown. */
+function asQuestionNote(item: ConversationItem, model: string | undefined): ConversationItem {
+    return { ...item, kind: 'text', html: item.html ?? renderStreamingMarkdown(item.text ?? ''), ...(model ? { model } : {}), isQuestionNote: true };
+}
+
+/**
+ * The keys of the words written right before a question, in the same message. New Claude models send such a note as a
+ * `thinking` block, and the question can refer to it, so the person must see it.
+ */
+function questionNoteKeys(entries: TranscriptEntry[]): Set<string> {
+    const keys = new Set<string>();
+    let note: { messageId: string; key: string } | null = null;
+
+    entries.forEach((entry) => {
+        if (entry.role !== 'assistant') {
+            return;
+        }
+
+        entry.blocks.forEach((block, index) => {
+            if (block.type !== 'tool_use') {
+                note = block.text.trim() === '' ? note : { messageId: entry.messageId, key: blockKey(entry, index) };
+
+                return;
+            }
+
+            if (block.name === 'AskUserQuestion' && note?.messageId === entry.messageId) {
+                keys.add(note.key);
+            }
+
+            note = null;
+        });
+    });
+
+    return keys;
+}
+
 /** Turns the live thread state into conversation items plus the sequence at which each user message was read. */
 export function projectConversation(state: Source, entrySequences: number[], entryTimes: string[] = [], holds: StepHold[] = []): { items: ConversationItem[]; readSequences: Record<string, number> } {
     const results = new Map<string, ToolResult>();
@@ -263,6 +301,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     });
 
     const heldToolIds = new Set(holds.map((hold) => hold.toolUseId));
+    const noteKeys = questionNoteKeys(state.entries);
     let model: string | undefined;
     let lastAssistantText = '';
     let personSpoke = false;
@@ -280,7 +319,8 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
         if (entry.role === 'assistant') {
             projectAssistant(entry, sequence, results, model, heldToolIds).forEach((projected) => {
-                const item = entryTimes[index] && !projected.at ? { ...projected, at: entryTimes[index] } : projected;
+                const timed = entryTimes[index] && !projected.at ? { ...projected, at: entryTimes[index] } : projected;
+                const item = noteKeys.has(timed.key) ? asQuestionNote(timed, model) : timed;
                 const previous = items[items.length - 1];
                 const joinsPrevious = item.kind === 'tools' && previous?.kind === 'tools' && !personSpoke;
 

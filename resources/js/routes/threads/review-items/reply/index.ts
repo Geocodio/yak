@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::update
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:101
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:161
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 export const update = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::update
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:101
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:161
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 update.url = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ update.url = (args: { thread: string | { public_id: string }, item: number | { i
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::update
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:101
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:161
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 update.put = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -56,7 +56,7 @@ update.put = (args: { thread: string | { public_id: string }, item: number | { i
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::post
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:112
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:172
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 export const post = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -71,7 +71,7 @@ post.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::post
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:112
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:172
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 post.url = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -101,7 +101,7 @@ post.url = (args: { thread: string | { public_id: string }, item: number | { id:
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::post
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:112
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:172
 * @route '/threads/{thread}/review-items/{item}/reply'
 */
 post.post = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

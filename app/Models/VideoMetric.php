@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonInterface;
 use Database\Factories\VideoMetricFactory;
@@ -31,8 +30,6 @@ class VideoMetric extends Model
     /** @use HasFactory<VideoMetricFactory> */
     use HasFactory;
 
-    use RecordsThreadStates;
-
     public const string STATUS_RENDERED = 'rendered';
 
     public const string STATUS_FAILED = 'failed';
@@ -41,24 +38,6 @@ class VideoMetric extends Model
     public const string STATUS_REQUEUED = 'requeued';
 
     protected $guarded = [];
-
-    /**
-     * The thread of the task, whose state waits on the walkthrough render.
-     */
-    protected function threadIdForStates(): ?int
-    {
-        $threadId = YakTask::query()->withoutGlobalScopes()->whereKey($this->yak_task_id)->value('thread_id');
-
-        return $threadId === null ? null : (int) $threadId;
-    }
-
-    /**
-     * A thread waits for its walkthrough before it asks for review, so a failed render moves its state.
-     */
-    protected function changesThreadStates(): bool
-    {
-        return $this->wasRecentlyCreated && $this->status === self::STATUS_FAILED;
-    }
 
     /** @return array<string, string> */
     protected function casts(): array

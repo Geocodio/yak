@@ -76,7 +76,17 @@
                 },
                 "hasOpenQuestion": false,
                 "key": "off",
+                "people": {
+                    "approvalsNeeded": null,
+                    "approvedBy": [],
+                    "askedAt": null,
+                    "canAssign": false,
+                    "isAsked": false,
+                    "isDecline": false,
+                    "replyTo": []
+                },
                 "reason": null,
+                "stop": null,
                 "tone": "idle"
             },
             "role": "primary",
@@ -157,7 +167,17 @@
                 },
                 "hasOpenQuestion": false,
                 "key": "off",
+                "people": {
+                    "approvalsNeeded": null,
+                    "approvedBy": [],
+                    "askedAt": null,
+                    "canAssign": false,
+                    "isAsked": false,
+                    "isDecline": false,
+                    "replyTo": []
+                },
                 "reason": null,
+                "stop": null,
                 "tone": "idle"
             },
             "role": "changes",

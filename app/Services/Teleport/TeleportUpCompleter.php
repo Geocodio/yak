@@ -104,7 +104,7 @@ class TeleportUpCompleter
     }
 
     /**
-     * Only context repos may omit branch and head_sha. The pushed branches are checked on GitHub later, in the prepare job.
+     * Only context repos and the workspace, which has no git history, may omit branch and head_sha. The pushed branches are checked on GitHub later, in the prepare job.
      *
      * @param  list<array<string, mixed>>  $repos
      * @return list<array{repo: string, branch: string, head_sha: string}>
@@ -121,7 +121,7 @@ class TeleportUpCompleter
 
         foreach ($repos as $entry) {
             if (blank($entry['branch'] ?? null) || blank($entry['head_sha'] ?? null)) {
-                if (in_array(strtolower((string) $entry['repo']), $contextRepos, true)) {
+                if (in_array(strtolower((string) $entry['repo']), [...$contextRepos, Repository::WORKSPACE_SLUG], true)) {
                     continue;
                 }
 

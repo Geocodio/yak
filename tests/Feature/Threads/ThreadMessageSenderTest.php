@@ -510,6 +510,17 @@ it('runs a queued taken-back allowance before other waiting requests while a ste
         ->and(StepHold::query()->sole()->answer)->toBeNull();
 });
 
+it('keeps the prompt row of a queued taken-back allowance without an intent, so the message shows once', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill')->zeroOrMoreTimes();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now(), 'yak_task_id' => $thread->headTask()?->id]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    app(ThreadTurns::class)->steer($thread->refresh(), 'You may no longer run npm publish.', $requester, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->sole()->intent)->toBeNull();
+});
+
 it('starts a taken-back allowance alone, leaving a waiting comment for when the step is answered', function () {
     [$thread, $requester] = holdThreadWithTwoWriters();
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill')->zeroOrMoreTimes();

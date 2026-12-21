@@ -313,6 +313,8 @@ class VisibilityRoutes
             'settings.notifications.devices.update', 'settings.notifications.devices.destroy', 'settings.notifications.devices.test',
             // The team file, which everyone may read, and the viewer's own file; no thread data.
             'settings.agents-md', 'settings.agents-md.update',
+            // The viewer's own writing style; no thread data.
+            'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
             'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
@@ -321,6 +323,8 @@ class VisibilityRoutes
             'home',
             // Public install script for the CLI; holds no thread data and no secrets.
             'install',
+            // Mermaid's public browser build for shared Markdown pages; no thread data.
+            'shared-files.mermaid',
             // Admin-only people list and role change; user records only, no thread data.
             'settings.people', 'settings.people.update',
             // Creates a task; reads nothing of another person's thread.

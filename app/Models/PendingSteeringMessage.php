@@ -41,6 +41,7 @@ use Illuminate\Support\Str;
  * @property string|null $held_job
  * @property list<int>|null $answers_hold_ids
  * @property string|null $effort
+ * @property string|null $intent The intent of the turn this request starts, so an answer to a recording's question continues the recording.
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card

@@ -13,6 +13,7 @@ use App\Models\YakTask;
 use App\Services\ArtifactPersister;
 use App\Services\SandboxArtifactCollector;
 use App\Services\Threads\Notes\NoteAnchors;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -126,6 +127,11 @@ class ThreadArtifacts
         $branch = $task->branch_name ?? $thread->branch;
 
         if (! $isRequested || $task === null || blank($branch) || $task->pr_url !== null) {
+            return;
+        }
+
+        // A recording whose checks still fail leaves the pull request closed; it marks the run and writes nothing the finisher reads.
+        if (app(WalkthroughTurn::class)->markChecksFailed($run)) {
             return;
         }
 

@@ -1,5 +1,6 @@
 import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
+import { cn, Skeleton } from '@geocodio/console-ui';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
@@ -219,6 +220,26 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
     thinking: { label: 'Thinking…', testId: 'thread-thinking' },
     compacting: { label: 'Compacting conversation…', testId: 'thread-compacting' },
 };
+
+/**
+ * Stands in for the conversation while its history loads. It fades in only after a moment, so a thread that loads fast never flashes it.
+ */
+function ConversationSkeleton() {
+    return (
+        <div aria-hidden className="relative z-[1] mx-auto flex max-w-[760px] flex-col gap-7 pt-2 dock-view-enter [animation-delay:150ms]" data-testid="thread-conversation-loading">
+            {['w-3/5', 'w-4/5', 'w-2/3'].map((width) => (
+                <div key={width} className="flex gap-3">
+                    <Skeleton className="size-6 shrink-0 rounded-full" />
+                    <div className="flex flex-1 flex-col gap-2 pt-1">
+                        <Skeleton className="h-3 w-24" />
+                        <Skeleton className={cn('h-3', width)} />
+                        <Skeleton className="h-3 w-2/5" />
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
 
 /**
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
@@ -498,7 +519,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
 
     const threadReviews = useThreadReviews();
     const reviewCards = useReviewCards(threadReviews);
-    const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status }))), [messages, reviewEvents, reviewAddress, threadReviews]);
+    const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status, teammates: review.teammates }))), [messages, reviewEvents, reviewAddress, threadReviews]);
     const toldByTurns = new Set([...reviewTurns.values()].flatMap((turn) => turn.claims));
 
     // Each review event stands where its time puts it: after the last entry at or before it. The plan and the rounds of
@@ -612,10 +633,12 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
         <TerrainFieldHost value={fieldHost}>
-        <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+        <div ref={scroller} tabIndex={0} aria-busy={!isSettled} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <TerrainFieldLayer onHost={setFieldHost} />
             <PinnedRequest scroller={scroller} requests={pinnableRequests} onLeaveBottom={leaveBottom} />
-            <div ref={content} className="@container relative z-[1] mx-auto flex max-w-[760px] flex-col gap-4">
+            {!isSettled && <ConversationSkeleton />}
+            {/* The history arrives in several pages; it shows once all have landed, already at the newest message, so nothing jumps while it loads. Each thread gets its own element, so it fades in on every move. */}
+            <div key={threadId} ref={content} className={cn('@container relative z-[1] mx-auto max-w-[760px] flex-col gap-4', isSettled ? 'dock-view-enter flex' : 'hidden')}>
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
@@ -722,7 +745,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {stopCard !== null && !hasStopLine && stopCard}
                 {trailingWalkthroughs.map(renderWalkthrough)}
-                {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} />}
+                {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} startedAt={walkthrough.recordingStartedAt} steps={walkthrough.recordingSteps} />}
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
                 {trailingUpdates.map(renderUpdate)}
                 {work}

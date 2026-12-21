@@ -15,6 +15,8 @@ public struct TaskMessageAction: Equatable, Sendable {
         case show
         /// Puts a refused task back into the window.
         case fixAndRetry
+        /// Sends a task whose files did not go out once more.
+        case tryAgain
         /// Opens the sign-in of the installation.
         case signIn
     }
@@ -39,6 +41,7 @@ public struct TaskMessage: Equatable, Identifiable, Sendable {
         case starting, started, waitingForSetup
         case sendingFiles(count: Int, progress: Double)
         case savedOffline, savedSignedOut, savedNeedsUpdate, refused
+        case uploadFailed(count: Int)
         case backOnline(count: Int)
     }
 
@@ -47,6 +50,8 @@ public struct TaskMessage: Equatable, Identifiable, Sendable {
     public let title: String
     public let detail: String
     public let action: TaskMessageAction?
+    /// The button before `action`.
+    public let secondaryAction: TaskMessageAction?
 
     /// What VoiceOver tells apart: the task, the sort of message and its title. The detail and the progress change
     /// without a new announcement.
@@ -61,23 +66,28 @@ public struct TaskMessage: Equatable, Identifiable, Sendable {
             case .savedSignedOut: "savedSignedOut"
             case .savedNeedsUpdate: "savedNeedsUpdate"
             case .refused: "refused"
+            case .uploadFailed: "uploadFailed"
             case .backOnline: "backOnline"
             }
         return "\(id)|\(name)|\(title)"
     }
 
-    public init(id: String, kind: Kind, title: String, detail: String, action: TaskMessageAction?) {
+    public init(
+        id: String, kind: Kind, title: String, detail: String, action: TaskMessageAction?,
+        secondaryAction: TaskMessageAction? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.title = title
         self.detail = detail
         self.action = action
+        self.secondaryAction = secondaryAction
     }
 }
 
 /// What the person sees after Start: the tasks that are being sent, wait or were refused, and the ones that started.
 /// It follows the outbox of every installation and builds at most three messages from it, newest on top, refused ones
-/// first. A message that Yak answers within a second is never shown; "Starting" appears only when it takes longer.
+/// and failed ones first. A message that Yak answers within a second is never shown; "Starting" appears only when it takes longer.
 @MainActor @Observable
 public final class TaskMessages {
     /// How long a send may take before "Starting" is shown.
@@ -95,6 +105,8 @@ public final class TaskMessages {
         var sequence: Int
         /// The send took longer than `startingShownAfter`.
         var isOverdue = false
+        /// The person pressed "Try again": the card says at once that the files are on their way.
+        var isTriedAgain = false
         /// The task was saved because it could not be sent; it is then told apart as "back online" when it starts.
         var wasWaiting = false
         /// The task waited because the connection was down, not because Yak answered with an error.
@@ -246,7 +258,8 @@ public final class TaskMessages {
                 entry.wasWaiting = true
                 // A task Yak retried after a server error never lost the connection; it may have reached the server.
                 let isDown = health == .offline || health == .notAnswering
-                if !item.mayHaveReachedServer || isDown { entry.wasOffline = true }
+                let isFailedUpload = summaries[id]?.failed.contains(item.id) == true
+                if isDown || (!item.mayHaveReachedServer && !isFailedUpload) { entry.wasOffline = true }
             case .queued:
                 if health == .offline || health == .notAnswering {
                     entry.wasWaiting = true
@@ -375,15 +388,20 @@ public final class TaskMessages {
 
     // MARK: What is shown
 
-    /// At most three: refused ones first, then the newest first.
+    /// At most three: the ones that need the person (refused, or files not sent) first, then the newest first.
     public var messages: [TaskMessage] {
-        var all: [(isRefused: Bool, sequence: Int, message: TaskMessage)] = []
+        var all: [(needsPerson: Bool, sequence: Int, message: TaskMessage)] = []
         for entry in tracked.values {
             guard let message = message(for: entry) else { continue }
-            all.append((message.kind == .refused, entry.sequence, message))
+            let needsPerson =
+                switch message.kind {
+                case .refused, .uploadFailed: true
+                default: false
+                }
+            all.append((needsPerson, entry.sequence, message))
         }
         for entry in finished { all.append((false, entry.sequence, entry.message)) }
-        all.sort { ($0.isRefused ? 1 : 0, $0.sequence) > ($1.isRefused ? 1 : 0, $1.sequence) }
+        all.sort { ($0.needsPerson ? 1 : 0, $0.sequence) > ($1.needsPerson ? 1 : 0, $1.sequence) }
         return all.prefix(Self.limit).map(\.message)
     }
 
@@ -422,13 +440,18 @@ public final class TaskMessages {
                 detail: String(localized: "Sign in to \(name) to start it"),
                 action: action(.signIn, String(localized: "Sign in")))
         }
+        if item.state == .waiting, health != .offline, summaries[installation]?.failed.contains(item.id) == true {
+            return uploadFailed(entry)
+        }
         let isSending: Bool
         switch item.state {
         case .sending, .slow: isSending = true
+        case .queued: isSending = entry.isTriedAgain && health != .offline
         default: isSending = false
         }
+        let isOverdue = entry.isOverdue || entry.isTriedAgain
         let progress = summaries[installation]?.progress[item.id]
-        if isSending, entry.isOverdue, !item.attachments.isEmpty, !entry.wasWaiting || progress != nil {
+        if isSending, isOverdue, !item.attachments.isEmpty, !entry.wasWaiting || progress != nil {
             let count = item.attachments.count
             let countText = String(count)
             let percentText = "\(Int(((progress ?? 0) * 100).rounded()))%"
@@ -446,7 +469,7 @@ public final class TaskMessages {
                 detail: String(localized: "Yak starts when they are there. \(percentText) sent"),
                 action: action(.cancel, String(localized: "Cancel")))
         }
-        if isSending, entry.isOverdue, !entry.wasWaiting {
+        if isSending, isOverdue, !entry.wasWaiting {
             return TaskMessage(
                 id: id, kind: .starting, title: String(localized: "Starting"), detail: Self.firstLine(of: item.text),
                 action: nil)
@@ -470,6 +493,29 @@ public final class TaskMessages {
             action: action(.edit, String(localized: "Edit")))
     }
 
+    /// The files did not reach Yak. "Try again" is safe also when the task may have started: Yak takes a key once.
+    private func uploadFailed(_ entry: Tracked) -> TaskMessage {
+        let item = entry.item
+        func action(_ kind: TaskMessageAction.Kind, _ title: String) -> TaskMessageAction {
+            TaskMessageAction(kind: kind, title: title, installation: entry.installation, item: item.id)
+        }
+        let count = item.attachments.count
+        let countText = String(count)
+        let tryAgain = action(.tryAgain, String(localized: "Try again"))
+        if entry.mayHaveStarted {
+            return TaskMessage(
+                id: item.id.uuidString, kind: .uploadFailed(count: count),
+                title: String(localized: "No answer from Yak"),
+                detail: String(localized: "This task may have started already"), action: tryAgain)
+        }
+        return TaskMessage(
+            id: item.id.uuidString, kind: .uploadFailed(count: count),
+            title: count == 1
+                ? String(localized: "Could not send 1 file") : String(localized: "Could not send \(countText) files"),
+            detail: String(localized: "Yak did not answer. The task is saved."), action: tryAgain,
+            secondaryAction: action(.edit, String(localized: "Edit")))
+    }
+
     private func isOnItsWay(_ item: OutboxItem) -> Bool {
         switch item.state {
         case .sending, .slow: true
@@ -490,6 +536,17 @@ public final class TaskMessages {
         let outcome = await restorer.bringBack(entry.item, in: action.installation, cancelling: action.kind == .cancel)
         if outcome == .mayHaveStarted { tracked[id]?.mayHaveStarted = true }
         return outcome
+    }
+
+    /// "Try again": the files go out once more, under the same key.
+    public func tryAgain(_ action: TaskMessageAction) async {
+        guard action.kind == .tryAgain, let id = action.item, tracked[id] != nil,
+            let session = sessions.session(action.installation)
+        else { return }
+        tracked[id]?.isTriedAgain = true
+        tracked[id]?.wasWaiting = false
+        tracked[id]?.wasOffline = false
+        await session.outbox()?.retry(id)
     }
 
     // MARK: Words

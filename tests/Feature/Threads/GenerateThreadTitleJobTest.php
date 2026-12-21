@@ -6,6 +6,7 @@ use App\Enums\ThreadTitleSource;
 use App\Jobs\SendEmailAcknowledgmentJob;
 use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadPlan;
 use App\Models\User;
 use App\Models\YakTask;
@@ -32,7 +33,8 @@ it('gives a new thread a generated title', function () {
     GenerateThreadTitleJob::dispatchSync($thread->id, 'start');
 
     expect($thread->fresh())->title->toBe('Raise the invite limit')
-        ->title_source->toBe(ThreadTitleSource::Generated);
+        ->title_source->toBe(ThreadTitleSource::Generated)
+        ->and(ThreadEvent::query()->where('type', 'action')->count())->toBe(0);
 });
 
 it('never changes a typed title', function (string $reason) {
@@ -65,6 +67,8 @@ it('makes the title again when a plan is proposed', function () {
     expect($thread->fresh())->title->toBe('Export orders in the API and dashboard')
         ->title_source->toBe(ThreadTitleSource::Generated);
     TaskTitleAgent::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, 'Add the export in the API and the dashboard'));
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload)
+        ->toMatchArray(['kind' => 'thread.renamed', 'from' => 'Raise the invite limit', 'text' => 'Export orders in the API and dashboard']);
 });
 
 it('does not title a thread twice at the start', function () {

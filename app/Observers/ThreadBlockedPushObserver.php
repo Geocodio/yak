@@ -29,7 +29,7 @@ class ThreadBlockedPushObserver
         $body = match ($reason) {
             ThreadBlockReason::UsageLimit => 'The thread hit its usage limit. Messages you send now start when it resets.',
             ThreadBlockReason::CredentialExposure => 'A credential may have been exposed. Open the thread to review.',
-            ThreadBlockReason::RestoreFailed => 'The thread could not be restored. Open it to retry.',
+            ThreadBlockReason::RestoreFailed => $thread->isChild() && ! $thread->runs()->exists() ? 'The sub-thread could not start. Open it to try again.' : 'The thread could not be restored. Open it to retry.',
             ThreadBlockReason::RepositoryBecamePublic => 'The repo is public on GitHub now, so Yak stopped this thread. Start a new thread to go on.',
             default => null,
         };

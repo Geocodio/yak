@@ -28,8 +28,8 @@ use Carbon\CarbonInterface;
  *     needsYouLabel: string|null,
  *     isWorking: bool,
  *     isQueued: bool,
+ *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
- *     isWalkthroughRendering: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
@@ -119,7 +119,7 @@ class ThreadStateRule
 
         // A run on the thread is about to change the head commit, so reviewing or merging now would be early.
         if ($facts['isWorking'] || $facts['isQueued']) {
-            return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : null];
+            return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : ($facts['isRecordingWalkthrough'] ? 'Recording walkthrough' : null)];
         }
 
         if ($facts['isFixingConflicts']) {
@@ -129,11 +129,9 @@ class ThreadStateRule
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
         $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
-        // The walkthrough is part of what the reviewer looks at, so a pull request is not ready for review while it renders.
-        $isRendering = $live !== [] && $facts['isWalkthroughRendering'];
 
-        if ($isCiPending || $isYakReviewing || $isRendering) {
-            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing, 'rendering walkthrough' => $isRendering]));
+        if ($isCiPending || $isYakReviewing) {
+            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing]));
 
             return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }

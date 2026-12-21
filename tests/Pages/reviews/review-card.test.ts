@@ -18,7 +18,7 @@ function turn(yak: Yak, key: ReviewStatus['key'], blockers: ReviewStatus['blocke
 
 const waitsForCi = ({ reviews }: Props): void => {
     for (const holder of [...reviews.pullRequests, ...(reviews.tabs ?? [])]) {
-        (holder as { status: ReviewStatus }).status.blockers = [{ kind: 'teammate', name: 'priya-shah' }, { kind: 'checks_running', name: null }];
+        (holder as { status: ReviewStatus }).status.blockers = [{ kind: 'teammate', name: 'Priya' }, { kind: 'checks_running', name: null }];
     }
 };
 const cleanReview: ThreadReviews['events'][number] = { key: '214-review-9', kind: 'review_posted', at: '2026-03-02T09:30:00+00:00', pullRequest: { number: 214, url: 'https://github.com/acme/app/pull/214', repo: 'acme/app' }, sha: 'a41c9e2', isFollowUp: false, verdict: 'Looks good', verdictTone: 'ok', summaryHtml: '', githubUrl: null, totalFindings: 0, findings: [], added: 0, withdrawn: 0, failure: null };
@@ -30,7 +30,7 @@ test('a reviewed pull request says what is missing, with the ink and no Merge bu
     const { title, checks, merge, scene, ink } = parts(page);
 
     await expect(title).toHaveText('Yak reviewed #214');
-    await expect(checks).toHaveText(['Review: done', 'CI: running', 'Approval: waiting']);
+    await expect(checks).toHaveText(['Yak: done', 'CI: running', 'Priya: waiting']);
     await expect(ink).toBeVisible();
     await expect(merge).toHaveCount(0);
     await expect(scene).toHaveAttribute('data-playing', '');
@@ -39,8 +39,10 @@ test('a reviewed pull request says what is missing, with the ink and no Merge bu
 test('the bar leaves Merge to the card, and keeps it when there is no card', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-ready');
     await expect(parts(page).merge).toBeVisible();
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Ready to merge');
-    await expect(page.getByTestId('review-bar-action')).toHaveCount(0);
+    // Nothing is left to say or do below the card, so the bar is folded away and out of reach of the keyboard.
+    await expect(page.getByTestId('review-bar-fold')).toHaveJSProperty('inert', true);
+    await expect(page.getByTestId('review-bar-fold')).toHaveCSS('opacity', '0');
+    await expect.poll(async () => (await page.getByTestId('review-bar').boundingBox())?.height).toBeLessThanOrEqual(2);
 
     await yak.open('thread/reviews/state-ready', ({ reviews }) => {
         reviews.events[reviews.events.length - 1].totalFindings = 2;
@@ -78,7 +80,7 @@ test('a thread that opens on a ready pull request shows the open gate without a 
     const { title, checks, merge, scene } = parts(page);
 
     await expect(title).toHaveText('#214 is ready to merge');
-    await expect(checks).toHaveText(['Review: done', 'CI: done', 'Approval: done']);
+    await expect(checks).toHaveText(['Yak: done', 'CI: done', 'Priya: done']);
     await expect(merge).toHaveText('Merge');
     await expect(scene).toHaveAttribute('data-playing', '');
     expect(clipsAskedFor(yak)).toEqual([]);
@@ -195,7 +197,7 @@ test('a pull request that is no longer ready closes the gate and takes Merge awa
     turn(yak, 'reviewed', [{ kind: 'checks', name: null }]);
 
     await expect(parts(page).merge).toHaveCount(0);
-    await expect(parts(page).checks).toHaveText(['Review: done', 'CI: failed', 'Approval: done']);
+    await expect(parts(page).checks).toHaveText(['Yak: done', 'CI: failed', 'Priya: done']);
     await expect(parts(page).scene).toHaveAttribute('data-playing', '');
 });
 

@@ -3,6 +3,7 @@
 use App\Actions\EnqueuePrReview;
 use App\Enums\ConflictFixState;
 use App\Enums\ReviewFailureKind;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
@@ -29,6 +30,7 @@ use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -407,6 +409,17 @@ it('lifts a stop once a review of the head leaves nothing to fix', function (): 
     expect(($this->row)()->review_stopped_for)->toBeNull();
 });
 
+it('ends a stop with nothing left when only the deep part of the review failed', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'rounds']);
+    $this->finding->update(['resolution_status' => 'fixed']);
+    YakTask::query()->withoutGlobalScopes()->whereKey($this->review->yak_task_id)->update(['mode' => TaskMode::Review, 'pr_url' => $this->url, 'status' => TaskStatus::Failed]);
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
+
+    expect(ReviewStatusData::for(($this->row)()))->key->not->toBe('needs_you');
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBeNull();
+});
+
 it('keeps the stop of the usage limit when the thread resumes a message of a person', function (): void {
     ($this->row)()->update(['review_stopped_for' => 'usage_limit']);
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()]);
@@ -473,4 +486,47 @@ it('tells about a new stop after the loop went on from the last one', function (
     ($this->loop)()->advance($this->url);
 
     expect(explode(',', (string) ($this->row)()->review_notified_for))->toContain('question')->not->toContain('stuck');
+});
+
+/** The finding of the scenario repeats one that a fix turn marked fixed. */
+function returnedFinding(object $test): void
+{
+    ReviewAddressItem::factory()->create(['thread_id' => $test->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $test->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $test->thread->id, 'turn_state' => 'completed'])->id]);
+    $test->finding->update(['repeats_finding_id' => 9001]);
+}
+
+it('reviews the new head when the last review looked at the commit from before the fix', function (): void {
+    returnedFinding($this);
+    $this->head = str_repeat('b', 40);
+    ($this->row)()->update(['review_fix_base_sha' => $this->review->commit_sha_reviewed, 'pull_request_head_sha' => $this->head, 'review_rounds' => 1]);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'review']);
+
+    ($this->row)()->update(['review_fix_base_sha' => str_repeat('c', 40)]);
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'returned']);
+});
+
+it('goes on by itself once nothing is left to fix, also when the head was not reviewed', function (string $stop, bool $goesOn): void {
+    ($this->row)()->update(['review_stopped_for' => $stop, 'review_rounds' => 1, 'pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()]);
+    $this->artisan('yak:review-loops:sweep');
+    Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'status' => 'skipped']);
+    Cache::flush();
+    $this->artisan('yak:review-loops:sweep');
+
+    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe($goesOn ? 'review' : 'stop')
+        ->and(ReviewStatusData::for(($this->row)())['counts']['stuck'])->toBe(0)
+        ->and(ReviewStatusData::for(($this->row)())['key'])->not->toBe('needs_you');
+    $goesOn ? Queue::assertPushed(AdvanceReviewLoopJob::class) : Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+})->with([['returned', true], ['rounds', true], ['failed', true], ['no_push', true], ['person', false]]);
+
+it('fixes findings that came back when a person presses Try again on the bar', function (): void {
+    returnedFinding($this);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('returned');
+
+    $this->actingAs($this->jane)->post(route('threads.review-loop', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'action' => 'fix_all'])->assertSessionHasNoErrors();
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
 });

@@ -172,6 +172,10 @@ export type ThreadWalkthrough = {
     /** Code changed after this recording was made. */
     isOutdated: boolean;
     isRecording: boolean;
+    /** When the recording turn started; the row counts up from it. */
+    recordingStartedAt: string | null;
+    /** The checks of the recording in progress, then the filming; empty while none runs. */
+    recordingSteps: Step[];
     isRendering: boolean;
     video: { url: string; thumbnailUrl: string | null; durationSeconds: number; width: number | null; height: number | null; chapters: { title: string; startSeconds: number }[] } | null;
     screenshots: { url: string; caption: string | null }[];

@@ -113,7 +113,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
     const resolved = commits.flatMap((commit) => commit.itemKeys).map(itemOf).filter((item): item is ReviewTabItem => item !== undefined);
     const fresh = view.tab.items.filter((item) => item.foundIn.kind === 'round' && item.foundIn.round === toRound.number && toRound.number > 1);
     const stillOpen = resolved.filter((item) => item.state !== 'confirmed').length;
-    const settledWithoutCode = view.tab.items.filter((item) => ['left', 'withdrawn', 'decided', 'wont_fix'].includes(item.state));
+    const settledWithoutCode = view.tab.items.filter((item) => ['left', 'already_fine', 'withdrawn', 'decided', 'wont_fix'].includes(item.state));
     const shown = openSha === undefined ? (commits[0]?.sha ?? null) : openSha;
 
     return (

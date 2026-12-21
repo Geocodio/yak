@@ -221,7 +221,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "et-inventore-in-dolorem",
+            "name": "at-quia",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -483,11 +483,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -700,9 +700,12 @@
                         {
                             "login": "priya-shah",
                             "state": "commented",
-                            "openThreads": 1
+                            "openThreads": 1,
+                            "name": "priya-shah"
                         }
                     ],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -732,7 +735,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -1093,7 +1106,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -1108,7 +1131,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1214,8 +1237,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "bfdd98334971adf6d077262655b6d0037e74350d",
-                "headSha": "81045f7db138cedb9d0288eff1b8456ef794cda0",
+                "baseSha": "d4e1304fcdebc966bb9e97cf2be8f966ffd0ac18",
+                "headSha": "4eaab08dbc98c67d519685d67aa7d1eaf985b1c9",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 3,
@@ -1228,8 +1251,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "bfdd98334971adf6d077262655b6d0037e74350d",
-                        "headSha": "81045f7db138cedb9d0288eff1b8456ef794cda0",
+                        "baseSha": "d4e1304fcdebc966bb9e97cf2be8f966ffd0ac18",
+                        "headSha": "4eaab08dbc98c67d519685d67aa7d1eaf985b1c9",
                         "filesCount": 3,
                         "additions": 3,
                         "deletions": 3,
@@ -1411,6 +1434,7 @@
                     "line": 41,
                     "startLine": null,
                     "bodyHtml": "<p><strong>Memory.</strong> Export loads every <code>usage_days</code> row into memory.</p>\n",
+                    "restHtml": "",
                     "placement": "inline",
                     "evidence": null,
                     "proofRun": null,
@@ -1438,6 +1462,7 @@
                     "line": 212,
                     "startLine": null,
                     "bodyHtml": "<p>The route has no <code>can:view,team</code> check.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": "The route skips the team policy.",
                     "proofRun": {
@@ -1461,7 +1486,7 @@
                             {
                                 "login": "priya-shah",
                                 "isResolved": false,
-                                "url": "https://github.com/acme/widgets/pull/42#discussion_r633080711",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r118141613",
                                 "comments": [
                                     {
                                         "author": "priya-shah",
@@ -1484,6 +1509,7 @@
                     "line": 88,
                     "startLine": null,
                     "bodyHtml": "<p>Export stays enabled while the download runs.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1506,6 +1532,7 @@
                     "line": 19,
                     "startLine": null,
                     "bodyHtml": "<p>Name the file after the team and the date range.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,

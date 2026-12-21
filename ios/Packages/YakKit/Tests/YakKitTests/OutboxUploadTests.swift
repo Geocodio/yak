@@ -27,9 +27,10 @@ private final class UploadWorld: @unchecked Sendable {
     var ledger: UploadLedger
     var outbox: Outbox
 
-    init(uploads: Bool = true) {
+    init(uploads: Bool = true, reportsEveryByte: Bool = false) {
         session = FakeUploadSession(
-            identifier: UploadSessionID.app(instance: instance).identifier(appBundleID: bundleID))
+            identifier: UploadSessionID.app(instance: instance).identifier(appBundleID: bundleID),
+            reportsEveryByte: reportsEveryByte)
         ledger = UploadLedger(instance: instance, files: files, clock: clock)
         outbox = Outbox(
             instance: instance, client: makeClient(transport), files: files, clock: clock, makeID: ids.next,
@@ -145,6 +146,43 @@ private final class UploadWorld: @unchecked Sendable {
         #expect(started.map(\.description.attempt) == [1, 2])
         #expect(started[0].bodyPath == started[1].bodyPath)
         #expect(try world.bodyText(started[1]).contains(item.id.uuidString))
+    }
+
+    /// Only a session that reports every byte proves that a failed upload never arrived.
+    @Test(arguments: [
+        (reportsEveryByte: true, sent: 40, mayHaveArrived: false),
+        (reportsEveryByte: true, sent: 100, mayHaveArrived: true),
+        (reportsEveryByte: false, sent: 40, mayHaveArrived: true),
+    ])
+    func aFailedUploadIsEditableOnlyWhenItCannotHaveArrived(
+        reportsEveryByte: Bool, sent: Int, mayHaveArrived: Bool
+    ) async throws {
+        let world = UploadWorld(reportsEveryByte: reportsEveryByte)
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Wait", files: ["a.jpg"]))
+        await world.waitForUploading(item.id)
+        await world.ledger.sent(UploadTaskDescription(item: item.id, attempt: 1), bytes: Int64(sent), of: 100)
+        await world.answer(item.id, failed: true)
+        await waitUntil { await world.outbox.items().first?.state == .waiting }
+        #expect(await world.outbox.items().first?.mayHaveReachedServer == mayHaveArrived)
+    }
+
+    @Test func anAttemptThatMayHaveArrivedStaysThatWayAfterALaterOneFails() async throws {
+        let world = UploadWorld(reportsEveryByte: true)
+        await world.outbox.load()
+        let item = try await world.outbox.enqueue(world.draft("Wait", files: ["a.jpg"]))
+        await world.waitForUploading(item.id)
+        await world.ledger.sent(UploadTaskDescription(item: item.id, attempt: 1), bytes: 100, of: 100)
+        await world.answer(item.id, failed: true)
+        await waitUntil { await world.outbox.items().first?.state == .waiting }
+        await world.outbox.retry(item.id)
+        await waitUntil { world.session.started.count == 2 }
+        await world.waitForUploading(item.id)
+        await world.ledger.completed(
+            UploadTaskDescription(item: item.id, attempt: 2), session: world.session.identifier, task: 2, status: nil,
+            headers: [:], failed: true)
+        await waitUntil { await world.outbox.items().first?.state == .waiting }
+        #expect(await world.outbox.items().first?.mayHaveReachedServer == true)
     }
 
     @Test func cancelSendingStopsTheUploadAndGivesTheItemBack() async throws {

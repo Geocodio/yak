@@ -42,6 +42,7 @@ require_once __DIR__ . '/../../Support/PlanHelpers.php';
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
 
 beforeEach(function () {
+    fakeSettingsBaselineGitHub();
     resolveHostsPublicly();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     $this->parent = planParent(['sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);

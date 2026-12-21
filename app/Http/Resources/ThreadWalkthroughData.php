@@ -30,11 +30,12 @@ final class ThreadWalkthroughData
     /**
      * Null when the thread has no recording and none is being made.
      *
-     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, canOpenPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
+     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, recordingStartedAt: ?string, recordingSteps: list<array{title: string, state: 'pending'|'active'|'done'}>, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, canOpenPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
      */
     public static function for(Thread $thread): ?array
     {
-        $activeRunId = ThreadTurns::activeTurn($thread)?->id;
+        $activeRun = ThreadTurns::activeTurn($thread);
+        $activeRunId = $activeRun?->id;
         $isRecording = $activeRunId !== null
             && ThreadTurnMessage::query()->where('task_run_id', $activeRunId)->whereIn('intent', self::INTENTS)->exists();
         $task = $thread->pullRequestTask();
@@ -77,6 +78,9 @@ final class ThreadWalkthroughData
             'recordedAt' => $recordedAt?->toIso8601String(),
             'isOutdated' => $hasRecording && self::changedSince($thread, $anchorSequence, $recordedAt),
             'isRecording' => $isRecording,
+            'recordingStartedAt' => $isRecording ? ($activeRun->agent_started_at ?? $activeRun->started_at)->toIso8601String() : null,
+            // The list is emptied when a recording starts, so these are the checks of this run only.
+            'recordingSteps' => $isRecording ? $thread->steps ?? [] : [],
             'isRendering' => ! $isRenderFailed && $script !== null && $currentCut === null,
             'video' => $currentCut === null ? null : [
                 'url' => $currentCut->signedUrl(),

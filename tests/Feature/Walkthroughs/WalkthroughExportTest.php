@@ -18,6 +18,7 @@ use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiToolAnswer;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolAnswers;
 use App\Services\VideoThemeResolver;
 use App\Services\Walkthroughs\WalkthroughExport;
@@ -200,7 +201,7 @@ it('a kept send outside the recording writes nothing', function (): void {
     expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toBeNull();
 });
 
-it('a recording turn that a person starts gets the export first, and its answers rewrite it', function (): void {
+it('a recording turn that a person starts gets the export once its sandbox is awake, and its answers rewrite it', function (): void {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn', 'interrupt')->byDefault();
     [$thread] = threadWithTask();
@@ -208,6 +209,10 @@ it('a recording turn that a person starts gets the export first, and its answers
     answeredResponse(keptRequest($thread));
 
     app(ThreadMessageSender::class)->send($thread->refresh(), User::factory()->create(), new ThreadMessageInput('Record', null, 'record_walkthrough', null, MessageDelivery::Steer, null));
+
+    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toBeNull();
+
+    app(ThreadTurns::class)->prepare(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail());
 
     expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1)
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->count())->toBe(1);

@@ -481,11 +481,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -555,10 +555,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 75,
+            "stepCount": 106,
             "attempts": null,
-            "durationSeconds": 896,
-            "costUsd": 4.0519,
+            "durationSeconds": 736,
+            "costUsd": 0.4133,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:15:00+00:00",
@@ -688,9 +688,12 @@
                         {
                             "login": "priya-shah",
                             "state": "changes_requested",
-                            "openThreads": 0
+                            "openThreads": 0,
+                            "name": "Priya"
                         }
                     ],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -720,7 +723,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -739,7 +752,7 @@
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "totalFindings": 4,
                     "findings": [
                         {
@@ -1103,8 +1116,11 @@
                             "confirmedInRound": null,
                             "answer": null,
                             "reply": {
+                                "id": 5,
+                                "threadId": "thread01",
                                 "body": "Fixed in b72d4f1: it uses the shared header list.",
-                                "status": "posted"
+                                "status": "posted",
+                                "error": null
                             },
                             "proof": null,
                             "rating": null,
@@ -1133,7 +1149,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
                         },
                         {
                             "key": "r2",
@@ -1192,7 +1208,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -1207,7 +1233,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1452,6 +1478,7 @@
                     "line": 26,
                     "startLine": null,
                     "bodyHtml": "<p><code>UsageCsv</code> loads every row into memory.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1463,7 +1490,7 @@
                             "$rows = UsageDay::query()->lazy();"
                         ]
                     },
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1481,11 +1508,12 @@
                     "line": 58,
                     "startLine": null,
                     "bodyHtml": "<p><code>PUT settings/exports</code> has no admin check.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1503,11 +1531,12 @@
                     "line": 81,
                     "startLine": null,
                     "bodyHtml": "<p>A failed export keeps the state <code>running</code>.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1525,11 +1554,12 @@
                     "line": 44,
                     "startLine": null,
                     "bodyHtml": "<p>Dates in the file have no time zone.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

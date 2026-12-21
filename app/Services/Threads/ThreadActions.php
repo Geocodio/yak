@@ -64,15 +64,16 @@ class ThreadActions
     }
 
     /**
-     * A line about something Yak did by itself, also in a thread with one person.
+     * A line about something Yak did by itself, also in a thread with one person. `$from` is what it was before.
      */
-    public function recordByYak(Thread $thread, string $kind, ?string $text): void
+    public function recordByYak(Thread $thread, string $kind, ?string $text, ?string $from = null): void
     {
         DB::afterCommit(fn () => $this->publisher->append($thread->id, 'action', [
             'kind' => $kind,
             'actor' => PersonRefData::for($thread, null, 'Yak'),
             'forPerson' => null,
             'text' => $text,
+            ...$from === null ? [] : ['from' => $from],
         ]));
     }
 

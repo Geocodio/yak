@@ -253,6 +253,7 @@ final class HeldFiles: FileStore, @unchecked Sendable {
 /// A background session that only records what it was asked to start and cancel.
 final class ScriptedUploadSession: UploadSession, @unchecked Sendable {
     let identifier = "test.upload"
+    let reportsEveryByte = true
     private let lock = NSLock()
     private var startedTasks: [UploadTaskDescription] = []
     private var cancelledItems: [UUID] = []

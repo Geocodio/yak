@@ -233,6 +233,39 @@
     }
 }
 
+/* The review bar folds away while the card of the review says the same, and takes the room around it along. */
+.review-bar-fold {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.review-bar-fold.is-folded {
+    grid-template-rows: minmax(0, 0fr);
+    margin-bottom: -12px;
+    opacity: 0;
+}
+
+.review-bar-fold.is-folded:last-child {
+    margin-bottom: 0;
+}
+
+.thread-cards:has(.review-bar-fold.is-folded:only-child) {
+    padding-block: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .review-bar-fold {
+        transition:
+            grid-template-rows 260ms cubic-bezier(0.2, 0.8, 0.3, 1),
+            margin-bottom 260ms cubic-bezier(0.2, 0.8, 0.3, 1),
+            opacity 180ms ease-out;
+    }
+
+    .thread-cards {
+        transition: padding-block 260ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    }
+}
+
 /* The card of a clean review: the words at the left, the scene at the right, and Merge where the closed barrier was. */
 .review-card {
     height: 68px;

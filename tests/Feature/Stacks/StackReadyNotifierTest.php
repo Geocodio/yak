@@ -81,6 +81,20 @@ it('not before the joint test passed', function () {
     expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
 });
 
+it('not while a member shows a recording whose checks still fail', function () {
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root, $children] = readyStack();
+    $child = $children[0] ?? $root;
+    $run = TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $child->id])->id, 'thread_id' => $child->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'walkthrough_checks_failed' => true]]);
+
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->toBeNull();
+
+    $run->update(['last_result_event' => ['is_error' => false]]);
+    app(StackReadyNotifier::class)->check($root);
+    expect($root->fresh()->all_ready_notified_at)->not->toBeNull();
+});
+
 it('names a sub-thread without a change like every other place does', function () {
     Mail::fake();
     app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));

@@ -39,10 +39,12 @@ class ThreadTitleWriter
 
     /**
      * Saves a generated title unless the person typed one. `$onlyFirstLine` keeps a title that was already
-     * generated, so a repeated start does not rename the thread. True when the title changed.
+     * generated, so a repeated start does not rename the thread. A thread that had a name already says in its
+     * conversation that Yak renamed it. True when the title changed.
      */
     public function apply(int $threadId, string $title, bool $onlyFirstLine = false): bool
     {
+        $before = Thread::query()->withoutGlobalScopes()->find($threadId);
         $query = Thread::query()->withoutGlobalScopes()->whereKey($threadId);
         $onlyFirstLine
             ? $query->where('title_source', ThreadTitleSource::FirstLine)
@@ -52,6 +54,10 @@ class ThreadTitleWriter
 
         if ($changed) {
             ThreadPageRevision::bump($threadId);
+
+            if ($before?->title_source === ThreadTitleSource::Generated && $before->title !== $title) {
+                app(ThreadActions::class)->recordByYak($before, 'thread.renamed', $title, $before->title);
+            }
         }
 
         return $changed;

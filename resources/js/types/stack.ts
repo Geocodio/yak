@@ -24,6 +24,8 @@ export type StackChild = {
     messagesPaused: boolean;
     takenOver: boolean;
     canOverride: boolean;
+    /** When its first start failed for good; null when it started, or starts now. */
+    startFailedAt: string | null;
 };
 
 export type StackMessageRow = {

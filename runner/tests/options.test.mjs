@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildOptions, readAutoModeOverride } from '../lib/options.mjs';
+import { buildOptions, readAutoModeOverride, withoutStdin } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
@@ -128,4 +128,32 @@ test('it finds a user or checkout setting that turns auto mode off or sets anoth
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"permissions":{"defaultMode":"auto"}}' })), null);
   assert.deepEqual(readAutoModeOverride(start(), () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }), { file: '/home/yak/.claude-thread/settings.json', setting: 'unreadable settings' });
   assert.deepEqual(readAutoModeOverride(start(), files({ '/home/yak/.claude-thread/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/home/yak/.claude-thread/settings.json', setting: 'disableAutoMode' });
+});
+
+test('it selects the thread writing style through options.settings only when the start line names one', () => {
+  assert.equal(buildOptions(start({ outputStyle: { name: 'Concise', file: null } }), {}).settings.outputStyle, 'Concise');
+  assert.equal('outputStyle' in buildOptions(start({ outputStyle: null }), {}).settings, false);
+  assert.equal('outputStyle' in buildOptions(start(), {}).settings, false);
+});
+
+test('it gives every Bash command /dev/null as stdin and keeps the other inputs', async () => {
+  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
+  assert.equal(entry.matcher, 'Bash');
+  const toolInput = { command: 'php artisan tinker seed.php', description: 'Seed', timeout: 60000, run_in_background: false };
+  const output = await entry.hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: toolInput });
+  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: 'exec < /dev/null\nphp artisan tinker seed.php' } } });
+});
+
+test('it leaves an empty command as it is', async () => {
+  assert.equal(withoutStdin('   '), '   ');
+  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
+  assert.deepEqual(await entry.hooks[0]({ tool_input: { command: '' } }), {});
+});
+
+test('it keeps the session hooks of an auto mode run beside the stdin hook', () => {
+  const check = { hooks: [async () => ({})], onFailure: 'block' };
+  const { hooks } = buildOptions(start(), {}, {}, undefined, { PreToolUse: [check], Stop: [check] });
+  assert.equal(hooks.PreToolUse[0], check);
+  assert.equal(hooks.PreToolUse[1].matcher, 'Bash');
+  assert.deepEqual(hooks.Stop, [check]);
 });

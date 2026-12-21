@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pending_steering_messages', function (Blueprint $table) {
-            $table->string('intent', 40)->nullable();
+            $table->string('intent', 64)->nullable();
         });
     }
 

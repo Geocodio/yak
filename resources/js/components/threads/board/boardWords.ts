@@ -274,3 +274,10 @@ export function publicTextProblem(text: string): string | null {
 
     return null;
 }
+
+/** A step a recording fixed ends in "(fixed)"; the title without it, and whether it was there. Case and trailing punctuation do not matter. */
+export function splitFixedStep(title: string): { title: string; isFixed: boolean } {
+    const match = title.match(/^(.*?)\s*\(fixed\)[\s.!,;:]*$/i);
+
+    return match === null ? { title, isFixed: false } : { title: match[1] ?? title, isFixed: true };
+}

@@ -1,3 +1,5 @@
+import { asWritten } from './options.mjs';
+
 // Turns every held step into one `held` line. A step is held when the auto mode classifier escalates it
 // (canUseTool) or denies it (a permission_denied system message); one tool_use_id never writes twice.
 // reasonType 'safetyCheck' is a step a person may allow only once, 'rule' a deny rule nobody can answer, anything
@@ -13,7 +15,7 @@ export function createHoldTracker(write) {
       reported.add(toolUseId);
     }
     write({
-      type: 'runner', event: 'held', toolUseId: toolUseId ?? null, toolName, input: input ?? {},
+      type: 'runner', event: 'held', toolUseId: toolUseId ?? null, toolName, input: asWritten(input) ?? {},
       reasonType: reasonType ?? null, reason: reason ?? null, agentId: agentId ?? null,
     });
   };

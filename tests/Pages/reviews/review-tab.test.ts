@@ -26,20 +26,22 @@ test.describe('one status in three places', () => {
         ['reviewing', 'Reviewing', null],
         ['fixing', 'Fixing 3 of 5', 'Answer'],
         ['questions', '3 questions for you', 'Answer'],
-        ['stuck', '1 fix needs you', 'Open'],
+        ['stuck', '1 fix did not work', 'Open'],
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
         ['new-commits', 'New commits not reviewed', 'Review now'],
-        ['reviewed', 'Reviewed', null],
+        ['reviewed', 'Waiting for Priya to review', 'Change', 'Waiting for Priya'],
+        ['approval', 'Assign a reviewer', 'Assign'],
+        ['reply', "Check Yak's reply to Priya", 'Read reply', 'Check a reply to Priya'],
         ['ready', 'Ready to merge', 'Merge'],
     ] as const;
 
-    for (const [state, title, action] of states) {
+    for (const [state, title, action, chip = title] of states) {
         test(`the header, the bar and the tab say "${title}"`, async ({ yak, page }) => {
             await yak.open(`thread/reviews/state-${state}`);
             const bar = page.getByTestId('review-bar');
 
-            await expect(page.getByTestId('thread-header-pr-review')).toHaveText(title);
+            await expect(page.getByTestId('thread-header-pr-review')).toHaveText(chip);
             await expect(bar.getByTestId('review-bar-title')).toHaveText(title);
             // Merge of a clean review is on its card.
             const isOnBar = action !== null && action !== 'Merge';
@@ -59,6 +61,20 @@ test.describe('one status in three places', () => {
             }
         });
     }
+});
+
+test('a review that found the same problems again offers another try', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
+        for (const { status } of [reviews.pullRequests[0], (reviews.tabs ?? [])[0]]) {
+            Object.assign(status, { key: 'needs_you', reason: null, stop: { reason: 'returned', count: 2 }, counts: { ...status.counts, stuck: 2, toFix: 2 } });
+        }
+    });
+    const bar = page.getByTestId('review-bar');
+
+    await expect(bar.getByTestId('review-bar-title')).toHaveText('2 fixes did not work');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveText('The review found the same problems again');
+    await bar.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('POST', '/threads/thread01/review-loop')).body).toMatchObject({ action: 'fix_all' });
 });
 
 test.describe('the items', () => {
@@ -128,6 +144,15 @@ test.describe('the items', () => {
         await expect(page.getByTestId('review-detail-state')).toHaveText('Fixed and checked b72d4f1');
         await page.getByTestId('review-revert').click();
         expect((await yak.waitForSent('POST', ITEMS, 2)).body).toMatchObject({ key: 'finding:1', action: 'revert' });
+    });
+
+    test("an item shows the reviewer's whole comment under its sentence", async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-reviewed');
+        yak.answers['/threads/thread01/reviews/214/findings'].findings[0].restHtml = '<p>A 50 MB file goes through CommonMark on every view.</p>';
+        await openTab(page);
+        await page.getByTestId('review-item-finding:1').click();
+
+        await expect(page.getByTestId('review-detail-body')).toHaveText('A 50 MB file goes through CommonMark on every view.');
     });
 
     test("an item Yak won't fix can still be fixed on request", async ({ yak, page }) => {
@@ -296,6 +321,18 @@ test('a fix turn of Yak reads as a Yak review with its round', async ({ yak, pag
 
     await expect(turn).toContainText('Yak review');
     await expect(turn.getByTestId('review-turn-round')).toHaveText('Round 1');
-    await expect(turn).toContainText('6 items, 1 from priya-shah');
+    await expect(turn).toContainText('6 items, 1 from Priya');
+    await expect(turn).toContainText('Fixing 3 of 6');
     await expect(page.getByText('Fix the review feedback on #214')).toHaveCount(0);
+});
+
+test("a reply to a teammate shows the request and one highlighted button", async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-reply');
+    await page.getByTestId('review-bar-action').click();
+    const reply = page.locator('[data-testid^="review-reply-"][data-status="ready"]');
+
+    await expect(page.getByTestId('review-detail-meta')).toContainText('Priya asked for this');
+    await expect(reply.getByLabel("Yak's reply to Priya, not posted")).toHaveValue(/keeps its own header/);
+    await reply.getByRole('button', { name: 'Make the change instead' }).click();
+    expect((await yak.waitForSent('POST', ITEMS)).body).toMatchObject({ action: 'fix' });
 });
