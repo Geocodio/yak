@@ -8,6 +8,7 @@ use App\Enums\ConnectionKind;
 use App\Enums\ThreadStatus;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Settings\StoreConnectionRequest;
 use App\Http\Requests\Settings\UpdateConnectionRequest;
 use App\Http\Resources\Redesign\ConnectionsPageData;
@@ -84,8 +85,9 @@ class ConnectionController extends Controller
             $this->storeToken($connection, $viewer, (string) $data['token']);
         }
 
+        // The Mac app's page waits while the sign-in runs in the browser, so it starts the sign-in itself.
         if ($connection->auth === ConnectionAuth::Oauth) {
-            return Inertia::location(route('connections.sign-in', $connection));
+            return EnsureNotDesktopSession::isDesktopSession($request) ? back() : Inertia::location(route('connections.sign-in', $connection));
         }
 
         $this->queueCheck($connection, $viewer);

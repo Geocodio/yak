@@ -120,6 +120,17 @@ it('sends an OAuth connection to its sign-in', function () {
     $response->assertRedirect(route('connections.sign-in', Connection::query()->firstOrFail()));
 });
 
+it('leaves the sign-in of a new OAuth connection to the page in the Mac app', function () {
+    [$device] = macWithHeaders();
+    $device->user->forceFill(['is_admin' => true])->save();
+
+    $response = $this->actingAs($device->user)->withSession(['desktop_session' => ['device_id' => $device->id]])
+        ->from(route('connections.index'))->post(route('connections.store'), connectionForm(['auth' => 'oauth', 'token' => null]));
+
+    $response->assertRedirect(route('connections.index'));
+    expect(Connection::query()->count())->toBe(1);
+});
+
 it('changes who may use a connection and which tools are allowed', function () {
     $connection = Connection::factory()->create();
 

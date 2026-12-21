@@ -46,3 +46,48 @@ test.describe('the connections of a team', () => {
         await expect(page.locator('[role="switch"]')).toHaveCount(0);
     });
 });
+
+test.describe('signing in from the Mac app', () => {
+    test('waits while the browser signs in, and closes once the row is signed in', async ({ yak, page }) => {
+        // The Mac app hands the service's sign-in page to the browser, so the page itself never leaves; a 204 keeps it here too.
+        await page.route('**/sign-in', (route) => route.fulfill({ status: 204 }));
+        await yak.open('settings/connections', (props) => {
+            props.isDesktopSession = true;
+            Object.assign(props.connections.find((each: Connection) => each.slug === 'analytics') as Connection, { auth: 'oauth', status: 'needs_sign_in', canSignIn: true, isSignedIn: false });
+        });
+
+        await page.getByTestId('connection-sign-in-analytics').click();
+        await expect(page.getByTestId('connection-sign-in-waiting')).toBeVisible();
+        await expect(page.getByRole('dialog')).toContainText('Sign in to Analytics in your browser');
+
+        Object.assign(yak.props.connections.find((each: Connection) => each.slug === 'analytics') as Connection, { status: 'works', isSignedIn: true });
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    test('waits for the sign-in of a connection it just added', async ({ yak, page }) => {
+        await page.route('**/sign-in', (route) => route.fulfill({ status: 204 }));
+        await yak.open('settings/connections', (props) => { props.isDesktopSession = true; });
+        const analytics = yak.props.connections.find((each: Connection) => each.slug === 'analytics') as Connection;
+        yak.answer('POST', '/settings/connections', () => {
+            yak.props.connections.push({ ...analytics, id: 'sentry01', slug: 'sentry', name: 'Sentry', auth: 'oauth', accountMode: 'personal', status: 'needs_sign_in', canSignIn: true, isSignedIn: false });
+        });
+
+        await page.getByTestId('connection-add').click();
+        await page.getByTestId('connection-name').fill('Sentry');
+        await page.getByTestId('connection-url').fill('https://mcp.sentry.dev/mcp');
+        await page.getByTestId('connection-save').click();
+
+        await expect(page.getByRole('dialog')).toContainText('Sign in to Sentry in your browser');
+        await expect(page.getByTestId('connection-sign-in-waiting')).toBeVisible();
+    });
+});
+
+test('explains who may use a new connection and whose account it uses', async ({ yak, page }) => {
+    await yak.open('settings/connections');
+    await page.getByTestId('connection-add').click();
+
+    await expect(page.getByTestId('connection-account-hint')).toHaveText('You sign in now. Everyone else signs in with their own account the first time a thread needs it.');
+    await expect(page.getByTestId('connection-access-hint')).toHaveText('All people in Yak, and all automations.');
+    await page.getByRole('dialog').getByRole('button', { name: 'Chosen people' }).click();
+    await expect(page.getByTestId('connection-access-hint')).toHaveText('Only the people you pick. Others do not see it.');
+});

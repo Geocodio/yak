@@ -135,6 +135,50 @@ describe('sign-in routes', function () {
         expect(ConnectionCredential::query()->count())->toBe(0);
     });
 
+    it('lets the browser finish a sign-in that the Mac app started, for the same person only', function () {
+        [$device] = macWithHeaders();
+        $person = $device->user;
+        $oauth = Mockery::mock(ConnectionOAuth::class);
+        $oauth->shouldReceive('begin')->once()->andReturnUsing(function () {
+            session()->put('mcp.oauth.' . sha1('resource'), ['state' => 'state-from-mac', 'verifier' => 'verifier-1']);
+
+            return new RedirectResponse('https://auth.example.com/authorize?state=state-from-mac&client_id=c');
+        });
+        $oauth->shouldReceive('finish')->once()->andReturnUsing(function () {
+            expect(session('mcp.oauth.' . sha1('resource')))->toBe(['state' => 'state-from-mac', 'verifier' => 'verifier-1']);
+
+            return ['token' => new TokenSet('access-2222', null, null), 'returnTo' => null];
+        });
+        app()->instance(ConnectionOAuth::class, $oauth);
+        fakeMcpServer();
+
+        $this->actingAs($person)->withSession(['desktop_session' => ['device_id' => $device->id]])
+            ->get(route('connections.sign-in', $this->connection))->assertRedirect();
+        $this->flushSession();
+
+        $this->actingAs(User::factory()->create())->get(route('connections.callback', ['state' => 'state-from-mac']))->assertSessionHas('error');
+        $this->flushSession();
+        $this->actingAs($person)->get(route('connections.callback', ['state' => 'state-from-mac']))->assertSessionHas('success');
+
+        expect($this->connection->credentials()->where('user_id', $person->id)->exists())->toBeTrue();
+    });
+
+    it('does not hand a browser sign-in to another session', function () {
+        $oauth = Mockery::mock(ConnectionOAuth::class);
+        $oauth->shouldReceive('begin')->once()->andReturnUsing(function () {
+            session()->put('mcp.oauth.' . sha1('resource'), ['state' => 'state-from-browser']);
+
+            return new RedirectResponse('https://auth.example.com/authorize?state=state-from-browser');
+        });
+        $oauth->shouldNotReceive('finish');
+        app()->instance(ConnectionOAuth::class, $oauth);
+
+        $this->actingAs($this->person)->get(route('connections.sign-in', $this->connection));
+        $this->flushSession();
+
+        $this->actingAs($this->person)->get(route('connections.callback', ['state' => 'state-from-browser']))->assertSessionHas('error');
+    });
+
     it('only follows a return path on this site', function () {
         $oauth = Mockery::mock(ConnectionOAuth::class);
         $oauth->shouldReceive('begin')->once()->with(Mockery::type(Connection::class), null)->andReturn(new RedirectResponse('https://auth.example.com/authorize'));

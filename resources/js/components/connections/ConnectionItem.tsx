@@ -11,7 +11,7 @@ import { Segmented } from '@/components/connections/Segmented';
 import { formatAgo } from '@/lib/format';
 import { toolWords } from '@/lib/toolWords';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { check, signIn, signOut, update } from '@/routes/connections';
+import { check, signOut, update } from '@/routes/connections';
 import { linear } from '@/routes/settings';
 import type { ConnectionPerson, ConnectionRow } from '@/types/connections';
 import type { PageProps } from '@/types/shared';
@@ -48,7 +48,7 @@ function Setting({ title, description, children }: { title: string; description:
     );
 }
 
-function StatusCell({ connection, isChecking }: { connection: ConnectionRow; isChecking: boolean }) {
+function StatusCell({ connection, isChecking, onSignIn }: { connection: ConnectionRow; isChecking: boolean; onSignIn: () => void }) {
     if (isChecking) {
         return <span className="inline-flex items-center gap-1.5 rounded-pill bg-panel-2 px-2 py-0.5 text-[12px] text-muted" data-testid={`connection-checking-${connection.slug}`}><Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />Checking…</span>;
     }
@@ -59,7 +59,7 @@ function StatusCell({ connection, isChecking }: { connection: ConnectionRow; isC
 
     if (connection.status === 'needs_sign_in') {
         return connection.canSignIn
-            ? <Button variant="secondary" onClick={() => window.location.assign(signIn.url(connection.id))} aria-label={`Sign in to ${connection.name}`} data-testid={`connection-sign-in-${connection.slug}`}>Sign in</Button>
+            ? <Button variant="secondary" onClick={onSignIn} aria-label={`Sign in to ${connection.name}`} data-testid={`connection-sign-in-${connection.slug}`}>Sign in</Button>
             : <span className="text-[12.5px] text-muted">Not signed in</span>;
     }
 
@@ -76,7 +76,7 @@ const STATUS = 'relative z-10 flex shrink-0 justify-end md:w-40 md:justify-start
 const COLLAPSE = 'grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none';
 
 /** One connection: a summary line that opens into its settings. Admins change settings in place; everyone else sees them and signs in for themselves. */
-export function ConnectionItem({ connection: saved, people, isOpen, onToggle, onEdit, onRemove, onChoosePeople }: { connection: ConnectionRow; people: ConnectionPerson[]; isOpen: boolean; onToggle: () => void; onEdit: () => void; onRemove: () => void; onChoosePeople: () => void }) {
+export function ConnectionItem({ connection: saved, people, isOpen, onToggle, onEdit, onRemove, onChoosePeople, onSignIn }: { connection: ConnectionRow; people: ConnectionPerson[]; isOpen: boolean; onToggle: () => void; onEdit: () => void; onRemove: () => void; onChoosePeople: () => void; onSignIn: () => void }) {
     const action = useRouterAction();
     // What was just changed shows at once; the answer of the server takes over, also when it refuses.
     const [changed, setChanged] = useState<Partial<ConnectionRow>>({});
@@ -115,7 +115,7 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
                     {connection.access === 'everyone' ? 'Everyone' : 'Chosen people'}
                     <span className="block text-faint">{isLinear || connection.accountMode === 'shared' ? 'One shared account' : connection.auth === 'none' ? 'No sign-in' : 'Each person signs in'}</span>
                 </span>
-                <span className={STATUS}><StatusCell connection={connection} isChecking={isChecking} /></span>
+                <span className={STATUS}><StatusCell connection={connection} isChecking={isChecking} onSignIn={onSignIn} /></span>
                 <ChevronRight className={`size-4 shrink-0 text-faint transition-transform duration-150 motion-reduce:transition-none ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
             </div>
             <div className={`${COLLAPSE} ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
