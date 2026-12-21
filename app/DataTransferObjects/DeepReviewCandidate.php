@@ -80,10 +80,12 @@ final readonly class DeepReviewCandidate
             throw new InvalidDeepReviewResult("Candidate {$index}: file must be a plain relative path.");
         }
 
-        $line = self::integer($raw['line'] ?? null);
-        if ($line === null || $line < 0) {
-            throw new InvalidDeepReviewResult("Candidate {$index}: line must be an integer of 0 or more.");
+        // The prompt lets a claim about a whole file go without a line. 0 stands for that, and one odd line never voids the other candidates.
+        $rawLine = $raw['line'] ?? null;
+        if (is_string($rawLine) && preg_match('/^\s*(\d+)\s*[-–]\s*\d+\s*$/u', $rawLine, $range) === 1) {
+            $rawLine = $range[1];
         }
+        $line = max(0, self::integer($rawLine) ?? 0);
 
         $claim = self::text($raw['claim'] ?? null);
         if ($claim === null) {
