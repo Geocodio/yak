@@ -13,7 +13,7 @@
                     "xhigh",
                     "max"
                 ],
-                "label": "Opus 5.5",
+                "label": "Opus 5.6",
                 "value": "opus"
             },
             "older": []
@@ -45,7 +45,7 @@
                     "xhigh",
                     "max"
                 ],
-                "label": "Sonnet 5.5",
+                "label": "Sonnet 5.6",
                 "value": "sonnet"
             },
             "older": []
@@ -103,7 +103,7 @@
                         "xhigh",
                         "max"
                     ],
-                    "label": "Opus 5.5",
+                    "label": "Opus 5.6",
                     "value": "opus"
                 },
                 "older": []
@@ -135,7 +135,7 @@
                         "xhigh",
                         "max"
                     ],
-                    "label": "Sonnet 5.5",
+                    "label": "Sonnet 5.6",
                     "value": "sonnet"
                 },
                 "older": []

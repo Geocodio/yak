@@ -54,8 +54,8 @@ it('gives the page catalog labels for model ids and aliases', function () {
     $thread = Thread::factory()->create();
 
     $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
-        ->where('modelLabels.claude-sonnet-5-5', 'Sonnet 5.5')
-        ->where('modelLabels.sonnet', 'Sonnet 5.5'));
+        ->where('modelLabels.claude-sonnet-5-6', 'Sonnet 5.6')
+        ->where('modelLabels.sonnet', 'Sonnet 5.6'));
 });
 
 it('gives the pull request its state', function (?string $stored, string $expected) {
