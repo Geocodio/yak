@@ -118,6 +118,19 @@ it('skips the run on exit 78 even when another step on the card found work', fun
     expect($result->shouldRun)->toBeFalse()->and($result->hasFailed)->toBeFalse()->and($result->say)->toBe('Not this week.');
 });
 
+it('lets a check fire again once its script skipped the run in the queued job, and not while a run goes on', function (int $exitCode, bool $isInIncident): void {
+    fakeScriptStepSandbox($exitCode, "Nothing new.\n");
+    $this->automation->forceFill(['check_state' => ['key' => 'k', 'readings' => [3.0, 12.0], 'inIncident' => true]])->save();
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'reason' => AutomationRunReason::Check, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($this->automation->refresh()->check_state)->toEqual(['key' => 'k', 'readings' => [3, 12], 'inIncident' => $isInIncident]);
+})->with([
+    'nothing to do' => [ScriptStep::NOTHING_TO_DO, false],
+    'went on' => [0, true],
+]);
+
 it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
     fakeScriptStepSandbox($exitCode, "gh: command failed\n");
     $run = ($this->run)();

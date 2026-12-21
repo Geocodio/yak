@@ -152,6 +152,7 @@ class AutomationRunner
 
         if (! $gate->shouldRun) {
             $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $gate->say, 'finished_at' => now()])->save();
+            $this->endIncidentOfSkippedCheck($automation, $run);
 
             return $run;
         }
@@ -198,6 +199,25 @@ class AutomationRunner
         $thread->forceFill(['automation_run_id' => $run->id])->save();
 
         return $run;
+    }
+
+    /**
+     * A check run whose steps skipped it told nobody, so the next reading over the rule is still the news. The check
+     * does this itself for steps that ran in its own call; steps that ran in a queued job end here. With several
+     * repositories, the last run to settle decides, and only when none of the others went on.
+     */
+    private function endIncidentOfSkippedCheck(Automation $automation, AutomationRun $run): void
+    {
+        if ($run->reason !== AutomationRunReason::Check) {
+            return;
+        }
+
+        $others = $automation->runs()->whereKeyNot($run->id)->where('reason', AutomationRunReason::Check)->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])->exists();
+
+        if (! $others) {
+            $fresh = $automation->fresh() ?? $automation;
+            $fresh->forceFill(['check_state' => [...$fresh->check_state ?? [], 'inIncident' => false]])->save();
+        }
     }
 
     /**
