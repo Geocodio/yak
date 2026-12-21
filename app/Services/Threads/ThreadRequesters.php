@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TurnMessageKind;
 use App\Models\PendingSteeringMessage;
 use App\Models\Teleport;
@@ -227,8 +228,8 @@ class ThreadRequesters
         return ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
             ->where(fn ($query) => $query->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
-            // A hand-over between threads that names nobody is Yak's own text: the people behind it are counted by what they asked.
-            ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhere('source', '!=', PendingSteeringMessage::STACK_SOURCE)),
+            // A hand-over between threads that names nobody is Yak's own text: the people behind it are counted by what they asked. An alert is counted by its task.
+            ->when($isForGate, fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')->orWhereNotIn('source', [PendingSteeringMessage::STACK_SOURCE, TurnSpeaker::SENTRY_SOURCE])),
                 fn ($query) => $query->where(fn ($inner) => $inner->whereNotNull('author_user_id')->orWhereNotNull('author_name')))
             ->whereHas('taskRun', fn ($query) => $query->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
             ->when($after !== null, fn ($query) => $query->where('created_at', '>', $after))
