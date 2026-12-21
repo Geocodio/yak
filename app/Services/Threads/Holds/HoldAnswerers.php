@@ -14,6 +14,7 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -147,38 +148,61 @@ class HoldAnswerers
     public static function forNewHold(Thread $thread): array
     {
         $repository = self::repository($thread);
+        $access = app(ThreadAccess::class);
 
-        if ($repository !== null && self::hasGitHubSide($repository) && $thread->effectiveVisibility() !== ThreadVisibility::Team
-            && app(ThreadAccess::class)->peopleWhoCanSee($thread)->get()->contains(fn (User $person): bool => $person->hasLinkedGitHub() && GitHubWriteAccess::cachedAccess($repository, $person) === null)) {
-            return ['answerable_by' => self::PENDING, 'answerer_ids' => null];
+        if ($repository !== null && self::hasGitHubSide($repository) && $thread->effectiveVisibility() !== ThreadVisibility::Team) {
+            $seeing = $access->peopleWhoCanSee($thread)->get();
+
+            // The people who could see the thread now are kept, so the rule set later never reaches anyone shared in after.
+            if ($seeing->contains(fn (User $person): bool => $person->hasLinkedGitHub() && GitHubWriteAccess::cachedAccess($repository, $person) === null)) {
+                return ['answerable_by' => self::PENDING, 'answerer_ids' => self::driverIds($thread, $seeing)];
+            }
         }
 
         if (! self::nobodyCanWrite($thread, $repository)) {
             return ['answerable_by' => self::WRITERS, 'answerer_ids' => null];
         }
 
-        $access = app(ThreadAccess::class);
-        $ids = $access->peopleWhoCanSee($thread)->get()->filter(fn (User $person): bool => $access->canDrive($person, $thread))->pluck('id')->map(intval(...))->values()->all();
-        $ids = array_values($ids);
-
-        return ['answerable_by' => self::DRIVERS, 'answerer_ids' => $ids];
+        return ['answerable_by' => self::DRIVERS, 'answerer_ids' => self::driverIds($thread, $access->peopleWhoCanSee($thread)->get())];
     }
 
     /**
-     * Sets the rule of the thread's pending holds once everyone's access is cached. Run by the job that reads it.
+     * Sets the rule of the thread's pending holds once the access of the people kept on them is cached: writers when
+     * any of them can write, else those of them who may still drive the thread. Run by the job that reads the access.
      */
     public static function settlePending(Thread $thread): void
     {
-        if (! StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->exists()) {
+        $repository = self::repository($thread);
+        $pending = StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->get();
+
+        if ($repository === null || $pending->isEmpty()) {
             return;
         }
 
-        $rule = self::forNewHold($thread);
+        foreach ($pending as $hold) {
+            $people = User::query()->whereIn('id', $hold->answerer_ids ?? [])->get();
+            $linked = $people->filter(fn (User $person): bool => $person->hasLinkedGitHub());
+            $known = $linked->map(fn (User $person): ?string => GitHubWriteAccess::cachedAccess($repository, $person));
 
-        if ($rule['answerable_by'] !== self::PENDING) {
-            StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->update(['answerable_by' => $rule['answerable_by'], 'answerer_ids' => $rule['answerer_ids'] === null ? null : json_encode($rule['answerer_ids'])]);
-            app(StepHolds::class)->changed($thread);
+            if ($known->contains('write')) {
+                $hold->forceFill(['answerable_by' => self::WRITERS, 'answerer_ids' => null])->save();
+            } elseif (! $known->contains(null)) {
+                $hold->forceFill(['answerable_by' => self::DRIVERS])->save();
+            }
         }
+
+        app(StepHolds::class)->changed($thread);
+    }
+
+    /**
+     * @param  SupportCollection<int, User>  $people
+     * @return list<int>
+     */
+    private static function driverIds(Thread $thread, SupportCollection $people): array
+    {
+        $access = app(ThreadAccess::class);
+
+        return array_values($people->filter(fn (User $person): bool => $access->canDrive($person, $thread))->map(fn (User $person): int => $person->id)->values()->all());
     }
 
     /**
@@ -190,16 +214,19 @@ class HoldAnswerers
     public static function peopleToRead(Thread $thread): array
     {
         $people = self::threadPeople($thread);
+        $known = array_map(fn (User $person): int => $person->id, $people);
+        // The people a pending hold kept, even if they no longer see the thread: its rule is set from their access.
+        $keptIds = StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', self::PENDING)->pluck('answerer_ids')->flatten()->unique()->all();
+        $others = User::query()->whereIn('id', $keptIds)->get();
 
-        if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
-            return $people;
+        if ($thread->effectiveVisibility() !== ThreadVisibility::Team) {
+            $others = $others->concat(app(ThreadAccess::class)->peopleWhoCanSee($thread)->get());
         }
 
-        $known = array_map(fn (User $person): int => $person->id, $people);
-
-        foreach (app(ThreadAccess::class)->peopleWhoCanSee($thread)->get() as $person) {
+        foreach ($others as $person) {
             if (! in_array($person->id, $known, true)) {
                 $people[] = $person;
+                $known[] = $person->id;
             }
         }
 

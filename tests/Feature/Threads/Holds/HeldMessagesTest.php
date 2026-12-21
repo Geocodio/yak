@@ -177,8 +177,7 @@ it('opens the step again and holds the answer back when its author may no longer
 
     expect(app(SteeringDelivery::class)->deliver($thread, $answer))->toBeFalse()
         ->and($hold->refresh()->answer)->toBeNull()
-        ->and($answer->refresh()->answers_hold_ids)->toBeNull()
-        ->and($answer->isHoldAnswer())->toBeFalse()
+        ->and(PendingSteeringMessage::query()->whereKey($answer->id)->exists())->toBeFalse()
         ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse();
 });
 
@@ -195,17 +194,24 @@ it('judges a bound answer by the rule of the steps it answers, not of a step hel
         ->and($hold->refresh()->reply_message_uuid)->toBe($uuid);
 });
 
-it('ends an answer that has not reached Claude with the session, and its queued message goes on as a plain request', function () {
+it('ends an answer that has not reached Claude with the session: a button answer and its allowance go, a typed reply stays a plain request', function () {
     [$thread, $hold] = heldRunningThread();
     $dana = holdWriter($thread);
-    $uuid = (string) Str::uuid();
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, $uuid);
-    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
+    $second = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $buttonUuid = (string) Str::uuid();
+    $typedUuid = (string) Str::uuid();
+    StepHold::query()->whereKey($hold->id)->update(['answer' => 'allow_similar', 'answered_at' => now(), 'reply_message_uuid' => $buttonUuid]);
+    StepHold::query()->whereKey($second->id)->update(['answer' => 'replied', 'answered_at' => now(), 'reply_message_uuid' => $typedUuid]);
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $dana->id, 'step_hold_id' => $hold->id]);
+    $button = app(ThreadTurns::class)->steer($thread, 'For the rest of this thread you may run npm publish.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $buttonUuid);
+    $typed = app(ThreadTurns::class)->steer($thread, 'Yes, go ahead', $dana, null, source: 'thread', isQueueOnly: true, uuid: $typedUuid);
 
     app(StepHolds::class)->endFor($thread, endsUnsent: true);
 
     expect($hold->refresh()->answer?->value)->toBe('ended')
-        ->and($hold->reply_message_uuid)->toBeNull()
-        ->and($answer->refresh()->isHoldAnswer())->toBeFalse()
+        ->and($second->refresh()->answer?->value)->toBe('ended')
+        ->and(PendingSteeringMessage::query()->whereKey($button->id)->exists())->toBeFalse()
+        ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse()
+        ->and($typed->refresh()->isHoldAnswer())->toBeFalse()
         ->and(StepHold::gateClosedFor($thread->id))->toBeFalse();
 });

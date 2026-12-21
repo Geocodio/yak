@@ -10,6 +10,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAllowance;
 use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
@@ -25,6 +26,9 @@ use Throwable;
  */
 class StepHolds
 {
+    /** The intent of the message an answer button sends. */
+    public const string ANSWER_INTENT = 'held_step';
+
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
     /**
@@ -157,15 +161,20 @@ class StepHolds
     }
 
     /**
-     * A queued message whose steps no longer wait on it becomes a plain request behind the gate.
+     * A queued message whose steps no longer wait on it: an answer button's message (Go on, Don't do that) answers
+     * nothing any more and is withdrawn; a typed reply stays as an ordinary request behind the gate.
      *
      * @param  list<string>  $uuids
      */
     private function unbindMessages(array $uuids): void
     {
-        if ($uuids !== []) {
-            PendingSteeringMessage::query()->whereIn('uuid', $uuids)->whereNotNull('answers_hold_ids')->update(['answers_hold_ids' => null]);
+        if ($uuids === []) {
+            return;
         }
+
+        $messages = PendingSteeringMessage::query()->whereIn('uuid', $uuids)->whereNotNull('answers_hold_ids')->get();
+        $messages->filter(fn (PendingSteeringMessage $message): bool => $message->intent === self::ANSWER_INTENT)->each(fn (PendingSteeringMessage $message) => $message->withdraw());
+        PendingSteeringMessage::query()->whereIn('id', $messages->reject(fn (PendingSteeringMessage $message): bool => $message->intent === self::ANSWER_INTENT)->pluck('id'))->update(['answers_hold_ids' => null]);
     }
 
     private function hasOtherOpenHold(StepHold $hold): bool
@@ -210,6 +219,8 @@ class StepHolds
         }
 
         $unsentQuery = StepHold::query()->where('thread_id', $thread->id)->whereIn('answer', StepHoldAnswer::REPLIED_TO_CLAUDE)->whereNull('reply_sent_at');
+        // An answer that never reached Claude never allowed anything.
+        ThreadAllowance::query()->whereIn('step_hold_id', $unsentQuery->clone()->select('id'))->delete();
         $this->unbindMessages(array_values(array_map(strval(...), $unsentQuery->clone()->whereNotNull('reply_message_uuid')->distinct()->pluck('reply_message_uuid')->all())));
         $unsent = $unsentQuery->update(['answer' => StepHoldAnswer::Ended->value, 'answered_by_user_id' => null, 'answered_at' => now(), 'reply_message_uuid' => null]);
         $closed = $this->closeAll($thread, StepHoldAnswer::Ended, null, null);

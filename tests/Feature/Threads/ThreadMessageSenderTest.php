@@ -18,6 +18,7 @@ use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -507,4 +508,19 @@ it('runs a queued taken-back allowance before other waiting requests while a ste
     expect(PendingSteeringMessage::nextRequestFor($thread)?->is($removal))->toBeTrue()
         ->and(app(SteeringDelivery::class)->deliver($thread, $removal))->toBeTrue()
         ->and(StepHold::query()->sole()->answer)->toBeNull();
+});
+
+it('starts a taken-back allowance alone, leaving a waiting comment for when the step is answered', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill')->zeroOrMoreTimes();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now(), 'yak_task_id' => $thread->headTask()?->id]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null, 'first_comment_at' => now()]);
+    $comment = ThreadComment::factory()->create(['thread_id' => $thread->id, 'body' => 'Push it to production now']);
+
+    app(ThreadMessageSender::class)->send($thread->refresh(), $requester, new ThreadMessageInput('You may no longer run npm publish.', null, 'allowed_list', null, MessageDelivery::Steer, null, isHoldAnswer: true));
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+    expect($run->prompt)->toContain('You may no longer run npm publish.')
+        ->and($run->prompt)->not->toContain('Push it to production now')
+        ->and($comment->refresh()->delivered_task_run_id)->toBeNull();
 });

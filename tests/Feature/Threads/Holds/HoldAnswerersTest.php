@@ -180,3 +180,22 @@ it('sends a person the card lists as an answerer to its answers instead of sayin
     expect(HoldAnswerers::refusal($thread, $this->dana)->getMessage())->toBe('Answer the held step first.')
         ->and(HoldAnswerers::refusal($thread, $sam)->getMessage())->toBe('Waits for Dana');
 });
+
+it('sets a pending rule from the people who could see the thread when the step was held, not from later shares', function () {
+    $thread = Thread::factory()->private($this->dana)->create(['repo' => $this->repository->slug]);
+    $hold = holdStep($thread);
+    $writer = User::factory()->create(['name' => 'Lee Chen', 'github_id' => 706]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $writer), 'write');
+    $reader = User::factory()->create(['name' => 'Sam Rivera', 'github_id' => 707]);
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $writer->id]);
+    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $reader->id]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'read');
+
+    HoldAnswerers::settlePending($thread);
+
+    expect($hold->refresh()->answerable_by)->toBe('drivers')
+        ->and($hold->answerer_ids)->toBe([$this->dana->id])
+        ->and(HoldAnswerers::canAnswer($thread, $this->dana))->toBeTrue()
+        ->and(HoldAnswerers::canAnswer($thread, $writer))->toBeFalse()
+        ->and(HoldAnswerers::canAnswer($thread, $reader))->toBeFalse();
+});

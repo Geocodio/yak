@@ -240,8 +240,15 @@ class ThreadTurns
                 $boundUuid = null;
             }
 
-            if (StepHold::gateClosedFor($thread->id, $boundUuid) && ! HoldAnswerers::narrowsPermission($thread, $request !== null ? $request->intent : $intent, $request !== null ? $request->author_user_id : $driver?->id)) {
-                throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
+            // A taken-back allowance passes the gate alone: it carries its fixed text and nothing that waits behind the gate.
+            $isNarrowingOnly = false;
+
+            if (StepHold::gateClosedFor($thread->id, $boundUuid)) {
+                $isNarrowingOnly = HoldAnswerers::narrowsPermission($thread, $request !== null ? $request->intent : $intent, $request !== null ? $request->author_user_id : $driver?->id);
+
+                if (! $isNarrowingOnly) {
+                    throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
+                }
             }
 
             if ($thread->claude_account_id !== null) {
@@ -262,7 +269,7 @@ class ThreadTurns
                 $this->answerOpenQuestion($task, $shownText ?? $prompt, $driver);
             }
 
-            $drained = PendingSteeringMessage::yakNotesFor($task);
+            $drained = $isNarrowingOnly ? new Collection : PendingSteeringMessage::yakNotesFor($task);
 
             if ($request !== null) {
                 $drained->push($request);
@@ -276,7 +283,7 @@ class ThreadTurns
                 : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null));
             $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
-            $comments = $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
+            $comments = $isNarrowingOnly ? new Collection : $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
 
             if ($comments->isNotEmpty()) {
                 $text = app(ThreadComments::class)->block($comments) . "\n\n" . $text;
