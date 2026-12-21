@@ -61,7 +61,7 @@ final class BoardRunsData
             'versionNumber' => $run->version?->number,
             'threadId' => $run->thread !== null && $access->canSee($viewer, $run->thread) ? $run->thread->public_id : null,
             'threads' => self::started($threads->get($run->id, collect()), $viewer, $access),
-            'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => $draft->skip_reason])->all()),
+            'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => self::mayRead($run, $viewer) ? $draft->skip_reason : null])->all()),
             'memory' => $changed->contains('id', $run->id) ? [
                 'seenId' => $run->memory_version_seen_id,
                 'seenNumber' => $versions->get($run->memory_version_seen_id)?->number,
@@ -85,7 +85,7 @@ final class BoardRunsData
             'kind' => $draft->kind,
             'title' => self::mayRead($draft->run, $viewer) ? $draft->title : self::HIDDEN_DRAFT,
             'why' => self::mayRead($draft->run, $viewer) && is_string($draft->payload['what'] ?? null) ? $draft->payload['what'] : null,
-            'key' => $draft->key,
+            'key' => self::mayRead($draft->run, $viewer) ? $draft->key : null,
             'expiresAt' => $draft->expires_at->toIso8601String(),
             'runId' => $draft->automation_run_id,
         ])->all());

@@ -124,13 +124,14 @@ it('keeps the drafts and suggestions of a run in a private thread to the people 
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->owner->id]);
     $thread = Thread::factory()->private($this->owner)->create();
     $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'thread_id' => $thread->id, 'state' => AutomationRunState::Result]);
-    AutomationDraft::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key', 'payload' => ['what' => 'The key is in the logs.']]);
+    AutomationDraft::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key', 'key' => 'rotate-leaked-key', 'payload' => ['what' => 'The key is in the logs.']]);
     AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'why' => 'The logs held a secret.', 'evidence' => 'line 42']);
 
     $this->actingAs(User::factory()->create())->get(route('automations.show', $automation))
         ->assertInertia(fn (Assert $page) => $page
             ->where('drafts.0.title', BoardRunsData::HIDDEN_DRAFT)
             ->where('drafts.0.why', null)
+            ->where('drafts.0.key', null)
             ->where('suggestions.0.evidence', null)
             ->where('suggestions.0.why', 'It came from a private thread you cannot open.'));
 
