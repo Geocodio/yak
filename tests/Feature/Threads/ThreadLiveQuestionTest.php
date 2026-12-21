@@ -28,6 +28,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RunawayGuard;
@@ -42,6 +43,7 @@ use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -884,4 +886,72 @@ it('starts the queued answer of a detached question, not an older request, while
         ->and($started->prompt)->toContain('Laptop')->not->toContain('Rename the helper')
         ->and($started->driver_user_id)->toBe($user->id)
         ->and(PendingSteeringMessage::query()->whereKey($older->id)->exists())->toBeTrue();
+});
+
+/**
+ * A turn asks a question, nobody answers within the wait, the turn ends, and the person answers later. Returns the turn that carries the answer.
+ */
+function lateAnswerTurn(?string $intent, bool $cancel = false): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
+    [$thread, $run, $task, $user] = threadWithRunningTurn();
+    ThreadTurnMessage::query()->updateOrCreate(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt], ['uuid' => (string) Str::uuid(), 'state' => TurnMessageState::Sent, 'intent' => $intent]);
+    questionLineFor($thread, [widthQuestion()]);
+
+    test()->travel(2)->days();
+    app(ThreadDriver::class)->tick();
+    $run->forceFill(['turn_state' => TurnState::Failed, 'finished_at' => now()])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    app(ThreadLiveQuestions::class)->settleAtTurnEnd($run->refresh(), TurnState::Failed);
+
+    if ($cancel) {
+        app(ThreadLiveQuestions::class)->cancel($task->refresh(), $user->name, $user);
+    } else {
+        test()->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+    }
+
+    return [$thread, TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first(), $run];
+}
+
+it('carries a recording on when the person answers its question late', function () {
+    [$thread, $started, $asking] = lateAnswerTurn('record_walkthrough');
+
+    expect($started->id)->not->toBe($asking->id)
+        ->and($started->prompt)->toContain('Laptop')
+        ->and(app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeTrue()
+        ->and(app(WalkthroughTurn::class)->isRecording($started))->toBeFalse()
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->where('threadId', $thread->id))->not->toBeEmpty();
+
+    $thread->update(['steps' => [['title' => 'Film the walkthrough', 'state' => 'active']]]);
+    $started->forceFill(['turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => "Still broken.\n\nVisual capture: failed — the note is missing"]])->save();
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+
+    app(WalkthroughTurn::class)->afterTurn($thread->refresh(), $started->refresh());
+
+    expect(WalkthroughTurn::hasFailedChecks($started->refresh()))->toBeTrue()
+        ->and($thread->refresh()->steps)->toBeNull();
+});
+
+it('carries no recording on when its question is cancelled late', function () {
+    [$thread, $started, $asking] = lateAnswerTurn('record_walkthrough_and_open_pr', cancel: true);
+
+    $carried = PendingSteeringMessage::query()->where('root_task_id', $asking->yak_task_id)->whereNotNull('intent')->exists();
+
+    expect($carried)->toBeFalse()
+        ->and($started->id === $asking->id || ! app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeTrue();
+});
+
+it('carries a recording that would open a pull request on without its pull request step', function () {
+    [, $started] = lateAnswerTurn('record_walkthrough_and_open_pr');
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $started->id)->where('kind', TurnMessageKind::Prompt)->value('intent'))->toBe('record_walkthrough');
+});
+
+it('starts a plain turn for a late answer to a question a normal turn asked', function () {
+    [, $started] = lateAnswerTurn(null);
+
+    expect($started->prompt)->toContain('Laptop')
+        ->and(app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $started->id)->where('kind', TurnMessageKind::Prompt)->value('intent'))->toBeNull();
 });

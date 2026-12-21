@@ -36,10 +36,12 @@ use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -224,6 +226,7 @@ class ThreadTurns
                 $speaker = TurnSpeaker::forRequest($request);
                 $model = $request->model;
                 $effort = $request->effort;
+                $intent ??= $request->intent;
                 $shownText = '';
             }
 
@@ -938,6 +941,13 @@ class ThreadTurns
             $this->wait($thread, $run, TurnState::WaitingForSandbox, $reason);
 
             return;
+        }
+
+        // A recording turn needs the recorder and the export of the thread's requests in the sandbox, which is awake
+        // only from here: a late answer that carries a recording on finds it paused, and a rebuilt one lost both.
+        if (app(WalkthroughTurn::class)->isRecordingTurn($run)) {
+            app(SandboxManager::class)->pushRecorder($thread);
+            app(WalkthroughExport::class)->write($thread);
         }
 
         $this->dispatchTurn($thread, $run);
