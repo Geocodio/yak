@@ -214,12 +214,14 @@ class AutomationMemory
     private function withLinesSavedDuringTheRun(AutomationRun $run, string $repository, string $content): string
     {
         $current = $this->current($run->automation, $repository);
+        // A later turn of the run edited what its own earlier turn saved, so that save is the base, not the version it first read.
+        $baseId = $run->memory_version_saved_id ?? $run->memory_version_seen_id;
 
-        if ($current === null || $current->id === $run->memory_version_seen_id) {
+        if ($current === null || $current->id === $baseId) {
             return $content;
         }
 
-        $seen = $run->memory_version_seen_id === null ? '' : (string) AutomationMemoryVersion::query()->whereKey($run->memory_version_seen_id)->value('content');
+        $seen = $baseId === null ? '' : (string) AutomationMemoryVersion::query()->whereKey($baseId)->value('content');
         $seenLines = array_map('trim', explode("\n", $seen));
         $agentLines = array_map('trim', explode("\n", $content));
         $added = array_values(array_filter(

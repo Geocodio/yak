@@ -131,6 +131,21 @@ it('keeps the lines a version saved during the turn added, beside what the agent
     expect($this->memory->current($this->automation, 'acme/app')->content)->toBe("# Notes\n- old fact\n- new fact\n- A person skipped the draft \"Split lint\".\n");
 });
 
+it('lets a later turn of the run delete a line its own earlier turn saved', function () {
+    $this->memory->save($this->automation, 'acme/app', "- keep\n");
+    [$run, $thread, $turn] = ($this->start)();
+    app(AutomationOutcomes::class)->turnStarting($thread, $turn);
+    $this->sandbox->disks[$thread->id][$this->path] = "- keep\n- wrong guess\n";
+    ($this->end)($turn);
+
+    $later = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->tasks()->first()->id, 'source' => 'automation', 'automation_run_id' => $run->id]);
+    app(AutomationOutcomes::class)->turnStarting($thread, $later);
+    $this->sandbox->disks[$thread->id][$this->path] = "- keep\n";
+    ($this->end)($later);
+
+    expect($this->memory->current($this->automation, 'acme/app')->content)->toBe("- keep\n");
+});
+
 it('keeps a note on a draft public in a public repository, and a frozen memory frozen', function (bool $wasPublic, bool $isPublic) {
     $this->repository->forceFill(['github_visibility' => GitHubVisibility::Public])->save();
     AutomationMemoryVersion::query()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'number' => 1, 'content' => 'notes', 'sha256' => hash('sha256', 'notes'), 'is_public' => $wasPublic]);
