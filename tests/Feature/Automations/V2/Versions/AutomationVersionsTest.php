@@ -121,7 +121,7 @@ it('clamps guardrails, drops unknown keys and keeps the source run', function ()
 
     $version = $this->automation->refresh()->currentVersion;
 
-    expect($version->card['guardrails'])->toBe(['runs_per_day' => 12])->and($version->note)->toBe('From a suggestion')->and($version->source_run_id)->toBe($run->id);
+    expect($version->card['guardrails'])->toBe(['runs_per_day' => 24])->and($version->note)->toBe('From a suggestion')->and($version->source_run_id)->toBe($run->id);
 });
 
 it('restores an earlier version as a new one', function () {
@@ -195,7 +195,7 @@ it('accepts every card field on update and refuses what is not allowed', functio
 
     $automation = $this->automation->refresh();
 
-    expect($automation->repositories)->toBe(['acme/api', 'acme/web'])->and($automation->guardrails)->toBe(['runs_per_day' => 12, 'open_at_once' => 2])
+    expect($automation->repositories)->toBe(['acme/api', 'acme/web'])->and($automation->guardrails)->toBe(['runs_per_day' => 24, 'open_at_once' => 2])
         ->and($automation->start_mode->value)->toBe('by_itself')->and($automation->steps)->toBe([['step' => 'flaky_tests', 'settings' => ['days' => 7]]])
         ->and($automation->daily_limit)->toBe(6)->and($automation->repository_notes)->toBe(['acme/api' => 'Mind the monolith']);
 

@@ -130,12 +130,12 @@ it('stores a v2 proposal with a value and a reason for each field', function () 
     ]);
     $automation = Automation::query()->sole();
 
-    expect($result->isError)->toBeFalse()->and($result->content)->toContain('runs_per_day was cut from 99 to 12')
+    expect($result->isError)->toBeFalse()->and($result->content)->toContain('runs_per_day was cut from 99 to 24')
         ->and($automation->is_draft)->toBeTrue()
         ->and($automation->repository)->toBe('acme/app')
         ->and($automation->allowed_writes)->toBe([])
         ->and($automation->proposal['repos'])->toBe(['value' => ['mode' => 'list', 'slugs' => ['acme/app', 'acme/api']], 'reason' => 'The workflows are in both.'])
-        ->and($automation->proposal['guardrails']['value'])->toBe(['runs_per_day' => 12, 'threads_per_run' => 1, 'start_mode' => 'draft'])
+        ->and($automation->proposal['guardrails']['value'])->toBe(['runs_per_day' => 24, 'threads_per_run' => 1, 'start_mode' => 'draft'])
         ->and($automation->proposal['write_tools_wanted']['value'])->toBe([['name' => 'tracker.create_issue', 'reason' => 'To file the finding.']])
         ->and($automation->proposal['memory'])->toBe(['value' => 'Baseline: tests job 9 min on 2026-12-01.', 'reason' => 'Measured today.'])
         ->and($automation->proposal['trigger']['reason'])->toBe('Weekly is enough.')
