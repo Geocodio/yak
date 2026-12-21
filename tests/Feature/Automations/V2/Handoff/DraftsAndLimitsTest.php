@@ -5,6 +5,8 @@ use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
 use App\Enums\GitHubVisibility;
 use App\Enums\StartMode;
+use App\Enums\TaskMode;
+use App\Enums\ThreadStatus;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationMemoryVersion;
@@ -19,6 +21,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationAttention;
 use App\Services\Automations\AutomationMergeRate;
 use App\Services\Automations\AutomationOwnership;
+use App\Services\Automations\AutomationPrBudget;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -262,4 +265,15 @@ it('refuses to start a draft in a repository the card left, or one that turned p
     $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $elsewhere]))->assertSessionHasErrors('draft');
 
     expect($elsewhere->fresh()->state)->toBe(AutomationDraftState::Waiting)->and(Thread::query()->where('automation_key', 'api-1')->exists())->toBeFalse();
+});
+
+it('counts the private fix threads of other people against the budget, whoever is signed in', function () {
+    $owner = User::factory()->create();
+    $private = Thread::factory()->private($owner)->create(['repo' => 'acme/app', 'started_by_run_id' => $this->run->id, 'status' => ThreadStatus::Open]);
+    YakTask::factory()->create(['thread_id' => $private->id, 'mode' => TaskMode::Fix]);
+    ThreadRepository::query()->where('thread_id', $private->id)->update(['pull_request_url' => null]);
+
+    $this->actingAs($this->person);
+
+    expect(app(AutomationPrBudget::class)->used('acme/app'))->toBe(1);
 });
