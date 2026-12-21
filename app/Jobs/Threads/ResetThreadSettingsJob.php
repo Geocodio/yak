@@ -17,6 +17,7 @@ use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTasks;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -62,7 +63,7 @@ class ResetThreadSettingsJob extends ThreadActionJob
         $file = $baseline->defaultBranchFile($thread);
 
         try {
-            $branchChangesFile = $baseline->branchChangesFile($thread, $file['content']);
+            $branchChangesFile = $baseline->branchChangesFile($thread, $file);
         } catch (Throwable) {
             // Unknown is not "not pushed": nothing changes and the thread stays stopped.
             throw new ThreadActionRefused('settings_branch_unknown', 'Couldn’t check the branch on GitHub. Nothing was changed.', [], 503);
@@ -76,7 +77,9 @@ class ResetThreadSettingsJob extends ThreadActionJob
         }
 
         if ($thread->sandbox_container !== null) {
-            $this->restoreFiles($thread, array_values($threads->map(fn (Thread $member): string => $member->claude_config_dir)->all()), $file['content']);
+            // Waking the sandbox can take long: the run counts as silent from here.
+            $run->heartbeat(self::STEP_RESTORE);
+            $this->restoreFiles($thread, $threads, $file['content']);
         }
 
         $baseline->store($thread, $file);
@@ -112,9 +115,9 @@ class ResetThreadSettingsJob extends ThreadActionJob
     }
 
     /**
-     * @param  list<string>  $configDirectories
+     * @param  Collection<int, Thread>  $threads  every thread in the owner's sandbox
      */
-    private function restoreFiles(Thread $owner, array $configDirectories, ?string $content): void
+    private function restoreFiles(Thread $owner, Collection $threads, ?string $content): void
     {
         $wake = app(ThreadSandbox::class)->ensureAwake($owner);
 
@@ -122,10 +125,18 @@ class ResetThreadSettingsJob extends ThreadActionJob
             throw new ThreadActionRefused('settings_sandbox_asleep', 'The sandbox is starting. Try again in a moment.', [], 409);
         }
 
+        // A runner that is still up would report the files put back as one more change, after the stop is cleared.
+        foreach ($threads as $member) {
+            if ($member->runner_state !== RunnerState::None) {
+                rescue(fn () => app(ThreadCommands::class)->kill($member));
+            }
+        }
+
         $directory = ThreadCommands::WORKING_DIRECTORY . '/.claude';
-        $configFiles = array_values(array_unique(array_map(fn (string $directory): string => rtrim($directory, '/') . '/settings.json', $configDirectories)));
-        // Yak writes no user settings file, so any copy goes; the local file is never committed, so it goes too.
-        $script = 'set -e; mkdir -p "$1"; if [ "$2" = write ]; then cat > "$1/settings.json"; else rm -f "$1/settings.json"; fi; rm -f "$1/settings.local.json"; shift 2; for f in "$@"; do rm -f "$f"; done';
+        $configFiles = array_values(array_unique($threads->map(fn (Thread $member): string => rtrim($member->claude_config_dir, '/') . '/settings.json')->all()));
+        // Yak writes no user settings file, so any copy goes; the local file is never committed, so it goes too. The
+        // managed settings belong to root.
+        $script = 'set -e; mkdir -p "$1"; if [ "$2" = write ]; then cat > "$1/settings.json"; else rm -f "$1/settings.json"; fi; rm -f "$1/settings.local.json"; shift 2; for f in "$@"; do rm -f "$f"; done; sudo -n rm -rf ' . implode(' ', SettingsBaseline::MANAGED_FILES);
         $result = app(SandboxManager::class)->exec($owner, ['sh', '-c', $script, 'sh', $directory, $content === null ? 'remove' : 'write', ...$configFiles], $content, timeout: 30);
 
         if ($result->failed()) {

@@ -1,8 +1,13 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\StepHoldAnswer;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Threads\ThreadSettingsResetController;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\InspectSettingsStopJob;
+use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Jobs\Threads\ResetThreadSettingsJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -17,7 +22,10 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\SettingsStopInspector;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -33,16 +41,22 @@ beforeEach(function () {
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'write');
 });
 
-function settingsResetGitHub(?string $default, ?string $branch): void
+function settingsResetGitHub(?string $default, ?string $branch, ?string $mergeBase = null): void
 {
+    $mergeBase ??= $default;
     configureFakeGitHubApp();
     Http::fake([
         ...gitHubTokenFake(),
         'api.github.com/repos/acme/storefront/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
         'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => Http::response(['commit' => ['sha' => str_repeat('b', 40)]]),
         'api.github.com/repos/acme/storefront/commits*' => Http::response([['sha' => str_repeat('c', 40), 'commit' => ['message' => 'Allow curl in CI', 'author' => ['name' => 'Yak', 'date' => '2026-12-21T09:40:00Z']]]]),
-        'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($default, $branch) {
-            $content = str_contains($request->url(), str_repeat('a', 40)) ? $default : $branch;
+        'api.github.com/repos/acme/storefront/compare/*' => Http::response(['status' => 'diverged', 'merge_base_commit' => ['sha' => str_repeat('d', 40)]]),
+        'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($default, $branch, $mergeBase) {
+            $content = match (true) {
+                str_contains($request->url(), str_repeat('a', 40)) => $default,
+                str_contains($request->url(), str_repeat('d', 40)) => $mergeBase,
+                default => $branch,
+            };
 
             return $content === null ? Http::response(['message' => 'Not Found'], 404) : Http::response($content);
         },
@@ -242,4 +256,99 @@ it('changes nothing when the person may no longer answer by the time the job run
     expect($run->refresh()->status)->toBe('failed')
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
+});
+
+it('resets a thread whose branch is only behind the default branch, also with main merged into the checkout', function (string $checkout, string $variant) {
+    settingsResetGitHub('{"env":{"A":"new"}}', '{"env":{"A":"old"}}', '{"env":{"A":"old"}}');
+    $this->thread->forceFill(['settings_baseline' => ['project' => hash('sha256', '{"env":{"A":"old"}}')], 'settings_stop' => [...$this->thread->settings_stop, 'content' => $checkout]])->save();
+    (new InspectSettingsStopJob($this->thread->id))->handle(app(SettingsStopInspector::class));
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.variant', $variant)->where('settingsStop.canReset', true));
+
+    expect(runSettingsReset($this->thread, $this->dana)->status)->toBe('done')
+        ->and(collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['stdin'])->toBe('{"env":{"A":"new"}}')
+        ->and($this->thread->fresh()->settings_changed_at)->toBeNull();
+})->with([
+    'behind' => ['{"env":{"A":"claude"}}', 'self'],
+    'main merged into the checkout' => ['{"env":{"A":"new"}}', 'main'],
+]);
+
+it('refuses a branch that is behind and also commits a change', function () {
+    settingsResetGitHub('{"env":{"A":"new"}}', '{"env":{"A":"branch"}}', '{"env":{"A":"old"}}');
+
+    expect(runSettingsReset($this->thread, $this->dana)->message)->toBe('This branch changes .claude/settings.json. Merge or drop that change first.')
+        ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
+});
+
+it('changes nothing when GitHub does not name where the branch started', function () {
+    configureFakeGitHubApp();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/storefront/branches/*' => fn ($request) => Http::response(['commit' => ['sha' => str_repeat(str_ends_with($request->url(), '/main') ? 'a' : 'b', 40)]]),
+        'api.github.com/repos/acme/storefront/compare/*' => Http::response(['message' => 'Server Error'], 500),
+        'api.github.com/repos/acme/storefront/contents/*' => fn ($request) => Http::response(str_contains($request->url(), str_repeat('a', 40)) ? '{}' : '{"env":{}}'),
+    ]);
+
+    expect(runSettingsReset($this->thread, $this->dana)->message)->toBe('Couldn’t check the branch on GitHub. Nothing was changed.')
+        ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
+});
+
+it('removes the managed settings as root', function () {
+    settingsResetGitHub('{}', '{}');
+
+    runSettingsReset($this->thread, $this->dana);
+
+    expect(collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['command'][2])->toContain('sudo -n rm -rf /etc/claude-code/managed-settings.json /etc/claude-code/managed-settings.d');
+});
+
+it('counts a reset that wakes a sandbox as working for as long as its job may run', function () {
+    $run = ActionRuns::start($this->thread, ThreadSettingsResetController::KIND, $this->dana);
+
+    $this->travel(5)->minutes();
+    expect($run->refresh()->isStale())->toBeFalse();
+    $this->travel(6)->minutes();
+    expect($run->isStale())->toBeTrue();
+});
+
+it('reads who may answer a stop without a held step, and then offers the reset', function () {
+    Queue::fake();
+    Cache::flush();
+    configureFakeGitHubApp();
+    Http::preventStrayRequests();
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.canReset', false)->where('settingsStop.isCheckingAccess', true)->where('settingsStop.answerers', []));
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'write');
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.canReset', true)->where('settingsStop.isCheckingAccess', false));
+});
+
+it('lets the people of a private thread reset where none of them can write', function () {
+    Queue::fake();
+    Cache::flush();
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    // A step answered while its rule was still open says nothing about who may reset now.
+    StepHold::factory()->create(['thread_id' => $this->thread->id, 'answer' => StepHoldAnswer::DontAllow, 'answered_at' => now(), 'answerable_by' => HoldAnswerers::PENDING]);
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.isCheckingAccess', true));
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $this->thread->id);
+
+    $access = Mockery::mock(GitHubWriteAccess::class);
+    $access->shouldReceive('refresh')->andReturnUsing(fn (Repository $repository, User $person) => RemoteRead::put(GitHubWriteAccess::readKey($repository, $person), 'read'));
+    (new RefreshHoldAnswerersJob($this->thread->id))->handle($access);
+
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.canReset', true));
+    $this->post(route('threads.settings.reset', $this->thread))->assertRedirect();
+    Queue::assertPushed(ResetThreadSettingsJob::class);
+});
+
+it('keeps the access of stopped threads fresh on the schedule', function () {
+    Queue::fake();
+    Thread::factory()->create(['repo' => 'acme/storefront', 'owner_user_id' => $this->dana->id]);
+
+    RefreshHoldAnswerersJob::dispatchForOpenHolds();
+
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, 1);
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $this->thread->id);
 });

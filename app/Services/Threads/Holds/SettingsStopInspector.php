@@ -63,7 +63,7 @@ class SettingsStopInspector
             ]];
         }
 
-        if ($owner->branch !== null && $this->baseline->branchChangesFile($owner, $main['content'])) {
+        if ($owner->branch !== null && $this->baseline->branchChangesFile($owner, $main)) {
             $commit = $this->github->latestCommitForPath($installationId, $slug, SettingsBaseline::PROJECT_FILE, $owner->branch);
 
             return [...$self, 'variant' => 'branch', 'changedInCommit' => $commit === null ? null : [

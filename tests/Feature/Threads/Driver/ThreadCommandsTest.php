@@ -222,6 +222,8 @@ it('sends the settings baseline Yak knows from outside the sandbox, and reads no
         "{$thread->claude_config_dir}/settings.json" => 'absent',
         '/workspace/.claude/settings.json' => str_repeat('a', 64),
         '/workspace/.claude/settings.local.json' => 'absent',
+        '/etc/claude-code/managed-settings.json' => 'absent',
+        '/etc/claude-code/managed-settings.d' => 'absent',
     ])
         ->and($command['start']['settingsChanged'])->toBeFalse()
         ->and($execs->all())->toBe([SandboxAddress::COMMAND]);

@@ -5,7 +5,9 @@ namespace App\Services\Threads\Holds;
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Services\Threads\ThreadCommands;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -19,6 +21,12 @@ class SettingsBaseline
     public const ABSENT = 'absent';
 
     public const PROJECT_FILE = '.claude/settings.json';
+
+    /** Claude Code's managed settings, which rank above every other settings file. No sandbox has them. */
+    public const MANAGED_FILES = ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d'];
+
+    /** What the runner says of a checkout that differs before the session ran: nobody changed the file in this session. */
+    private const DIFFERS_AT_START = 'differs from the default branch';
 
     public function __construct(private readonly AppService $github) {}
 
@@ -112,7 +120,7 @@ class SettingsBaseline
      * Why nobody may accept what the settings check saw, from the content alone, or null when a person may. The page, the
      * request and the job all ask here.
      *
-     * @return 'too_large'|'other_file'|'unreadable'|'turns_auto_mode_off'|'baseline_unknown'|null
+     * @return 'put_back'|'too_large'|'other_file'|'unreadable'|'turns_auto_mode_off'|'turns_hooks_off'|'baseline_unknown'|null
      */
     public static function acceptBlockedReason(Thread $owner): ?string
     {
@@ -120,22 +128,42 @@ class SettingsBaseline
 
         return match (true) {
             $stop === null => null,
+            self::isPutBack($owner) => 'put_back',
             $stop['isTooLarge'] => 'too_large',
             ! self::isProjectFile($stop['file']) => 'other_file',
             self::stopHash($stop) === null, self::parse($stop['content']) === null => 'unreadable',
             self::turnsAutoModeOff($stop['content']) => 'turns_auto_mode_off',
+            self::turnsHooksOff($stop['content']) => 'turns_hooks_off',
             ! self::knowsComparedContent($owner) => 'baseline_unknown',
             self::parse(self::comparedContent($owner)) === null => 'unreadable',
             default => null,
         };
     }
 
+    /**
+     * Whether the stopped file was already back when the settings check read it. Claude may still use the changed version,
+     * and nobody knows what it held.
+     */
+    private static function isPutBack(Thread $owner): bool
+    {
+        $stop = $owner->settings_stop;
+
+        return match (true) {
+            $stop === null => false,
+            $stop['file'] === null => true,
+            self::isProjectFile($stop['file']) => self::stopHash($stop) !== null && self::stopHash($stop) === ($owner->settings_accepted['project'] ?? $owner->settings_baseline['project'] ?? null),
+            default => $stop['isAbsent'],
+        };
+    }
+
     public static function acceptBlockedMessage(string $reason): string
     {
         return match ($reason) {
+            'put_back' => 'The file was changed and put back, so there is nothing to accept.',
             'too_large' => 'The changed file is too large to show, so it cannot be accepted.',
             'other_file' => 'Only a change to .claude/settings.json can be accepted.',
             'turns_auto_mode_off' => 'This change turns auto mode off, so it cannot be accepted.',
+            'turns_hooks_off' => 'This change turns hooks off, so it cannot be accepted.',
             'baseline_unknown' => 'Yak cannot show what changed, so it cannot be accepted.',
             default => 'The settings file cannot be read, so the change cannot be accepted.',
         };
@@ -172,6 +200,12 @@ class SettingsBaseline
 
         return array_key_exists('disableAutoMode', $settings) || array_key_exists('disableAutoMode', $permissions)
             || (array_key_exists('defaultMode', $permissions) && $permissions['defaultMode'] !== 'auto');
+    }
+
+    /** Whether a settings file's content turns hooks off, and with them the settings checks of the runner. */
+    private static function turnsHooksOff(?string $content): bool
+    {
+        return (self::parse($content)['disableAllHooks'] ?? false) !== false;
     }
 
     /**
@@ -275,12 +309,40 @@ class SettingsBaseline
             'isAbsent' => ($line['isAbsent'] ?? false) === true,
             'isTooLarge' => ($line['isTooLarge'] ?? false) === true,
             'toolUseId' => is_string($line['toolUseId'] ?? null) ? $line['toolUseId'] : null,
+            'stepLabel' => self::stepLabel($thread, $line['toolUseId'] ?? null),
+            'isChangedInSession' => ($line['setting'] ?? null) !== self::DIFFERS_AT_START,
             'threadId' => $thread->id,
             'at' => now()->toIso8601String(),
             'inspection' => null,
         ]])->save();
 
         return true;
+    }
+
+    /** The step as a card in another thread names it, such as “Edit .claude/settings.json”, or null when its call is not stored. */
+    private static function stepLabel(Thread $thread, mixed $toolUseId): ?string
+    {
+        if (! is_string($toolUseId)) {
+            return null;
+        }
+
+        $events = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'entry')->where('payload', 'like', "%{$toolUseId}%")->latest('sequence')->limit(5)->get();
+        $step = $events->flatMap(fn (ThreadEvent $event): array => (array) ($event->payload['blocks'] ?? []))
+            ->first(fn (mixed $block): bool => is_array($block) && ($block['type'] ?? null) === 'tool_use' && ($block['id'] ?? null) === $toolUseId);
+
+        if ($step === null) {
+            return null;
+        }
+
+        $name = (string) ($step['name'] ?? '');
+        $subject = $step['input'][match ($name) {
+            'Bash' => 'command',
+            'Grep', 'Glob' => 'pattern',
+            'WebFetch' => 'url',
+            default => 'file_path',
+        }] ?? null;
+
+        return Str::limit(trim($name . ' ' . (is_string($subject) ? str_replace(ThreadCommands::WORKING_DIRECTORY . '/', '', $subject) : '')), 79, '…');
     }
 
     /**
@@ -311,10 +373,13 @@ class SettingsBaseline
     }
 
     /**
-     * Whether the thread's branch, as pushed to GitHub, commits a project settings file other than the default branch's.
+     * Whether the thread's branch, as pushed to GitHub, commits a change to the project settings file: its file is neither
+     * the default branch's of now nor the one the branch started from, so a branch that is only behind changes nothing.
      * A branch GitHub does not have (404) commits nothing of its own. Any other answer, an error or a timeout throws.
+     *
+     * @param  array{commit: string|null, content: string|null}  $default  the default branch's file, from {@see defaultBranchFile()}
      */
-    public function branchChangesFile(Thread $thread, ?string $defaultContent): bool
+    public function branchChangesFile(Thread $thread, array $default): bool
     {
         $repository = $thread->hasRepository() ? Repository::query()->where('slug', $thread->repo)->first() : null;
 
@@ -326,14 +391,32 @@ class SettingsBaseline
         $slug = (string) $repository->github_full_name;
         $commit = $this->github->getBranchHeadShaOrFail($installationId, $slug, $thread->branch);
 
-        return $commit !== null && $this->github->getFileContents($installationId, $slug, self::PROJECT_FILE, $commit) !== $defaultContent;
+        if ($commit === null) {
+            return false;
+        }
+
+        $content = $this->github->getFileContents($installationId, $slug, self::PROJECT_FILE, $commit);
+
+        if ($content === $default['content']) {
+            return false;
+        }
+
+        $mergeBase = $this->github->compareCommits($installationId, $slug, (string) $default['commit'], $commit)['merge_base_sha'];
+
+        if ($mergeBase === '') {
+            throw new RuntimeException("GitHub gave no merge base for {$slug}@{$thread->branch}.");
+        }
+
+        return $content !== $this->github->getFileContents($installationId, $slug, self::PROJECT_FILE, $mergeBase);
     }
 
     /**
-     * The hash of each settings file the session reads, by path, or null while the owner has no baseline yet.
+     * The hash of each settings file the session reads, by path, or null while the owner has no baseline yet. A thread in
+     * its parent's sandbox works on a commit of the parent, which holds the default branch's file or, once committed, the
+     * change accepted on the parent, so either counts.
      *
      * @param  list<string>  $settingSources
-     * @return array<string, string>|null
+     * @return array<string, string|list<string>>|null
      */
     public static function forStart(Thread $thread, string $workingDirectory, array $settingSources): ?array
     {
@@ -344,12 +427,17 @@ class SettingsBaseline
             return null;
         }
 
+        if ($owner->id !== $thread->id && $owner->settings_accepted !== null && isset($owner->settings_baseline['project'])) {
+            $project = [$owner->settings_baseline['project'], $project];
+        }
+
         $directory = rtrim($workingDirectory, '/') . '/.claude';
 
         return array_filter([
             rtrim($thread->claude_config_dir, '/') . '/settings.json' => in_array('user', $settingSources, true) ? self::ABSENT : null,
             "{$directory}/settings.json" => in_array('project', $settingSources, true) ? $project : null,
             "{$directory}/settings.local.json" => in_array('local', $settingSources, true) ? self::ABSENT : null,
-        ], fn (?string $state): bool => $state !== null);
+            ...array_fill_keys(self::MANAGED_FILES, self::ABSENT),
+        ], fn (string|array|null $state): bool => $state !== null);
     }
 }

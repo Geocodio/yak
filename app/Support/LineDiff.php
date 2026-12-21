@@ -3,23 +3,26 @@
 namespace App\Support;
 
 /**
- * The lines one text removes and adds against another, in order, for a short diff a person reads at a glance. Lines
- * both texts share are left out. A long change of many lines on both sides falls back to all removed, then all added.
+ * The lines one text removes and adds against another, in order, with the two lines around each change and a gap where
+ * shared lines are left out: a short diff a person reads at a glance. A long change of many lines on both sides falls
+ * back to all removed, then all added.
  */
 final class LineDiff
 {
     /** Above this many cells the longest common subsequence costs too much memory, and the fallback is used. */
     private const int MAX_CELLS = 250_000;
 
+    private const int CONTEXT_LINES = 2;
+
     /**
-     * @return list<array{type: 'add'|'remove', text: string}>
+     * @return list<array{type: 'add'|'remove'|'context'|'gap', text: string}>
      */
     public static function changes(?string $from, ?string $to): array
     {
         $old = self::lines($from);
         $new = self::lines($to);
 
-        // Lines both ends share never show, so the table only covers the middle.
+        // Lines both ends share are context at most, so the table only covers the middle.
         $start = 0;
         while ($start < count($old) && $start < count($new) && $old[$start] === $new[$start]) {
             $start++;
@@ -32,11 +35,13 @@ final class LineDiff
             $endNew--;
         }
 
+        $before = self::marked(array_slice($old, 0, $start), 'context');
+        $after = self::marked(array_slice($old, $endOld), 'context');
         $old = array_slice($old, $start, $endOld - $start);
         $new = array_slice($new, $start, $endNew - $start);
 
         if (count($old) * count($new) > self::MAX_CELLS) {
-            return [...self::marked($old, 'remove'), ...self::marked($new, 'add')];
+            return self::nearChanges([...$before, ...self::marked($old, 'remove'), ...self::marked($new, 'add'), ...$after]);
         }
 
         $rows = count($old);
@@ -55,7 +60,7 @@ final class LineDiff
 
         while ($row < $rows || $column < $columns) {
             if ($row < $rows && $column < $columns && $old[$row] === $new[$column]) {
-                $row++;
+                $changes[] = ['type' => 'context', 'text' => $old[$row++]];
                 $column++;
             } elseif ($row < $rows && ($column === $columns || $lengths[$row + 1][$column] >= $lengths[$row][$column + 1])) {
                 $changes[] = ['type' => 'remove', 'text' => $old[$row++]];
@@ -64,7 +69,34 @@ final class LineDiff
             }
         }
 
-        return $changes;
+        return self::nearChanges([...$before, ...$changes, ...$after]);
+    }
+
+    /**
+     * Drops the shared lines further than two lines from a change, with a gap between the parts that stay.
+     *
+     * @param  list<array{type: 'add'|'remove'|'context'|'gap', text: string}>  $lines
+     * @return list<array{type: 'add'|'remove'|'context'|'gap', text: string}>
+     */
+    private static function nearChanges(array $lines): array
+    {
+        $kept = [];
+
+        foreach ($lines as $index => $line) {
+            if ($line['type'] !== 'context') {
+                foreach (range(max(0, $index - self::CONTEXT_LINES), min(count($lines) - 1, $index + self::CONTEXT_LINES)) as $near) {
+                    $kept[$near] = true;
+                }
+            }
+        }
+
+        ksort($kept);
+        $indexes = array_keys($kept);
+
+        return array_merge(...array_map(fn (int $index, int $position): array => [
+            ...self::marked($position > 0 && $index > $indexes[$position - 1] + 1 ? [''] : [], 'gap'),
+            $lines[$index],
+        ], $indexes, array_keys($indexes)));
     }
 
     /**
@@ -77,8 +109,8 @@ final class LineDiff
 
     /**
      * @param  list<string>  $lines
-     * @param  'add'|'remove'  $type
-     * @return list<array{type: 'add'|'remove', text: string}>
+     * @param  'add'|'remove'|'context'|'gap'  $type
+     * @return list<array{type: 'add'|'remove'|'context'|'gap', text: string}>
      */
     private static function marked(array $lines, string $type): array
     {

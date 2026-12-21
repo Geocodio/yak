@@ -58,7 +58,7 @@ class AcceptThreadSettingsJob extends ThreadActionJob
         $baseline = app(SettingsBaseline::class);
 
         try {
-            $branchChangesFile = $baseline->branchChangesFile($thread, $baseline->defaultBranchFile($thread)['content']);
+            $branchChangesFile = $baseline->branchChangesFile($thread, $baseline->defaultBranchFile($thread));
         } catch (Throwable) {
             throw new ThreadActionRefused('settings_branch_unknown', 'Couldn’t check the branch on GitHub. Nothing was changed.', [], 503);
         }

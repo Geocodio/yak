@@ -5,6 +5,7 @@ use App\Enums\ThreadKind;
 use App\Http\Controllers\Threads\ThreadSettingsAcceptController;
 use App\Jobs\Threads\AcceptThreadSettingsJob;
 use App\Jobs\Threads\InspectSettingsStopJob;
+use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -48,7 +49,7 @@ beforeEach(function () {
 });
 
 /** GitHub with the default branch's file and, for the thread's branch, its own file or none (404). */
-function settingsAcceptGitHub(?string $main = MAIN_SETTINGS, ?string $branch = null, int $branchStatus = 200, string $pullRequestTitle = 'Allow CI tools'): void
+function settingsAcceptGitHub(?string $main = MAIN_SETTINGS, ?string $branch = null, int $branchStatus = 200, string $pullRequestTitle = 'Allow CI tools', ?string $mergeBase = MAIN_SETTINGS): void
 {
     configureFakeGitHubApp();
     Http::fake([
@@ -57,8 +58,13 @@ function settingsAcceptGitHub(?string $main = MAIN_SETTINGS, ?string $branch = n
         'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => $branch === null && $branchStatus === 200 ? Http::response(['message' => 'Branch not found'], 404) : Http::response(['commit' => ['sha' => str_repeat('b', 40)]], $branchStatus),
         'api.github.com/repos/acme/storefront/commits/*/pulls' => Http::response([['number' => 412, 'title' => $pullRequestTitle, 'html_url' => 'https://github.com/acme/storefront/pull/412', 'merged_at' => '2026-12-21T10:02:00Z']]),
         'api.github.com/repos/acme/storefront/commits*' => Http::response([['sha' => str_repeat('c', 40), 'commit' => ['message' => "Allow curl in CI\n\nDetails", 'author' => ['name' => 'Dana', 'date' => '2026-12-21T09:40:00Z']]]]),
-        'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($main, $branch) {
-            $content = str_contains($request->url(), str_repeat('a', 40)) ? $main : $branch;
+        'api.github.com/repos/acme/storefront/compare/*' => Http::response(['status' => 'diverged', 'merge_base_commit' => ['sha' => str_repeat('d', 40)]]),
+        'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($main, $branch, $mergeBase) {
+            $content = match (true) {
+                str_contains($request->url(), str_repeat('a', 40)) => $main,
+                str_contains($request->url(), str_repeat('d', 40)) => $mergeBase,
+                default => $branch,
+            };
 
             return $content === null ? Http::response(['message' => 'Not Found'], 404) : Http::response($content);
         },
@@ -89,7 +95,7 @@ it('shows the change, the step and who may answer on the stop card', function ()
     $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
         ->where('settingsStop.variant', 'self')
         ->where('settingsStop.file', '.claude/settings.json')
-        ->where('settingsStop.changedByStep', ['toolUseId' => 'toolu_settings', 'isInOtherThread' => true])
+        ->where('settingsStop.changedByStep', ['toolUseId' => 'toolu_settings', 'isInOtherThread' => true, 'label' => null])
         ->where('settingsStop.diff', [['type' => 'remove', 'text' => MAIN_SETTINGS], ['type' => 'add', 'text' => CURL_SETTINGS]])
         ->where('settingsStop.addedAllowRules', ['Bash(curl:*)'])
         ->where('settingsStop.changesMoreThanAllowRules', false)
@@ -122,6 +128,9 @@ it('refuses to accept a change that turns auto mode off or is too large or unrea
     'two byte order marks' => [['content' => "\u{FEFF}\u{FEFF}" . CURL_SETTINGS], 'unreadable'],
     'content nobody could read' => [['content' => null], 'unreadable'],
     'too large' => [['content' => null, 'isTooLarge' => true], 'too_large'],
+    'hooks off' => [['content' => '{"disableAllHooks":true}'], 'turns_hooks_off'],
+    'put back' => [['content' => MAIN_SETTINGS], 'put_back'],
+    'managed settings' => [['file' => '/etc/claude-code/managed-settings.json', 'content' => '{}'], 'other_file'],
     'another file' => [['file' => '/workspace/.claude/settings.local.json'], 'other_file'],
 ]);
 
@@ -285,3 +294,54 @@ it('shows no diff and takes no acceptance while the baseline content is missing 
 
     Queue::assertNothingPushed();
 })->with(['missing' => [null], 'other content' => [CURL_SETTINGS]]);
+
+it('accepts on a branch that is only behind the default branch, and not on one that also commits a change', function (string $branch, string $status) {
+    settingsAcceptGitHub(main: '{"env":{"A":"new"}}', branch: $branch);
+
+    expect(runSettingsAccept($this->thread, $this->dana)->status)->toBe($status)
+        ->and($this->thread->fresh()->settings_changed_at === null)->toBe($status === 'done');
+})->with([
+    'only behind' => [MAIN_SETTINGS, 'done'],
+    'behind and changed' => ['{"permissions":{}}', 'failed'],
+]);
+
+it('takes no acceptance of main merged into the checkout of a branch that is behind, and offers the reset', function () {
+    settingsAcceptGitHub(main: CURL_SETTINGS, branch: MAIN_SETTINGS);
+    (new InspectSettingsStopJob($this->thread->id))->handle(app(SettingsStopInspector::class));
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.variant', 'main')->where('settingsStop.canAccept', false)->where('settingsStop.canReset', true));
+});
+
+it('says nobody changed the file when the checkout differed at the start', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+    $thread->forceFill(['repo' => $this->repository->slug])->save();
+    $line = ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'differs from the default branch', 'blocked' => true, 'settingsChanged' => true, 'content' => CURL_SETTINGS, 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => null];
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, $line));
+
+    expect($thread->fresh()->settings_stop['isChangedInSession'])->toBeFalse();
+    Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $thread->id);
+});
+
+it('names the step of a sub-thread in the same sandbox on the card of its parent', function () {
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/storefront', 'sandbox_container' => 'yak-thread-1']);
+    ThreadEvent::query()->create(['thread_id' => $child->id, 'sequence' => 1, 'type' => 'entry', 'payload' => ['role' => 'assistant', 'blocks' => [['type' => 'tool_use', 'id' => 'toolu_edit', 'name' => 'Edit', 'input' => ['file_path' => '/workspace/.claude/settings.json']]]], 'created_at' => now()]);
+    $this->thread->forceFill(['settings_stop' => null])->save();
+
+    SettingsBaseline::recordStop($child->refresh(), ['file' => '/workspace/.claude/settings.json', 'content' => CURL_SETTINGS, 'toolUseId' => 'toolu_edit', 'setting' => 'changed during the session']);
+
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('settingsStop.changedByStep', ['toolUseId' => 'toolu_edit', 'isInOtherThread' => true, 'label' => 'Edit .claude/settings.json']));
+});
+
+it('starts a sub-thread in the sandbox of a parent with an accepted change on either file', function () {
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/storefront', 'sandbox_container' => 'yak-thread-1']);
+    $this->thread->forceFill(['settings_accepted' => ['project' => hash('sha256', CURL_SETTINGS), 'content' => CURL_SETTINGS]])->save();
+    $sources = ['user', 'project', 'local'];
+
+    expect(SettingsBaseline::forStart($child->refresh(), '/workspace/child', $sources)['/workspace/child/.claude/settings.json'])->toBe([hash('sha256', MAIN_SETTINGS), hash('sha256', CURL_SETTINGS)])
+        ->and(SettingsBaseline::forStart($this->thread->refresh(), '/workspace', $sources)['/workspace/.claude/settings.json'])->toBe(hash('sha256', CURL_SETTINGS))
+        ->and(SettingsBaseline::forStart($child, '/workspace/child', ['user']))->toMatchArray(['/etc/claude-code/managed-settings.json' => 'absent', '/etc/claude-code/managed-settings.d' => 'absent']);
+});
