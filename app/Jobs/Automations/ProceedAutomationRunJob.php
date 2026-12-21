@@ -98,6 +98,10 @@ class ProceedAutomationRunJob implements ShouldQueue
                 AutomationEvents::countDropped($run->automation_id, AutomationEventDrain::eventCount($run->payload));
             }
 
+            if ($refusal !== '') {
+                $runner->endIncidentOfSkippedCheck($run->automation, $run);
+            }
+
             return;
         }
 

@@ -82,6 +82,16 @@ it('skips the run when the card changed or was switched off before the job', fun
     'switched off' => [['is_active' => false, 'is_draft' => false], 'It was switched off before the run went on.'],
 ]);
 
+it('lets a check fire again when its queued run is refused before the steps', function (): void {
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'reason' => AutomationRunReason::Check, 'state' => AutomationRunState::Waiting, 'acts_for_user_id' => $this->person->id]);
+    $this->automation->forceFill(['current_version_id' => 999999, 'check_state' => ['inIncident' => true]])->save();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Skipped)
+        ->and($this->automation->fresh()->check_state['inIncident'])->toBeFalse();
+});
+
 it('goes on with a try of an automation that is off, as a person may try it before turning it on', function (): void {
     $gate = Mockery::mock(AutomationStepGate::class);
     $gate->shouldReceive('run')->once()->andReturn(new StepGateResult(true, 'Two jobs got slower.', ''));

@@ -208,10 +208,10 @@ class AutomationRunner
 
     /**
      * A check run whose steps skipped it told nobody, so the next reading over the rule is still the news. The check
-     * does this itself for steps that ran in its own call; steps that ran in a queued job end here. With several
+     * does this itself for steps that ran in its own call; steps that ran in a queued job, or a queued run refused before them, end here. With several
      * repositories, the last run to settle decides, and only when none of the others went on.
      */
-    private function endIncidentOfSkippedCheck(Automation $automation, AutomationRun $run): void
+    public function endIncidentOfSkippedCheck(Automation $automation, AutomationRun $run): void
     {
         if ($run->reason !== AutomationRunReason::Check) {
             return;
