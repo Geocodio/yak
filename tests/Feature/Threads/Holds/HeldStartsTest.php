@@ -26,6 +26,7 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -182,4 +183,29 @@ it('restores a parked job only as a class that can be parked', function () {
     expect($parked->heldJob())->toBeInstanceOf(RunYakJob::class)
         ->and($parked->heldJob()->task->is($task))->toBeTrue()
         ->and($other->heldJob())->toBeNull();
+});
+
+it('keeps a parked start whose dispatch fails, for the next try', function () {
+    Exceptions::fake();
+    [$thread] = threadWithTask();
+    $parked = app(ThreadTurns::class)->queueHeldStart($thread, new StartRepositoryTurnJob(1, 'Rename the field.'), 'Comment on acme/web#12');
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('Redis is down'));
+
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Redis is down');
+    expect(PendingSteeringMessage::query()->whereKey($parked->id)->exists())->toBeTrue();
+});
+
+it('claims the task again when a parked start runs', function () {
+    [$thread] = threadWithTask();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Pending]);
+    $job = new RunYakJob($task);
+    expect($job->claimTask())->toBeTrue();
+    $task->update(['status' => TaskStatus::Pending]);
+
+    $restored = app(ThreadTurns::class)->queueHeldStart($thread, $job, 'Work')->refresh()->heldJob();
+
+    expect($restored->claimTask())->toBeTrue()
+        ->and($task->refresh()->status)->toBe(TaskStatus::Running);
 });

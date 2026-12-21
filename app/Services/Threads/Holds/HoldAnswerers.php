@@ -8,7 +8,6 @@ use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
-use App\Models\ThreadAllowance;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
@@ -89,15 +88,7 @@ class HoldAnswerers
             return true;
         }
 
-        DB::transaction(function () use ($thread, $messageUuid): void {
-            $boundIds = StepHold::query()->where('thread_id', $thread->id)->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->pluck('id')->all();
-
-            if ($boundIds !== []) {
-                ThreadAllowance::query()->whereIn('step_hold_id', $boundIds)->delete();
-            }
-
-            app(StepHolds::class)->reopenBoundTo($thread->id, $messageUuid);
-        });
+        DB::transaction(fn () => app(StepHolds::class)->reopenBoundTo($thread->id, $messageUuid));
 
         return false;
     }

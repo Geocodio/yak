@@ -261,6 +261,14 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Whether the message tells Claude that a person took an allowance back.
+     */
+    public function takesAllowanceBack(): bool
+    {
+        return $this->intent === HoldAnswerers::NARROWING_INTENT;
+    }
+
+    /**
      * The jobs whose start a held step can park, and what their serialized form holds.
      */
     public const array HELD_JOB_CLASSES = [

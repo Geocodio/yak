@@ -6,6 +6,7 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadMessagesData;
+use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessages;
@@ -264,4 +266,46 @@ it('leaves the answer to a step held in any other turn an ordinary answer', func
     app(ThreadTurns::class)->start($task, 'Go on', $dana, null, intent: 'held_step', answerUuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     expect(ThreadTurnMessage::query()->where('uuid', '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01')->value('intent'))->toBe('held_step');
+});
+
+it('opens the step again for good when a turn would start from an answer whose author may no longer answer', function () {
+    [$thread, $task] = threadWithTask();
+    $dana = holdWriter($thread);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowSimilar, $dana, null, $uuid);
+    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $dana->id, 'step_hold_id' => $hold->id]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $dana), 'read');
+
+    expect(fn () => app(ThreadTurns::class)->startRequest($task, $answer->id))->toThrow(HeldStepWaits::class)
+        ->and($hold->refresh()->answer)->toBeNull()
+        ->and(PendingSteeringMessage::query()->whereKey($answer->id)->exists())->toBeFalse()
+        ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse();
+});
+
+it('takes the allowance back when the unsent answer that gave it is withdrawn', function () {
+    [$thread, $hold] = heldRunningThread();
+    $dana = holdWriter($thread);
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowSimilar, $dana, null, $uuid);
+    $answer = app(ThreadTurns::class)->steer($thread, 'For the rest of this thread you may push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'push', 'user_id' => $dana->id, 'step_hold_id' => $hold->id]);
+
+    app(QueuedMessages::class)->withdraw($thread->messagesRootTask(), $answer->id, $dana);
+
+    expect($hold->refresh()->answer)->toBeNull()
+        ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse();
+});
+
+it('lets nobody edit or remove the waiting message that takes an allowance back', function () {
+    [$thread] = heldRunningThread();
+    $dana = holdWriter($thread);
+    $message = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+    $root = $thread->messagesRootTask();
+
+    expect(fn () => app(QueuedMessages::class)->withdraw($root, $message->id, $dana))->toThrow(ThreadActionRefused::class)
+        ->and(fn () => app(QueuedMessages::class)->update($root, $dana, $message->id, null, 'You may push.'))->toThrow(ThreadActionRefused::class)
+        ->and(collect(ThreadQueuedMessagesData::for($thread, $dana))->firstWhere('id', $message->id))->canRemove->toBeFalse()->canEditText->toBeFalse()
+        ->and($message->refresh()->text)->toBe('You may no longer push.');
 });

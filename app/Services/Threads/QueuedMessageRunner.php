@@ -260,13 +260,16 @@ class QueuedMessageRunner
                     return;
                 }
 
+                $job = $row->heldJob();
+
+                if ($job === null) {
+                    report(new \RuntimeException("Held start {$row->id} cannot be restored."));
+                    $row->delete();
+
+                    return;
+                }
+
                 try {
-                    $job = $row->heldJob();
-
-                    if ($job === null) {
-                        throw new \RuntimeException("Held start {$row->id} cannot be restored.");
-                    }
-
                     // The lock of the run that parked the job can still be held, and a dispatch it absorbs would lose the row's work.
                     if ($job instanceof ShouldBeUnique) {
                         (new UniqueLock(Cache::driver()))->release($job);
@@ -275,6 +278,8 @@ class QueuedMessageRunner
                     dispatch($job);
                 } catch (Throwable $exception) {
                     report($exception);
+
+                    return;
                 }
 
                 $row->delete();

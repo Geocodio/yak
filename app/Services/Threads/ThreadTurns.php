@@ -200,7 +200,10 @@ class ThreadTurns
      */
     private function begin(YakTask $task, string $prompt, ?User $driver, TurnSpeaker $speaker, ?string $model, ?TaskRunKind $kind, ?string $shownText, ?string $intent, ?Closure $storeAttachments, ?string $sendKey, bool $answersQuestion, ?string $effort, ?array $answeredQuestions, ?int $requestId, ?array $noteSet = null, bool $queuesAdvance = false, ?string $answerUuid = null): TaskRun
     {
-        [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction(function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid): array {
+        /** @var array{0: Thread, 1: string, 2: int|null}|null $lostAnswer */
+        $lostAnswer = null;
+
+        $begin = function () use ($task, $prompt, $driver, $speaker, $model, $kind, $shownText, $intent, $storeAttachments, $sendKey, $answersQuestion, $effort, $answeredQuestions, $requestId, $noteSet, $answerUuid, &$lostAnswer): array {
             $thread = Thread::query()->lockForUpdate()->findOrFail($task->thread_id);
             app(ThreadOwnership::class)->assertYakMayRunTurns($thread);
 
@@ -245,6 +248,7 @@ class ThreadTurns
             $boundUuid = $request !== null ? $request->uuid : $answerUuid;
 
             if ($boundUuid !== null && StepHold::isBoundTo($boundUuid) && ! HoldAnswerers::keepsAnswer($thread, $boundUuid, $request !== null ? $request->author_user_id : $driver?->id)) {
+                $lostAnswer = [$thread, $boundUuid, $request !== null ? $request->author_user_id : $driver?->id];
                 $boundUuid = null;
             }
 
@@ -376,7 +380,18 @@ class ThreadTurns
             $blocked = self::isBlockedOnAccount($thread);
 
             return [$thread, $run, $account, $blocked];
-        });
+        };
+
+        try {
+            [$thread, $run, $account, $blocked] = ShortLockWait::threadTransaction($begin);
+        } catch (HeldStepWaits $waits) {
+            // The rollback closed the steps again that the lost answer opened, so they open here, for good.
+            if ($lostAnswer !== null) {
+                HoldAnswerers::keepsAnswer(...$lostAnswer);
+            }
+
+            throw $waits;
+        }
 
         if (! $blocked && $queuesAdvance) {
             PrepareThreadTurnJob::dispatch($run->id, ActionRuns::start($thread, PrepareThreadTurnJob::kindFor($run->id), $driver)->id);

@@ -149,13 +149,15 @@ class StepHolds
     }
 
     /**
-     * Opens again the steps a message answers that has not reached Claude.
+     * Opens again the steps a message answers that has not reached Claude. An answer Claude never got allowed nothing,
+     * so the allowance it gave goes too.
      */
     public function reopenBoundTo(int $threadId, string $messageUuid): void
     {
         $ids = StepHold::query()->where('thread_id', $threadId)->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->pluck('id')->all();
 
         if ($ids !== []) {
+            ThreadAllowance::query()->whereIn('step_hold_id', $ids)->delete();
             StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_message_uuid' => null]);
             $this->unbindMessages([$messageUuid]);
             $this->emit($threadId, true);

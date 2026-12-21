@@ -41,6 +41,8 @@ class QueuedMessages
 
     public const HOLD_ANSWER_SENTENCE = 'This answers a held step. Remove it and answer again.';
 
+    public const NARROWING_SENTENCE = 'This tells Claude what it may no longer do, so it cannot be changed or removed.';
+
     public const BUSY_SENTENCE = 'Yak is busy with this conversation. Try again in a few seconds.';
 
     public function __construct(private readonly SteeringDelivery $delivery) {}
@@ -68,6 +70,10 @@ class QueuedMessages
             // An answer to held steps is what the person approved: it is withdrawn and answered again, never edited.
             if ($pending->isHoldAnswer() && (($text !== null && $text !== $pending->text) || ($mode !== null && $mode !== $pending->mode))) {
                 throw new ThreadActionRefused('hold_answer', self::HOLD_ANSWER_SENTENCE, [], 409);
+            }
+
+            if ($pending->takesAllowanceBack() && $text !== null && $text !== $pending->text) {
+                throw new ThreadActionRefused('allowance_removed', self::NARROWING_SENTENCE, [], 409);
             }
 
             if ($pending->isWrittenInAPersonsName() && (($text !== null && $text !== $pending->text) || $mode === SteeringMode::Steer)) {
@@ -126,6 +132,11 @@ class QueuedMessages
 
             if ($pending->isStackReport()) {
                 throw new ThreadActionRefused('stack_report', self::STACK_REPORT_SENTENCE, [], 409);
+            }
+
+            // The list already shows the allowance as gone, and only this message tells Claude.
+            if ($pending->takesAllowanceBack()) {
+                throw new ThreadActionRefused('allowance_removed', self::NARROWING_SENTENCE, [], 409);
             }
 
             if ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {

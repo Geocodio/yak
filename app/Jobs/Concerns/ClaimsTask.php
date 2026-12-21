@@ -35,6 +35,12 @@ trait ClaimsTask
 
     private bool $taskClaimed = false;
 
+    /** A copy is a new dispatch of the job (one a held step parked, for example), so it claims the task itself. */
+    public function __clone(): void
+    {
+        $this->taskClaimed = false;
+    }
+
     /**
      * Public so `ClaimsTaskAtomically` can call it from outside the job.
      */
