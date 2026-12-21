@@ -707,7 +707,7 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 2
                         },
                         "at": null,
                         "reason": null,
@@ -750,7 +750,7 @@
                     "summaryHtml": "<p>Two things to fix.</p>\n",
                     "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "totalFindings": 4,
-                    "mustFix": 0,
+                    "mustFix": 2,
                     "findings": [],
                     "added": 0,
                     "withdrawn": 0,
@@ -766,7 +766,7 @@
                         "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
-                    "round": 1,
+                    "round": 2,
                     "confirmed": 0,
                     "isFollowUp": true,
                     "verdict": "Looks good",
@@ -963,7 +963,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:2",
@@ -997,7 +1009,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:3",
@@ -1031,7 +1055,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:4",
@@ -1074,7 +1110,19 @@
                                         "description": "Easier to read, harder to sort"
                                     }
                                 ]
-                            }
+                            },
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "thread:1",
@@ -1108,7 +1156,10 @@
                             "proof": null,
                             "rating": null,
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         }
                     ],
                     "rounds": [
@@ -1187,7 +1238,7 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 2
                         },
                         "at": null,
                         "reason": null,
@@ -1222,7 +1273,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a702bd137c5460875f225e8e430349ff",
+    "version": "f5280eb752be18e3ee3b48a70b1d37de",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1467,6 +1518,7 @@
                     "line": 26,
                     "startLine": null,
                     "bodyHtml": "<p><code>UsageCsv</code> loads every row into memory.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1496,6 +1548,7 @@
                     "line": 58,
                     "startLine": null,
                     "bodyHtml": "<p><code>PUT settings/exports</code> has no admin check.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1518,6 +1571,7 @@
                     "line": 81,
                     "startLine": null,
                     "bodyHtml": "<p>A failed export keeps the state <code>running</code>.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1540,6 +1594,7 @@
                     "line": 44,
                     "startLine": null,
                     "bodyHtml": "<p>Dates in the file have no time zone.</p>\n",
+                    "restHtml": "",
                     "placement": "body",
                     "evidence": null,
                     "proofRun": null,
@@ -1625,7 +1680,7 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 2
                         },
                         "at": null,
                         "reason": null,

@@ -149,6 +149,24 @@ export type ReviewTabItem = {
     request: { kind: 'fix' | 'revert' | 'option'; option: string | null; byName: string; canUndo: boolean } | null;
     /** What Yak decided by itself on this item, why, and what else it could have done. */
     choice: { label: string; reason: string; options: { label: string; description: string }[] } | null;
+    /** What Yak asks about the item; `threadId` is the thread to answer in when that is not this one. */
+    question: { text: string; threadId: string | null } | null;
+    /** What Yak did about the problem so far, oldest first. */
+    tries: ReviewTabTry[];
+    /** The items of earlier reviews that raised the same problem. */
+    earlierKeys: string[];
+};
+
+/** One time Yak worked on an item. Mirrors `ReviewTabTry`. */
+export type ReviewTabTry = {
+    round: number;
+    outcome: 'fixed' | 'failed' | 'not_pushed' | 'left';
+    /** What Yak changed, or why it changed nothing. */
+    what: string | null;
+    sha: string | null;
+    commitUrl: string | null;
+    /** What the next review said about the fix. */
+    review: string | null;
 };
 
 /** A review round or a deep review. Mirrors `ReviewTabRound`. */

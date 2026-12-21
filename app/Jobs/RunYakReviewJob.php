@@ -35,6 +35,7 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
+use App\Models\ReviewAddressItem;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -75,6 +76,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 {
@@ -670,6 +672,22 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * Keeps on Yak's last fix of a finding why this review did not accept it, for the person who reads what Yak tried.
+     */
+    private function keepReviewAnswer(ParsedPriorFinding $prior, ?PrReviewComment $comment): void
+    {
+        $findingId = $prior->commentId < 0 ? -$prior->commentId : ($comment === null ? null : PrReviewFinding::query()->where('pr_review_comment_id', $comment->id)->value('id'));
+
+        if ($findingId === null || trim($prior->replyBody) === '') {
+            return;
+        }
+
+        ReviewAddressItem::query()->where('pr_url', $this->task->pr_url)->where('item_key', "finding:{$findingId}")->where('status', 'fixed')
+            ->where('created_at', '<=', $this->task->created_at)->latest('id')->first()
+            ?->update(['review_answer' => Str::limit(trim($prior->replyBody), 1000)]);
+    }
+
+    /**
      * The paths of `git diff --name-only -z`, spelled as `--numstat -z` spells them.
      *
      * @return list<string>
@@ -837,6 +855,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 }
 
                 $row = $existingComments->get($pf->commentId);
+
+                if ($pf->status === ParsedPriorFinding::STATUS_STILL_OUTSTANDING) {
+                    $this->keepReviewAnswer($pf, $row);
+                }
+
                 if ($row === null) {
                     continue;
                 }

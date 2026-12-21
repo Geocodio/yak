@@ -686,8 +686,40 @@ class ReviewLoop
         }
 
         $asked = ReviewQuestionCards::waitingItemKeys($thread->id);
+        $repeats = $asked === [] ? [] : PrReviewFinding::repeatsOf($url);
 
-        return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)));
+        // A finding that raises an asked one again waits for the same answer.
+        return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)
+            && array_intersect(self::earlierKeys($item['key'], $repeats), $asked) === []));
+    }
+
+    /**
+     * The item keys of the findings that raised the same problem before.
+     *
+     * @param  array<int, int>  $repeats
+     * @return list<string>
+     */
+    private static function earlierKeys(string $key, array $repeats): array
+    {
+        return str_starts_with($key, 'finding:') ? array_map(fn (int $id): string => "finding:{$id}", PrReviewFinding::earlierIds((int) substr($key, 8), $repeats)) : [];
+    }
+
+    /**
+     * The items a stop is about, one per problem, without what a running turn has already taken up.
+     *
+     * @param  list<ReviewItem>  $items
+     * @return list<ReviewItem>
+     */
+    public function stoppedItems(ThreadRepository $row, array $items): array
+    {
+        $url = (string) $row->pull_request_url;
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $turn = $items === [] || $thread === null ? null : ThreadTurns::activeTurn($thread);
+        $repeats = $items === [] ? [] : PrReviewFinding::repeatsOf($url);
+        $takenUp = $turn === null ? [] : ReviewAddressItem::query()->where('task_run_id', $turn->id)->where('pr_url', $url)->whereIn('status', ['fixing', 'fixed'])->pluck('item_key')->all();
+        $raisedAgain = array_merge(...array_map(fn (array $item): array => self::earlierKeys($item['key'], $repeats), $items));
+
+        return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$takenUp, ...$raisedAgain], true)));
     }
 
     /**
