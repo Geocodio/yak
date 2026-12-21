@@ -132,7 +132,7 @@ it('tells each specialist its step cap', function () {
     config()->set('yak.pr_review.deep.specialist_max_turns', 77);
 
     expect(DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), [])['review-logic']['prompt'])
-        ->toContain('You have at most 77 steps. Aim to report within about 30 steps.')
+        ->toContain('You have at most 77 steps. Aim to report within about 46 steps.')
         ->toContain('read it in parts with the Read tool\'s offset and limit')
         ->toContain('use Grep on it to find a file\'s section');
 });
@@ -272,7 +272,7 @@ it('tells the lead to name first-review findings without a hash', function () {
 });
 
 it('has a specialist step cap of 50', function () {
-    expect(config('yak.pr_review.deep.specialist_max_turns'))->toBe(50);
+    expect(config('yak.pr_review.deep.specialist_max_turns'))->toBe(100);
 });
 
 it('names the reasons for the deep review as clauses in the lead prompt', function () {
@@ -336,4 +336,29 @@ it('calibrates severity in the lead prompt with the fast prompt definitions', fu
         ->toContain('- **should_fix**: should change before merge but a human may reasonably overrule: a correctness risk with a narrow trigger, a missing test for the failure path, ticket drift, a compatibility break with a known consumer.')
         ->toContain('- **consider**: a nit with a concrete, nameable benefit. NOT a place for style preferences or "while you\'re here" suggestions. If you can\'t name the benefit in one short sentence, don\'t post it.')
         ->toContain('A missing test for a failure path the change introduces is `should_fix`; other missing tests are `consider`.');
+});
+
+it('gives each run its part of a very large change and asks again for what nobody read', function () {
+    $plan = new DeepReviewPlan(true, [], false, [
+        ['name' => 'logic', 'model' => 'fable', 'runs' => 3, 'is_split' => true, 'file_orders' => [['app/A.php'], ['app/B.php'], []]],
+    ], []);
+    $prompt = DeepReviewPrompts::leadPrompt($plan, deepPromptContext(), [], 'Summary.', 25, 300);
+
+    expect($prompt)
+        ->toContain("`review-logic`, run 1 of 3. Your part of this change is these files. Read the diff of every one of them in full:\n    - app/A.php\n- `review-logic`, run 2 of 3.")
+        ->toContain('`review-logic`, run 3 of 3. The other runs each read one part of this change. Follow what the parts pass to each other')
+        ->toContain('Every file has to be read')
+        ->toContain('dispatch that specialist once more')
+        ->and(DeepReviewPrompts::agents($plan, deepPromptContext(), [])['review-logic']['prompt'])->toContain('`NOT READ:`');
+});
+
+it('keeps a review of new commits to those commits, with the rest as context', function () {
+    $context = [...deepPromptContext(), 'reviewScope' => 'incremental', 'otherFiles' => ['app/Billing/Ledger.php'],
+        'priorFindings' => [['comment_id' => 1, 'file' => 'app/Billing/Refunds.php', 'line' => 12, 'severity' => 'should_fix', 'category' => 'Tests', 'body' => 'The lock has no test.', 'file_changed_in_this_push' => true]]];
+    $lead = DeepReviewPrompts::leadPrompt(deepPlan(), $context, [], 'Summary.', 25, 300);
+    $specialist = DeepReviewPrompts::agents(deepPlan(), $context, [])['review-logic']['prompt'];
+
+    expect($lead)->toContain('do not review it again')->toContain('- app/Billing/Ledger.php')->toContain('do not raise them again')->toContain('The lock has no test.')
+        ->and($specialist)->toContain('Only the new commits are in scope')->toContain('The lock has no test.')
+        ->and(DeepReviewPrompts::agents(deepPlan(), deepPromptContext(), [])['review-logic']['prompt'])->not->toContain('Only the new commits are in scope');
 });

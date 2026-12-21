@@ -38,7 +38,7 @@ use Illuminate\Support\Collection;
  * @phpstan-type AddressQuestions array{id: int, version: int, steps: list<AddressStep>, canAnswer: bool}
  * @phpstan-type AddressItem array{id: int, key: string, pullRequest: array{number: int, repo: string}, group: string, source: string, authorLogin: ?string, severity: ?string, isQuestion: bool, file: ?string, line: ?int, findingId: ?int, summary: string, status: string, why: ?string, sha: ?string, canTakeOff: bool, reply: ?array{body: string, status: string, error: ?string, canPost: bool}}
  * @phpstan-type AddressPlan array{runId: int, at: string, isRunning: bool, tier: ?string, closedNote: ?string, pullRequests: list<array{number: int, repo: string}>, items: list<AddressItem>}
- * @phpstan-type AddressRound array{id: int, at: string, pullRequest: array{number: int, repo: string, url: string}, tier: ?string, state: string, sha: ?string, testsPassed: ?bool, fixed: int, skipped: int, open: int, isQuick: bool}
+ * @phpstan-type AddressRound array{id: int, at: string, pullRequest: array{number: int, repo: string, url: string}, tier: ?string, state: string, sha: ?string, testsPassed: ?bool, fixed: int, alreadyFixed: int, skipped: int, open: int, isQuick: bool}
  * @phpstan-type ReviewAddress array{
  *     pullRequests: list<array{url: string, number: int, repo: string, openItems: int, canAddress: bool}>,
  *     isAddressing: bool,
@@ -248,7 +248,10 @@ final class ThreadReviewAddressData
      */
     private static function rounds(Thread $thread): array
     {
-        return array_values(ReviewAddressRound::query()->where('thread_id', $thread->id)->orderBy('id')->get()->map(fn (ReviewAddressRound $round): array => [
+        $rounds = ReviewAddressRound::query()->where('thread_id', $thread->id)->orderBy('id')->get();
+        $handled = ReviewAddressItem::query()->whereIn('task_run_id', $rounds->pluck('task_run_id')->filter()->all())->where('status', 'handled')->get(['task_run_id', 'pr_url'])->countBy(fn (ReviewAddressItem $item): string => "{$item->task_run_id}|{$item->pr_url}");
+
+        return array_values($rounds->map(fn (ReviewAddressRound $round): array => [
             'id' => $round->id,
             'at' => (string) $round->created_at?->toIso8601String(),
             'pullRequest' => ['number' => $round->pr_number, 'repo' => $round->repo, 'url' => $round->pr_url],
@@ -256,7 +259,9 @@ final class ThreadReviewAddressData
             'state' => $round->state,
             'sha' => $round->sha === null ? null : substr($round->sha, 0, 7),
             'testsPassed' => $round->tests_passed,
-            'fixed' => $round->fixed_count,
+            // A turn that pushed nothing only found out that its fixes were there already.
+            'fixed' => $round->pushed_shas === [] ? 0 : $round->fixed_count,
+            'alreadyFixed' => $handled->get("{$round->task_run_id}|{$round->pr_url}", 0) + ($round->pushed_shas === [] ? $round->fixed_count : 0),
             'skipped' => $round->skipped_count,
             'open' => $round->open_count,
             'isQuick' => TaskRun::query()->whereKey($round->task_run_id)->exists()

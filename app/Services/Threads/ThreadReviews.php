@@ -133,19 +133,20 @@ class ThreadReviews
     }
 
     /**
-     * The findings that count for a pull request: the latest standing round's and the earlier ones a round carried
-     * forward (they hold a status), also when a full round dismissed the review they came from.
+     * The findings that count for a pull request. A review of new commits adds to what the reviews before it found; a
+     * review of the whole pull request replaces it, apart from the findings it carried forward (they hold a status).
      *
      * @param  Collection<int, PrReview>  $reviews  oldest first
      * @param  Collection<int, PrReviewFinding>  $findings
      * @return Collection<int, PrReviewFinding>
      */
-    private static function liveFindings(Collection $reviews, Collection $findings): Collection
+    public static function liveFindings(Collection $reviews, Collection $findings): Collection
     {
         $current = $reviews->whereNull('dismissed_at')->last();
+        $whole = $reviews->where('id', '<=', $current->id ?? 0)->where('review_scope', 'full')->last();
 
-        return $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null
-            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $finding->pr_review_id < $current->id)));
+        return $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null && $finding->pr_review_id <= $current->id
+            && ($finding->resolution_status !== null || $finding->pr_review_id >= ($whole->id ?? $current->id)));
     }
 
     /**

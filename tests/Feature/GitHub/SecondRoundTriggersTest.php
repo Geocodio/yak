@@ -434,7 +434,7 @@ it('still runs a person\'s /yak review after a stopped review', function () {
     expect(roundReviews())->toBe(1);
 });
 
-it('runs a full round for a pull request a thread holds after an address turn, with no deep review forced', function () {
+it('reviews the new commits of a pull request a thread holds after an address turn, with no deep review forced', function () {
     Queue::fake();
     threadHoldsRoundPullRequest();
     Http::fake();
@@ -442,7 +442,7 @@ it('runs a full round for a pull request a thread holds after an address turn, w
     $task = app(EnqueuePrReview::class)->dispatchReReview($this->repository->fresh(), roundPullRequest('sha-after-turn'));
 
     $context = json_decode((string) $task->context, true);
-    expect($context['review_scope'])->toBe('full')
-        ->and($context['incremental_base_sha'])->toBeNull()
+    expect($context['review_scope'])->toBe('incremental')
+        ->and($context['incremental_base_sha'])->toBe('sha-old')
         ->and($context)->not->toHaveKey('deep_review');
 });

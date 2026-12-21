@@ -105,7 +105,7 @@ function deepJobSetup(array $options = []): array
     $options += [
         'deepEnabled' => true,
         'enforce' => false,
-        'numstat' => "3\t1\tapp/Foo.php\n",
+        'numstat' => "3\t1\tapp/Foo.php\x00",
         'reply' => deepJobResultJson(),
         'findings' => [['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Null check missing.']],
         'deepAgent' => null,
@@ -321,7 +321,7 @@ it('stores the lead and its specialists on the pipeline while the deep run strea
 });
 
 it('records the diff size on the fast run when deep review is available', function () {
-    $setup = deepJobSetup(['numstat' => "10\t2\tapp/Foo.php\n-\t-\tpublic/logo.png\n5\t5\tvendor/lib.php\n"]);
+    $setup = deepJobSetup(['numstat' => "10\t2\tapp/Foo.php\x00-\t-\tpublic/logo.png\x005\t5\tvendor/lib.php\x00"]);
     config()->set('yak.pr_review.default_path_excludes', ['vendor/**']);
 
     deepJobRun($setup);
@@ -335,7 +335,7 @@ it('records the diff size on the fast run when deep review is available', functi
 });
 
 it('holds a fast approval as COMMENT and says a deep review is running', function () {
-    $setup = deepJobSetup(['enforce' => true, 'concerns' => true, 'verdict' => 'Approve', 'findings' => [], 'numstat' => "1500\t0\tapp/Foo.php\n3000\t0\ttests/FooTest.php\n", 'queueDeep' => false]);
+    $setup = deepJobSetup(['enforce' => true, 'concerns' => true, 'verdict' => 'Approve', 'findings' => [], 'numstat' => "1500\t0\tapp/Foo.php\x003000\t0\ttests/FooTest.php\x00", 'queueDeep' => false]);
     $setup['agent']->queueException(new RuntimeException('stop here'));
 
     deepJobRun($setup);

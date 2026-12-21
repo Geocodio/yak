@@ -21,7 +21,7 @@ const waitsForCi = ({ reviews }: Props): void => {
         (holder as { status: ReviewStatus }).status.blockers = [{ kind: 'teammate', name: 'Priya' }, { kind: 'checks_running', name: null }];
     }
 };
-const cleanReview: ThreadReviews['events'][number] = { key: '214-review-9', kind: 'review_posted', at: '2026-03-02T09:30:00+00:00', pullRequest: { number: 214, url: 'https://github.com/acme/app/pull/214', repo: 'acme/app' }, sha: 'a41c9e2', isFollowUp: false, verdict: 'Looks good', verdictTone: 'ok', summaryHtml: '', githubUrl: null, totalFindings: 0, findings: [], added: 0, withdrawn: 0, failure: null };
+const cleanReview: ThreadReviews['events'][number] = { key: '214-review-9', kind: 'review_posted', at: '2026-03-02T09:30:00+00:00', pullRequest: { number: 214, url: 'https://github.com/acme/app/pull/214', repo: 'acme/app' }, sha: 'a41c9e2', round: 2, confirmed: 0, isFollowUp: false, verdict: 'Looks good', verdictTone: 'ok', summaryHtml: '', githubUrl: null, totalFindings: 0, mustFix: 0, findings: [], added: 0, withdrawn: 0, failure: null };
 const clipsAskedFor = (yak: Yak): string[] => yak.clips.map((path) => path.replace(/^.*\/(\w+)-[^/]*$/, '$1'));
 const parts = (page: Page) => ({ card: page.getByTestId('review-result-card'), title: page.getByTestId('review-card-title'), checks: page.getByTestId('review-card-checks').getByRole('listitem'), merge: page.getByTestId('review-card-merge'), scene: page.getByTestId('review-scene'), ink: page.getByTestId('review-scene-ink') });
 

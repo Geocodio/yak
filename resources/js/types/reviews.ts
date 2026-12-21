@@ -89,12 +89,18 @@ export type ReviewEvent = {
     at: string;
     pullRequest: { number: number; url: string; repo: string };
     sha: string | null;
+    /** Which review of the pull request it is, from 1; 0 for an event that is no review. */
+    round: number;
+    /** How many fixes a follow-up review confirmed. */
+    confirmed: number;
     isFollowUp: boolean;
     verdict: string | null;
     verdictTone: ReviewTone | null;
     summaryHtml: string;
     githubUrl: string | null;
     totalFindings: number;
+    mustFix: number;
+    /** Empty for a review that a later one replaced. */
     findings: ReviewFindingLine[];
     added: number;
     withdrawn: number;
@@ -261,6 +267,8 @@ export type AddressRound = {
     sha: string | null;
     testsPassed: boolean | null;
     fixed: number;
+    /** There was nothing left to change. */
+    alreadyFixed: number;
     skipped: number;
     open: number;
     isQuick: boolean;
