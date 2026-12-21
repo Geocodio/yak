@@ -63,7 +63,7 @@ class CommitChecks
     public function otherWorkflows(Repository $repository, string $branch, string $commitSha, int $checkSuiteId): string
     {
         try {
-            $runs = $this->github->latestCommitWorkflowRunsForBranch((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch);
+            $runs = $this->github->latestCommitWorkflowRunsForBranch((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch, isTimeBounded: true);
         } catch (\Throwable $exception) {
             Log::channel('yak')->warning('Could not ask GitHub for the other workflows of a commit', ['repository_id' => $repository->id, 'error' => $exception->getMessage()]);
 

@@ -5,6 +5,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -13,6 +14,7 @@ use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -243,4 +245,21 @@ it('knows the suite that just reported from the others in the list of GitHub', f
 
     expect(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 71))->toBe('passed')
         ->and(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 72))->toBe('running');
+});
+
+it('gives up on a slow GitHub before the job that asks reaches its time limit', function () {
+    configureFakeGitHubApp();
+    $seconds = [];
+    Http::fake(function (Request $request, array $options) use (&$seconds) {
+        $seconds[] = $options['timeout'];
+
+        return str_contains($request->url(), 'access_tokens')
+            ? Http::response(['token' => 'ghs_fake', 'expires_at' => now()->addHour()->toIso8601String()])
+            : Http::response(str_contains($request->url(), '/branches/') ? ['commit' => ['sha' => 'bbb']] : ['workflow_runs' => []]);
+    });
+
+    app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71);
+
+    expect($seconds)->toHaveCount(3)
+        ->and(array_sum($seconds))->toBeLessThan((new ProcessWebhookJob(AppService::class, 'any'))->timeout);
 });

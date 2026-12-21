@@ -972,7 +972,7 @@ class AppService
      * A run in `waiting` needs a person to approve its environment, which may never happen. It is left out when the
      * commit has other runs, so theirs is the answer; alone it stays, because then nothing else checked the commit.
      *
-     * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user
+     * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user or run in a short job
      * @return list<array{id: int, check_suite_id: int, head_sha: string, status: ?string, conclusion: ?string, run_started_at: ?string}>
      */
     public function latestCommitWorkflowRunsForBranch(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): array
