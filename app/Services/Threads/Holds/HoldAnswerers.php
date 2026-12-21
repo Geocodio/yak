@@ -77,6 +77,16 @@ class HoldAnswerers
     }
 
     /**
+     * {@see waitsFor()} for a list of threads, whose open holds and repository the caller read for all of them at once.
+     *
+     * @param  SupportCollection<int, StepHold>  $openHolds  at least one
+     */
+    public static function openHoldsWaitFor(Thread $thread, User $user, SupportCollection $openHolds, ?Repository $repository): bool
+    {
+        return self::mayAnswer($thread, $user, self::ruleOf($openHolds), $repository, isStrict: false);
+    }
+
+    /**
      * Checked again when an answer reaches Claude: its author must still be allowed to answer the steps it is bound to.
      * If not, those steps open again, the allowance the answer gave goes, and the message waits like any other.
      */
@@ -326,6 +336,15 @@ class HoldAnswerers
             return [$rule['answerable_by'], $rule['answerer_ids']];
         }
 
+        return self::ruleOf($holds);
+    }
+
+    /**
+     * @param  SupportCollection<int, StepHold>  $holds
+     * @return array{0: self::WRITERS|self::DRIVERS|self::PENDING, 1: list<int>|null}
+     */
+    private static function ruleOf(SupportCollection $holds): array
+    {
         if ($holds->contains(fn (StepHold $hold): bool => $hold->answerable_by === self::PENDING)) {
             return [self::PENDING, null];
         }

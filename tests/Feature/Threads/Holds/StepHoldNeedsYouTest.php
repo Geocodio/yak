@@ -5,6 +5,8 @@ use App\Enums\NotificationType;
 use App\Enums\StepHoldAnswer;
 use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
+use App\Models\StepHold;
+use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -15,6 +17,7 @@ use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\ThreadWaits;
 use App\Services\Threads\TurnOrigin;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -109,4 +112,23 @@ it('names the root owner who is notified, not the thread creator', function () {
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'sentry']);
 
     expect(TurnOrigin::footer($thread->fresh()))->toBe('Started by a Sentry alert · Dana notified');
+});
+
+it('reads the held steps of a list with the same number of queries, however many threads wait', function () {
+    $repository = Repository::factory()->create();
+    $writer = User::factory()->create(['github_id' => 101]);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $writer), 'write');
+    $threads = Thread::factory()->count(4)->create(['repo' => $repository->slug, 'owner_user_id' => $writer->id]);
+    $threads->each(fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id]));
+    $queries = function (int $count) use ($threads, $writer): int {
+        DB::flushQueryLog();
+        $waits = ThreadWaits::for($threads->take($count)->map(fn (Thread $thread): Thread => Thread::query()->findOrFail($thread->id)), $writer);
+        expect(collect($waits)->where('isForViewer', true))->toHaveCount($count);
+
+        // The threads themselves are read one by one above.
+        return count(DB::getQueryLog()) - $count;
+    };
+    DB::enableQueryLog();
+
+    expect($queries(4))->toBe($queries(1));
 });

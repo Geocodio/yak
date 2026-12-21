@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ThreadStatus;
 use App\Http\Resources\StepHoldData;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\Repository;
@@ -147,6 +148,16 @@ it('keeps reading access while an answer has not reached Claude, and the schedul
     $access = $this->mock(GitHubWriteAccess::class);
     $access->shouldReceive('refresh')->once();
     (new RefreshHoldAnswerersJob($thread->id))->handle($access);
+});
+
+it('leaves the held steps of a closed thread alone', function () {
+    $thread = Thread::factory()->create(['repo' => $this->repository->slug, 'owner_user_id' => $this->dana->id, 'status' => ThreadStatus::Closed]);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    Queue::fake();
+
+    RefreshHoldAnswerersJob::dispatchForOpenHolds();
+
+    Queue::assertNothingPushed();
 });
 
 it('lets nobody answer while the owner\'s access is unknown, and sets the rule once the job read it', function (string $access, string $rule) {

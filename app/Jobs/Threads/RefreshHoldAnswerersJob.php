@@ -62,17 +62,17 @@ class RefreshHoldAnswerersJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Every thread with an open held step or an answer to one that has not reached Claude, and every open thread that its
-     * settings check stopped.
+     * Every open thread with an open held step or an answer to one that has not reached Claude, or that its
+     * settings check stopped. A closed thread answers nothing; one that opens again is read on the next run.
      */
     public static function dispatchForOpenHolds(): void
     {
         StepHold::query()
             ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($unsent) => $unsent->whereIn('answer', StepHoldAnswer::REPLIED_TO_CLAUDE)->whereNull('reply_sent_at')))
             ->distinct()->pluck('thread_id')
-            ->concat(Thread::query()->withoutVisibilityScope()->whereNotNull('settings_changed_at')->where('status', ThreadStatus::Open)->pluck('id'))
+            ->concat(Thread::query()->withoutVisibilityScope()->whereNotNull('settings_changed_at')->pluck('id'))
             ->unique()->each(function (int $threadId): void {
-                $thread = Thread::query()->withoutVisibilityScope()->find($threadId);
+                $thread = Thread::query()->withoutVisibilityScope()->where('status', ThreadStatus::Open)->find($threadId);
 
                 if ($thread !== null) {
                     HoldAnswerers::refreshSoon($thread);
