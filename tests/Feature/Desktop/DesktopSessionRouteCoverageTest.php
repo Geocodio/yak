@@ -289,6 +289,7 @@ function desktopCoverageAllowed(): array
         ],
         'Settings of the person or the install; none signs anyone in' => [
             'settings.agents-md.update',
+            'settings.writing-style.update',
             'unnamed settings',
             'profile.direct-messages.update',
             'profile.default-thread-visibility.update',
