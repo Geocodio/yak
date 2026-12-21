@@ -32,6 +32,7 @@ use App\Models\YakTask;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadSandbox;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -186,9 +187,11 @@ test('retry on a failed task with a live runner ends the runner without stopping
     $commands = Mockery::mock(ThreadCommands::class);
     $commands->shouldReceive('kill')->once();
     app()->instance(ThreadCommands::class, $commands);
+    $sandbox = $this->spy(ThreadSandbox::class);
 
     retryThread($task);
 
+    $sandbox->shouldNotHaveReceived('stop');
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
 
