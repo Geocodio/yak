@@ -47,7 +47,7 @@ it('gives each item the one state a person reads, from the finding, the open car
     expect($items[$asked->id])->toMatchArray(['state' => 'decide', 'stepId' => 's1'])
         ->and($items[$fixing->id]['state'])->toBe('fixing')
         ->and($items[$fixed->id])->toMatchArray(['state' => 'fixed', 'sha' => 'ccccccc', 'commitUrl' => 'https://github.com/acme/app/pull/214/commits/' . str_repeat('c', 40)])
-        ->and($items[$left->id])->toMatchArray(['state' => 'left', 'reason' => 'The other exports use the same name.', 'sentence' => '`$rows` holds a query, not rows.'])
+        ->and($items[$left->id])->toMatchArray(['state' => 'already_fine', 'reason' => 'The other exports use the same name.', 'sentence' => '`$rows` holds a query, not rows.'])
         ->and($items[$withdrawn->id]['state'])->toBe('withdrawn')
         ->and($items[$untouched->id]['state'])->toBe('open');
 

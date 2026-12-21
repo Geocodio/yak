@@ -274,7 +274,7 @@ trait SeedsDemoReviews
         $fromFinding($scope, 'Scope the usage export to the current team.', ['status' => 'fixed', 'sha' => sha1('scope-export'), 'why' => 'Added the team filter and a test that fails without it.']);
         $fromFinding($memory, 'Write the export in chunks of 1,000 rows.', ['status' => 'fixing']);
         $fromFinding($cleanup, 'Delete the temporary file after sending it.', ['status' => 'queued']);
-        $fromFinding($naming, 'Rename `$rows` to `$query`.', ['status' => 'handled', 'why' => 'Left as is: the other three exports use the same name, and changing one would make them inconsistent.']);
+        $fromFinding($naming, 'Rename `$rows` to `$query`.', ['status' => 'skipped', 'why' => 'Left as is: the other three exports use the same name, and changing one would make them inconsistent.']);
         $fromFinding($timezone, 'Write dates in the team\'s time zone.', ['status' => 'withdrawn', 'why' => '`toCsv()` converts the date to the team\'s time zone before this line runs, so the file is already correct.']);
         $fromFinding($name, 'Name the file after the team or the date range?', ['status' => 'asking']);
         $fromFinding($volume, 'Does any team export more than a million rows a month?', ['status' => 'asking']);

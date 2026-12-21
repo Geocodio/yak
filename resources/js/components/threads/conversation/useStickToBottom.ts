@@ -284,11 +284,14 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 setHasNew(true);
             }
         });
-        // The scroller shrinks when the composer grows; the newest message stays in view.
+        // The scroller shrinks when the composer grows; the newest message stays in view. A scroller that grows lowers
+        // scrollTop by itself, which is not the reader moving up.
         const boxObserver = new ResizeObserver(() => {
             if (isAtBottom.current) {
                 toBottom();
             }
+
+            lastScrollTop = box.scrollTop;
         });
 
         // A reader who left the page while reading the newest message comes back to the newest message, whatever the

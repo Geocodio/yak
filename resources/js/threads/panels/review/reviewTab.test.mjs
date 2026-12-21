@@ -45,7 +45,7 @@ test('a press shows at once, and undo takes it back', () => {
 });
 
 test('a reply that waits for a person needs the person', () => {
-    assert.equal(itemView(item('a', 'wont_fix', { reply: { body: 'No', status: 'ready' } }), status('reply', 'you')).group, 'needs_you');
+    assert.equal(itemView(item('a', 'wont_fix', { source: 'teammate', reply: { body: 'No', status: 'ready' } }), status('reply', 'you')).group, 'needs_you');
     assert.equal(itemView(item('a', 'wont_fix', { reply: { body: 'No', status: 'posted' } }), status('reviewed', 'good')).group, 'done');
 });
 
@@ -63,6 +63,27 @@ test('each status has at most one action', () => {
     assert.equal(label(status('unreviewed_commits', 'idle')), 'Review now');
     assert.equal(label(status('reviewed', 'good')), null);
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
+});
+
+test('a finished review offers what clears the first blocker', () => {
+    const action = (kind, { people = {}, ...review } = {}) => actionOf(view(status('reviewed', 'you', { blockers: [{ kind, name: 'Priya' }, { kind: 'approval', name: null }], people: { canAssign: true, isAsked: true, ...people } }), [], review), NOW);
+
+    assert.deepEqual(action('approval'), { kind: 'assign', label: 'Assign' });
+    assert.equal(action('approval', { people: { canAssign: false } }).kind, 'github');
+    assert.deepEqual(action('teammate'), { kind: 'assign', label: 'Change' });
+    assert.equal(action('checks', { canAskToFix: true }).kind, 'ask_to_fix');
+    assert.equal(action('conflict', { canAskToFix: false }), null);
+    assert.equal(action('draft').action, 'ready');
+    assert.equal(action('behind').action, 'update-branch');
+    assert.equal(action('github').kind, 'github');
+    assert.equal(action('checks_running'), null);
+});
+
+test('a pull request that a person can unblock leads before one that Yak works on', () => {
+    const blocked = view(status('reviewed', 'you', { blockers: [{ kind: 'approval', name: null }] }));
+    const working = view(status('fixing', 'work'));
+
+    assert.equal(focusOf([working, blocked]), blocked);
 });
 
 test('a thread that does not own the pull request can merge it, but not steer its review', () => {

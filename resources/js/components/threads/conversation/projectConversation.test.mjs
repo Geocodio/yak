@@ -364,7 +364,7 @@ test('the queue action kinds project to rows', () => {
 });
 
 test('an action of a kind the client does not know projects to nothing', () => {
-    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.renamed')));
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'first' }]), actionEvent(2, 'thread.unknown')));
 
     assert.deepEqual(items.map((item) => item.key), ['m1:0']);
 });
@@ -416,7 +416,7 @@ test('an open decision projects only the card', () => {
 });
 
 test('the plan and checklist action kinds project to rows', () => {
-    for (const kind of ['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared']) {
+    for (const kind of ['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'thread.renamed']) {
         const { items } = project(feedOf(actionEvent(2, kind)));
 
         assert.equal(items.filter((item) => item.kind === 'action').length, 1, kind);

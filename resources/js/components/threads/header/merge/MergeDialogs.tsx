@@ -70,24 +70,25 @@ const CLEARED_LABEL: Partial<Record<MergeBlocker['kind'], string>> = {
 };
 
 /** The people of this install who can be asked for a review: a search box over a list to tick. Those already asked are marked and not offered. */
-function ReviewerList({ people, requested, picked, search, onSearch, onToggle }: { people: { login: string; name: string; avatarUrl: string | null }[]; requested: string[]; picked: string[]; search: string; onSearch: (value: string) => void; onToggle: (login: string) => void }) {
+export function ReviewerList({ people, requested, picked, search, onSearch, onToggle, canRemove = false, hasSearch = true }: { /** Those already asked can be unticked; they are then in `picked`. */ canRemove?: boolean; hasSearch?: boolean; people: { login: string; name: string; avatarUrl: string | null }[]; requested: string[]; picked: string[]; search: string; onSearch: (value: string) => void; onToggle: (login: string) => void }) {
     const needle = search.trim().toLowerCase();
     const shown = people.filter((person) => needle === '' || person.name.toLowerCase().includes(needle) || person.login.toLowerCase().includes(needle));
 
     return (
         <div className="flex flex-col gap-1.5">
-            <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search people" aria-label="Search people to ask for a review" autoFocus data-testid="review-search" className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand" />
+            {hasSearch && <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search people" aria-label="Search people to ask for a review" autoFocus data-testid="review-search" className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand" />}
             <ul className="m-0 flex max-h-36 list-none flex-col overflow-y-auto p-0" data-testid="review-people">
                 {shown.map((person) => {
                     const isRequested = requested.some((login) => login.toLowerCase() === person.login.toLowerCase());
+                    const isLocked = isRequested && !canRemove;
 
                     return (
                         <li key={person.login}>
-                            <label className={cn('flex h-7 items-center gap-2 rounded-[6px] px-1.5 text-[12px] hover:bg-panel-2', isRequested ? 'cursor-default text-muted' : 'cursor-pointer text-body')}>
-                                <input type="checkbox" checked={isRequested || picked.includes(person.login)} disabled={isRequested} onChange={() => onToggle(person.login)} data-testid={`review-person-${person.login}`} />
+                            <label className={cn('flex h-7 items-center gap-2 rounded-[6px] px-1.5 text-[12px] hover:bg-panel-2', canRemove && 'h-8 text-[13px] max-sm:h-11', isLocked ? 'cursor-default text-muted' : 'cursor-pointer text-body')}>
+                                <input type="checkbox" checked={isLocked || picked.includes(person.login)} disabled={isLocked} onChange={() => onToggle(person.login)} data-testid={`review-person-${person.login}`} />
                                 <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size={18} />
                                 <span className="min-w-0 flex-1 truncate">{person.name}</span>
-                                <span className="font-mono text-[11px] text-muted">{isRequested ? 'Asked' : person.login}</span>
+                                <span className="font-mono text-[11px] text-muted">{isLocked ? 'Asked' : person.login}</span>
                             </label>
                         </li>
                     );

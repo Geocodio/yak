@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  * An item's `state` is `decide` (a step of the open question card asks about it), `open` (nobody has started on it),
  * `queued`, `fixing`, `fixed` (Yak pushed a fix that no review has confirmed yet), `confirmed` (a later round confirmed
  * the fix), `decided` (a person answered and no code change followed), `left` (Yak settled it without a change and said
- * why), `wont_fix` (a person said not to fix it), `held` (the fix did not pass) or `withdrawn`.
+ * why), `already_fine` (there was nothing left to change), `wont_fix` (a person said not to fix it), `held` (the fix did not pass) or `withdrawn`.
  *
  * @phpstan-import-type FindingRating from FindingRatingData
  * @phpstan-import-type ReviewRow from ThreadReviews
@@ -50,7 +50,7 @@ use Illuminate\Support\Str;
  *     commitUrl: ?string,
  *     confirmedInRound: ?int,
  *     answer: ?array{choices: list<string>, note: ?string, byName: string},
- *     reply: ?array{body: string, status: string},
+ *     reply: ?array{id: int, threadId: string, body: string, status: string, error: ?string},
  *     proof: ?string,
  *     rating: ?FindingRating,
  *     request: ?array{kind: 'fix'|'revert'|'option', option: ?string, byName: string, canUndo: bool},
@@ -91,12 +91,12 @@ final class ThreadReviewTabData
     public static function for(Thread $thread, ?User $viewer, array $rows, bool $isAddressing): array
     {
         $urls = array_map(fn (array $row): string => $row['pullRequest']['url'], $rows);
-        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->whereNull('dismissed_at')->orderBy('id')->get()->groupBy('pr_url');
+        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $allFindings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
         $findings = $allFindings->groupBy('pr_url');
         $comments = PrReviewComment::query()->whereIn('id', $allFindings->pluck('pr_review_comment_id')->filter()->all())->get(['id', 'resolved_in_review_id'])->keyBy('id');
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
-        $plan = ReviewAddressItem::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
+        $plan = ReviewAddressItem::query()->with('thread:id,public_id')->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
@@ -118,7 +118,7 @@ final class ThreadReviewTabData
 
     /**
      * @param  ReviewRow  $row
-     * @param  Collection<int, PrReview>  $reviews  the rounds that stand, oldest first
+     * @param  Collection<int, PrReview>  $reviews  every round, oldest first; a full round dismisses the ones before it, and what they found still counts
      * @param  Collection<int, PrReviewFinding>  $findings
      * @param  Collection<int, PrReviewComment>  $comments
      * @param  Collection<string, ReviewAddressItem>  $plan  the latest plan row of each item
@@ -129,8 +129,9 @@ final class ThreadReviewTabData
     private static function tab(array $row, Collection $reviews, Collection $findings, Collection $comments, Collection $plan, ?ReviewQuestionCard $card, Collection $openTeammateItems, ?ThreadRepository $repositoryRow, ?User $viewer, Collection $ratings, bool $isAddressing): array
     {
         $url = $row['pullRequest']['url'];
+        $current = $reviews->whereNull('dismissed_at')->last();
+        $reviews = $reviews->where('id', '<=', $current->id ?? 0)->values();
         $roundOf = $reviews->values()->mapWithKeys(fn (PrReview $review, int $index): array => [$review->id => $index + 1]);
-        $current = $reviews->last();
         $live = $current === null ? new Collection : $findings->filter(fn (PrReviewFinding $finding): bool => $finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $roundOf->has($finding->pr_review_id)));
         $steps = self::stepsByItem($card);
 
@@ -223,7 +224,7 @@ final class ThreadReviewTabData
             'commitUrl' => $sha === null ? null : "{$url}/commits/{$sha}",
             'confirmedInRound' => $state === 'confirmed' ? $facts['confirmedInRound'] : null,
             'answer' => $answer === null ? null : ['choices' => array_values($answer['choices'] ?? []), 'note' => $answer['other'] ?? null, 'byName' => (string) ($answer['byName'] ?? '')],
-            'reply' => $planned?->reply_body === null ? null : ['body' => (string) $planned->reply_body, 'status' => (string) $planned->reply_status],
+            'reply' => $planned?->reply_body === null ? null : ['id' => $planned->id, 'threadId' => (string) $planned->thread?->public_id, 'body' => (string) $planned->reply_body, 'status' => (string) $planned->reply_status, 'error' => $planned->reply_error],
             'proof' => $facts['proof'],
             'rating' => $facts['rating'],
             'request' => self::request($planned),
@@ -266,7 +267,7 @@ final class ThreadReviewTabData
             $planned === null => 'open',
             $planned->status === 'fixed' => 'fixed',
             $planned->status === 'fixing' => 'fixing',
-            $planned->status === 'handled' => $isAnswered ? 'decided' : 'left',
+            $planned->status === 'handled' => $isAnswered ? 'decided' : 'already_fine',
             $planned->status === 'skipped' => 'left',
             in_array($planned->status, ['wont_fix', 'held', 'withdrawn'], true) => $planned->status,
             // Queued or asking: Yak is on it while its turn runs; afterwards it waits for the next Address.

@@ -21,11 +21,14 @@ export function hasBar(view: ReviewView): boolean {
     return !['merged', 'closed', 'off', 'skipped'].includes(view.status.key) && view.review.isPrimary;
 }
 
+/** A finished review with something that only a person can clear stands with what needs the person. */
+const rankOf = ({ status }: ReviewView): number => (status.key === 'reviewed' && status.tone === 'you' ? KEY_ORDER.indexOf('blocked') : KEY_ORDER.indexOf(status.key));
+
 const KEY_ORDER: ReviewStatusKey[] = ['needs_you', 'reply', 'failed', 'blocked', 'paused', 'unreviewed_commits', 'resolving', 'fixing', 'checking', 'reviewing', 'deep_waiting', 'not_reviewed', 'reviewed', 'ready', 'skipped', 'off', 'closed', 'merged'];
 
 /** The pull request that needs the person most, on a thread with several. */
 export function focusOf(views: ReviewView[]): ReviewView | null {
-    return [...views].sort((a, b) => KEY_ORDER.indexOf(a.status.key) - KEY_ORDER.indexOf(b.status.key))[0] ?? null;
+    return [...views].sort((a, b) => rankOf(a) - rankOf(b))[0] ?? null;
 }
 
 /** How many questions, failed fixes and replies wait for the person in this thread, over every pull request. */
@@ -63,6 +66,11 @@ export function itemView(item: Pick<ReviewTabItem, 'state' | 'request' | 'choice
         return { group: 'progress', mark: 'ring', tone: 'idle', word: 'Queued' };
     }
 
+    // While Yak works, its own finish posts the replies on what it fixed.
+    if (isReplyWaiting(item) && status.tone !== 'work') {
+        return { group: 'needs_you', mark: 'dot', tone: 'you', word: 'Reply' };
+    }
+
     switch (item.state) {
         case 'held': return { group: 'needs_you', mark: 'dot', tone: 'you', word: '' };
         case 'fixing': return { group: 'progress', mark: 'spin', tone: 'work', word: item.request?.kind === 'revert' ? 'Reverting' : 'Fixing' };
@@ -71,20 +79,27 @@ export function itemView(item: Pick<ReviewTabItem, 'state' | 'request' | 'choice
         case 'fixed':
             // Yak checks its own findings again. A teammate's comment is done once the reply with the commit is posted.
             if (item.source === 'teammate' && item.reply?.status === 'posted') {
-                return { group: item.choice === null ? 'done' : 'choices', mark: 'check', tone: 'good', word: '' };
+                return { group: item.choice === null ? 'done' : 'choices', mark: 'check', tone: 'good', word: 'Fixed' };
             }
 
             return { group: 'progress', mark: 'check', tone: 'work', word: 'Fixed' };
         case 'wont_fix': return isReplyWaiting(item) ? { group: 'needs_you', mark: 'dot', tone: 'you', word: 'Reply' } : { group: 'done', mark: 'dash', tone: 'idle', word: "Won't fix" };
         case 'left': return { group: item.choice === null ? 'done' : 'choices', mark: 'dash', tone: 'idle', word: 'Left as is' };
+        case 'already_fine': return { group: 'done', mark: 'check', tone: 'good', word: 'Already fine' };
+        case 'confirmed': return { group: item.choice === null ? 'done' : 'choices', mark: 'check', tone: 'good', word: 'Fixed' };
         case 'withdrawn': return { group: 'done', mark: 'dash', tone: 'idle', word: 'Withdrawn' };
         default: return { group: item.choice === null ? 'done' : 'choices', mark: 'check', tone: 'good', word: '' };
     }
 }
 
-/** A reply to a teammate that says no waits for a person to post it. */
-export function isReplyWaiting(item: Pick<ReviewTabItem, 'reply'>): boolean {
-    return item.reply !== null && ['ready', 'failed'].includes(item.reply.status);
+/** The first name of a teammate who uses Yak, else the login. */
+export function nameOf({ teammates }: Pick<PullRequestReview, 'teammates'>, login: string): string {
+    return teammates.find((teammate) => teammate.login.toLowerCase() === login.toLowerCase())?.name ?? login;
+}
+
+/** A reply to a teammate that waits for a person to post it. One on Yak's own finding posts by itself. */
+export function isReplyWaiting(item: Pick<ReviewTabItem, 'reply' | 'source'>): boolean {
+    return item.source === 'teammate' && item.reply !== null && ['ready', 'failed'].includes(item.reply.status);
 }
 
 const GROUP_TITLES: Record<ItemGroup, string> = { needs_you: 'Needs you', progress: 'In progress', choices: "Yak's choices", done: 'Done' };
@@ -121,13 +136,29 @@ export function pressed(item: ReviewTabItem, action: ItemAction, option: string 
 
 export type ItemAction = 'fix' | 'dismiss' | 'retry' | 'option' | 'revert' | 'undo';
 export type LoopAction = 'fix_all' | 'continue' | 'review';
-export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' };
+export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' }
+    | { kind: 'assign'; label: string } | { kind: 'ask_to_fix' } | { kind: 'change'; label: string; action: 'ready' | 'update-branch' } | { kind: 'github' };
+
+/** What a person can do about the first thing that stands before the merge. */
+function blockerAction({ review, status }: ReviewView): StatusAction | null {
+    switch (status.blockers[0]?.kind) {
+        case 'checks':
+        case 'conflict': return review.canAskToFix ? { kind: 'ask_to_fix' } : null;
+        case 'draft': return { kind: 'change', label: 'Mark ready', action: 'ready' };
+        case 'behind': return { kind: 'change', label: 'Update branch', action: 'update-branch' };
+        case 'teammate': return { kind: 'assign', label: status.people.isAsked ? 'Change' : 'Ask again' };
+        case 'approval': return status.people.canAssign ? { kind: 'assign', label: 'Assign' } : { kind: 'github' };
+        case 'github': return { kind: 'github' };
+        default: return null;
+    }
+}
 
 /**
  * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
  * The review loop takes presses only from the thread that owns the pull request.
  */
-export function actionOf({ review, tab, status }: ReviewView, now: number): StatusAction | null {
+export function actionOf(view: ReviewView, now: number): StatusAction | null {
+    const { review, tab, status } = view;
     const needs = tab.items.filter((item) => itemView(item, status).group === 'needs_you');
     const question = needs.find((item) => item.state === 'decide');
     const select = (label: string, item: ReviewTabItem | undefined): StatusAction | null => (item === undefined ? null : { kind: 'select', label, select: item.key });
@@ -138,7 +169,7 @@ export function actionOf({ review, tab, status }: ReviewView, now: number): Stat
         case 'fixing':
         case 'checking': return status.hasOpenQuestion ? select('Answer', question) : null;
         case 'needs_you': return question === undefined ? select('Open', needs[0]) : select('Answer', question);
-        case 'reply': return select('Open', needs.find(isReplyWaiting));
+        case 'reply': return select('Read reply', needs.find(isReplyWaiting));
         // Only a stop by a person, or feedback nobody started on, can be started here.
         case 'blocked': return status.reason === null || status.reason.startsWith('Stopped by') ? loop('fix_all', status.counts.toFix === 1 ? 'Fix it' : `Fix all ${status.counts.toFix}`) : null;
         case 'paused': return loop('continue', 'Continue', status.at !== null && Date.parse(status.at) > now);
@@ -148,6 +179,7 @@ export function actionOf({ review, tab, status }: ReviewView, now: number): Stat
         case 'skipped':
         case 'off': return review.canReviewOnce || review.reviewOnce?.status === 'pending' ? { kind: 'once' } : null;
         case 'ready': return { kind: 'merge' };
+        case 'reviewed': return blockerAction(view);
         default: return null;
     }
 }
