@@ -63,7 +63,8 @@ class BuiltInAutomations
             'steps' => $automation->defaultSteps(),
             'guardrails' => $automation->defaultGuardrails() ?: null,
             'outcomes' => $automation->defaultOutcomes(),
-            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::DEFAULTS['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
+            // The Sentry job's runs per day is the team's saved Sentry limit, a setting of its own that a reset keeps.
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::global()->values['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
         ];
     }
 
