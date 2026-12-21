@@ -230,6 +230,9 @@ class BuiltInAutomations
         DB::transaction(function () use ($automation, $change): void {
             $row = Automation::query()->lockForUpdate()->findOrFail($this->row($automation)->id);
             $row->update($change($row));
+
+            // The previous release reads the switch from the setting, so it is kept in step for one deploy.
+            Setting::query()->updateOrCreate(['key' => $this->key($automation)], ['value' => ['isOn' => $row->is_active, 'excludedRepositoryIds' => array_values($row->excluded_repository_ids ?? [])]]);
         });
     }
 
