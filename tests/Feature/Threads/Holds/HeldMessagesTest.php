@@ -1,7 +1,9 @@
 <?php
 
+use App\Channels\Slack\ThreadStop;
 use App\Enums\SteeringMode;
 use App\Enums\StepHoldAnswer;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
@@ -19,6 +21,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Decisions\ThreadDecisions;
 use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
@@ -308,4 +311,49 @@ it('lets nobody edit or remove the waiting message that takes an allowance back'
         ->and(fn () => app(QueuedMessages::class)->update($root, $dana, $message->id, null, 'You may push.'))->toThrow(ThreadActionRefused::class)
         ->and(collect(ThreadQueuedMessagesData::for($thread, $dana))->firstWhere('id', $message->id))->canRemove->toBeFalse()->canEditText->toBeFalse()
         ->and($message->refresh()->text)->toBe('You may no longer push.');
+});
+
+it('keeps the message that takes an allowance back when someone stops the work from Slack, and gives it to the next turn', function () {
+    [$thread, $task, $account] = threadWithTask();
+    $task->forceFill(['slack_channel' => 'C1', 'slack_thread_ts' => '1.1', 'status' => TaskStatus::Running])->save();
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'claude_account_id' => $account->id, 'turn_state' => TurnState::Running, 'finished_at' => null]);
+    $dana = holdWriter($thread);
+    $narrowing = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+    $request = app(ThreadTurns::class)->steer($thread, 'Rename the helper', $dana, null, source: 'thread', isQueueOnly: true);
+
+    app(ThreadStop::class)->stop('C1', '1.1');
+
+    expect(PendingSteeringMessage::query()->pluck('id')->all())->toBe([$narrowing->id])
+        ->and(ThreadTurns::activeTurn($thread->refresh()))->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
+
+    $next = app(ThreadTurns::class)->start($task->refresh(), 'Look at the tests.', $dana, null);
+
+    expect($next->prompt)->toContain('You may no longer push.')->toContain('Look at the tests.')
+        ->and($request->fresh())->toBeNull()
+        ->and($narrowing->fresh())->toBeNull();
+});
+
+it('puts a taken-back allowance in the queue again when its turn ends before Claude reads it', function () {
+    [$thread, $task] = threadWithTask();
+    $dana = holdWriter($thread);
+    $narrowing = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+    $run = app(ThreadTurns::class)->start($task, 'Look at the tests.', $dana, null);
+    expect($narrowing->fresh())->toBeNull();
+
+    app(ThreadTurns::class)->cancelMessages($run);
+
+    $waiting = PendingSteeringMessage::query()->sole();
+    expect($waiting->text)->toBe('You may no longer push.')
+        ->and($waiting->takesAllowanceBack())->toBeTrue()
+        ->and($waiting->author_user_id)->toBe($dana->id);
+});
+
+it('never puts a taken-back allowance behind a decision', function () {
+    [$thread] = heldRunningThread();
+    $dana = holdWriter($thread);
+    $message = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+
+    expect(fn () => app(ThreadDecisions::class)->raiseByHand($thread, $dana, $message->id, 'Weigh this first'))->toThrow(ThreadActionRefused::class, ThreadDecisions::NOT_HOLDABLE_SENTENCE)
+        ->and(collect(ThreadQueuedMessagesData::for($thread, $dana))->firstWhere('id', $message->id))->canRaise->toBeFalse();
 });

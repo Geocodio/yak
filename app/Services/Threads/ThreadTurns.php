@@ -285,7 +285,7 @@ class ThreadTurns
                 $this->answerOpenQuestion($task, $shownText ?? $prompt, $driver);
             }
 
-            $drained = $isNarrowingOnly ? new Collection : PendingSteeringMessage::yakNotesFor($task);
+            $drained = $isNarrowingOnly ? new Collection : PendingSteeringMessage::yakNotesFor($task)->concat(PendingSteeringMessage::takenBackAllowancesFor($thread, $request?->id));
 
             if ($request !== null) {
                 $drained->push($request);
@@ -756,10 +756,42 @@ class ThreadTurns
             }
         }
 
+        $this->keepTakenBackAllowances($run);
+
         ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])
             ->update(['state' => TurnMessageState::Cancelled]);
+    }
+
+    /**
+     * Puts a message that takes an allowance back in the queue again when its turn ended before Claude read it.
+     */
+    private function keepTakenBackAllowances(TaskRun $run): void
+    {
+        $unread = ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('intent', HoldAnswerers::NARROWING_INTENT)
+            ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])
+            ->get();
+        $root = $unread->isEmpty() ? null : $run->thread?->messagesRootTaskOrNull();
+
+        if ($root === null) {
+            return;
+        }
+
+        foreach ($unread as $message) {
+            PendingSteeringMessage::query()->create([
+                'root_task_id' => $root->id,
+                'text' => $message->text,
+                'source' => $message->source ?? 'thread',
+                'mode' => SteeringMode::Queue,
+                'author_user_id' => $message->author_user_id,
+                'author_name' => $message->author_name,
+                'uuid' => (string) Str::uuid(),
+                'intent' => HoldAnswerers::NARROWING_INTENT,
+            ]);
+        }
     }
 
     /**

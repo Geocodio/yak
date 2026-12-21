@@ -341,11 +341,12 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Whether a person can hold it for a decision: only words that somebody wrote to Yak, not notes, a command or Yak's own text.
+     * Whether a person can hold it for a decision: only words that somebody wrote to Yak, not notes, a command, Yak's own text or
+     * an allowance taken back, which must reach Claude.
      */
     public function canBeHeld(): bool
     {
-        return $this->note_set === null && $this->starts_as === null && $this->held_job === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
+        return ! $this->takesAllowanceBack() && $this->note_set === null && $this->starts_as === null && $this->held_job === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
     }
 
     /**
@@ -360,10 +361,11 @@ class PendingSteeringMessage extends Model
      * Only the signed-in person who wrote a message can change its text, and not for a message from a channel: the
      * text of a Slack, Linear or GitHub reply belongs to its channel, whoever it maps to. A request that carries a
      * decision card is fixed: the team decided on the text the card showed. So is an answer to questions: its card shows it.
+     * Nobody edits the message that takes an allowance back.
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && $this->held_job === null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
+        return $user !== null && ! $this->takesAllowanceBack() && $this->held_job === null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
     }
 
     /**
@@ -484,11 +486,27 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * The waiting messages that take an allowance back. They go along with whatever turn starts next, a turn that a job
+     * starts included, so Claude never works on with an allowance that has ended.
+     *
+     * @return Collection<int, self>
+     */
+    public static function takenBackAllowancesFor(Thread $thread, ?int $exceptId = null): Collection
+    {
+        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->whereKeyNot($exceptId ?? 0)->with('attachments')->lockForUpdate()->get();
+    }
+
+    /**
      * Withdraw the message before Yak sees it, deleting its files too. A file of a pinned note goes back to its note,
-     * which can be sent again.
+     * which can be sent again. A message that takes an allowance back stays: nothing else tells Claude, and it goes
+     * along with the next turn.
      */
     public function withdraw(): void
     {
+        if ($this->takesAllowanceBack()) {
+            return;
+        }
+
         $this->attachments->each(fn (TaskAttachment $attachment) => $attachment->getAttribute('thread_note_id') === null
             ? $attachment->delete()
             : $attachment->forceFill(['context' => TaskAttachment::CONTEXT_NOTE, 'pending_steering_message_id' => null, 'reference' => null])->save());

@@ -14,7 +14,7 @@ use App\Services\Threads\ThreadTurns;
  * Ends all of Yak's work in a Slack thread when someone tells it to stop: waiting messages go first so that no turn
  * starts afterwards, then the running or waiting turn and its agents end, then each task still in progress is
  * cancelled without a notice. A finished task and its pull request stay as they are, and the thread's queue is not
- * paused, so a later mention runs.
+ * paused, so a later mention runs. A message that takes an allowance back stays and goes along with that later turn.
  */
 class ThreadStop
 {
