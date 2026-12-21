@@ -65,7 +65,7 @@ it('saves a thread that Yak stopped because its repo became public', function ()
 
 it('saves a public repo thread that a Sentry alert started, whose connections other than Sentry are off', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/storefront']);
-    Connection::factory()->create(['name' => 'Sentry', 'is_active' => true]);
+    Connection::factory()->create(['name' => 'Sentry', 'is_active' => true, 'tools' => [['name' => 'get_issue', 'description' => 'Reads an issue.', 'inputSchema' => [], 'isReadOnly' => true]]]);
     $this->thread->update(['repo' => 'acme/storefront', 'title' => 'TypeError in cart total', 'source' => ThreadSource::Sentry]);
     $this->task->update(['repo' => 'acme/storefront', 'description' => 'TypeError in cart total']);
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);

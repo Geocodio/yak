@@ -9,6 +9,7 @@ use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Http\Resources\PublicRepoLimitsData;
 use App\Jobs\Connections\CallConnectionJob;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\ClaudeAccount;
@@ -639,3 +640,17 @@ it('asks GitHub about the people of an alert thread before the turn starts, so t
 
     app(ThreadTurns::class)->dispatchTurn($thread, $thread->runs()->sole());
 })->with(['everybody can write' => ['write', true], 'one person can only read' => ['read', false]]);
+
+it('does not say that Sentry is on when the runner is offered none of its tools', function (array $attributes, bool $isOn): void {
+    $thread = publicGateAlertThread();
+    Connection::query()->where('slug', 'acme-errors')->sole()->update($attributes);
+
+    expect(app(ThreadConnections::class)->startLine($thread) !== [])->toBe($isOn)
+        ->and(PublicRepoLimitsData::for('acme/storefront', $this->dana, $thread)['connectionsOff'])->toBe(['text' => 'Started by a Sentry alert', 'isSentryOn' => $isOn])
+        ->and(str_contains(YakPromptBuilder::refreshThreadSystemPrompt($thread), 'Sentry stays on'))->toBe($isOn);
+})->with([
+    'a tool that reads' => [[], true],
+    'only a tool that writes is allowed' => [['allowed_tools' => ['update_issue']], false],
+    'no tool says that it reads' => [['tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => []]]], false],
+    'the tools were never read' => [['tools' => null], false],
+]);

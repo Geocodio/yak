@@ -45,7 +45,7 @@ final class PublicRepoLimitsData
             $off = $gate->offReason($thread, passesUnread: true);
             // Before the first run there is no turn whose sender could close the gate.
             $isBeforeFirstTurn = $off !== null && $off['reason'] === ConnectionsOffReason::TurnNotFromPerson && ! $thread->runs()->exists();
-            $isSentryOn = $off !== null && $gate->sentryKeptOn($thread)->isNotEmpty();
+            $isSentryOn = $off !== null && app(ThreadConnections::class)->isOnlySentryOn($thread);
             $limits['connectionsOff'] = $off === null || $isBeforeFirstTurn ? null : ['text' => $off['text'], 'isSentryOn' => $isSentryOn];
             $limits['connectionsSwitch'] = $gate->hasSwitch($thread) ? self::switch($thread, $user, $off['reason'] ?? null) : null;
 
