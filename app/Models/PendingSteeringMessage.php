@@ -13,6 +13,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\FixMergeConflictsJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Services\Stacks\StackText;
@@ -261,7 +262,7 @@ class PendingSteeringMessage extends Model
      */
     public const array HELD_JOB_CLASSES = [
         RunYakJob::class, RetryYakJob::class, RunFollowUpJob::class, ResearchYakJob::class, ResearchFollowUpJob::class,
-        RetryRepositoryCiJob::class, StartRepositoryTurnJob::class, ModelIdentifier::class, CarbonImmutable::class, Carbon::class,
+        RetryRepositoryCiJob::class, StartRepositoryTurnJob::class, FixMergeConflictsJob::class, ModelIdentifier::class, CarbonImmutable::class, Carbon::class,
     ];
 
     /**
@@ -276,11 +277,18 @@ class PendingSteeringMessage extends Model
 
     /**
      * A job's start that a held step parked, given up: its task stops waiting. A retry goes back to failed, so it can
-     * be retried again; any other task is cancelled.
+     * be retried again; any other task is cancelled. A fix of merge conflicts is no longer waited for.
      */
     public function releaseHeldTask(): void
     {
         $job = $this->heldJob();
+
+        if ($job instanceof FixMergeConflictsJob) {
+            $job->failed(null);
+
+            return;
+        }
+
         $task = is_object($job) && in_array(StartsThreadTurns::class, class_uses_recursive($job), true) && property_exists($job, 'task') ? $job->task : null;
 
         if (! $task instanceof YakTask) {

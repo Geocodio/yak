@@ -8,6 +8,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
@@ -76,6 +77,11 @@ trait StartsThreadTurns
 
             if ($this->holdWhileBlocked($thread, $statusWhileWaiting)) {
                 return false;
+            }
+
+            // Before the tree is prepared: that would throw away what the held request has changed so far.
+            if (StepHold::gateClosedFor($thread->id)) {
+                throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
             }
 
             $held = $thread;

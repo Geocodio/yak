@@ -22,7 +22,9 @@ use App\Services\Stacks\PublicTextChecks;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Holds\HoldAnswerers;
 use Closure;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -263,6 +265,11 @@ class QueuedMessageRunner
 
                     if ($job === null) {
                         throw new \RuntimeException("Held start {$row->id} cannot be restored.");
+                    }
+
+                    // The lock of the run that parked the job can still be held, and a dispatch it absorbs would lose the row's work.
+                    if ($job instanceof ShouldBeUnique) {
+                        (new UniqueLock(Cache::driver()))->release($job);
                     }
 
                     dispatch($job);

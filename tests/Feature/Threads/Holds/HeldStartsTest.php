@@ -24,6 +24,7 @@ use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
@@ -101,6 +102,8 @@ it('queues a follow-up job that a held step blocks instead of letting it run out
     StepHold::factory()->create(['thread_id' => $context['thread']->id, 'task_run_id' => $run->id]);
 
     $child = app(FollowUpTaskFactory::class)->create($context['task'], 'Also drop the column', 'slack', authorName: 'Sam Example');
+    // The tree still holds the work of the held request, so nothing may prepare it.
+    $this->partialMock(ThreadSandbox::class)->shouldNotReceive('ensureAwake');
     $job = new RunFollowUpJob($child);
     $job->withFakeQueueInteractions();
     $job->handle();

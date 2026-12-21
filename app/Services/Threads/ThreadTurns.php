@@ -52,6 +52,8 @@ use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -743,6 +745,7 @@ class ThreadTurns
     /**
      * Keeps a job's start that a held step blocked as a waiting request of the thread. Once the step is answered and
      * the thread is idle, {@see QueuedMessageRunner} dispatches the job again, so it never runs out of tries.
+     * A unique job that already waits keeps its place and its one row.
      */
     public function queueHeldStart(Thread $thread, ShouldQueue $job, string $text, ?TurnSpeaker $author = null): PendingSteeringMessage
     {
@@ -751,6 +754,19 @@ class ThreadTurns
         // The worker's handle on the running job cannot be stored; the dispatched copy gets its own.
         if (property_exists($copy, 'job')) {
             $copy->job = null;
+        }
+
+        $waiting = ! $copy instanceof ShouldBeUnique ? null : PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->get()
+            ->first(function (PendingSteeringMessage $row) use ($copy): bool {
+                $held = $row->heldJob();
+
+                return $held !== null && $held::class === $copy::class && UniqueLock::getKey($held) === UniqueLock::getKey($copy);
+            });
+
+        if ($waiting !== null) {
+            $waiting->forceFill(['held_job' => serialize($copy), 'text' => $text])->save();
+
+            return $waiting;
         }
 
         $root = $thread->tasks()->oldest()->firstOrFail();
