@@ -1,7 +1,7 @@
 {"fixture":"streamed-subagent","source":"spike-recording","scrubbed":true}
 {"_ms":3,"_driver_sent":"start","type":"start","model":"sonnet","permissionMode":"bypassPermissions","cwd":"/workspace","settingSources":[],"partial":true,"claudeConfigDir":"/home/yak/.claude","anthropicBaseUrl":"http://auth-proxy.invalid","appendSystemPrompt":"You are running inside Yak. Be brief.","subagents":true,"forwardNestedSubagentToolCalls":true,"passthroughEnv":[]}
 {"_ms":3,"_driver_sent":"user","type":"user","text":"Use the Agent tool (foreground, not background) to launch one general-purpose subagent with the task: 'scrubbed prompt 2' Wait for it, then reply with one short sentence saying you are done.","uuid":"00000000-0000-4000-8000-000000000001"}
-{"_ms":212,"type":"runner","event":"started","pid":621}
+{"_ms":212,"type":"runner","event":"started","pid":621,"holdsSteps":true}
 {"_ms":469,"type":"system","subtype":"session_state_changed","state":"running","uuid":"00000000-0000-4000-8000-000000000002","session_id":"00000000-0000-4000-8000-000000000003"}
 {"_ms":469,"type":"command_lifecycle","command_uuid":"00000000-0000-4000-8000-000000000001","state":"queued","uuid":"00000000-0000-4000-8000-000000000004","session_id":"00000000-0000-4000-8000-000000000003"}
 {"_ms":472,"type":"command_lifecycle","command_uuid":"00000000-0000-4000-8000-000000000001","state":"started","uuid":"00000000-0000-4000-8000-000000000005","session_id":"00000000-0000-4000-8000-000000000003"}

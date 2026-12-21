@@ -46,6 +46,7 @@ use Tests\Support\FilesystemSandboxManager;
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
+    fakeSettingsBaselineGitHub();
     Queue::fake();
     Mail::fake();
     $this->app->instance(SandboxManager::class, new FilesystemSandboxManager);

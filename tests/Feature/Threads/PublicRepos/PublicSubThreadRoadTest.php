@@ -59,6 +59,7 @@ beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     $minted = (object) ['count' => 0];
     Http::fake([
+        ...settingsBaselineGitHubFakes(),
         'api.github.com/installation/token' => Http::response('', 204),
         'api.github.com/app/installations/42/access_tokens' => fn (Request $request) => Http::response(isset($request['repositories']) ? [
             'token' => 'ghs_' . ++$minted->count,

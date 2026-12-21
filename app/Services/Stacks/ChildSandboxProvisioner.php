@@ -83,6 +83,12 @@ class ChildSandboxProvisioner
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
+            // The copy carries whatever the parent's agent wrote. The child takes the parent's baseline only when GitHub gave
+            // it; otherwise its first turn fetches its own. A change the parent's runner saw stays with the copy.
+            $child->forceFill([
+                ...($parent->settings_baseline_commit !== null ? ['settings_baseline' => $parent->settings_baseline, 'settings_baseline_content' => $parent->settings_baseline_content, 'settings_baseline_commit' => $parent->settings_baseline_commit] : []),
+                'settings_changed_at' => $parent->settings_changed_at,
+            ])->save();
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
             $this->removeLeftover($child);
@@ -150,7 +156,7 @@ class ChildSandboxProvisioner
 
         $this->destroyOwnCopy($child);
         $child->restoreSteps()->delete();
-        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now()])->save();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
     }
 
     /**
@@ -262,6 +268,8 @@ class ChildSandboxProvisioner
 
         $this->sandboxes->exec($child, ['git', 'fetch', 'origin', $defaultBranch]);
         $this->mustRun($child, ['git', 'checkout', '--force', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
+        // Its settings file is the default branch's of now, not of the parent's start, so its first turn fetches the baseline anew.
+        $child->forceFill(['settings_baseline' => null, 'settings_baseline_content' => null, 'settings_baseline_commit' => null])->save();
     }
 
     /**

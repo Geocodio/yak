@@ -6,6 +6,7 @@ use App\Enums\ConnectionAccess as Access;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Connection;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
@@ -31,14 +32,16 @@ class ConnectionSensitivity
 
     /**
      * Null when the call may go on, else the sentence for the agent.
+     *
+     * @param  int|null  $taskRunId  the turn that makes the call; none for an automation, which asks before its turn
      */
-    public function guard(Thread $thread, Connection $connection, ?User $person): ?string
+    public function guard(Thread $thread, Connection $connection, ?User $person, ?int $taskRunId = null): ?string
     {
         if (! $connection->is_sensitive) {
             return null;
         }
 
-        return DB::transaction(function () use ($thread, $connection, $person): ?string {
+        return DB::transaction(function () use ($thread, $connection, $person, $taskRunId): ?string {
             $root = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->root_thread_id ?? $thread->id);
 
             $requests = ThreadConnectionRequest::query()
@@ -65,9 +68,14 @@ class ConnectionSensitivity
                 return 'A person chose that ' . $connection->name . ' is not read in this thread. Do not read it here.';
             }
 
+            // The turn on the card says whose work goes on in this thread, so a turn of another thread never counts.
+            $isOwnTurn = $taskRunId !== null && TaskRun::query()->whereKey($taskRunId)->where('thread_id', $root->id)->exists();
+
             if ($request?->state !== 'open') {
-                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open']);
+                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open', 'task_run_id' => $isOwnTurn ? $taskRunId : null]);
                 ThreadPageRevision::bump($root->id);
+            } elseif ($isOwnTurn || $taskRunId === null) {
+                $request->forceFill(['task_run_id' => $taskRunId])->save();
             }
 
             return $connection->name . ' holds sensitive data and other people can see this thread. Yak asked on the thread whether to make it private. Wait for the answer, then try again.';
@@ -196,12 +204,14 @@ class ConnectionSensitivity
     /**
      * Gives the current thread family the rules of the sensitive connections the source family read, before any text
      * moves. False when the current thread cannot be made private.
+     *
+     * @param  int|null  $taskRunId  the turn that moves the text, in either thread
      */
-    public function carryInto(Thread $current, Thread $source, ?User $person): bool
+    public function carryInto(Thread $current, Thread $source, ?User $person, ?int $taskRunId): bool
     {
-        return DB::transaction(function () use ($current, $source, $person): bool {
+        return DB::transaction(function () use ($current, $source, $person, $taskRunId): bool {
             foreach ($this->sensitiveUsesOf($source) as $connection) {
-                if ($this->guard($current, $connection, $person) !== null) {
+                if ($this->guard($current, $connection, $person, $taskRunId) !== null) {
                     return false;
                 }
             }

@@ -19,6 +19,7 @@ class YakPersonality
         'expiry' => 'This one timed out. ⏰',
         'reminder' => 'Still waiting on you: {context} ⏰',
         'cancelled' => '{context} 🛑',
+        'held-step' => '{context}',
         'tuning-suggestions' => '{context}',
     ];
 

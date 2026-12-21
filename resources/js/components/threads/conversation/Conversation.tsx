@@ -8,7 +8,7 @@ import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
 import { placeByTime } from '@/components/threads/reviews/reviewWords';
 import type { AddressPlan, AddressRound, ReviewAddress, ReviewEvent } from '@/types/reviews';
-import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
+import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SettingsStop, SharedFile, StepHold, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { visibleOutbox } from '@/embed/outboxSource';
 import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
@@ -51,6 +51,10 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { AllowancesEndedRow } from '../holds/AllowancesEndedRow';
+import { AutoModeOffRow } from '../holds/AutoModeOffRow';
+import { SettingsStopCard } from '../holds/SettingsStopCard';
+import { HeldStep } from '../holds/HeldStepCard';
 import { ReviewTurnMessage } from './ReviewTurnMessage';
 import { reviewTurnsOf } from './reviewTurns';
 import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
@@ -104,6 +108,9 @@ type DecisionRows = {
 const isLiveLine = (entry: ConversationEntry): boolean => entry.type === 'event' && entry.item.isLive === true;
 const isStackRow = (entry: ConversationEntry | undefined): boolean => entry?.type === 'event' && (entry.item.kind === 'stackMessage' || entry.item.kind === 'childResult');
 
+/** One array for a page without held steps, so the projection is not run again for a new empty one. */
+const NO_HOLDS: StepHold[] = [];
+
 function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = false, item, canDrive, isLast, threadId, modelLabels, onOpenChanges, requester = null, decisions = null, isStacked = false, showsModel = false, onToggle }: { missingRequests?: Set<string> | null; canAddDetails?: boolean; isAnnounced?: boolean; isStacked?: boolean; showsModel?: boolean; onToggle?: () => void; decisions?: DecisionRows | null; requester?: PersonRef | null; onOpenChanges?: (path?: string) => void; modelLabels: Record<string, string>; item: ConversationItem; canDrive: boolean; isLast: boolean; threadId: string }) {
     if (item.kind === 'child') {
         return <ChildCard item={item} canDrive={canDrive} />;
@@ -138,6 +145,18 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'armedMerge') {
         return item.armedMerge ? <ArmedMergeCard armed={item.armedMerge} threadId={threadId} canAct={canDrive} /> : null;
+    }
+
+    if (item.kind === 'allowancesEnded') {
+        return item.allowancesEnded ? <AllowancesEndedRow ended={item.allowancesEnded} at={item.at ?? null} /> : null;
+    }
+
+    if (item.kind === 'autoModeOff') {
+        return item.autoModeOff ? <AutoModeOffRow off={item.autoModeOff} at={item.at ?? null} /> : null;
+    }
+
+    if (item.kind === 'hold') {
+        return item.hold ? <HeldStep hold={item.hold} otherHolds={item.otherHolds} threadId={threadId} isAnnounced={isAnnounced} /> : null;
     }
 
     if (item.kind === 'publicLimit') {
@@ -271,13 +290,13 @@ function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView
 /** A review event, or the plan or a round of addressing the feedback, placed in the conversation by its time. */
 type ConversationReviewEntry = ReviewEvent | { kind: 'address_plan'; key: string; at: string; plan: AddressPlan } | { kind: 'address_round'; key: string; at: string; round: AddressRound };
 
-export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], reviewAddress, lastActivityAt = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; /** Addressing the review feedback: the live plan and the finished rounds. */ reviewAddress?: ReviewAddress; lastActivityAt?: string | null }) {
+export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], reviewAddress, lastActivityAt = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The thread's held steps, oldest first; each sits at the end of the turn that made it. */ holds?: StepHold[]; /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; /** Addressing the review feedback: the live plan and the finished rounds. */ reviewAddress?: ReviewAddress; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
-    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
+    const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState, transcript } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0, holds);
     const agents = useAgents();
-    // A limit card is announced to a screen reader only when it arrives after the history has loaded.
+    // A limit card and a held step are announced to a screen reader only when they arrive after the history has loaded.
     const missingRequests = useMissingRequests(threadId, [...new Set(allEntries.flatMap((entry) => (entry.type === 'event' ? (entry.item.apiRequests?.lines.map((line) => line.requestId) ?? []) : [])))], apiRequestsVersion);
-    const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && entry.item.kind === 'publicLimit' ? [entry.item.key] : []));
+    const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && (entry.item.kind === 'publicLimit' || (entry.item.kind === 'hold' && entry.item.hold?.answer === null)) ? [entry.item.key] : []));
     const limitKey = limitKeys.join();
     const [baselineLimitKeys, setBaselineLimitKeys] = useState<Set<string> | null>(null);
     useEffect(() => {
@@ -575,6 +594,28 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         );
     };
 
+    // The settings check stopped the thread: its card takes the place of the newest line about it.
+    const { settingsStop = null } = usePage<{ settingsStop?: SettingsStop | null }>().props;
+    const isStopLine = (item: ConversationItem): boolean => item.kind === 'autoModeOff' && item.isLatest === true;
+    const showStep = (toolUseId: string) => {
+        const isStep = (item: ConversationItem): boolean => item.toolUseIds?.includes(toolUseId) === true || item.steps?.some((step) => step.key === `tool:${toolUseId}`) === true;
+        const target = entries.find((entry) => entry.type === 'event' && (isStep(entry.item) || entry.item.members?.some(isStep) === true));
+
+        if (target?.type !== 'event') {
+            return;
+        }
+
+        if (target.item.kind === 'steps' && target.item.isOpen !== true) {
+            toggle(target.item.key);
+        }
+
+        const key = target.item.key;
+        // The row opens in the next frame; its wrapper has no box, so the row itself scrolls into view.
+        window.requestAnimationFrame(() => document.querySelector(`[data-step-anchor="${CSS.escape(key)}"]`)?.firstElementChild?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }));
+    };
+    const stopCard = settingsStop === null ? null : <SettingsStopCard key={settingsStop.at ?? 'stop'} stop={settingsStop} threadId={threadId} holds={holds} entries={transcript} onShowStep={showStep} />;
+    const hasStopLine = entries.some((entry) => entry.type === 'event' && isStopLine(entry.item));
+
     const [fieldHost, setFieldHost] = useState<HTMLDivElement | null>(null);
     const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file])), [sharedFiles]);
 
@@ -617,7 +658,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 {(continuedBefore.get(index) ?? []).map((group) => (
                                     <AgentContinuedRow key={`agent-continued-${group[0].id}`} agents={group} />
                                 ))}
-                                {entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}
+                                {stopCard !== null && isStopLine(entry.item) ? stopCard : <div className="contents" data-step-anchor={entry.item.key}>{entry.item.kind === 'steps' ? renderSteps(entry.item) : <EventRow missingRequests={missingRequests} canAddDetails={canAddDetails} isAnnounced={liveLimitKeys.has(entry.item.key)} decisions={decisionRows} requester={requesterAt.get(index) ?? null} modelLabels={modelLabels} key={entry.item.key} item={entry.item} canDrive={!readonly} isLast={index === entries.length - 1} threadId={threadId} onOpenChanges={onOpenChanges} isStacked={isStackRow(entry) && isStackRow(entries[index - 1]) && [boardAfter, reportAfter, footersAfter, filesAfter, updatesAfter, walkthroughsAfter].every((placed) => !placed.has(index - 1))} onToggle={() => toggle(entry.item.key)} showsModel={modelShownAt.has(index)} />}</div>}
                                 {(boardAfter.get(index) ?? []).map(({ card }) => (
                                     <Fragment key="board">{card}</Fragment>
                                 ))}
@@ -692,6 +733,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                 <SendProgress threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
+                {stopCard !== null && !hasStopLine && stopCard}
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} startedAt={walkthrough.recordingStartedAt} steps={walkthrough.recordingSteps} />}
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}

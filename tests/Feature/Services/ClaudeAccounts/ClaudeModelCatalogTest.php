@@ -170,3 +170,7 @@ it('clamps an unsupported effort to the highest supported level below it', funct
         ->and($catalog->clampEffort('haiku', 'high'))->toBeNull()
         ->and($catalog->clampEffort('opus', null))->toBeNull();
 });
+
+it('says every current model family runs in auto mode, and an unknown model too so it fails closed', function (?string $model) {
+    expect(app(ClaudeModelCatalog::class)->supportsAutoMode($model))->toBeTrue();
+})->with(['opus', 'fable', 'sonnet', 'haiku', 'claude-haiku-5-5', null, 'some-other-model']);

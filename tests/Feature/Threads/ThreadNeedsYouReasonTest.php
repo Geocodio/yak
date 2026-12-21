@@ -133,7 +133,7 @@ it('answers one thread in at most five queries', function () {
     DB::enableQueryLog();
     waitReason($thread, $this->coOwner);
 
-    expect(DB::getQueryLog())->toHaveCount(6);
+    expect(DB::getQueryLog())->toHaveCount(7);
 });
 
 it('answers many threads in the same queries, keyed by thread id', function () {
@@ -147,7 +147,7 @@ it('answers many threads in the same queries, keyed by thread id', function () {
     DB::enableQueryLog();
     $waits = ThreadWaits::for($threads, $this->coOwner);
 
-    expect(count(DB::getQueryLog()))->toBe(7)
+    expect(count(DB::getQueryLog()))->toBe(8)
         ->and($waits[$held->id]['reason'])->toBe(NeedsYouReason::CoOwner)
         ->and($waits[$unknown->id]['reason'])->toBe(NeedsYouReason::RepositoryQuestion)
         ->and($waits[$warned->id]['reason'])->toBe(NeedsYouReason::EarlyWarning)

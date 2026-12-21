@@ -261,6 +261,19 @@ it('starts a research child of another repository with user settings only', func
     expect($start['start']['settingSources'])->toBe(['user']);
 });
 
+it('judges a research child in its parent sandbox by the parent baseline and the parent flag, never by its own record', function () {
+    $this->parent->forceFill(['settings_baseline' => ['project' => str_repeat('b', 64)], 'settings_changed_at' => now()])->save();
+    $this->child->forceFill(['settings_baseline' => ['project' => 'absent'], 'settings_changed_at' => null])->save();
+    startedResearchChild($this);
+
+    $start = collect(app(BrokerStreams::class)->commands("threads:{$this->child->id}"))->firstWhere('type', 'start_runner');
+    $settingsReads = collect($this->sandbox->calls)->filter(fn (array $call): bool => $call['operation'] === 'exec' && str_contains(implode(' ', $call['arguments']['command']), 'settings'));
+
+    expect(array_values((array) $start['start']['settingsBaseline']))->toContain(str_repeat('b', 64))
+        ->and($start['start']['settingsChanged'])->toBeTrue()
+        ->and($settingsReads)->toBeEmpty();
+});
+
 it('keeps project settings for a research child of the parent repository', function () {
     startedResearchChild($this);
 

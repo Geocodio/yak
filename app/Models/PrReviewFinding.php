@@ -64,8 +64,8 @@ class PrReviewFinding extends Model
     /** A person decided not to act on the finding; Yak's gates count it as closed. */
     public const CLOSED_STATUSES = ['fixed', 'withdrawn', self::STATUS_WONT_FIX];
 
-    /** A review looked at the finding and left it open. */
-    public const JUDGED_OPEN_STATUSES = ['still_outstanding', 'untouched'];
+    /** What a review of the whole pull request does not clear: a review left it open, or a person answered "won't fix". */
+    public const STANDING_STATUSES = ['still_outstanding', 'untouched', self::STATUS_WONT_FIX];
 
     protected $guarded = [];
 
@@ -138,7 +138,7 @@ class PrReviewFinding extends Model
     /**
      * The must-fix and should-fix findings without a comment of their own, such as those listed in the review's text,
      * since the last review of the whole pull request. That review read the code of every earlier one again; an earlier
-     * one that a review called open stays until a review closes it.
+     * one that a review called open, or a person will not fix, stays until a review closes it.
      *
      * @param  Builder<PrReviewFinding>  $query
      * @return Builder<PrReviewFinding>
@@ -150,7 +150,34 @@ class PrReviewFinding extends Model
             ->whereIn('severity', ['must_fix', 'should_fix'])
             ->where(fn (Builder $standing) => $standing
                 ->where('pr_review_id', '>=', (int) PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->where('review_scope', 'full')->max('id'))
-                ->orWhereIn('resolution_status', self::JUDGED_OPEN_STATUSES));
+                ->orWhereIn('resolution_status', self::STANDING_STATUSES));
+    }
+
+    /**
+     * Which finding each finding of a pull request raises again.
+     *
+     * @return array<int, int> id => the id of the earlier finding
+     */
+    public static function repeatsOf(string $prUrl): array
+    {
+        return self::query()->where('pr_url', $prUrl)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id', 'id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /**
+     * The findings that raised the same problem before this one, the latest first.
+     *
+     * @param  array<int, int>  $repeats  {@see repeatsOf()}
+     * @return list<int>
+     */
+    public static function earlierIds(int $id, array $repeats): array
+    {
+        $earlier = [];
+
+        while (($id = $repeats[$id] ?? null) !== null && ! in_array($id, $earlier, true)) {
+            $earlier[] = $id;
+        }
+
+        return $earlier;
     }
 
     public function isOpen(): bool

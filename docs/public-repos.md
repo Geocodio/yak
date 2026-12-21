@@ -17,7 +17,7 @@ The thread keeps the limits it started with. They have no setting and do not swi
 A thread in a public repo:
 
 - reaches only that repo with its git and `gh` tokens
-- has no connections, no shared MCP config, no forwarded environment variables and no private registry login. A connection you add later is off too
+- has no shared MCP config, no forwarded environment variables and no private registry login. Connections stay on for a turn only when a person started the thread, only people with write access to the repo take part, and the turn comes from a person's message. Otherwise the thread shows "Connections off this turn" with the reason (see [Connections](connections.md)). That turn makes no new connection calls, but the thread keeps one Claude session, so what an earlier person turn read through a connection is still in it
 - cannot add a repo, start work in another repo, look up other threads or propose automations
 - cannot push or change files in `.github/workflows`, and its token cannot change workflows; when such a change is needed, it names it in its answer. Review and preview containers of a public repo only read
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
@@ -30,7 +30,7 @@ Yak can still read the repo, push branches, open pull requests and reach the int
 ## What you see
 
 - A blue "Public repo" badge wherever the repo is named, and a strip above the message box.
-- On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections.
+- On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections. A turn without connections shows a "Connections off this turn" line that says why.
 - A card when Yak needs something that is off. "Add details" puts the cursor in the message box, so you can give Yak the text it needs.
 - In Slack and Linear, one sentence in the first reply that says the repo is public.
 - On the Changes panel, the button reads "Open public pull request".

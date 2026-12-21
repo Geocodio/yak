@@ -6,11 +6,13 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions } from './options.mjs';
+import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, settingsFiles } from './options.mjs';
 import { writeOutputStyle } from './output-style.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
+import { createHoldTracker } from './holds.mjs';
+import { createSkillGuard } from './skill-guard.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
 import { createSharedFilesWatch, SHARED_FILES_POLL_MS } from './shared-files-watch.mjs';
@@ -19,6 +21,7 @@ const SWEEP_DELAY_MS = 60_000;
 const KILL_GRACE_MS = 5_000;
 const MEMORY_POLL_MS = 5_000;
 const STOP_AGENT_TIMEOUT_MS = 15_000;
+const BLOCK_INTERRUPT_TIMEOUT_MS = 2_000;
 // /proc start times have one-second resolution, so a process started right after the turn began can read slightly early.
 const START_TIME_TOLERANCE_MS = 1_000;
 
@@ -63,7 +66,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (!Array.isArray(start.yakTools)) { runnerLine('yak_tools_missing', { error: 'start has no yakTools list; starting without Yak tools' }); return {}; }
     return { yak: yak.createServer(start.yakTools) };
   };
-  const questions = createQuestionBridge({ write });
+  let holds = createHoldTracker(write);
+  const questions = createQuestionBridge({ write, onHeld: (toolName, input, options) => holds.escalated(toolName, input, options), onRefused: (toolUseId) => holds.excuse(toolUseId) });
   const runnerLine = (event, extra = {}) => emit({ type: 'runner', event, ...extra });
   const describe = (error) => String(error?.stack || error?.message || error);
 
@@ -181,11 +185,30 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     }
   }
 
+  // Decides, just before a queued message reaches the session, whether it may: set by run().
+  let mayPrompt = () => true;
+  // Rewrites the text of a message that would start a skill Claude may not start: set by run().
+  let guardPrompt = (text) => text;
+
   async function* promptStream() {
     while (true) {
-      while (queue.length) yield queue.shift();
+      while (queue.length) {
+        const message = queue.shift();
+        const { content } = message.message;
+        // Only a typed `/name` waits for the check, so any other message reaches the session at once.
+        if (typeof content === 'string' && content.trimStart().startsWith('/')) message.message.content = await guardPrompt(content);
+        if (mayPrompt(message)) yield message;
+      }
       if (ended) return;
       await new Promise((resolve) => { wake = resolve; });
+    }
+  }
+
+  // Answers every turn with the reason the session cannot run, until the runner ends.
+  async function refuseTurns(blocked) {
+    while (!ended) {
+      while (queue.length) runnerLine('auto_mode_unavailable', { ...blocked, uuid: queue.shift().uuid });
+      if (!ended) await new Promise((resolve) => { wake = resolve; });
     }
   }
 
@@ -202,22 +225,127 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       start = { ...start, outputStyle: null };
     }
     if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
-    runnerLine('started', { pid: process.pid });
+    holds = createHoldTracker(write);
+    // A run in auto mode holds every escalated step; a run in another mode (one without a person) passes the
+    // callback only for questions, and allows every other call as bypass mode does.
+    const isAutoMode = (start.permissionMode || 'auto') === 'auto';
+    questions.allowSteps(!isAutoMode);
+    const canUseTool = isAutoMode || start.askUserQuestion ? (start.askUserQuestion ? questions.canUseTool : questions.canUseToolWithoutQuestions).bind(questions) : undefined;
+    // A repository's own settings can turn auto mode off, and its allow rules would then let calls run that nothing
+    // judges. Such a session never starts, and stops when the agent writes such a setting or the session leaves auto
+    // mode: no later turn reaches the model, and each one is answered with the reason.
+    const repositoryLine = ({ file, setting }) => ({ permissionMode: null, reason: 'repository_settings', file, setting, blocked: true });
+    let blocked = null;
+    const block = (line) => {
+      if (blocked) return;
+      blocked = line;
+      runnerLine('auto_mode_unavailable', line);
+      questions.rejectAll('The session stopped: auto mode is off.', 'aborted');
+      // Close whatever interrupt() does: a session that never answers it still ends.
+      const closing = activeQuery;
+      let timer = null;
+      const timedOut = new Promise((resolve) => { timer = setTimer(resolve, BLOCK_INTERRUPT_TIMEOUT_MS); });
+      Promise.race([Promise.resolve(closing?.interrupt()).catch(() => {}), timedOut]).finally(() => { clearTimer(timer); closing?.close?.(); });
+    };
+    // The settings files must stay as the host recorded them before any agent ran. A difference stops the session for
+    // good (Yak keeps it stopped after a restart, even once the file is back): before each turn, and in hooks before and
+    // after every tool call and when the agent stops, so a setting written mid-turn never takes effect unseen.
+    const baseline = start.settingsBaseline;
+    // The line carries what the file holds now and, from the hook after a tool call, the step that changed it.
+    const changedLine = (file, setting, toolUseId = null) => ({ ...repositoryLine({ file, setting }), settingsChanged: true, ...settingsFileContent(file), toolUseId });
+    const checkSettings = (toolUseId = null) => {
+      if (blocked || !isAutoMode) return;
+      const changed = changedSettingsFile(start, baseline);
+      if (changed) block(changedLine(changed, 'changed during the session', toolUseId));
+    };
+    const skills = createSkillGuard(start);
+    if (isAutoMode) guardPrompt = skills.guardPrompt;
+    const deny = (hookEventName, permissionDecisionReason) => ({ hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason } });
+    const preToolUse = async (input) => {
+      checkSettings();
+      if (blocked) return deny('PreToolUse', 'Auto mode is off for this session. Stop here.');
+      const refusal = await skills.refusalOf(input?.tool_name, input?.tool_input);
+      if (refusal === null) return {};
+      // No person can allow it, so it is a refused call and not a held step.
+      holds.excuse(input?.tool_use_id);
+      return deny('PreToolUse', refusal);
+    };
+    const preSkillShell = async (input) => (await skills.mayRunShell(input?.command_name ?? '') ? {} : deny('PreSkillShellCommand', 'This skill is not the version on the default branch, so its commands do not run while it loads.'));
+    const afterToolUse = async (input, toolUseID) => { checkSettings(input?.tool_use_id ?? toolUseID ?? null); return {}; };
+    // Claude Code read a changed settings file: the session may use it from here on, even when the file is put back
+    // before the next check. Changed skills are judged when they start.
+    const settingsPaths = { user_settings: 'user', project_settings: 'project', local_settings: 'local' };
+    const configChange = async (input) => {
+      if (input?.source === 'skills') return {};
+      const source = settingsPaths[input?.source];
+      const file = input?.file_path ?? (source ? settingsFiles({ ...start, settingSources: [source] })[0] : MANAGED_SETTINGS_FILES[0]);
+      block(changedLine(file, 'changed during the session'));
+      return { decision: 'block', reason: 'Claude settings may not change during a session.' };
+    };
+    let startBlock = null;
+    if (isAutoMode) {
+      const changed = baseline && typeof baseline === 'object' ? changedSettingsFile(start, baseline) : null;
+      const override = readAutoModeOverride(start);
+      if (!baseline || typeof baseline !== 'object') startBlock = repositoryLine({ file: null, setting: 'no settings baseline' });
+      else if (start.settingsChanged === true) startBlock = changedLine(changed, 'changed during the session');
+      // The baseline is the default branch's file: a checkout whose file differs runs on settings nobody reviewed there.
+      else if (changed) startBlock = changedLine(changed, 'differs from the default branch');
+      else if (override) startBlock = repositoryLine(override);
+    }
+    if (startBlock) {
+      blocked = startBlock;
+      runnerLine('auto_mode_unavailable', blocked);
+      runnerLine('started', { pid: process.pid, holdsSteps: isAutoMode });
+      await refuseTurns(blocked);
+      stopWatches();
+      runnerLine('done');
+      return;
+    }
+    mayPrompt = (message) => {
+      checkSettings();
+      if (!blocked) return true;
+      runnerLine('auto_mode_unavailable', { ...blocked, uuid: message.uuid });
+      return false;
+    };
+    // A session that reports another mode has no classifier judging its calls. Its steps stay held, unless Yak said
+    // at start that the model is known to lack auto mode, and Yak is told once per change. A session that was in auto
+    // mode and leaves it stops.
+    let isAutoModeOff = false;
+    let wasAutoMode = false;
+    const followPermissionMode = (message) => {
+      if (!isAutoMode || message.type !== 'system' || (message.subtype !== 'init' && message.subtype !== 'status') || typeof message.permissionMode !== 'string') return;
+      // Plan mode is a mode the agent enters for a while, not a session without auto mode.
+      if (message.permissionMode === 'plan') return;
+      if (message.permissionMode === 'auto') wasAutoMode = true;
+      else if (wasAutoMode) { block({ permissionMode: message.permissionMode, reason: 'session_mode', blocked: true }); return; }
+      const isOff = message.permissionMode !== 'auto';
+      if (isOff === isAutoModeOff) return;
+      isAutoModeOff = isOff;
+      questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
+      if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
+    };
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PreSkillShellCommand: [{ hooks: [preSkillShell], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }], ConfigChange: [{ hooks: [configChange], onFailure: 'block' }] } : undefined) });
+    runnerLine('started', { pid: process.pid, holdsSteps: isAutoMode });
     let sawResult = false;
     try {
       for await (const message of activeQuery) {
         if (message.type === 'result') sawResult = true;
         trackTurn(message);
+        holds.track(message);
+        if (message.type === 'system' && message.subtype === 'permission_denied') holds.denied(message);
+        if (message.type === 'result') holds.reconcile(message);
+        followPermissionMode(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);
         if (message.type === 'result' || (message.type === 'system' && message.subtype === 'compact_boundary')) reportContextUsage();
       }
     } catch (error) {
-      // The CLI exits 1 after an error result; the result line already carried the outcome.
-      if (!sawResult) throw error;
-      runnerLine('exit_after_result', { error: describe(error) });
+      // The CLI exits 1 after an error result; the result line already carried the outcome. A session this runner
+      // closed ends however the SDK reports it.
+      if (!sawResult && !blocked) throw error;
+      if (!blocked) runnerLine('exit_after_result', { error: describe(error) });
     }
+    if (blocked) await refuseTurns(blocked);
     stopWatches();
     runnerLine('done');
   }
@@ -309,7 +437,9 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     let command;
     try { command = JSON.parse(line); } catch { runnerLine('bad_line', { length: line.length }); return; }
     if (!started) {
-      if (command.type !== 'start') { runnerLine('error', { error: 'first line must be start' }); exit(2); return; }
+      // `start_auto` starts a thread in auto mode. A runner from before held steps knows only `start` and exits here, so it
+      // never runs a turn that needs them.
+      if (command.type !== 'start' && command.type !== 'start_auto') { runnerLine('error', { error: 'first line must be start' }); exit(2); return; }
       if (typeof command.placeholder !== 'string' || typeof command.anthropicBaseUrl !== 'string') { runnerLine('error', { error: 'start requires placeholder and anthropicBaseUrl' }); exit(2); return; }
       started = true;
       run(command).then(() => exit(0), (error) => { runnerLine('error', { error: describe(error) }); exit(1); });

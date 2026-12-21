@@ -13,7 +13,7 @@ use Laravel\Mcp\Exceptions\SessionExpiredException;
 
 /**
  * The streamable HTTP transport of laravel/mcp, kept on the address that SafeAddress checked: no redirects, the
- * connection pinned to that address, and an answer that is dropped when it is larger than the limit.
+ * connection pinned to that address.
  */
 class SafeHttpTransport extends HttpTransport
 {
@@ -27,21 +27,9 @@ class SafeHttpTransport extends HttpTransport
      */
     public function requestOptions(): array
     {
-        $limit = (int) config('yak.connections.max_response_bytes');
-
         return [
             'allow_redirects' => false,
             'curl' => $this->address->curlOptions(),
-            'on_headers' => function ($response) use ($limit): void {
-                if ((int) $response->getHeaderLine('Content-Length') > $limit) {
-                    throw new TransportException('The server answered with more data than Yak reads.');
-                }
-            },
-            'progress' => function (int $downloadTotal, int $downloaded) use ($limit): void {
-                if ($downloaded > $limit) {
-                    throw new TransportException('The server answered with more data than Yak reads.');
-                }
-            },
         ];
     }
 
@@ -56,13 +44,6 @@ class SafeHttpTransport extends HttpTransport
                 ->withOptions($this->requestOptions())
                 ->post($this->url);
         } catch (ConnectionException $exception) {
-            // Guzzle wraps an exception of the on_headers check, so a declared length over the limit arrives here too.
-            if ($exception->getPrevious()?->getPrevious() instanceof TransportException) {
-                $this->reset();
-
-                throw $exception->getPrevious()->getPrevious();
-            }
-
             $this->failWith(str_contains($exception->getMessage(), 'cURL error 28') ? 'The server did not answer in time.' : 'The server could not be reached.');
         }
 
@@ -85,10 +66,6 @@ class SafeHttpTransport extends HttpTransport
             $this->reset();
 
             throw new SessionExpiredException('The session of the server ended.');
-        }
-
-        if (strlen($response->body()) > (int) config('yak.connections.max_response_bytes')) {
-            $this->failWith('The server answered with more data than Yak reads.');
         }
 
         if (! $response->successful()) {
@@ -122,6 +99,25 @@ class SafeHttpTransport extends HttpTransport
         }
 
         $this->queue[] = $content;
+    }
+
+    /**
+     * Reads a server's answer to initialize that settles on 2025-03-26 as 2025-06-18. laravel/mcp refuses 2025-03-26
+     * as a client, while servers such as Metabase answer with nothing else; 2025-06-18 only adds what such a server
+     * never sends (structured output, elicitation, resource links), and Yak never sends the batches it drops.
+     */
+    public function receive(): string
+    {
+        $message = parent::receive();
+        $decoded = json_decode($message, true);
+
+        if (is_array($decoded) && ($decoded['result']['protocolVersion'] ?? null) === '2025-03-26' && isset($decoded['result']['serverInfo'])) {
+            $decoded['result']['protocolVersion'] = '2025-06-18';
+
+            return (string) json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return $message;
     }
 
     /**

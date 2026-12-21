@@ -10,10 +10,12 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\RunnerFailures;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Mockery\MockInterface;
@@ -178,3 +180,25 @@ it('raises an alarm when a runner never says it started', function () {
 
     Exceptions::assertReported(TurnStuck::class);
 });
+
+it('delivers the runner again and names the reason when the sandbox holds one that refuses the start line', function () {
+    [$thread, $run, $commands] = startingRunnerTurn();
+    $thread->forceFill(['sandbox_container' => 'yak-thread-1'])->save();
+    Cache::put('runner-delivery:yak-thread-1', 'deps:src');
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
+
+    startingBrokerLine($thread, 9, 41, ['type' => 'broker.runner_exited', 'generation' => 9, 'exit_code' => 2]);
+
+    expect(Cache::has('runner-delivery:yak-thread-1'))->toBeFalse()
+        ->and($run->refresh()->runner_errors[0]['error'])->toBe(RunnerFailures::OUTDATED_RUNNER)
+        ->and(app(RunnerFailures::class)->describe($run)['category'])->toBe('runner_outdated');
+});
+
+it('records the runner that says it holds steps, and forgets the proof for one that does not', function (array $line, ?int $proven) {
+    [$thread] = startingRunnerTurn();
+    $thread->forceFill(['runner_holds_generation' => 7])->save();
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 9, 41, ['type' => 'runner', 'event' => 'started', 'pid' => 1, ...$line]));
+
+    expect($thread->refresh()->runner_generation)->toBe(9)->and($thread->runner_holds_generation)->toBe($proven);
+})->with(['holds steps' => [['holdsSteps' => true], 9], 'older runner' => [[], null]]);

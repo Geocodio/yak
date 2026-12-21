@@ -15,6 +15,7 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
@@ -86,6 +87,8 @@ class StartRepositoryTurnJob implements ShouldQueue
             }
 
             $turns->start($headTask, $this->prompt, null, null, TaskRunKind::RepositoryEvent, speaker: $speaker);
+        } catch (HeldStepWaits) {
+            $turns->queueHeldStart($thread, $this, 'Comment on ' . RepositoryTurnPrompts::pullRequestReference($row), $speaker);
         } catch (ThreadBusy|ThreadNotOwnedByYak) {
             $this->release(30);
         }

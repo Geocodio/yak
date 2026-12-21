@@ -77,6 +77,37 @@ test('a review that found the same problems again offers another try', async ({ 
     expect((await yak.waitForSent('POST', '/threads/thread01/review-loop')).body).toMatchObject({ action: 'fix_all' });
 });
 
+test('the bar names each finding that is not fixed and why, and the tab shows every try', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-tried');
+    const bar = page.getByTestId('review-bar');
+
+    await expect(bar).toContainText('2 not fixed after 3 rounds');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveCount(0);
+    const rows = bar.getByTestId('review-bar-not-fixed').getByRole('listitem');
+    await expect(rows).toHaveText([/The export breaks when a name holds a line break.*Fixed twice\. The last fix also changes the stored name\./, /No test covers an empty export.*Not tried yet\./]);
+
+    await rows.first().getByRole('button').click();
+    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Review: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Review: The last fix also changes the stored name\./]);
+    await expect(page.locator('[data-testid^="review-item-word-"]').filter({ hasText: '2 tries' })).toHaveCount(1);
+});
+
+test('the main thread leads to the sub-thread that asks', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-questions', ({ reviews }) => {
+        for (const item of (reviews.tabs ?? [])[0].items) {
+            if (item.question !== null) {
+                item.question.threadId = 'thread02';
+            }
+        }
+        reviews.address!.questions = null;
+    });
+    await openTab(page);
+    await expect(page.getByTestId('review-detail-question')).toHaveText('Should the export include archived teams?');
+    await expect(page.getByTestId('review-answer')).toHaveText('Answer');
+
+    await page.getByTestId('review-bar').getByRole('button', { name: 'Answer' }).click();
+    await yak.waitForSent('GET', '/threads/thread02');
+});
+
 test('questions lead, and the items Yak stopped at can go on beside them', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-questions', (props) => {
         const { reviews } = props;
@@ -90,14 +121,16 @@ test('questions lead, and the items Yak stopped at can go on beside them', async
     const bar = page.getByTestId('review-bar');
 
     await expect(bar.getByTestId('review-bar-title')).toHaveText('3 questions for you');
-    await expect(bar.getByTestId('review-bar-detail')).toHaveText('2 not fixed after 3 rounds');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveText('Should the export include archived teams?');
+    await expect(bar.getByTestId('review-bar-not-fixed').getByRole('listitem')).toHaveCount(2);
+    await expect(bar.getByRole('button', { name: 'Keep fixing' })).toHaveCount(1);
     await bar.getByRole('button', { name: 'Answer' }).click();
 
     const groups = page.locator('[data-testid^="review-group-"]');
     await expect(groups.nth(0)).toContainText('Questions');
     await expect(groups.nth(0)).toContainText('Should the export include archived teams?');
     await expect(groups.nth(1)).toContainText('Not fixed');
-    await expect(page.getByTestId('review-item-word-finding:1')).toHaveCount(0);
+    await expect(page.getByTestId('review-item-word-finding:1')).toHaveText('1 try');
 
     await page.getByTestId('review-status-keep-fixing').click();
     expect((await yak.waitForSent('POST', LOOP)).body).toMatchObject({ action: 'fix_all' });
@@ -162,7 +195,7 @@ test.describe('the items', () => {
         await yak.open('thread/reviews/state-stuck');
         await openTab(page);
 
-        await expect(page.getByTestId('review-detail-reason')).toHaveText('The test for failed exports still fails after 3 tries.');
+        await expect(page.getByTestId('review-tries')).toContainText('The test for failed exports still fails after 3 tries.');
         await page.getByTestId('review-try-again').click();
         expect((await yak.waitForSent('POST', ITEMS)).body).toMatchObject({ key: 'finding:3', action: 'retry' });
 

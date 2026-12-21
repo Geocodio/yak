@@ -123,7 +123,7 @@ trait HasClarificationRounds
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy, ?int $answeredByUserId = null): void
+    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy, ?int $answeredByUserId = null, ?string $via = null): void
     {
         $rounds = $this->clarificationRounds();
         $last = count($rounds) - 1;
@@ -137,6 +137,12 @@ trait HasClarificationRounds
         $rounds[$last]['answered_by'] = $answeredBy;
         $rounds[$last]['answered_by_user_id'] = $answeredByUserId;
         $rounds[$last]['answered_at'] = now()->toIso8601String();
+
+        // An answer from Slack or Linear, or one that Claude gave for the person, keeps where it came from in the turn that
+        // resumes with it. The web page, the apps and the person's own local session are the person typing in Yak.
+        if (! in_array($via, [null, 'thread', 'dashboard', 'app', 'mcp'], true)) {
+            $rounds[$last]['answered_via'] = $via;
+        }
 
         $this->update(['clarification_rounds' => $rounds]);
     }

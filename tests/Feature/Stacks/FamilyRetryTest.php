@@ -202,7 +202,7 @@ it('an automatic retry works for the person who asked and shows no message of th
 
     $prompt = ThreadTurnMessage::query()->where('task_run_id', lastRunOfChild($child)->id)->where('kind', TurnMessageKind::Prompt)->sole();
     expect($prompt->author_user_id)->toBe($asker->id)
-        ->and($prompt->source)->toBe('thread')
+        ->and($prompt->source)->toBe('stack')
         ->and($prompt->text)->toBe('');
 });
 

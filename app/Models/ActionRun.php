@@ -58,6 +58,7 @@ class ActionRun extends Model
      */
     public const JOB_TIMEOUT_SECONDS_BY_KIND_PREFIX = [
         PrepareThreadTurnJob::KIND => PrepareThreadTurnJob::TIMEOUT_SECONDS,
+        'settings.' => ThreadActionJob::TIMEOUT_SECONDS,
         'thread.' => ThreadActionJob::TIMEOUT_SECONDS,
         'pull-request.' => ThreadActionJob::TIMEOUT_SECONDS,
         'ci.' => ThreadActionJob::TIMEOUT_SECONDS,

@@ -339,6 +339,7 @@ describe('the sweep', function () {
     });
 
     test('a person who walks away loses the sandbox within one sweep after 60 seconds', function () {
+        $this->freezeTime();
         Process::fake(['*incus*list*' => Process::result(''), '*' => Process::result()]);
         app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 

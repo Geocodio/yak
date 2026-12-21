@@ -6,7 +6,9 @@ use App\Enums\ThreadVisibility;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -134,4 +136,19 @@ it('tells the fix turn to merge the default branch first when updating the branc
     $prompt = RepositoryTurnPrompts::ciFailure(ThreadRepository::factory()->make(['repo' => 'acme/web', 'sandbox_path' => '/workspace', 'pull_request_number' => 4]), 'boom', 'master');
 
     expect($prompt)->toContain('merge origin/master')->toContain('resolve the conflicts');
+});
+
+it('waits in the queue while a step is held, once, and leaves the tree the held request works on alone', function () {
+    [$thread, , $extra] = ciRetryThread();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $this->mock(ThreadSandbox::class)->shouldNotReceive('ensureAwake');
+    $sandboxes = new FakeSandboxManager;
+
+    foreach (['lint failed', 'types failed'] as $output) {
+        (new RetryRepositoryCiJob($extra->id, $output))->handle(app(ThreadTurns::class), app(ThreadSandbox::class), $sandboxes);
+    }
+
+    $parked = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->sole();
+    expect($sandboxes->calls)->toBe([])
+        ->and($parked->heldJob()->output)->toBe('types failed');
 });

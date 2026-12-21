@@ -12,6 +12,7 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
+use App\Models\ReviewAddressItem;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewOutputParser;
@@ -335,4 +336,32 @@ it('settles an earlier finding that has no comment without a reply', function ()
 
     expect($finding->fresh()->resolution_status)->toBe('fixed')
         ->and($elsewhere->fresh()->resolution_status)->toBeNull();
+});
+
+it('keeps a "won\'t fix" answer on a finding without a comment until a review says something new', function (string $status, string $expected): void {
+    [$task, $fixed] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldNotReceive('replyToReviewComment')));
+    $finding = PrReviewFinding::factory()->create(['pr_review_id' => $fixed->pr_review_id, 'pr_review_comment_id' => null, 'pr_url' => $task->pr_url, 'severity' => 'must_fix', 'resolution_status' => 'wont_fix']);
+    $parser = Mockery::mock(ReviewOutputParser::class);
+    $parser->shouldReceive('parse')->andReturn(new ParsedReview(summary: 'Fine.', verdict: 'Approve', verdictDetail: '', findings: [], priorFindings: [new ParsedPriorFinding(-$finding->id, $status, '')]));
+    app()->instance(ReviewOutputParser::class, $parser);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($finding->fresh()->resolution_status)->toBe($expected);
+})->with([['untouched', 'wont_fix'], ['fixed', 'fixed']]);
+
+it('keeps on the last fix why the review did not accept it', function (): void {
+    ['task' => $task, 'stillComment' => $still, 'fixedComment' => $fixed] = bootIncrementalScenario(fn ($github) => $github->shouldReceive('replyToReviewComment')->andReturn(['id' => 7]));
+    $itemOf = function (PrReviewComment $comment) use ($task): ReviewAddressItem {
+        $finding = PrReviewFinding::factory()->create(['pr_review_id' => $comment->pr_review_id, 'pr_review_comment_id' => $comment->id, 'repo' => 'acme/api', 'pr_number' => 60, 'pr_url' => $task->pr_url]);
+
+        return ReviewAddressItem::factory()->create(['repo' => 'acme/api', 'pr_number' => 60, 'pr_url' => $task->pr_url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixed', 'created_at' => $task->created_at->subMinute()]);
+    };
+    $rejected = $itemOf($still);
+    $accepted = $itemOf($fixed);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($rejected->fresh()->review_answer)->toBe('Still busted on line 9.')
+        ->and($accepted->fresh()->review_answer)->toBeNull();
 });

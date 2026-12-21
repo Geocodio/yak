@@ -583,6 +583,16 @@ test('logs the commands the runner swept after the final answer', function () {
         ->and($log->message)->toBe('Stopped leftover processes after the final answer: node playwright run-server, tail -8');
 });
 
+test('logs a session that runs without auto mode', function () {
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']);
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'disableAutoMode', 'blocked' => true]);
+
+    expect(TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->pluck('message')->all())->toBe([
+        'Auto mode is off for this session: the session runs in default mode.',
+        'The turn stopped: the repository settings turn it off (.claude/settings.json: disableAutoMode).',
+    ]);
+});
+
 test('logs the shell commands the runner stopped after the final answer', function () {
     $this->handler->handle(['type' => 'runner', 'event' => 'shells_stopped', 'tasks' => [['taskId' => 'b1', 'description' => 'Seed the demo thread']]]);
 

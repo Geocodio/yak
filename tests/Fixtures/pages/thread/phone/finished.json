@@ -478,6 +478,10 @@
         },
         "stackParent": null,
         "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",

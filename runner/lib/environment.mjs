@@ -2,6 +2,7 @@ const PASSTHROUGH_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'SHEL
 // Passthrough variables whose values must never reach the output. The agent can read these
 // (it needs GH_TOKEN for git and gh), so redaction is defence in depth only.
 const SENSITIVE_PASSTHROUGH_VARIABLES = ['GH_TOKEN'];
+export const BASH_SETUP_FILE = '/opt/yak-runner/hooks/bash-setup.sh';
 const STREAM_IDLE_TIMEOUT_MS = '1800000';
 // Names an operator can never forward, because the runner sets them itself or they carry
 // Anthropic credentials the sandbox must not hold.
@@ -36,6 +37,9 @@ export function buildChildEnvironment(start, processEnvironment) {
   // ANTHROPIC_AUTH_TOKEN itself would outrank the claude.ai login and end the usage events the app reads.
   environment.YAK_PLUGIN_AUTH_TOKEN = start.placeholder;
   environment.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
+  // The CLI runs this file in the shell of each Bash command, before the command. A hook must not change the command
+  // itself: auto mode reviews it as Claude wrote it, and holds one that is different when it runs.
+  environment.CLAUDE_ENV_FILE = BASH_SETUP_FILE;
   if (start.subagents) {
     // Background agents and tasks run past Claude's reply; the CLI reports the true end of the session as session_state_changed idle.
     environment.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = '1';

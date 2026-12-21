@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\StoreAppTaskClarificationAnswersRequest;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\ThreadLiveQuestions;
 use Illuminate\Http\JsonResponse;
 
 class ClarificationAnswerController extends Controller
@@ -21,6 +23,12 @@ class ClarificationAnswerController extends Controller
             'app',
             $request->user(),
         );
+
+        $head = $request->head();
+
+        if (! $submitted && $head->thread !== null && ! ThreadLiveQuestions::mayReachClaude($head, $request->user())) {
+            throw HoldAnswerers::refusal($head->thread, $request->user());
+        }
 
         if (! $submitted) {
             throw ThreadActionRefused::because(ThreadActionRefused::QUESTION_CLOSED, 'These questions were already answered.');

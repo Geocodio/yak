@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Enums\ToolSource;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
@@ -35,7 +36,7 @@ class InterruptThread extends YakTool
             throw new ToolRefused('Nothing is running in that thread.');
         }
 
-        ToolAttribution::around($caller, $target, fn () => app(ThreadTurns::class)->stop($target, $person));
+        ToolAttribution::around($caller, $target, fn () => app(ThreadTurns::class)->stop($target, $person, isByPerson: $caller->source === ToolSource::Device));
 
         return Response::text('Stopped.');
     }

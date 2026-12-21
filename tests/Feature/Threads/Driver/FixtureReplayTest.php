@@ -7,6 +7,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Models\ClaudeAccountUsageSample;
+use App\Models\StepHold;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -203,4 +204,15 @@ it('completes a turn after the runner exits mid-turn and recovery continues it',
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
     Event::assertDispatchedTimes(TurnCompleted::class, 1);
+});
+
+it('stores the steps a runner holds', function () {
+    [$thread, $run] = fixtureTurn();
+
+    replayFixtureThroughConsumer($thread, 'held-step');
+
+    $holds = StepHold::query()->orderBy('id')->get();
+    expect($holds->pluck('title')->all())->toBe(['Publish the package', 'Bash'])
+        ->and($holds->pluck('kind')->map->value->all())->toBe(['held', 'safety_check'])
+        ->and($holds->pluck('task_run_id')->unique()->all())->toBe([$run->id]);
 });

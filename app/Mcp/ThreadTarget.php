@@ -48,7 +48,7 @@ class ThreadTarget
             throw new ToolRefused(self::NOT_FOUND);
         }
 
-        if ($caller->thread !== null && ! app(ConnectionSensitivity::class)->carryInto($caller->thread, $target, $caller->person)) {
+        if ($caller->thread !== null && ! app(ConnectionSensitivity::class)->carryInto($caller->thread, $target, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused(self::NOT_FOUND);
         }
 
@@ -79,7 +79,7 @@ class ThreadTarget
      */
     public static function carryFromCaller(ToolCaller $caller, Thread $target): void
     {
-        if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person)) {
+        if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
         }
     }

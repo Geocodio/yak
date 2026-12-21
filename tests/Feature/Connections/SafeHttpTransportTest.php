@@ -52,28 +52,6 @@ it('contacts the pinned address, not the one the name resolves to', function () 
     }
 });
 
-it('cuts off a body over the limit', function () {
-    config(['yak.connections.max_response_bytes' => 10_000]);
-    [$process, $port] = startConnectionListener();
-
-    try {
-        expect(fn () => transportFor($port, '/big')->send(PING))->toThrow(Exception::class, 'more data');
-    } finally {
-        $process->stop();
-    }
-});
-
-it('says the answer is too large when the server declares a length over the limit', function () {
-    config(['yak.connections.max_response_bytes' => 10_000]);
-    [$process, $port] = startConnectionListener();
-
-    try {
-        expect(fn () => transportFor($port, '/big-declared')->send(PING))->toThrow(Exception::class, 'more data');
-    } finally {
-        $process->stop();
-    }
-});
-
 it('tells a server that cannot be reached apart from one that is slow', function () {
     $probe = stream_socket_server('tcp://127.0.0.1:0');
     $port = (int) substr(stream_socket_get_name($probe, false), strrpos(stream_socket_get_name($probe, false), ':') + 1);

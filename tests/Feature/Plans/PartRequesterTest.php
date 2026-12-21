@@ -29,6 +29,7 @@ use Tests\Support\FakeSessionFileSync;
 require_once __DIR__ . '/../../Support/PlanHelpers.php';
 
 beforeEach(function () {
+    fakeSettingsBaselineGitHub();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     $this->parent = planParent(['sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);
     $this->parent->headTask()->update(['source' => 'dashboard']);

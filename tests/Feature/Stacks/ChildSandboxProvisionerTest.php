@@ -59,6 +59,31 @@ it('copies the parent sandbox and checks out the child branch', function () {
         ->and($child->queued_for_slot_at)->toBeNull();
 });
 
+it('gives a copied sandbox the parent baseline from GitHub, and never one read from a sandbox', function () {
+    $this->parent->forceFill(['settings_baseline' => ['project' => hash('sha256', '{}')], 'settings_baseline_content' => '{}', 'settings_baseline_commit' => str_repeat('c', 40), 'settings_changed_at' => now()])->save();
+    $this->child->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $child = $this->child->fresh();
+    $settingsReads = collect($this->sandbox->calls)->filter(fn (array $call): bool => $call['operation'] === 'exec' && str_contains(implode(' ', $call['arguments']['command']), 'settings'));
+
+    expect($child->settings_baseline)->toBe(['project' => hash('sha256', '{}')])
+        ->and($child->settings_baseline_content)->toBe('{}')
+        ->and($child->settings_baseline_commit)->toBe(str_repeat('c', 40))
+        ->and($child->settings_changed_at)->not->toBeNull()
+        ->and($settingsReads)->toBeEmpty();
+});
+
+it('leaves a copied sandbox without a baseline when the parent has none from GitHub, so its first turn fetches its own', function () {
+    $this->parent->forceFill(['settings_baseline' => ['project' => 'absent'], 'settings_baseline_commit' => null])->save();
+    $this->child->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect($this->child->fresh()->settings_baseline)->toBeNull();
+});
+
 it('falls back to a fresh clone plus the parent diff when copyFrom fails', function () {
     $this->sandbox->failNextCopy();
     $this->sandbox->queueExecResult(Process::result("abc123\n"));
@@ -134,6 +159,16 @@ it('takes nothing of the parent for a part with its own pull request when the co
 
     expect(stackExecArguments($this->sandbox, $this->parent->id))->toBe([])
         ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '--force', '-B', 'yak/yak/parent/api', 'origin/main']);
+});
+
+it('lets a part with its own pull request fetch its own settings baseline, as it starts from the newest default branch', function () {
+    $this->parent->forceFill(['settings_baseline' => ['project' => 'absent'], 'settings_baseline_commit' => str_repeat('c', 40), 'settings_changed_at' => now()])->save();
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $this->sandbox->failNextCopy();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect($this->child->fresh())->settings_baseline->toBeNull()->settings_baseline_commit->toBeNull()->settings_changed_at->toBeNull();
 });
 
 it('says what git said and starts from nothing at the next try', function () {

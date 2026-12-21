@@ -8,13 +8,16 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -255,4 +258,57 @@ it('starts the next waiter in the same pass after the first fails permanently', 
 
     expect($first->refresh()->turn_state)->toBe(TurnState::Failed)
         ->and($second->refresh()->turn_state)->toBe(TurnState::Running);
+});
+
+it('fetches the settings baseline of a thread that has none from GitHub before its turn starts', function () {
+    $run = waitingRun(TurnState::WaitingForAccount, 'go');
+    configureFakeGitHubApp();
+    $run->thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null, 'runner_started_at' => now()->subDay()])->save();
+    Repository::factory()->create(['slug' => $run->thread->repo, 'github_full_name' => 'acme/widgets', 'default_branch' => 'main']);
+    Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('d', 40)]]),
+        'api.github.com/repos/acme/widgets/contents/.claude/settings.json*' => Http::response('{"permissions":{"allow":["Read"]}}'),
+    ]);
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->once()->andReturnUsing(function (Thread $thread): void {
+        expect($thread->fresh()->settings_baseline)->toBe(['project' => hash('sha256', '{"permissions":{"allow":["Read"]}}')]);
+    });
+    $fakes['commands']->shouldIgnoreMissing();
+
+    app(ThreadTurns::class)->resumeWaiting();
+
+    expect($run->thread->fresh()->settings_baseline_commit)->toBe(str_repeat('d', 40));
+});
+
+it('fails the turn with a visible reason when GitHub does not give the settings baseline after the retries', function () {
+    $run = waitingRun(TurnState::WaitingForAccount, 'go');
+    configureFakeGitHubApp();
+    $run->thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    Repository::factory()->create(['slug' => $run->thread->repo, 'github_full_name' => 'acme/widgets', 'default_branch' => 'main']);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['message' => 'Server Error'], 502)]);
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldNotReceive('startRunner');
+
+    foreach (range(1, 5) as $pass) {
+        app(ThreadTurns::class)->resumeWaiting();
+    }
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($run->thread->fresh()->settings_baseline)->toBeNull()
+        ->and(ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'auto_mode.off')->sole()->payload)
+        ->toBe(['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]);
+});
+
+it('names the settings only when their fetch failed the turn, not when the sandbox did', function () {
+    $run = waitingRun(TurnState::WaitingForAccount, 'go');
+    $run->thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    fakeTurnCollaborators()['sandbox']->shouldReceive('ensureAwake')->andThrow(new RuntimeException('The sandbox did not start.'));
+
+    foreach (range(1, 5) as $pass) {
+        app(ThreadTurns::class)->resumeWaiting();
+    }
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($run->thread->fresh()->settings_baseline)->toBeNull()
+        ->and(ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'auto_mode.off')->exists())->toBeFalse();
 });

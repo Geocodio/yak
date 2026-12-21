@@ -315,7 +315,7 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [],
         "composer": {
-            "state": "disabled_closed",
+            "state": "idle",
             "model": "sonnet",
             "effort": null,
             "models": [
@@ -416,6 +416,10 @@
         },
         "stackParent": null,
         "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -508,7 +512,8 @@
             "reason": "Everything is merged, so this thread is closed.",
             "closedAt": "2026-03-02T09:30:00+00:00",
             "canReopen": true,
-            "openPullRequests": 0
+            "openPullRequests": 0,
+            "replyUntil": "2026-03-03T09:30:00+00:00"
         },
         "connectionRequests": [],
         "automationCard": null,

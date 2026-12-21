@@ -177,3 +177,12 @@ it('keeps the last good data on screen when a retry forces a fresh read, and sta
 
     expect(readChecks())->toMatchArray(['state' => 'loading', 'data' => null]);
 });
+
+it('still queues its own refresh while a job outside it marked the key as being refreshed', function (): void {
+    Queue::fake();
+    RemoteRead::markRefreshing('checks:1');
+
+    readChecks();
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
+});

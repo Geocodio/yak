@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadSource;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Models\Connection;
@@ -51,7 +52,7 @@ it('saves a thread in a public repo with a limit card, ready for its pull reques
     $publisher->append($this->thread->id, 'entry', ['role' => 'assistant', 'messageId' => 'm1', 'blocks' => [['type' => 'text', 'text' => 'I found the command. I need the details from the ticket first.']]]);
     app(LimitCardPublisher::class)->publish($this->thread, 'Tracker', 'ENG-123');
 
-    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false]));
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => ['text' => 'Turn started by Yak']]));
     SavedPage::thread('thread/public/limited', $this->thread);
 });
 
@@ -60,4 +61,19 @@ it('saves a thread that Yak stopped because its repo became public', function ()
 
     $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->missing('publicRepoLimits')->where('notice.kind', 'repository_became_public')->where('notice.body', 'acme/app is public on GitHub now. This thread had private access, so Yak stopped it. Start a new thread to go on.'));
     SavedPage::thread('thread/public/stopped', $this->thread);
+});
+
+it('saves a public repo thread that a Sentry alert started, whose connections are off this turn', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/storefront']);
+    Connection::factory()->create(['name' => 'Sentry', 'is_active' => true]);
+    $this->thread->update(['repo' => 'acme/storefront', 'title' => 'TypeError in cart total', 'source' => ThreadSource::Sentry]);
+    $this->task->update(['repo' => 'acme/storefront', 'description' => 'TypeError in cart total']);
+    $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Started, 'text' => "TypeError: Cannot read properties of undefined (reading 'amount') in cartTotal", 'source' => 'sentry']);
+    $publisher = app(ThreadEventPublisher::class);
+    $publisher->append($this->thread->id, 'entry', ['role' => 'system', 'subtype' => 'init', 'model' => 'claude-sonnet-5-5']);
+    $publisher->append($this->thread->id, 'entry', ['role' => 'assistant', 'messageId' => 'm1', 'blocks' => [['type' => 'text', 'text' => 'Reading the alert and the failing test.']]]);
+
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits.connectionsOff', ['text' => 'Started by a Sentry alert']));
+    SavedPage::thread('thread/public/connections-off', $this->thread);
 });

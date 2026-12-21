@@ -22,7 +22,9 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Jobs\CollectSharedFileJob;
+use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -35,6 +37,9 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Support\SecretRedactor;
@@ -321,7 +326,13 @@ class ThreadDriver
             return;
         }
 
+        $content = $line['content'] ?? null;
         $line = $this->redacted($line);
+
+        // What a person would read and accept is then not the file on disk.
+        if (is_string($content) && ($line['content'] ?? null) !== $content) {
+            $line['isRedacted'] = true;
+        }
 
         $run = ThreadTurns::activeTurn($thread);
 
@@ -329,6 +340,7 @@ class ThreadDriver
             $thread->forceFill([
                 'runner_state' => $run === null ? RunnerState::Idle : RunnerState::Busy,
                 'runner_generation' => $entry->generation,
+                'runner_holds_generation' => ($line['holdsSteps'] ?? false) === true ? $entry->generation : null,
                 'runner_started_at' => now(),
             ]);
         }
@@ -356,6 +368,43 @@ class ThreadDriver
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
         $this->applyQuestionLine($thread, $run, $line);
 
+        // A settings file that differed from its baseline keeps the thread stopped, even once the file is back.
+        if (BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['settingsChanged'] ?? false) === true) {
+            foreach ([$thread, SettingsBaseline::owner($thread)] as $record) {
+                if ($record->settings_changed_at === null) {
+                    $record->forceFill(['settings_changed_at' => now()])->save();
+                }
+            }
+
+            if (SettingsBaseline::recordStop($thread, $line)) {
+                $ownerId = SettingsBaseline::owner($thread)->id;
+                $events[] = fn () => InspectSettingsStopJob::dispatch($ownerId);
+                HoldAnswerers::refreshSoon(SettingsBaseline::owner($thread));
+            }
+        }
+
+        // A runner that cannot run in auto mode (repository settings turn it off, or the session left it) stops its session: the turn ends there.
+        $isBlocked = BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true;
+
+        if ($run !== null && $isBlocked && $run->getAttribute('finished_at') === null) {
+            if ($run->task !== null) {
+                ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
+            }
+
+            if ($this->finishTurn($thread, $run, TurnState::Failed, $events)) {
+                app(ThreadTurns::class)->cancelMessages($run);
+            }
+
+            $this->endBlockedRunner($thread);
+            $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
+
+            return;
+        }
+
+        if ($isBlocked) {
+            $this->endBlockedRunner($thread);
+        }
+
         if ($run !== null && $run->task !== null) {
             ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
         }
@@ -381,6 +430,13 @@ class ThreadDriver
         $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
     }
 
+    /** A blocked runner refuses every later turn, so the next turn starts a new one, which checks the settings anew. */
+    private function endBlockedRunner(Thread $thread): void
+    {
+        $this->commands->kill($thread);
+        $thread->forceFill(['runner_state' => RunnerState::None]);
+    }
+
     /**
      * @param  array<string, mixed>  $line
      */
@@ -392,6 +448,12 @@ class ThreadDriver
             app(ThreadLiveQuestions::class)->open($thread, $run, $line);
         } elseif ($event === 'question_closed' && $run?->task !== null) {
             app(ThreadLiveQuestions::class)->runnerClosed($run->task, $line);
+        } elseif ($event === 'held') {
+            app(StepHolds::class)->open($thread, $run, $line);
+        } elseif ($event === 'auto_mode_unavailable') {
+            // Shown in the thread: its steps stay held and nothing classifies them, or the turn did not run at all.
+            $payload = ['cause' => StreamEventHandler::autoModeOffCause($line), 'setting' => StreamEventHandler::autoModeOffSetting($line), 'blocked' => ($line['blocked'] ?? false) === true, 'settingsChanged' => ($line['settingsChanged'] ?? false) === true];
+            DB::afterCommit(fn () => rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', $payload)));
         }
     }
 
@@ -435,6 +497,13 @@ class ThreadDriver
             $this->commands->revokePlaceholder($thread);
             app(ThreadAgents::class)->failRunning($thread, $events);
             app(ThreadLiveQuestions::class)->abandonForThread($thread);
+
+            // The runner refused its start line: it is an older one than this release delivers, so the restart delivers again.
+            if (($line['exit_code'] ?? null) === RunnerDelivery::OUTDATED_EXIT_CODE) {
+                RunnerDelivery::forget($thread);
+                $run = ThreadTurns::runningTurn($thread);
+                $run !== null && app(RunnerFailures::class)->record($run, RunnerFailures::OUTDATED_RUNNER);
+            }
 
             if (! $endedForGood) {
                 $this->recovery->recover($thread, $events);
@@ -835,6 +904,12 @@ class ThreadDriver
         }
 
         $message->forceFill(['state' => $state])->save();
+
+        // An answer to held steps reached Claude only now; until then the steps keep the gate closed. A message can reach
+        // Completed without a Started line.
+        if (in_array($state, [TurnMessageState::Started, TurnMessageState::Completed], true)) {
+            StepHold::markSentBy($uuid);
+        }
 
         if ($uuid === (string) $run->getAttribute('prompt_uuid')) {
             ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Steer)->whereNull('pending_steering_message_id')->where('created_at', '<=', $message->created_at)->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])->update(['state' => $state]);

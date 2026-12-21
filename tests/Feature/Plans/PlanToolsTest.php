@@ -8,6 +8,7 @@ use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
 use App\Events\ThreadEventBroadcast;
 use App\Http\Resources\Redesign\ThreadChecklistData;
 use App\Http\Resources\ThreadDecisionData;
@@ -189,7 +190,7 @@ it('the joint test starts once when all pull requests are open, for the person w
     expect($plan->refresh()->joint_test_state)->toBe(JointTestState::Running)
         ->and($run->driver_user_id)->toBe($priya->id)
         ->and($run->prompt)->toContain('report_joint_test')
-        ->and(StackText::line((string) ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', PendingSteeringMessage::STACK_SOURCE)->sole()->text))->toBe('Test of all parts together');
+        ->and(StackText::line((string) ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', PendingSteeringMessage::STACK_SOURCE)->where('kind', TurnMessageKind::Steer)->sole()->text))->toBe('Test of all parts together');
 });
 
 it('a sent-back part that pushes again starts the joint test again', function () {

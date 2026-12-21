@@ -1,10 +1,11 @@
 import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { ArmedMerge } from '@/types/thread-pull-requests';
+import type { StepHold } from '@/types/threads';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -56,6 +57,8 @@ export type ConversationItem = {
     publicLimit?: ThreadEventDataMap['public_limit'];
     /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */
     isLatest?: boolean;
+    /** The calls of an `edits` item, so a card can point at one. */
+    toolUseIds?: string[];
     /** The tool call of an `agent` item; the agent started by it carries the same id. */
     toolUseId?: string;
     /** What a `steps` item holds, in order: the steps of one turn and the short words between them. */
@@ -70,6 +73,14 @@ export type ConversationItem = {
     fold?: 'conclusion';
     /** What a `compaction` item left: who started it and the tokens before and after. */
     compaction?: { trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null };
+    /** The held step of a `hold` item. */
+    hold?: StepHold;
+    /** The other open steps, older first, that the answer to the open `hold` item answers too. */
+    otherHolds?: StepHold[];
+    /** The allowances a new session ended, for an `allowancesEnded` item. */
+    allowancesEnded?: ThreadEventDataMap['allowances.ended'];
+    /** Why the session runs without auto mode, for an `autoModeOff` item. */
+    autoModeOff?: ThreadEventDataMap['auto_mode.off'];
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

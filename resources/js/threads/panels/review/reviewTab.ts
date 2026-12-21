@@ -136,7 +136,7 @@ export function pressed(item: ReviewTabItem, action: ItemAction, option: string 
 
 export type ItemAction = 'fix' | 'dismiss' | 'retry' | 'option' | 'revert' | 'undo';
 export type LoopAction = 'fix_all' | 'continue' | 'review';
-export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' }
+export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'thread'; label: string; threadId: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' }
     | { kind: 'assign'; label: string } | { kind: 'ask_to_fix' } | { kind: 'change'; label: string; action: 'ready' | 'update-branch' } | { kind: 'github' };
 
 /** What a person can do about the first thing that stands before the merge. */
@@ -153,6 +153,35 @@ function blockerAction({ review, status }: ReviewView): StatusAction | null {
     }
 }
 
+/** The first question that waits for an answer. */
+export function questionOf({ tab }: Pick<ReviewView, 'tab'>): ReviewTabItem | undefined {
+    return tab.items.find((item) => item.state === 'decide');
+}
+
+/** The item of a key, also when a later review raised the same problem again. */
+export function itemOf(items: ReviewTabItem[], key: string | null): ReviewTabItem | undefined {
+    return key === null ? undefined : (items.find((item) => item.key === key) ?? items.find((item) => item.earlierKeys.includes(key)));
+}
+
+/** The items that Yak stopped at. */
+export function notFixedItems({ tab, status }: Pick<ReviewView, 'tab' | 'status'>): ReviewTabItem[] {
+    return status.key !== 'needs_you' || status.stop === null ? [] : tab.items.filter((item) => ['open', 'queued', 'held'].includes(item.state) && item.request === null);
+}
+
+/** Why an item is not fixed, in one line. */
+export function notFixedReason({ tries, foundIn }: Pick<ReviewTabItem, 'tries' | 'foundIn'>): string {
+    const last = tries[tries.length - 1];
+    const fixes = tries.filter((entry) => entry.outcome === 'fixed').length;
+
+    switch (last?.outcome) {
+        case undefined: return `${foundIn.kind === 'deep' ? 'Found by the deep review. ' : foundIn.kind === 'round' && (foundIn.round ?? 1) > 1 ? `New in round ${foundIn.round}. ` : ''}Not tried yet.`;
+        case 'fixed': return `Fixed ${fixes === 1 ? 'once' : fixes === 2 ? 'twice' : `${fixes} times`}. ${last.review ?? 'The review found it again.'}`;
+        case 'failed': return last.what ?? 'The fix failed.';
+        case 'not_pushed': return 'The fix is not on GitHub.';
+        default: return last.what ?? 'Yak left it as it is.';
+    }
+}
+
 /** Lets Yak go on with the items it stopped at. Beside an open question it is the second button. */
 export function keepFixing({ review, status }: ReviewView): Extract<StatusAction, { kind: 'loop' }> | null {
     return status.key !== 'needs_you' || status.stop === null || !review.isPrimary || isElsewhere(status) ? null : { kind: 'loop', label: status.stop.reason === 'rounds' ? 'Keep fixing' : 'Try again', action: 'fix_all', isDisabled: false };
@@ -165,20 +194,22 @@ export function keepFixing({ review, status }: ReviewView): Extract<StatusAction
 export function actionOf(view: ReviewView, now: number): StatusAction | null {
     const { review, tab, status } = view;
     const needs = tab.items.filter((item) => itemView(item, status).group === 'needs_you');
-    const question = tab.items.find((item) => item.state === 'decide');
+    const question = questionOf(view);
+    const answer = (): StatusAction | null => (question?.question?.threadId == null ? select('Answer', question) : { kind: 'thread', label: 'Answer', threadId: question.question.threadId });
     const select = (label: string, item: ReviewTabItem | undefined): StatusAction | null => (item === undefined ? null : { kind: 'select', label, select: item.key });
     const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction | null => (review.isPrimary ? { kind: 'loop', label, action, isDisabled } : null);
 
     switch (status.key) {
         case 'reviewing':
         case 'fixing':
-        case 'checking': return status.hasOpenQuestion ? select('Answer', question) : null;
+        case 'checking': return status.hasOpenQuestion ? answer() : null;
         case 'needs_you':
             if (question !== undefined) {
-                return select('Answer', question);
+                return answer();
             }
 
-            return keepFixing(view) ?? select('Open', needs[0]);
+            // With a question counted, going on is already the second button.
+            return status.counts.questions > 0 && keepFixing(view) !== null ? null : (keepFixing(view) ?? select('Open', needs[0]));
         case 'reply': return select('Read reply', needs.find(isReplyWaiting));
         // Only a stop by a person, or feedback nobody started on, can be started here.
         case 'blocked': return status.reason === null || status.reason.startsWith('Stopped by') ? loop('fix_all', status.counts.toFix === 1 ? 'Fix it' : `Fix all ${status.counts.toFix}`) : null;

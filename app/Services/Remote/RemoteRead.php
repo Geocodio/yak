@@ -152,6 +152,38 @@ final class RemoteRead
         self::store($key, [...$entry, 'failedAt' => now()->toIso8601String(), 'error' => $error]);
     }
 
+    /**
+     * Records that a job outside {@see read()} refreshes the key, so {@see whileRefreshing()} keeps answering with the last
+     * data. Its own key: the lock {@see read()} takes before queueing its fetcher stays free.
+     */
+    public static function markRefreshing(string $key): void
+    {
+        Cache::put(self::markedRefreshKey($key), true, self::REFRESH_LOCK_SECONDS);
+    }
+
+    /**
+     * Ends what {@see markRefreshing()} recorded, once the job read the key again or gave up.
+     */
+    public static function clearMarkedRefresh(string $key): void
+    {
+        Cache::forget(self::markedRefreshKey($key));
+    }
+
+    /**
+     * The last good data however old it is, while a refresh of it is queued; null when none is queued, nothing was ever
+     * read, or the last attempt failed.
+     */
+    public static function whileRefreshing(string $key): mixed
+    {
+        $entry = self::entry($key);
+
+        if ($entry === null || $entry['fetchedAt'] === null || ! Cache::has(self::markedRefreshKey($key))) {
+            return null;
+        }
+
+        return $entry['failedAt'] !== null && Carbon::parse($entry['failedAt'])->greaterThan(Carbon::parse($entry['fetchedAt'])) ? null : $entry['data'];
+    }
+
     public static function clearRefreshing(string $key): void
     {
         Cache::forget(self::refreshingKey($key));
@@ -193,5 +225,10 @@ final class RemoteRead
     private static function refreshingKey(string $key): string
     {
         return "remote-read:refreshing:{$key}";
+    }
+
+    private static function markedRefreshKey(string $key): string
+    {
+        return "remote-read:marked-refresh:{$key}";
     }
 }

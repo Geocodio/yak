@@ -2,12 +2,14 @@
 
 use App\Enums\NotificationType;
 use App\Enums\QueuePauseReason;
+use App\Enums\RunnerState;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSessionKind;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadShare;
@@ -15,7 +17,9 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\ClearCommand;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -110,4 +114,36 @@ it('/clear please is an ordinary message', function () {
         ->and($child->thread_id)->toBe($this->thread->id)
         ->and(Thread::query()->count())->toBe(1);
     Queue::assertPushed(RunFollowUpJob::class);
+});
+
+it('/clear kills the live runner of the old session without waiting on the sandbox, after its held steps end', function () {
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'clear-repo']);
+    $this->head->update(['thread_id' => $this->thread->id]);
+    $this->thread->forceFill(['runner_state' => RunnerState::Idle])->save();
+    $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $this->mock(ThreadSandbox::class)->shouldNotReceive('stop');
+    $flagWhenKilled = null;
+    $this->mock(ThreadCommands::class)->shouldReceive('kill')->once()->andReturnUsing(function (Thread $thread) use (&$flagWhenKilled): void {
+        $flagWhenKilled = $thread->fresh()->fresh_session_pending;
+    });
+
+    ClearCommand::apply($this->thread, $this->head);
+
+    expect($flagWhenKilled)->toBeTrue()
+        ->and($this->thread->refresh()->fresh_session_pending)->toBeTrue()
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
+});
+
+it('/clear still forces a fresh session when the kill fails', function () {
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'clear-repo']);
+    $this->head->update(['thread_id' => $this->thread->id]);
+    $this->thread->forceFill(['runner_state' => RunnerState::Idle])->save();
+    $hold = StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $this->mock(ThreadCommands::class)->shouldReceive('kill')->once()->andThrow(new RuntimeException('broker down'));
+
+    ClearCommand::apply($this->thread, $this->head);
+
+    expect($this->thread->refresh()->fresh_session_pending)->toBeTrue()
+        ->and($this->thread->runner_state)->toBe(RunnerState::Idle)
+        ->and($hold->refresh()->answer?->value)->toBe('ended');
 });

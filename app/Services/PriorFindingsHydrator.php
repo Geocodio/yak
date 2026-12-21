@@ -110,7 +110,13 @@ class PriorFindingsHydrator
             $hydrated[] = $finding;
         }
 
-        foreach (PrReviewFinding::query()->withoutThread($prUrl)->open()->orderBy('id')->get() as $finding) {
+        foreach (PrReviewFinding::query()->withoutThread($prUrl)->orderBy('id')->get() as $finding) {
+            $isWontFix = $finding->resolution_status === PrReviewFinding::STATUS_WONT_FIX;
+
+            if ($isWontFix ? ! $this->wontFixLinesChanged($finding, $finding->file_path, $readFileAtHead) : ! $finding->isOpen()) {
+                continue;
+            }
+
             $hydrated[] = [
                 'comment_id' => -$finding->id,
                 'file' => $finding->file_path,

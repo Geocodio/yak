@@ -2,11 +2,13 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\StepHoldAnswer;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -16,12 +18,14 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\StackText;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\LegacyConversation;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SandboxMemory;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadOrigin;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\AttachmentReferences;
 use App\Support\ChannelCard;
 use App\Support\EmailBody;
@@ -197,7 +201,7 @@ final class ThreadMessagesData
                     TurnMessageState::Cancelled => 'cancelled',
                 },
                 'canEditText' => false,
-                'intent' => $row->intent,
+                'intent' => self::shownIntent($row),
                 'sendKey' => $row->send_key,
                 'mode' => null,
                 'sentAt' => $sentAt?->toIso8601String() ?? '',
@@ -227,7 +231,7 @@ final class ThreadMessagesData
         $delivered = array_filter(array_column($messages, 'uuid'));
         $undelivered = $root === null ? collect() : PendingSteeringMessage::query()
             ->where('root_task_id', $root->id)
-            ->where('source', 'thread')
+            ->whereIn('source', ['thread', PendingSteeringMessage::AGENT_SOURCE])
             ->with('attachments')
             ->orderBy('id')
             ->get()
@@ -461,6 +465,24 @@ final class ThreadMessagesData
     private static function decision(?array $card): ?array
     {
         return $card === null ? null : ['id' => $card['id'], 'role' => $card['role']];
+    }
+
+    /**
+     * The answer to a step held in a recording carries the recording on; the page shows what the person did.
+     */
+    private static function shownIntent(ThreadTurnMessage $row): ?string
+    {
+        if ($row->intent !== WalkthroughTurn::INTENT) {
+            return $row->intent;
+        }
+
+        $answer = StepHold::query()->where('reply_message_uuid', $row->uuid)->first()?->answer;
+
+        return match ($answer) {
+            null => $row->intent,
+            StepHoldAnswer::Replied => null,
+            default => StepHolds::ANSWER_INTENT,
+        };
     }
 
     /**

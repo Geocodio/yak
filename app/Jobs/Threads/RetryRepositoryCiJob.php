@@ -3,10 +3,12 @@
 namespace App\Jobs\Threads;
 
 use App\Enums\TaskRunKind;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadSandbox;
@@ -71,6 +73,13 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // Before the reset below, which would throw away what the held request has changed so far.
+        if (StepHold::gateClosedFor($thread->id)) {
+            $this->park($turns, $thread, $row);
+
+            return;
+        }
+
         if (! $sandbox->ensureAwake($thread)->ready) {
             $this->release(60);
 
@@ -82,8 +91,15 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
 
         try {
             $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output, $this->conflictingDefaultBranch), null, null, TaskRunKind::RepositoryEvent);
+        } catch (HeldStepWaits) {
+            $this->park($turns, $thread, $row);
         } catch (ThreadBusy) {
             $this->release(30);
         }
+    }
+
+    private function park(ThreadTurns $turns, Thread $thread, ThreadRepository $row): void
+    {
+        $turns->queueHeldStart($thread, $this, 'CI failed on ' . RepositoryTurnPrompts::pullRequestReference($row));
     }
 }

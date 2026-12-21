@@ -484,7 +484,11 @@ class PromptFixtures
             'partials-public-repo' => [
                 [
                     'label' => 'A public repository',
-                    'data' => ['repo' => 'acme/open'],
+                    'data' => ['repo' => 'acme/open', 'connectionsOn' => false],
+                ],
+                [
+                    'label' => 'A public repository with connections on',
+                    'data' => ['repo' => 'acme/open', 'connectionsOn' => true],
                 ],
             ],
             'partials-sensitive-connections' => [

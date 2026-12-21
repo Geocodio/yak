@@ -12,6 +12,8 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Remote\ActionRuns;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTaskActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,13 +102,17 @@ class ThreadTaskActionController extends Controller
 
     public function answerClarification(StoreThreadClarificationAnswersRequest $request, Thread $thread, ClarificationAnswerSubmitter $submitter): RedirectResponse
     {
-        return $this->respond($thread, function () use ($request, $submitter): string {
+        return $this->respond($thread, function () use ($request, $submitter, $thread): string {
             $answeredBy = (string) ($request->user()->name ?? 'Someone');
             $submitted = match (true) {
                 $request->wantsToCancel() => $submitter->cancel($request->head(), $answeredBy, 'dashboard', $request->user()),
                 $request->wantsClaudeToDecide() => $submitter->decide($request->head(), $answeredBy, 'dashboard', $request->user()),
                 default => $submitter->submit($request->head(), $request->answers(), $request->validated('note'), $answeredBy, 'dashboard', $request->user()),
             };
+
+            if (! $submitted && ! $request->wantsToCancel() && ! ThreadLiveQuestions::mayReachClaude($request->head(), $request->user())) {
+                throw HoldAnswerers::refusal($thread, $request->user());
+            }
 
             if (! $submitted) {
                 throw ThreadActionRefused::because(ThreadActionRefused::QUESTION_CLOSED, StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);

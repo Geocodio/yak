@@ -11,6 +11,7 @@ use App\Mcp\Tools\AutomationInventory;
 use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\CreateThread;
+use App\Mcp\Tools\DescribeHeldStep;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
 use App\Mcp\Tools\FixCi;
@@ -68,7 +69,7 @@ class YakToolCatalog
      * @var list<class-string<YakTool>>
      */
     private const array TOOLS = [
-        SpawnThread::class, ProposePlan::class, SetChecklist::class, ReportJointTest::class, FinishRun::class, RequestDetails::class,
+        SpawnThread::class, ProposePlan::class, SetChecklist::class, ReportJointTest::class, FinishRun::class, RequestDetails::class, DescribeHeldStep::class,
         AddRepository::class, FindThreads::class, ProposeAutomation::class, ReadThread::class,
         SendMessage::class, ListThreads::class, SetMergeOrder::class, RequestRefresh::class, RaiseDecision::class,
         ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,

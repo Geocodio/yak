@@ -15,6 +15,7 @@
         "running": [],
         "runningCount": 0
     },
+    "allowances": [],
     "brief": null,
     "canDrive": true,
     "canOpenPullRequest": false,
@@ -160,6 +161,8 @@
     "diffTotals": null,
     "earlierWalkthroughs": [],
     "earlyWarning": null,
+    "endedAllowances": [],
+    "holds": [],
     "isLegacy": false,
     "latestSequence": 13,
     "legacyAnswers": [],
@@ -316,6 +319,7 @@
         "startedAt": null,
         "stepCount": 0
     },
+    "settingsStop": null,
     "sharedFiles": [],
     "slashCommands": {
         "capturedAt": null,

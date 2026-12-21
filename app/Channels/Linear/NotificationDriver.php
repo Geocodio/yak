@@ -146,7 +146,7 @@ class NotificationDriver implements NotificationDriverContract
         return match ($type) {
             NotificationType::Result, NotificationType::Cancelled => 'response',
             NotificationType::Error, NotificationType::Expiry => 'error',
-            NotificationType::Clarification, NotificationType::Reminder => 'elicitation',
+            NotificationType::Clarification, NotificationType::HeldStep, NotificationType::Reminder => 'elicitation',
             default => 'thought',
         };
     }

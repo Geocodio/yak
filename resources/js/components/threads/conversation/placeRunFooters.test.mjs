@@ -42,3 +42,9 @@ test('a line that asks for the next turn stays below the footer, any other line 
 
     assert.deepEqual([...placeRunFooters(entries, [{ runId: '1', afterSequence: 6, isActive: false }]).keys()], [1]);
 });
+
+test('a new session that ended allowed statements stays below the footer of the turn before it', () => {
+    const entries = [{ type: 'event', item: { sequence: 4 } }, { type: 'event', item: { sequence: 5, kind: 'allowancesEnded' } }];
+
+    assert.deepEqual([...placeRunFooters(entries, [{ runId: '1', afterSequence: 5, isActive: false }]).keys()], [0]);
+});

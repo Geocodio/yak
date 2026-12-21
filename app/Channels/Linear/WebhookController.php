@@ -39,6 +39,7 @@ use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
 use Illuminate\Http\JsonResponse;
@@ -612,19 +613,24 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'handled' => 'repo_clarification_reply']);
         }
 
-        if ($status === TaskStatus::AwaitingClarification) {
-            if (ClarificationMessage::acceptsReply($task)) {
-                app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($sender['name'] ?? 'Linear user'), 'linear', $actor);
+        $isHeldBack = false;
 
+        if ($status === TaskStatus::AwaitingClarification) {
+            if (! ClarificationMessage::acceptsReply($task)) {
+                app(NotificationDriver::class)->postAgentActivity($sessionId, type: 'elicitation', body: ClarificationMessage::pointToForm($task));
+
+                return response()->json(['ok' => true, 'handled' => 'clarification_form_link']);
+            }
+
+            if (app(ClarificationAnswerSubmitter::class)->submitReply($task, $message, (string) ($sender['name'] ?? 'Linear user'), 'linear', $actor) || ThreadLiveQuestions::mayReachClaude($task, $actor, 'linear')) {
                 return response()->json(['ok' => true, 'handled' => 'clarification_reply']);
             }
 
-            app(NotificationDriver::class)->postAgentActivity($sessionId, type: 'elicitation', body: ClarificationMessage::pointToForm($task));
-
-            return response()->json(['ok' => true, 'handled' => 'clarification_form_link']);
+            // A held step keeps the reply from Claude for now, so it waits in the queue like any other message.
+            $isHeldBack = true;
         }
 
-        if ($task->acceptsFollowUp()) {
+        if (! $isHeldBack && $task->acceptsFollowUp()) {
             $stored = $images->store($message, $parsedMessage['images'], budgetSeconds: self::REPLY_IMAGE_BUDGET_SECONDS);
             app(FollowUpTaskFactory::class)->create($task, $stored['text'], 'linear', authorName: ($sender['name'] ?? null), attachments: $stored['attachments'], replier: $actor, channelCard: ChannelCard::linear($task, ($sender['avatarUrl'] ?? null)));
             TaskAttachment::discard($stored['attachments']);
@@ -632,7 +638,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'handled' => 'follow_up']);
         }
 
-        if (in_array($status, [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying], strict: true)) {
+        if ($isHeldBack || in_array($status, [TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::Retrying], strict: true)) {
             $stored = $images->store($message, $parsedMessage['images'], budgetSeconds: self::REPLY_IMAGE_BUDGET_SECONDS);
             $steering = PendingSteeringMessage::queueFor($task, $stored['text'], 'linear', authorName: ($sender['name'] ?? null), authorUserId: $actor->id, channelCard: ChannelCard::linear($task, ($sender['avatarUrl'] ?? null)));
             $stored['attachments']->each(fn (TaskAttachment $attachment) => $attachment->update(['pending_steering_message_id' => $steering->id]));

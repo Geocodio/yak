@@ -60,6 +60,10 @@ test('the bar has Merge again once the card is scrolled away', async ({ yak, pag
     await expect(barMerge).toHaveCount(0);
 
     await card.evaluate((element) => {
+        // The saved thread is short, so one screen of space above the card lets scrolling up take it fully out of view.
+        const spacer = document.createElement('div');
+        spacer.style.height = '100vh';
+        element.before(spacer);
         let scroller = element.parentElement;
 
         while (scroller !== null && (scroller.scrollHeight <= scroller.clientHeight || getComputedStyle(scroller).overflowY === 'visible')) {

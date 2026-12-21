@@ -117,7 +117,8 @@ export type WaitingForPlace = {
     isNext: boolean;
 };
 
-export type ClosedInfo = { reason: string; closedAt: string; canReopen: boolean; openPullRequests: number };
+/** `replyUntil` is set while a reply opens the merged thread again, so the message box stays. */
+export type ClosedInfo = { reason: string; closedAt: string; canReopen: boolean; openPullRequests: number; replyUntil: string | null };
 
 export type ConnectionRequest = {
     id: number;

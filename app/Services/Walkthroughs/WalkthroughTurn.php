@@ -10,6 +10,7 @@ use App\Http\Resources\ThreadPageData;
 use App\Jobs\RecordThreadStatesJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -149,6 +150,17 @@ class WalkthroughTurn
             ->where('kind', TurnMessageKind::Prompt)
             ->whereIn('intent', self::INTENTS)
             ->value('intent');
+    }
+
+    /**
+     * The intent of the turn that carries the answer to steps held in a recording, or null for any other answer. It
+     * carries the recording on, never its pull request step: the person answering may not be allowed to publish.
+     */
+    public function intentAfterHold(string $answerUuid): ?string
+    {
+        $runIds = StepHold::query()->where('reply_message_uuid', $answerUuid)->whereNotNull('task_run_id')->select('task_run_id');
+
+        return TaskRun::query()->whereIn('id', $runIds)->get()->contains(fn (TaskRun $run): bool => $this->isRecordingTurn($run)) ? self::INTENT : null;
     }
 
     /**

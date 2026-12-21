@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Models\Thread;
 use App\Services\IncusSandboxManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -14,7 +15,7 @@ use Throwable;
  * Only a part whose version differs from the sandbox's /opt/yak-runner/.{deps,src}-version is pushed (a missing
  * version file counts as different), a live runner is never swapped out, and one container is delivered to by
  * one caller at a time. A failed push is reported; the runner already in the sandbox (baked into yak-base)
- * still starts when it is whole.
+ * still starts when it is whole. One from before held steps then refuses a thread's start line and exits.
  */
 class RunnerDelivery
 {
@@ -23,6 +24,9 @@ class RunnerDelivery
     private const CACHE_SECONDS = 3600;
 
     private const RUNNING_EXIT_CODE = 3;
+
+    /** What a runner exits with when it does not know its start line. */
+    public const OUTDATED_EXIT_CODE = 2;
 
     /**
      * Covers the pushes and the unpack, which has its own 300 second timeout.
@@ -83,6 +87,14 @@ class RunnerDelivery
 
             return $this->installedRunnerIsWhole($container);
         }
+    }
+
+    /**
+     * Has the next start look at the sandbox's versions again: the runner there is not the one last delivered.
+     */
+    public static function forget(Thread $thread): void
+    {
+        Cache::forget("runner-delivery:{$thread->sandbox_container}");
     }
 
     private function installedRunnerIsWhole(string $container): bool

@@ -33,7 +33,7 @@ function limitedToolsThread(array $attributes = []): Thread
 {
     $repository = Repository::query()->where('slug', 'acme/open')->first() ?? Repository::factory()->public()->create(['slug' => 'acme/open']);
 
-    return Thread::factory()->create(['repo' => $repository->slug, ...$attributes]);
+    return Thread::factory()->create(['repo' => $repository->slug, 'source' => 'sentry', ...$attributes]);
 }
 
 function callLimitedToolsTool(Thread $thread, string $tool, array $input = []): YakToolResult

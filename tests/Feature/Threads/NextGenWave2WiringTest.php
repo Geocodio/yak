@@ -32,6 +32,7 @@ it('runs a dashboard thread from the start screen to a pull request with realtim
     Event::fake([ThreadEventBroadcast::class]);
     configureFakeGitHubApp();
     Http::fake([
+        ...settingsBaselineGitHubFakes(),
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/*/pulls?*' => Http::response([]),
         'api.github.com/repos/*/pulls' => Http::response(['number' => 42, 'html_url' => 'https://github.com/org/my-repo/pull/42']),

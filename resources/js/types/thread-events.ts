@@ -178,7 +178,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed' | 'auto_mode.off';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -214,11 +214,20 @@ export type ThreadEventDataMap = {
     'stack.message': StackMessageData;
     repository: RepositoryCardData;
     question: { open: boolean };
+    /** A held step opened or was answered; the page reloads its held steps. */
+    hold: { open: boolean };
+    /** A new Claude session ended the allowances of these ids; absent from an older event. */
+    'allowances.ended': { count: number; ids?: string[] };
+    /** A person took an allowance back; the page reloads the list. */
+    'allowances.removed': { id: string };
+    /** The session runs without auto mode, and why; its steps stay held. */
+    /** `blocked`: the repository setting stopped the turn before it reached the model. Older events carry only the cause. */
+    'auto_mode.off': { cause: string; setting?: string | null; blocked?: boolean; settingsChanged?: boolean };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'thread.renamed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'conflicts.fix_requested' | 'conflicts.found' | 'conflicts.none_left' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; /** The earlier name on `thread.renamed`. */ from?: string; waitedSeconds?: number; via?: ActionVia };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'thread.renamed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'conflicts.fix_requested' | 'conflicts.found' | 'conflicts.none_left' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent' | 'settings.reset' | 'settings.accepted'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; /** The earlier name on `thread.renamed`. */ from?: string; waitedSeconds?: number; via?: ActionVia };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */
@@ -271,6 +280,10 @@ export type ThreadEventState = {
     armedMerges: { sequence: number; at: string; data: ArmedMerge }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
+    /** Every new session that ended allowances, in order. */
+    endedAllowances: { sequence: number; at: string; data: ThreadEventDataMap['allowances.ended'] }[];
+    /** Every report of a session without auto mode, in order. */
+    autoModeOff: { sequence: number; at: string; data: ThreadEventDataMap['auto_mode.off'] }[];
     /** Every step of the first setup that began, in order, with the time it began. */
     setup: { at: string; data: ThreadEventDataMap['setup'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
@@ -283,6 +296,8 @@ export type ThreadEventState = {
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
     apiRequestsVersion: number;
+    /** How many `hold` and `allowances.*` events arrived; the held steps and allowances read again when it changes. */
+    holdVersion: number;
     /** How many `diff.updated` events arrived; the diff and the change totals read again when it changes. */
     diffVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
