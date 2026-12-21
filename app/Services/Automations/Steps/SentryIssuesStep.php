@@ -7,6 +7,7 @@ use App\Channels\Sentry\InputDriver;
 use App\Channels\Sentry\SentryApiException;
 use App\Channels\Sentry\SentryPolicy;
 use App\Channels\Sentry\Service;
+use App\DataTransferObjects\TaskDescription;
 use App\Models\Repository;
 use App\Models\YakTask;
 use Closure;
@@ -44,14 +45,12 @@ class SentryIssuesStep implements CodeStep
 
         try {
             foreach ($this->candidates($repository, SentryPolicy::for($repository)) as [$projectSlug, $issue]) {
-                $issueId = (string) ($issue['id'] ?? '');
+                $description = $this->description($repository, $projectSlug, $issue);
 
-                if ($issueId === '' || Filter::rejectionReason((string) ($issue['culprit'] ?? ''), (string) ($issue['title'] ?? '')) !== null
-                    || YakTask::query()->where('external_id', $issueId)->where('repo', $repository->slug)->exists()) {
+                if ($description === null) {
                     continue;
                 }
 
-                $description = (new InputDriver)->fromIssue($issue, $this->sentry->latestEvent($issueId), $projectSlug);
                 $items[] = new WorkItem($description->externalId, $description->title, $description->metadata['sentry_issue_url'] ?: null, $description->metadata);
 
                 if (count($items) >= $limit) {
@@ -63,6 +62,26 @@ class SentryIssuesStep implements CodeStep
         }
 
         return $items;
+    }
+
+    /**
+     * The task of one candidate issue, with its latest stack trace, or null when code cannot fix it or Yak already
+     * has a task for it. The backlog sweep starts its threads from this, so it skips what the step skips.
+     *
+     * @param  array<string, mixed>  $issue
+     *
+     * @throws SentryApiException|ConnectionException
+     */
+    public function description(Repository $repository, string $projectSlug, array $issue): ?TaskDescription
+    {
+        $issueId = (string) ($issue['id'] ?? '');
+
+        if ($issueId === '' || Filter::rejectionReason((string) ($issue['culprit'] ?? ''), (string) ($issue['title'] ?? '')) !== null
+            || YakTask::query()->where('external_id', $issueId)->where('repo', $repository->slug)->exists()) {
+            return null;
+        }
+
+        return (new InputDriver)->fromIssue($issue, $this->sentry->latestEvent($issueId), $projectSlug);
     }
 
     /**

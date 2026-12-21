@@ -7,11 +7,11 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\Automations\BuiltInStarter;
+use App\Services\Automations\Steps\AutomationSteps;
+use App\Services\Automations\Steps\ReviewFeedbackStep;
 use App\Services\ResponsiblePersonResolver;
-use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -22,7 +22,7 @@ class TunePrReviewsCommand extends Command
 {
     public const SOURCE = 'tune-pr-reviews';
 
-    public function handle(BuiltInAutomations $builtIns, AutomationStepGate $gate, BuiltInStarter $starter): int
+    public function handle(BuiltInAutomations $builtIns, ReviewFeedbackStep $step, BuiltInStarter $starter): int
     {
         if (! $builtIns->isOn(BuiltInAutomation::TunePrReviews)) {
             $this->components->info('Tune PR reviews is turned off.');
@@ -39,11 +39,13 @@ class TunePrReviewsCommand extends Command
             return self::SUCCESS;
         }
 
-        $end = CarbonImmutable::now();
-        $found = $gate->run($builtIns->row(BuiltInAutomation::TunePrReviews), $repository->slug, (bool) $this->option('dry-run'));
+        $said = [];
+        $items = $step->items($repository, AutomationSteps::settingsFor($step->name(), []), (bool) $this->option('dry-run'), function (string $line) use (&$said): void {
+            $said[] = $line;
+        });
 
-        if (! $found->shouldRun) {
-            $this->components->info($found->say);
+        if ($items === []) {
+            $this->components->info(implode(' ', $said) ?: 'The steps found nothing to work on.');
 
             return self::SUCCESS;
         }
@@ -60,14 +62,18 @@ class TunePrReviewsCommand extends Command
             return self::SUCCESS;
         }
 
+        $item = $items[0];
+        $resolver = app(ResponsiblePersonResolver::class);
         $task = $starter->start(
             BuiltInAutomation::TunePrReviews,
             $repository->slug,
             TaskMode::Research,
-            'Tune PR reviews',
-            'tune-pr-reviews-' . $end->format('o-\WW'),
-            ['tune_pr_reviews' => true, 'window_end' => $end->toIso8601String()],
-            responsibleName: app(ResponsiblePersonResolver::class)->resolve(null, null, $repository->slug),
+            $item->title,
+            $item->key,
+            $item->facts,
+            $item->url,
+            $resolver->resolveUser(null, null, $repository->slug),
+            $resolver->resolve(null, null, $repository->slug),
         );
 
         if ($task === null) {
