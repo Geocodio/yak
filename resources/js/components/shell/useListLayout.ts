@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { drawWithTransition } from '@/components/shell/listMotion';
 import { DEFAULT_COLLAPSED, arrivedRows, movesRows, toggleCollapsed } from '@/components/shell/threadStates';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updatePreferences } from '@/routes/settings/thread-list';
@@ -45,10 +46,6 @@ export function useListPreferences(data: ThreadListData | null) {
     };
 }
 
-function canAnimate(): boolean {
-    return typeof document.startViewTransition === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /** Rows that just came onto the list and have not been drawn yet; see `useArrival`. */
 const arriving = new Set<string>();
 
@@ -66,7 +63,7 @@ export function useArrival(id: string): [boolean, () => void] {
 /**
  * The list as drawn. A refresh that moves a row to another group slides it there with a view transition, each row
  * carrying its own `view-transition-name`; a refresh that adds a row opens its place the same way while the row fades
- * in. Without support, or with reduced motion, the rows swap at once. `listGeneration` grows with each answer for a
+ * in. Without support, with reduced motion or in a hidden tab, the rows swap at once. `listGeneration` grows with each answer for a
  * newly picked tab or filter: that answer is a new list, not rows arriving.
  */
 export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping, listGeneration = 0): ThreadListData | null {
@@ -89,8 +86,9 @@ export function useListMotion(data: ThreadListData | null, grouping: ThreadListG
         const arrived = isSameList ? arrivedRows(shown, data) : [];
         arriving.clear();
         arrived.forEach((id) => arriving.add(id));
-        if ((arrived.length > 0 || movesRows(shown, data, grouping)) && canAnimate()) {
-            document.startViewTransition(() => flushSync(() => setShown(data)));
+        if (arrived.length > 0 || movesRows(shown, data, grouping)) {
+            const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            drawWithTransition(document, prefersReducedMotion, () => flushSync(() => setShown(data)));
         } else {
             setShown(data);
         }
