@@ -271,3 +271,16 @@ it('returns the open findings without a comment since the last whole review, und
     expect(array_column($hydrated, 'comment_id'))->toBe([-$open->id])
         ->and($hydrated[0]['has_no_thread'])->toBeTrue();
 });
+
+it('returns a must-fix without a comment that will not be fixed only when its lines changed', function (): void {
+    $url = 'https://github.com/acme/api/pull/77';
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listReviewThreads')->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+    $review = PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']);
+    $finding = PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'pr_review_comment_id' => null, 'pr_url' => $url, 'severity' => 'must_fix', 'line_number' => 2, 'resolution_status' => 'wont_fix', 'lines_hash' => ReferencedLines::hash("one\ntwo\nthree", 2, 2)]);
+    $idsWith = fn (string $content): array => array_column(app(PriorFindingsHydrator::class)->hydrate('acme/api', 77, $url, [], readFileAtHead: fn (): string => $content), 'comment_id');
+
+    expect($idsWith("one\ntwo\nthree"))->toBe([])
+        ->and($idsWith("one\nrewritten\nthree"))->toBe([-$finding->id]);
+});

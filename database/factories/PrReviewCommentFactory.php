@@ -22,7 +22,7 @@ class PrReviewCommentFactory extends Factory
             'line_number' => fake()->numberBetween(1, 500),
             'body' => fake()->sentence(),
             'category' => fake()->randomElement(['Simplicity', 'Test Quality', 'Performance']),
-            'severity' => fake()->randomElement(['must_fix', 'should_fix', 'consider']),
+            'severity' => 'should_fix',
             'is_suggestion' => false,
             'thumbs_up' => 0,
             'thumbs_down' => 0,

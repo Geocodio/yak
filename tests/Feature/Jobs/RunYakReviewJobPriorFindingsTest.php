@@ -336,3 +336,15 @@ it('settles an earlier finding that has no comment without a reply', function ()
     expect($finding->fresh()->resolution_status)->toBe('fixed')
         ->and($elsewhere->fresh()->resolution_status)->toBeNull();
 });
+
+it('keeps a "won\'t fix" answer on a finding without a comment until a review says something new', function (string $status, string $expected): void {
+    [$task, $fixed] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldNotReceive('replyToReviewComment')));
+    $finding = PrReviewFinding::factory()->create(['pr_review_id' => $fixed->pr_review_id, 'pr_review_comment_id' => null, 'pr_url' => $task->pr_url, 'severity' => 'must_fix', 'resolution_status' => 'wont_fix']);
+    $parser = Mockery::mock(ReviewOutputParser::class);
+    $parser->shouldReceive('parse')->andReturn(new ParsedReview(summary: 'Fine.', verdict: 'Approve', verdictDetail: '', findings: [], priorFindings: [new ParsedPriorFinding(-$finding->id, $status, '')]));
+    app()->instance(ReviewOutputParser::class, $parser);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($finding->fresh()->resolution_status)->toBe($expected);
+})->with([['untouched', 'wont_fix'], ['fixed', 'fixed']]);

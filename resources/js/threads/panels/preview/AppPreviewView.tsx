@@ -34,13 +34,15 @@ type Props = {
     renderToolbar: (switches: { noteToggle: ReactNode; pointerToggle: ReactNode }) => ReactNode;
     /** Drawn over the frame, such as the Live pill. */
     overlay?: ReactNode;
+    /** Called when the frame's load event fires. */
+    onFrameLoaded?: () => void;
 };
 
 /**
  * The running app in the Preview tab with notes: the toolbar with Add note, the framed app inside the stage, and the
  * line that says why notes are unavailable when the app's page never starts the notes script.
  */
-export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null }: Props) {
+export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, device, reloadKey, title, appNotes, focusNoteNumber = null, focusToken = 0, renderToolbar, overlay = null, onFrameLoaded }: Props) {
     const [isNoteMode, setIsNoteMode] = useState(false);
     const [isReady, setIsReady] = useState(false);
     const [loadCount, setLoadCount] = useState(0);
@@ -127,7 +129,10 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                         sandbox={previewSandbox}
                         referrerPolicy={previewReferrerPolicy}
                         origin={origin}
-                        onFrameLoad={() => setLoadCount((count) => count + 1)}
+                        onFrameLoad={() => {
+                            setLoadCount((count) => count + 1);
+                            onFrameLoaded?.();
+                        }}
                         onReadyChange={setIsReady}
                         onLocationChange={setLocation}
                         isNoteMode={isNoteMode}

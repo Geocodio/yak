@@ -58,37 +58,6 @@ test.describe('the header of a thread on a phone', () => {
         await expect(page.locator('header, [data-testid="thread-header"]').first()).not.toContainText('unknown');
         await expect(page.getByTestId('thread-header-phone-meta')).toHaveCount(0);
     });
-
-    test('shows the steps near the current one while work stopped or runs, and no row when finished or waiting for a person', async ({ yak, page }) => {
-        const labels = page.getByTestId('thread-progress-row').locator('li:visible');
-
-        await yak.open('thread/phone/stopped');
-        await expect(labels).toHaveText(['Working (done)', 'Pushed (in progress)', 'CI failed (failed)', 'Pull request (not yet)']);
-        await expect(page.getByTestId('thread-progress-row').locator('li[data-state="failed"]')).toContainText('CI failed');
-        const row = await boxOf(page.getByTestId('thread-progress-row'));
-        const last = await boxOf(labels.last());
-        expect(last.x + last.width).toBeLessThanOrEqual(row.x + row.width + 0.5);
-        await expect.poll(() => page.getByTestId('thread-progress-row').evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-
-        await yak.open('thread/phone/running');
-        await expect(page.getByTestId('thread-progress-row').locator('li:visible', { hasText: 'Working' })).toBeVisible();
-        await expect(page.getByTestId('thread-progress-row').locator('li:visible').filter({ hasText: /^Done/ })).toHaveCount(0);
-
-        await yak.open('thread/phone/finished');
-        await expect(page.getByTestId('thread-composer')).toBeVisible();
-        await expect(page.getByTestId('thread-progress-row')).toBeHidden();
-
-        await yak.open('thread/phone/co-owner');
-        await expect(page.getByTestId('card-co-owner')).toBeVisible();
-        await expect(page.getByTestId('thread-progress-row')).toBeHidden();
-    });
-
-    test('also fits the progress row on the common phone', async ({ yak, page }) => {
-        await page.setViewportSize(phone.viewport);
-        await yak.open('thread/phone/stopped');
-        const row = page.getByTestId('thread-progress-row');
-        await expect.poll(() => row.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    });
 });
 
 test.describe('a long request', () => {

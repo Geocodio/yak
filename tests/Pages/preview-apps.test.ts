@@ -197,3 +197,24 @@ test.describe('on the deployment page', () => {
         await expect(page.getByTestId('deployment-apps')).toHaveCount(0);
     });
 });
+
+test('runs a thin bar along the address field until the frame has loaded, and again after a reload', async ({ yak, page }) => {
+    let release: () => void = () => undefined;
+    let gate = new Promise<void>((resolve) => (release = resolve));
+    yak.answer('GET', `${appOrigin}/`, async () => {
+        await gate;
+
+        return { body: appHtml(false), contentType: 'text/html' };
+    });
+    await yak.open('thread/files/editor', withApps([web]), previewTab);
+
+    await expect(page.getByTestId('preview-loading')).toBeVisible();
+    release();
+    await expect(page.getByTestId('preview-loading')).toHaveCount(0);
+
+    gate = new Promise<void>((resolve) => (release = resolve));
+    await page.getByTestId('preview-reload').click();
+    await expect(page.getByTestId('preview-loading')).toBeVisible();
+    release();
+    await expect(page.getByTestId('preview-loading')).toHaveCount(0);
+});

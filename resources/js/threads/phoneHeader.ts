@@ -123,29 +123,6 @@ export function failedStepReason(label: string | null): string | null {
     return label === null ? null : label.replace(/,?\s*\d+ of \d+$/, '');
 }
 
-/** The phone progress row shows only while work runs or after it stopped; a finished thread and one waiting for a person do not need it. */
-export function isProgressShownOnPhone(requestStatusKey: string): boolean {
-    return requestStatusKey === 'working' || requestStatusKey === 'stopped';
-}
-
-/** Index of the step the row centres on: the failed step, else the current step, else the last finished one. */
-export function progressFocusIndex(states: string[]): number {
-    const failed = states.lastIndexOf('failed');
-
-    if (failed !== -1) {
-        return failed;
-    }
-
-    const current = states.lastIndexOf('current');
-
-    return current !== -1 ? current : Math.max(0, states.lastIndexOf('done'));
-}
-
-/** A phone shows two steps before the focused one and one after it. */
-export function isStepNearFocus(index: number, focusIndex: number): boolean {
-    return index >= focusIndex - 2 && index <= focusIndex + 1;
-}
-
 /**
  * The steps of a thread that stopped. Work that stopped before its first push failed at the step it was in, so nothing
  * still reads as in progress. Null when no step failed: green steps beside "Stopped" say nothing about the reason.
