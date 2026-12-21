@@ -16,7 +16,6 @@ use App\Models\ThreadTurnMessage;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Stacks\StackProgress;
-use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadBusy;
@@ -95,9 +94,6 @@ class WalkthroughTurn
             return;
         }
 
-        app(SandboxManager::class)->pushRecorder($thread);
-        app(WalkthroughExport::class)->write($thread);
-
         try {
             $run = app(ThreadTurns::class)->start(
                 $task,
@@ -140,6 +136,19 @@ class WalkthroughTurn
             ->where('kind', TurnMessageKind::Prompt)
             ->whereIn('intent', self::INTENTS)
             ->exists();
+    }
+
+    /**
+     * The intent of the recording turn, or null for any other turn. A question that turn asks keeps it, so a late answer
+     * continues the recording.
+     */
+    public function recordingIntent(?TaskRun $run): ?string
+    {
+        return $run === null ? null : ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Prompt)
+            ->whereIn('intent', self::INTENTS)
+            ->value('intent');
     }
 
     /**
