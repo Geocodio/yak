@@ -16,7 +16,7 @@ test('hovering a thread shows what its row cuts off or hides, beside the list', 
             isPublic: true,
             source: { key: 'linear', label: 'Linear', reference: 'ACME-142', url: null },
             starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null },
-            pullRequests: [pullRequest(88, { review: { tone: 'fail', mustFix: 2, activity: null } }), pullRequest(231, { state: 'merged', repo: 'acme/web' })],
+            pullRequests: [pullRequest(88, { review: { tone: 'fail', mustFix: 2, activity: null } }), pullRequest(231, { state: 'merged', repo: 'acme/web', review: { tone: null, mustFix: 0, activity: 'limit' } })],
         });
     });
     const row = page.getByTestId('thread-row-parent01').getByRole('link').first();
@@ -31,12 +31,14 @@ test('hovering a thread shows what its row cuts off or hides, beside the list', 
     await expect(tip.getByTestId('thread-tip-state')).toHaveText('Review for you · Checks passed · your review');
     await expect(tip.getByRole('definition')).toHaveText([
         'acme/app',
-        '#88Open, checks passedYak review: 2 to fix#231Mergedacme/web',
+        '#88Open, checks passedYak review: 2 to fix#231Mergedacme/webthe review stopped on the usage limit',
         '1 starting',
         'Linear ACME-142, by Priya Shah',
         'Private, public repository',
         /^(Today|Yesterday|\w+, \w+ \d+), 5:30\sAM$/,
     ]);
+    // The line about the review reads as a sentence of its own, also when no verdict comes before it.
+    await expect(tip.getByText('the review stopped on the usage limit')).toHaveJSProperty('innerText', 'The review stopped on the usage limit');
     const list = (await page.getByTestId('thread-list-panel').boundingBox())!;
     await expect.poll(async () => (await tip.boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width - 8);
 });

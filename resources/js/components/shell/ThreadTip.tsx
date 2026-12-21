@@ -64,7 +64,7 @@ function PullRequestLine({ pullRequest, repo }: { pullRequest: ThreadListRow['pu
             </span>
             {pullRequestStatusText(pullRequest)}
             {pullRequest.repo === repo ? null : <span className="block font-mono text-[11px] text-muted">{pullRequest.repo}</span>}
-            {pullRequest.review ? <span className="block text-muted">{glyphLabel(pullRequest.review)}</span> : null}
+            {pullRequest.review ? <span className="block text-muted first-letter:uppercase">{glyphLabel(pullRequest.review)}</span> : null}
         </span>
     );
 }
