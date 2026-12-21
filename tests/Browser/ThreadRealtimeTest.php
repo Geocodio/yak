@@ -44,14 +44,16 @@ it('shows live updates and catches up after a reconnect', function () {
         settled($page, threadEventStateScript('data-last-sequence') . " === '4'", 'true');
         $page->assertScript(threadEventStateScript('data-item-keys'), 'm1:0,m2:0,m3:0,m4:0');
 
-        // The next poll over HTTP, at most three seconds away, makes the feed live again, so the page itself watches for the change.
-        $page->assertScript('(async () => { window.Echo.connector.pusher.disconnect(); for (let attempt = 0; attempt < 100 && ' . threadEventStateScript('data-status') . ' !== "offline"; attempt++) { await new Promise((resolve) => setTimeout(resolve, 5)); } return ' . threadEventStateScript('data-status') . '; })()', 'offline');
+        // The poll over HTTP would make the feed live again while the socket is down, so the event requests fail until the reconnect and the page stays offline.
+        $page->script("window.realFetch = window.fetch; window.fetch = (url, options) => String(url).includes('/events') ? Promise.reject(new TypeError('Failed to fetch')) : window.realFetch(url, options); window.Echo.connector.pusher.disconnect()");
+        settled($page, threadEventStateScript('data-status') . " === 'offline'", 'true');
+        $page->assertScript(threadEventStateScript('data-status'), 'offline');
 
         foreach (['m5', 'm6', 'm7'] as $messageId) {
             publishAssistantText($publisher, $thread->id, $messageId);
         }
 
-        $page->script('window.Echo.connector.pusher.connect()');
+        $page->script('window.fetch = window.realFetch; window.Echo.connector.pusher.connect()');
         settled($page, threadEventStateScript('data-last-sequence') . " === '7' && " . threadEventStateScript('data-status') . " === 'live'", 'true');
         $page->assertScript(threadEventStateScript('data-last-sequence'), '7')
             ->assertScript(threadEventStateScript('data-item-keys'), 'm1:0,m2:0,m3:0,m4:0,m5:0,m6:0,m7:0')
