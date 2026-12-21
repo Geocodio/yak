@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Tells the person who armed a merge what happened to it: a push, and a Slack direct message (an email when they have
- * no Slack direct messages). A private thread's message names nothing from the thread. A failed delivery never stops
+ * no Slack direct messages). A private thread's email names nothing from the thread. A failed delivery never stops
  * the merge flow.
  */
 class ArmedMergeNotice
@@ -43,19 +43,19 @@ class ArmedMergeNotice
             return;
         }
 
-        $message = ($thread->isPrivate() ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text) . " {$link}";
-
         try {
             $token = (string) config('yak.channels.slack.bot_token');
             $slackUserId = $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
 
             if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $message]);
+                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => "{$text} {$link}"]);
 
                 return;
             }
 
-            Mail::raw($message, fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
+            $emailText = $thread->isPrivate() ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
+
+            Mail::raw("{$emailText} {$link}", fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Armed merge notice failed', ['armed_merge_id' => $armed->id, 'error' => $exception->getMessage()]);
         }

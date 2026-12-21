@@ -52,7 +52,7 @@ it('counts failures per repo and dispatches a retry until the limit', function (
         ->and($other->refresh()->ci_retry_count)->toBe(1);
 });
 
-it('names neither repo nor pull request in the retry-limit notification of a private thread', function () {
+it('names the pull request in the retry-limit notification of a private thread', function () {
     Queue::fake();
     config()->set('yak.max_attempts', 1);
     [$thread, , $extra] = ciRetryThread();
@@ -62,7 +62,7 @@ it('names neither repo nor pull request in the retry-limit notification of a pri
     $retry->handleResult($extra, false, 'boom', 'a');
     $retry->handleResult($extra, false, 'boom', 'b');
 
-    Queue::assertPushed(SendNotificationJob::class, fn ($job) => ! str_contains($job->message, 'acme/web') && ! str_contains($job->message, '#4'));
+    Queue::assertPushed(SendNotificationJob::class, fn ($job) => str_contains($job->message, 'acme/web#4'));
 });
 
 it('ignores a context repo', function () {

@@ -170,7 +170,7 @@ class SendNotificationJob implements ShouldQueue
 
     /**
      * The task's thread when it is private, whose tasks never post to a
-     * shared channel and never name the task in a direct message.
+     * shared channel. A direct message goes only to people who can see it.
      */
     private function privateThread(): ?Thread
     {
@@ -221,10 +221,6 @@ class SendNotificationJob implements ShouldQueue
      */
     private function headline(): string
     {
-        if ($this->privateThread() !== null) {
-            return 'Private thread';
-        }
-
         $title = Str::limit($this->task->headline(), self::HEADLINE_TITLE_LENGTH);
         if ($this->stop !== null) {
             return "{$this->stop->kind->headlinePrefix()}: {$title}";

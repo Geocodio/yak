@@ -15,7 +15,7 @@ use Throwable;
 
 /**
  * Tells the owner of a stack something needs them, by Slack and email. A
- * private stack's notice carries no title and no content.
+ * private stack's email carries no title and no content.
  */
 class StackNotifier
 {
@@ -31,8 +31,7 @@ class StackNotifier
     }
 
     /**
-     * Tells each person who asked that all of it is ready, by Slack and email. The Slack blocks follow a bold headline,
-     * and a private stack's message leaves them out.
+     * Tells each person who asked that all of it is ready, by Slack and email. The Slack blocks follow a bold headline.
      *
      * @param  iterable<User>  $people
      * @param  list<array<string, mixed>>  $slackBlocks
@@ -53,11 +52,9 @@ class StackNotifier
             return;
         }
 
-        $notice = $root->isPrivate()
-            ? 'A sub-thread of a private thread needs you. Open Yak to see it.'
-            : "{$this->guard->pushTitle($root)}: {$subject}";
+        $notice = "{$root->title}: {$subject}";
 
-        $blocks = $root->isPrivate() || $slackBlocks === []
+        $blocks = $slackBlocks === []
             ? []
             : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*' . SlackText::escape($notice) . '*']], ...$slackBlocks];
 

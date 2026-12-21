@@ -39,6 +39,16 @@ it('dispatches the task notification when no one drives', function () {
     Bus::assertDispatched(SendNotificationJob::class, fn ($job) => $job->type === NotificationType::Error && ! $job->personalize);
 });
 
+it('gives the stop reason and the link of a private thread to the task notification when no one drives', function () {
+    Bus::fake();
+    $thread = Thread::factory()->private()->create();
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => null]);
+
+    app(GuardStopNotifier::class)->ask($run, RunawayGuard::ASSISTANT_TURNS, 40);
+
+    Bus::assertDispatched(SendNotificationJob::class, fn ($job) => str_contains($job->message, 'after 40 steps') && str_contains($job->message, route('threads.show', $thread)));
+});
+
 it('sends a private thread no title or content', function () {
     $thread = Thread::factory()->private()->create(['title' => 'Secret plan']);
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => $thread->owner_user_id]);

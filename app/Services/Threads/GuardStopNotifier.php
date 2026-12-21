@@ -28,12 +28,11 @@ class GuardStopNotifier
         try {
             $thread = $run->thread;
             $plain = $this->guard->message($reason, $assistantTurns);
-            $message = $thread !== null && $thread->isPrivate()
-                ? 'A turn was stopped and needs you. Open Yak to continue.'
-                : $plain . ($thread !== null ? ' ' . route('threads.show', $thread) : '');
+            $message = $plain . ($thread !== null ? ' ' . route('threads.show', $thread) : '');
 
             if ($thread !== null && $run->driver_user_id !== null) {
-                $this->push->send(PushEvent::NeedsYou, $thread, $this->recipients->forTurn($run), $message, "guard-run-{$run->id}");
+                $pushText = $thread->isPrivate() ? 'A turn was stopped and needs you. Open Yak to continue.' : $message;
+                $this->push->send(PushEvent::NeedsYou, $thread, $this->recipients->forTurn($run), $pushText, "guard-run-{$run->id}");
 
                 return;
             }
@@ -41,7 +40,7 @@ class GuardStopNotifier
             if ($run->task !== null) {
                 $isPublicGitHub = $run->task->source === 'github' && Repository::isPublicByName((string) $run->task->repo);
 
-                SendNotificationJob::dispatch($run->task, NotificationType::Error, $isPublicGitHub && ! ($thread !== null && $thread->isPrivate()) ? $plain : $message, personalize: false);
+                SendNotificationJob::dispatch($run->task, NotificationType::Error, $isPublicGitHub ? $plain : $message, personalize: false);
             }
         } catch (Throwable $exception) {
             report($exception);
