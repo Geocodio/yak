@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions, changedSettingsFile, readAutoModeOverride } from './options.mjs';
+import { buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
@@ -215,18 +215,19 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     // good (Yak keeps it stopped after a restart, even once the file is back): before each turn, and in hooks before and
     // after every tool call and when the agent stops, so a setting written mid-turn never takes effect unseen.
     const baseline = start.settingsBaseline;
-    const changedLine = (file, setting) => ({ ...repositoryLine({ file, setting }), settingsChanged: true });
-    const checkSettings = () => {
+    // The line carries what the file holds now and, from the hook after a tool call, the step that changed it.
+    const changedLine = (file, setting, toolUseId = null) => ({ ...repositoryLine({ file, setting }), settingsChanged: true, ...settingsFileContent(file), toolUseId });
+    const checkSettings = (toolUseId = null) => {
       if (blocked || !isAutoMode) return;
       const changed = changedSettingsFile(start, baseline);
-      if (changed) block(changedLine(changed, 'changed during the session'));
+      if (changed) block(changedLine(changed, 'changed during the session', toolUseId));
     };
     const preToolUse = async () => {
       checkSettings();
       if (!blocked) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
     };
-    const afterToolUse = async () => { checkSettings(); return {}; };
+    const afterToolUse = async (input, toolUseID) => { checkSettings(input?.tool_use_id ?? toolUseID ?? null); return {}; };
     let startBlock = null;
     if (isAutoMode) {
       const changed = baseline && typeof baseline === 'object' ? changedSettingsFile(start, baseline) : null;

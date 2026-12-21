@@ -16,6 +16,7 @@ export const RUN_KIND = {
     tag: 'early-warning.tag',
     decline: 'early-warning.decline',
     resetSettings: 'settings.reset',
+    acceptSettings: 'settings.accept',
 } as const;
 
 export function deleteRunKind(publicId: string): string {

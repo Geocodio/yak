@@ -188,6 +188,13 @@
  * answers before the next page arrives, and rows that join a list fade in
  * (`useRowEntrance` assigns the classes). Reduce Motion turns all of it off.
  */
+@keyframes check-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+}
+
 @keyframes row-enter {
     from {
         opacity: 0;
@@ -364,6 +371,11 @@
 
     .row-enter {
         animation: row-enter 220ms var(--ease-out-quart) both;
+    }
+
+    /* A step that is done: its check mark lands with a small pop. */
+    .check-pop {
+        animation: check-pop 180ms var(--ease-out-quart) both;
     }
 
     .row-arrive {

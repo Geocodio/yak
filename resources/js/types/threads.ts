@@ -390,7 +390,7 @@ export type ThreadPageData = {
     /** The thread's held steps, oldest first. */
     holds: StepHold[];
     /** Set when the settings check stopped the thread; `canReset` for the people who may answer its held steps. A thread in its parent's sandbox names the parent, where the reset is. */
-    settingsStop: { canReset: boolean; ownerTitle: string | null } | null;
+    settingsStop: SettingsStop | null;
     /** The allowances that count now, oldest first. */
     allowances: ThreadAllowance[];
     endedAllowances: EndedAllowance[];
@@ -779,3 +779,25 @@ export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'titl
 
 /** The answer of the search route: a remote read the page polls until it is `ready`. */
 export type LinearIssueSearch = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: LinearIssueSearchResult[] | null; updatedAt: string | null; error: string | null };
+
+/** The card of a thread its settings check stopped, as `SettingsStopData` builds it. */
+export type SettingsStop = {
+    variant: 'self' | 'branch' | 'main';
+    file: string;
+    defaultBranch: string;
+    at: string | null;
+    changedByStep: { toolUseId: string; isInOtherThread: boolean } | null;
+    changedInCommit: { sha: string; message: string; branch: string; url: string } | null;
+    mainChangedIn: { prNumber: number | null; title: string; mergedAt: string | null } | null;
+    diff: { type: 'add' | 'remove'; text: string }[] | null;
+    addedAllowRules: string[];
+    /** The change holds more than allow rules, such as a hook. */
+    changesMoreThanAllowRules: boolean;
+    contentHash: string | null;
+    canAccept: boolean;
+    acceptBlockedReason: 'turns_auto_mode_off' | 'too_large' | 'other_file' | 'branch_commit' | 'main_changed' | null;
+    canReset: boolean;
+    resetBlockedReason: 'branch_commit' | 'shared_sandbox' | null;
+    ownerThread: { id: string; title: string; url: string } | null;
+    answerers: PersonRef[];
+};

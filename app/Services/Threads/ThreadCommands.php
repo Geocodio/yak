@@ -81,6 +81,11 @@ class ThreadCommands
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
         $settingSources = $this->settingSourcesFor($thread);
+        // A fresh session runs on the default branch's settings again: a change accepted for the last session ends with it.
+        if ($resumeSessionId === null && $thread->settings_accepted !== null && SettingsBaseline::owner($thread)->id === $thread->id) {
+            $thread->forceFill(['settings_accepted' => null])->save();
+        }
+
         $settingsBaseline = SettingsBaseline::forStart($thread, $workingDirectory, $settingSources);
 
         $this->send($thread, [

@@ -226,6 +226,22 @@ it('sends the settings baseline Yak knows from outside the sandbox, and reads no
         ->and($execs->all())->toBe([SandboxAddress::COMMAND]);
 });
 
+it('compares a resumed session with the change a person accepted, and a fresh one with the default branch again', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('a', 64)], 'settings_accepted' => ['project' => str_repeat('b', 64), 'content' => '{}']])->save();
+    $sandbox = app(SandboxManager::class);
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+    app(ThreadCommands::class)->startRunner($thread->fresh(), ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $starts = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->pluck('start.settingsBaseline')->map(fn ($baseline) => ((array) $baseline)['/workspace/.claude/settings.json'])->all();
+
+    expect($starts)->toBe([str_repeat('b', 64), str_repeat('a', 64)])
+        ->and($thread->fresh()->settings_accepted)->toBeNull();
+});
+
 it('sends no baseline while the thread has none, so the runner does not start the session', function () {
     $thread = commandsThread();
     $thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();

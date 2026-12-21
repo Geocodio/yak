@@ -79,5 +79,9 @@ export function actionSentence(action: Action): string {
             return `chose ${action.text ?? 'an option'}`;
         case 'message.sent':
             return 'sent a message';
+        case 'settings.reset':
+            return 'reset the settings';
+        case 'settings.accepted':
+            return 'accepted the settings change';
     }
 }

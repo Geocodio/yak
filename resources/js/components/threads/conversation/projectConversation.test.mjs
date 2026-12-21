@@ -49,7 +49,7 @@ test('Edit, MultiEdit and Write fold into one edits item', () => {
     );
 
     assert.equal(items.length, 1);
-    assert.deepEqual(items[0], { kind: 'edits', key: 'edits:m1', sequence: 1, role: 'assistant', files: ['a.php', 'b.php'], added: 6, removed: 3, editCount: 3 });
+    assert.deepEqual(items[0], { kind: 'edits', key: 'edits:m1', sequence: 1, role: 'assistant', files: ['a.php', 'b.php'], added: 6, removed: 3, editCount: 3, toolUseIds: ['a', 'b', 'c'] });
 });
 
 test('every result entry keeps its own item', () => {

@@ -11,9 +11,10 @@ use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\Holds\SettingsStopInspector;
 use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCommands;
-use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTasks;
 use Throwable;
@@ -25,6 +26,13 @@ use Throwable;
  */
 class ResetThreadSettingsJob extends ThreadActionJob
 {
+    /** The heartbeat of each of the three steps the stop card ticks off, in order. */
+    public const STEP_RESTORE = 'Restoring the settings file';
+
+    public const STEP_HOLDS = 'Ending the held steps';
+
+    public const STEP_SESSION = 'Starting a fresh session';
+
     public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId)
     {
         parent::__construct($actionRunId);
@@ -50,41 +58,51 @@ class ResetThreadSettingsJob extends ThreadActionJob
         $sharing = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->get()->filter(fn (Thread $child): bool => $child->sharesParentSandbox())->values();
         $threads = collect([$thread])->concat($sharing);
 
-        $run->heartbeat('Reading the settings from GitHub');
+        $run->heartbeat(self::STEP_RESTORE);
         $file = $baseline->defaultBranchFile($thread);
 
         try {
             $branchChangesFile = $baseline->branchChangesFile($thread, $file['content']);
         } catch (Throwable) {
             // Unknown is not "not pushed": nothing changes and the thread stays stopped.
-            throw new ThreadActionRefused('settings_branch_unknown', 'Could not check the branch on GitHub. Try again.', [], 503);
+            throw new ThreadActionRefused('settings_branch_unknown', 'Couldn’t check the branch on GitHub. Nothing was changed.', [], 503);
         }
 
         if ($branchChangesFile) {
-            $line = ['cause' => 'this branch changes .claude/settings.json', 'setting' => 'This branch changes .claude/settings.json', 'blocked' => true, 'settingsChanged' => true];
-            rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', $line));
+            // The card names the commit from now on and offers no reset.
+            rescue(fn () => app(SettingsStopInspector::class)->inspect($thread));
 
             throw new ThreadActionRefused('settings_branch_changes_file', 'This branch changes .claude/settings.json. Merge or drop that change first.', [], 422);
         }
 
         if ($thread->sandbox_container !== null) {
-            $run->heartbeat('Putting the settings files back');
             $this->restoreFiles($thread, array_values($threads->map(fn (Thread $member): string => $member->claude_config_dir)->all()), $file['content']);
         }
 
         $baseline->store($thread, $file);
 
+        $run->heartbeat(self::STEP_HOLDS);
+
+        foreach ($threads as $member) {
+            app(StepHolds::class)->endFor($member, endsUnsent: true);
+        }
+
         // A fresh session for every thread in the sandbox: nothing from a session that saw the changed file carries over.
+        $run->heartbeat(self::STEP_SESSION);
+
         foreach ($threads as $member) {
             $member->refresh()->forceFill(['fresh_session_pending' => true])->save();
-            app(StepHolds::class)->endFor($member, endsUnsent: true);
 
             if ($member->runner_state !== RunnerState::None) {
                 rescue(fn () => app(ThreadCommands::class)->kill($member));
             }
         }
 
-        Thread::query()->withoutGlobalScopes()->whereIn('id', $threads->pluck('id'))->update(['settings_changed_at' => null]);
+        Thread::query()->withoutGlobalScopes()->whereIn('id', $threads->pluck('id'))->update(['settings_changed_at' => null, 'settings_stop' => null]);
+
+        foreach ($threads as $member) {
+            app(ThreadActions::class)->record($member, 'settings.reset', $user, ['isAlwaysShown' => true]);
+        }
 
         $head = ThreadTasks::head($thread);
 

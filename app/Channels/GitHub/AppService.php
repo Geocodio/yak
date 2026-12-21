@@ -1128,7 +1128,7 @@ class AppService
     /**
      * The first merged pull request that contains a commit.
      *
-     * @return array{number: int, title: string, url: string, author: string|null}|null
+     * @return array{number: int, title: string, url: string, author: string|null, mergedAt: string}|null
      */
     public function findPullRequestForCommit(int $installationId, string $repoSlug, string $sha): ?array
     {
@@ -1146,6 +1146,7 @@ class AppService
                     'title' => (string) $pullRequest['title'],
                     'url' => (string) $pullRequest['html_url'],
                     'author' => $pullRequest['user']['login'] ?? null,
+                    'mergedAt' => (string) $pullRequest['merged_at'],
                 ];
             }
         }
@@ -1193,7 +1194,7 @@ class AppService
      * The newest commit at or before a ref that changed a path, or null when
      * no commit did.
      *
-     * @return array{sha: string, authorName: string, date: string}|null
+     * @return array{sha: string, authorName: string, date: string, message: string}|null
      */
     public function latestCommitForPath(int $installationId, string $repoSlug, string $path, string $ref): ?array
     {
@@ -1210,6 +1211,7 @@ class AppService
             'sha' => (string) $commit['sha'],
             'authorName' => (string) ($commit['commit']['author']['name'] ?? ''),
             'date' => (string) ($commit['commit']['author']['date'] ?? ''),
+            'message' => strtok((string) ($commit['commit']['message'] ?? ''), "\n") ?: '',
         ];
     }
 

@@ -360,3 +360,60 @@ test('a branch whose settings add an allow rule to the default branch file does 
   assert.deepEqual(unavailableLines(run).map(({ file, setting, blocked }) => [file, setting, blocked]), [[path.join(cwd, '.claude', 'settings.json'), 'differs from the default branch', true]]);
   rmSync(cwd, { recursive: true, force: true });
 });
+
+test('a settings change after a tool call names the step and carries what the file holds now', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [afterToolUse] = run.calls.options.hooks.PostToolUse[0].hooks;
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash(curl:*)"]}}');
+  await afterToolUse({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {}, tool_use_id: 'toolu_settings' }, 'toolu_settings', {});
+  await run.tick();
+
+  assert.deepEqual(unavailableLines(run).map(({ toolUseId, content, isAbsent, isTooLarge }) => [toolUseId, content, isAbsent, isTooLarge]), [['toolu_settings', '{"permissions":{"allow":["Bash(curl:*)"]}}', false, false]]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a settings file too large to show is reported without its content', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [afterToolUse] = run.calls.options.hooks.PostToolUse[0].hooks;
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ env: { BIG: 'x'.repeat(70 * 1024) } }));
+  await afterToolUse({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {} }, 't1', {});
+  await run.tick();
+
+  assert.deepEqual(unavailableLines(run).map(({ toolUseId, content, isTooLarge }) => [toolUseId, content, isTooLarge]), [['t1', null, true]]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('an accepted settings file is the baseline: the session starts, and a later change stops it again', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash(curl:*)"]}}');
+  const accepted = start({ cwd }).settingsBaseline;
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd, settingsBaseline: accepted }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Go on' });
+  await run.tick();
+
+  assert.notEqual(run.calls.options, null);
+  assert.equal(unavailableLines(run).length, 0);
+
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash"]}}');
+  const [afterToolUse] = run.calls.options.hooks.PostToolUse[0].hooks;
+  await afterToolUse({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {}, tool_use_id: 't2' }, 't2', {});
+  await run.tick();
+
+  assert.deepEqual(unavailableLines(run).map(({ setting, content }) => [setting, content]), [['changed during the session', '{"permissions":{"allow":["Bash"]}}']]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});

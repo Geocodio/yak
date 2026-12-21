@@ -22,6 +22,7 @@ use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Jobs\CollectSharedFileJob;
+use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
 use App\Models\TaskRun;
@@ -365,6 +366,11 @@ class ThreadDriver
                 if ($record->settings_changed_at === null) {
                     $record->forceFill(['settings_changed_at' => now()])->save();
                 }
+            }
+
+            if (SettingsBaseline::recordStop($thread, $line)) {
+                $ownerId = SettingsBaseline::owner($thread)->id;
+                $events[] = fn () => InspectSettingsStopJob::dispatch($ownerId);
             }
         }
 

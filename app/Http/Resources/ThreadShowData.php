@@ -17,8 +17,6 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Teleport\LocalTurns;
-use App\Services\Threads\Holds\HoldAnswerers;
-use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\LegacyConversation;
 use App\Support\TaskPageUrl;
 
@@ -33,6 +31,7 @@ use App\Support\TaskPageUrl;
  * @phpstan-import-type ThreadMilestone from ThreadMilestonesData
  * @phpstan-import-type ThreadResearchReport from ThreadResearchReportData
  * @phpstan-import-type StepHoldProp from StepHoldData
+ * @phpstan-import-type SettingsStopProp from SettingsStopData
  * @phpstan-import-type AllowanceProp from ThreadAllowanceData
  * @phpstan-import-type EndedAllowanceProp from ThreadAllowanceData
  *
@@ -89,7 +88,7 @@ use App\Support\TaskPageUrl;
  *     milestones: list<ThreadMilestone>,
  *     researchReport: ThreadResearchReport|null,
  *     holds: list<StepHoldProp>,
- *     settingsStop: array{canReset: bool, ownerTitle: string|null}|null,
+ *     settingsStop: SettingsStopProp|null,
  *     allowances: list<AllowanceProp>,
  *     endedAllowances: list<EndedAllowanceProp>,
  *     question: ?array{taskId: string, expiresAt: ?string, questions: list<array{id: string, header: string, question: string, options: list<array{label: string, description: string}>, multiSelect: bool}>},
@@ -130,12 +129,7 @@ final class ThreadShowData
             'stackParent' => self::stackParent($thread),
             'question' => ThreadQuestionData::for($thread),
             'holds' => $holds = StepHoldData::for($thread, $viewer),
-            // The settings check stopped the thread: the people who may answer its held steps may reset the settings. A
-            // thread in its parent's sandbox is reset from that thread, which owns the sandbox.
-            'settingsStop' => SettingsBaseline::changedOnce($thread) ? [
-                'canReset' => ! $thread->sharesParentSandbox() && HoldAnswerers::canAnswer($thread, $viewer),
-                'ownerTitle' => $thread->sharesParentSandbox() ? (string) SettingsBaseline::owner($thread)->title : null,
-            ] : null,
+            'settingsStop' => SettingsStopData::for($thread, $viewer),
             ...ThreadAllowanceData::for($thread, $viewer, $holds !== []),
             'milestones' => $milestones,
             'researchReport' => ThreadResearchReportData::for($thread, $milestones),

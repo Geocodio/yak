@@ -5,6 +5,7 @@ namespace App\Services\Threads\Holds;
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Services\Threads\ThreadCommands;
 use RuntimeException;
 
 /**
@@ -55,9 +56,123 @@ class SettingsBaseline
     public function store(Thread $owner, array $file): void
     {
         $owner->forceFill([
-            'settings_baseline' => ['project' => $file['content'] === null ? self::ABSENT : hash('sha256', $file['content'])],
+            'settings_baseline' => ['project' => self::hashOf($file['content'])],
+            'settings_baseline_content' => $file['content'],
             'settings_baseline_commit' => $file['commit'],
+            'settings_accepted' => null,
         ])->save();
+    }
+
+    /** The baseline hash of a project settings file's content, or 'absent' for none. */
+    public static function hashOf(?string $content): string
+    {
+        return $content === null ? self::ABSENT : hash('sha256', $content);
+    }
+
+    /** Whether a runner line names the checkout's project settings file, the one file a person may accept a change to. */
+    public static function isProjectFile(?string $file): bool
+    {
+        return $file === ThreadCommands::WORKING_DIRECTORY . '/' . self::PROJECT_FILE;
+    }
+
+    /** The project file the session compares against: an accepted change, or else the default branch's file. */
+    public static function comparedContent(Thread $owner): ?string
+    {
+        return $owner->settings_accepted !== null ? $owner->settings_accepted['content'] : $owner->settings_baseline_content;
+    }
+
+    /**
+     * Whether a settings file's content turns auto mode off, as the runner reads it: a file nobody can parse counts too.
+     */
+    public static function turnsAutoModeOff(?string $content): bool
+    {
+        if ($content === null) {
+            return false;
+        }
+
+        $settings = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $content) ?? $content, true);
+
+        if (! is_array($settings)) {
+            return true;
+        }
+
+        $permissions = is_array($settings['permissions'] ?? null) ? $settings['permissions'] : [];
+
+        return array_key_exists('disableAutoMode', $settings) || array_key_exists('disableAutoMode', $permissions)
+            || (array_key_exists('defaultMode', $permissions) && $permissions['defaultMode'] !== 'auto');
+    }
+
+    /**
+     * The hash of what the settings check saw, or null when a person cannot read it: too large, unreadable or unknown.
+     *
+     * @param  array{content: string|null, isAbsent: bool, isTooLarge: bool}|null  $stop
+     */
+    public static function stopHash(?array $stop): ?string
+    {
+        return $stop === null || $stop['isTooLarge'] || ($stop['content'] === null && ! $stop['isAbsent']) ? null : self::hashOf($stop['content']);
+    }
+
+    /** Whether two settings files differ in more than their allow rules, such as a hook or an environment value. */
+    public static function changesMoreThanAllowRules(?string $from, ?string $to): bool
+    {
+        $rest = function (?string $content): array {
+            $settings = json_decode($content ?? '{}', true);
+            $settings = is_array($settings) ? $settings : [];
+
+            if (is_array($settings['permissions'] ?? null)) {
+                unset($settings['permissions']['allow']);
+            }
+
+            return array_filter($settings, fn (mixed $value): bool => $value !== []);
+        };
+
+        return $rest($from) != $rest($to);
+    }
+
+    /**
+     * The allow rules one settings file has and the other lacks, for a person deciding on a change.
+     *
+     * @return list<string>
+     */
+    public static function addedAllowRules(?string $from, ?string $to): array
+    {
+        $rules = function (?string $content): array {
+            $settings = $content === null ? null : json_decode($content, true);
+            $allow = is_array($settings) && is_array($settings['permissions'] ?? null) ? ($settings['permissions']['allow'] ?? []) : [];
+
+            return is_array($allow) ? array_values(array_filter($allow, is_string(...))) : [];
+        };
+
+        return array_values(array_diff($rules($to), $rules($from)));
+    }
+
+    /**
+     * Records on the sandbox owner what the settings check saw when it stopped: the file, its content and the step that
+     * changed it. The first stop stays, unless a later line names the file the first did not. True when it recorded.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    public static function recordStop(Thread $thread, array $line): bool
+    {
+        $owner = self::owner($thread);
+        $file = is_string($line['file'] ?? null) ? $line['file'] : null;
+
+        if ($owner->settings_stop !== null && ($owner->settings_stop['file'] !== null || $file === null)) {
+            return false;
+        }
+
+        $owner->forceFill(['settings_stop' => [
+            'file' => $file,
+            'content' => is_string($line['content'] ?? null) ? $line['content'] : null,
+            'isAbsent' => ($line['isAbsent'] ?? false) === true,
+            'isTooLarge' => ($line['isTooLarge'] ?? false) === true,
+            'toolUseId' => is_string($line['toolUseId'] ?? null) ? $line['toolUseId'] : null,
+            'threadId' => $thread->id,
+            'at' => now()->toIso8601String(),
+            'inspection' => null,
+        ]])->save();
+
+        return true;
     }
 
     /**
@@ -114,7 +229,8 @@ class SettingsBaseline
      */
     public static function forStart(Thread $thread, string $workingDirectory, array $settingSources): ?array
     {
-        $project = self::owner($thread)->settings_baseline['project'] ?? null;
+        $owner = self::owner($thread);
+        $project = $owner->settings_accepted['project'] ?? $owner->settings_baseline['project'] ?? null;
 
         if ($project === null) {
             return null;

@@ -20,7 +20,7 @@ function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[
     return useMemo(() => decisions.map((decision) => decision.data), [decisions]);
 }
 
-export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0, holds: StepHold[] = NO_HOLDS): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null } {
+export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0, holds: StepHold[] = NO_HOLDS): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null; transcript: ThreadEventState['entries'] } {
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
@@ -51,5 +51,5 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
 
     const liveSteps = useMemo(() => liveStepCount(events.entries, entrySequences, events.turnStartSequence ?? fallbackTurnStart), [events.entries, entrySequences, events.turnStartSequence, fallbackTurnStart]);
 
-    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null };
+    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null, transcript: events.entries };
 }

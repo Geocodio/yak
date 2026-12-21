@@ -104,6 +104,21 @@ export function changedSettingsFile(start, baseline, read) {
   return Object.keys(now).find((file) => now[file] !== baseline[file]) ?? null;
 }
 
+// What a changed settings file holds now, for the person who decides on it: its text up to 64 KB, or that it is absent,
+// unreadable or too large to show.
+export const SETTINGS_CONTENT_LIMIT = 64 * 1024;
+export function settingsFileContent(file, read = (path) => readFileSync(path)) {
+  if (!file) return { content: null, isAbsent: false, isTooLarge: false };
+  let bytes;
+  try {
+    bytes = read(file);
+  } catch (error) {
+    return { content: null, isAbsent: error?.code === 'ENOENT', isTooLarge: false };
+  }
+  const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes));
+  return buffer.length > SETTINGS_CONTENT_LIMIT ? { content: null, isAbsent: false, isTooLarge: true } : { content: buffer.toString('utf8'), isAbsent: false, isTooLarge: false };
+}
+
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
 // An auto mode run also pins the default mode in these flag settings, which rank above the checkout's own, and keeps
 // the agent from editing the checkout's settings files, which could turn auto mode off.

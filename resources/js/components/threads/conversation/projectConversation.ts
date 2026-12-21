@@ -7,7 +7,7 @@ import type { ConversationItem } from './conversationItem';
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
 type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges' | 'endedAllowances' | 'autoModeOff'>>;
 
-const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
+const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun', 'settings.reset', 'settings.accepted']);
 
 const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
 
@@ -45,7 +45,7 @@ const toolCategories: Record<string, StepView['category']> = { Bash: 'command', 
 
 type ToolResult = { text: string; isError: boolean };
 
-function toolLabel(tool: ToolUse): string {
+export function toolLabel(tool: ToolUse): string {
     const input = tool.input;
     const pick = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '');
 
@@ -112,7 +112,7 @@ function editItem(messageId: string, sequence: number, edits: ToolUse[]): Conver
         });
     });
 
-    return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed, editCount: edits.length };
+    return { kind: 'edits', key: `edits:${messageId}`, sequence, role: 'assistant', files: [...files], added, removed, editCount: edits.length, toolUseIds: edits.map((tool) => tool.id) };
 }
 
 function projectAssistant(entry: Extract<TranscriptEntry, { role: 'assistant' }>, sequence: number, results: Map<string, ToolResult>, model: string | undefined, heldToolIds: ReadonlySet<string>): ConversationItem[] {
@@ -375,8 +375,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         items.push({ kind: 'allowancesEnded', key: `allowances-ended:${sequence}`, sequence, role: 'assistant', at, allowancesEnded: data });
     });
 
-    const lastStop = (state.autoModeOff ?? []).filter(({ data }) => data.blocked === true).at(-1)?.sequence;
-    (state.autoModeOff ?? []).forEach(({ sequence, at, data }) => {
+    const lastStop = (state.autoModeOff ?? []).filter(({ data }) => data.blocked === true && data.settingsChanged === true).at(-1)?.sequence;
+    // A person's answer to a settings stop takes the place of the lines about it.
+    const lastAnswer = (state.actions ?? []).filter(({ data }) => data.kind === 'settings.reset' || data.kind === 'settings.accepted').at(-1)?.sequence ?? 0;
+    (state.autoModeOff ?? []).filter(({ sequence, data }) => data.settingsChanged !== true || sequence > lastAnswer).forEach(({ sequence, at, data }) => {
         items.push({ kind: 'autoModeOff', key: `auto-mode-off:${sequence}`, sequence, role: 'assistant', at, autoModeOff: data, isLatest: sequence === lastStop });
     });
 

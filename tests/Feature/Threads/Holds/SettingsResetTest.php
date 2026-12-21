@@ -28,6 +28,7 @@ beforeEach(function () {
         'repo' => 'acme/storefront', 'owner_user_id' => $this->dana->id, 'branch' => 'yak/fix-cart',
         'sandbox_container' => 'yak-thread-1', 'sandbox_state' => 'running', 'runner_state' => RunnerState::Idle,
         'settings_changed_at' => now(), 'settings_baseline' => ['project' => 'absent'],
+        'settings_stop' => ['file' => '/workspace/.claude/settings.json', 'content' => '{"permissions":{"allow":["Bash(curl:*)"]}}', 'isAbsent' => false, 'isTooLarge' => false, 'toolUseId' => 'toolu_settings', 'threadId' => 0, 'at' => now()->toIso8601String(), 'inspection' => null],
     ]);
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'write');
 });
@@ -39,6 +40,7 @@ function settingsResetGitHub(?string $default, ?string $branch): void
         ...gitHubTokenFake(),
         'api.github.com/repos/acme/storefront/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
         'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => Http::response(['commit' => ['sha' => str_repeat('b', 40)]]),
+        'api.github.com/repos/acme/storefront/commits*' => Http::response([['sha' => str_repeat('c', 40), 'commit' => ['message' => 'Allow curl in CI', 'author' => ['name' => 'Yak', 'date' => '2026-12-21T09:40:00Z']]]]),
         'api.github.com/repos/acme/storefront/contents/*' => function ($request) use ($default, $branch) {
             $content = str_contains($request->url(), str_repeat('a', 40)) ? $default : $branch;
 
@@ -79,8 +81,8 @@ it('shows Reset settings only to people who may answer, and only while the threa
     $reader = User::factory()->create(['github_id' => 702]);
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $reader), 'read');
 
-    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => true, 'ownerTitle' => null]));
-    $this->actingAs($reader)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => false, 'ownerTitle' => null]));
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.canReset', true)->where('settingsStop.ownerThread', null));
+    $this->actingAs($reader)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop.canReset', false)->where('settingsStop.answerers.0.name', 'Dana Scully'));
 
     $this->thread->forceFill(['settings_changed_at' => null])->save();
     $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', null));
@@ -103,6 +105,9 @@ it('puts an edited working tree back to the default branch and lets the thread r
         ->and($thread->settings_changed_at)->toBeNull()
         ->and($thread->settings_baseline)->toBe(['project' => hash('sha256', '{"permissions":{}}')])
         ->and($thread->fresh_session_pending)->toBeTrue()
+        ->and($thread->settings_stop)->toBeNull()
+        ->and($thread->settings_baseline_content)->toBe('{"permissions":{}}')
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole()->payload['kind'])->toBe('settings.reset')
         ->and(StepHold::isOpenIn($thread->id))->toBeFalse()
         ->and($hold->refresh()->answer)->not->toBeNull()
         ->and(collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->pluck('type'))->toContain('kill')
@@ -127,7 +132,7 @@ it('leaves the working tree alone and keeps the thread stopped when the branch c
         ->and($run->message)->toBe('This branch changes .claude/settings.json. Merge or drop that change first.')
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull()
-        ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toMatchArray(['setting' => 'This branch changes .claude/settings.json', 'settingsChanged' => true]);
+        ->and($this->thread->fresh()->settings_stop['inspection'])->toBe(['variant' => 'branch', 'changedInCommit' => ['sha' => str_repeat('c', 40), 'message' => 'Allow curl in CI', 'branch' => 'yak/fix-cart', 'url' => 'https://github.com/acme/storefront/commit/' . str_repeat('c', 40)], 'mainChangedIn' => null]);
 });
 
 /**
@@ -161,7 +166,7 @@ it('changes nothing and keeps the thread stopped when GitHub does not answer for
     $thread = $this->thread->fresh();
 
     expect($run->status)->toBe('failed')
-        ->and($run->message)->toBe('Could not check the branch on GitHub. Try again.')
+        ->and($run->message)->toBe('Couldn’t check the branch on GitHub. Nothing was changed.')
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($thread->settings_changed_at)->not->toBeNull()
         ->and($thread->settings_baseline)->toBe(['project' => 'absent'])
@@ -179,7 +184,7 @@ it('changes nothing when the request for the branch times out', function () {
 
     $run = runSettingsReset($this->thread, $this->dana);
 
-    expect($run->message)->toBe('Could not check the branch on GitHub. Try again.')
+    expect($run->message)->toBe('Couldn’t check the branch on GitHub. Nothing was changed.')
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
 });
@@ -199,7 +204,7 @@ it('refuses the reset on a thread in its parent sandbox and points to the parent
     $child = researchChildInSandbox($this->thread);
 
     $this->actingAs($this->dana)->post(route('threads.settings.reset', $child))->assertForbidden();
-    $this->actingAs($this->dana)->get(route('threads.show', $child))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => false, 'ownerTitle' => 'Fix the cart']));
+    $this->actingAs($this->dana)->get(route('threads.show', $child))->assertInertia(fn ($page) => $page->where('settingsStop.canReset', false)->where('settingsStop.resetBlockedReason', 'shared_sandbox')->where('settingsStop.ownerThread.title', 'Fix the cart'));
 
     $run = runSettingsReset($child, $this->dana);
 
