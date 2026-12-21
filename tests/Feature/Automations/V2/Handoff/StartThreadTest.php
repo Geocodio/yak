@@ -201,6 +201,17 @@ it('lets a run in a public repository start threads only in its own repository',
         ->and($own->isError)->toBeFalse();
 });
 
+it('never lets a run in a private repository start a thread in a public one, even one on its list', function () {
+    $this->other->update(['github_visibility' => 'public']);
+    $this->automation->update(['repository_mode' => 'list', 'repositories' => ['acme/app', 'acme/api']]);
+    $run = ($this->run)();
+
+    $result = ($this->startThread)($run, ['repo' => 'acme/api']);
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/api is public')
+        ->and(Thread::query()->where('repo', 'acme/api')->exists())->toBeFalse();
+});
+
 it('refuses outside a run of an automation', function () {
     $result = app(StartThreadHandler::class)->handle(Thread::factory()->create(), ['title' => 't', 'what' => 'w', 'kind' => 'fix', 'key' => 'k']);
 
