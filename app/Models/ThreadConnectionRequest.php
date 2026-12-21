@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property 'sign_in'|'sensitive' $kind
  * @property 'open'|'allowed'|'declined'|'done' $state
  * @property int|null $decided_by_user_id
+ * @property int|null $task_run_id the turn that last asked for the card
  */
 class ThreadConnectionRequest extends Model
 {

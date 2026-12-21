@@ -5,8 +5,11 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadReviewAddressData;
+use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadReviews;
@@ -250,3 +253,17 @@ it('passes the named steps from the form to the send', function (): void {
 
     expect($card->refresh()->steps[1]['sentAt'])->not->toBeNull()->and($card->steps[0]['sentAt'] ?? null)->toBeNull();
 });
+
+it('closes the question about a problem once Yak settles it, and keeps it while the fix is left or held', function (string $status, bool $isClosed): void {
+    $review = addressReview(214);
+    $asked = addressFinding($review, 'should_fix', ['resolution_status' => 'still_outstanding']);
+    $again = addressFinding($review, 'should_fix', ['repeats_finding_id' => $asked->id]);
+    $other = addressFinding($review, 'should_fix');
+    $this->cards->ask($this->thread, null, [askedQuestionStep('Export', "finding:{$asked->id}"), askedQuestionStep('Archived', "finding:{$other->id}")]);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id]);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => 'https://github.com/acme/app/pull/214', 'item_key' => "finding:{$again->id}", 'status' => 'fixing']);
+
+    app(ReviewAddressItems::class)->mark($this->thread, "finding:{$again->id}", $status, null, 'Done.', false);
+
+    expect(array_column($this->cards->open($this->thread)->currentSteps(), 'header'))->toBe($isClosed ? ['Archived'] : ['Export', 'Archived']);
+})->with(['fixed' => ['fixed', true], 'handled' => ['handled', true], 'wont_fix' => ['wont_fix', true], 'skipped' => ['skipped', false], 'held' => ['held', false]]);

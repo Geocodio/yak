@@ -32,6 +32,7 @@ use Illuminate\Support\Collection;
  * @property string $summary
  * @property string $status
  * @property string|null $why
+ * @property string|null $review_answer what the next review said when the fix did not settle the finding
  * @property string|null $sha
  * @property bool $as_suggested the fix was Yak's own suggestion, applied as written
  * @property string|null $reply_body

@@ -1,5 +1,7 @@
 <?php
 
+use App\DataTransferObjects\TurnSpeaker;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
@@ -11,10 +13,14 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Mcp\Request;
 
 require_once __DIR__ . '/../Teleport/CliTestHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 /**
  * @return array{0: bool, 1: string}
@@ -91,4 +97,28 @@ it('refuses without a usable Claude account', function () {
 
 it('is not offered inside a thread', function () {
     expect(YakToolCatalog::hiddenFor(Thread::factory()->create()))->toContain('create_thread');
+});
+
+it('counts the first turn as one the person asked for', function () {
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id]);
+    [$isError, $text] = createThreadTool(['repo' => 'acme/widgets', 'description' => 'Fix it'], $this->person);
+    expect($isError)->toBeFalse($text);
+    $thread = Thread::query()->sole();
+
+    $task = $thread->tasks()->sole();
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    fakeSettingsBaselineGitHub();
+    app(ThreadTurns::class)->start($task, 'Fix it', $this->person, null, speaker: TurnSpeaker::forTask($task));
+
+    expect(TurnOrigin::for($thread)->isPerson())->toBeTrue()
+        ->and(TurnOrigin::for($thread)->authorIds())->toBe([$this->person->id]);
+});
+
+it('does not run for the Claude of a thread, which would pass its own words off as the person\'s', function () {
+    ClaudeAccount::factory()->create(['validated_at' => now(), 'owner_user_id' => $this->person->id]);
+    $thread = Thread::factory()->create(['owner_user_id' => $this->person->id]);
+
+    app(YakToolRouter::class)->handle($thread, new YakToolCall('c1', 'create_thread', ['repo' => 'acme/widgets', 'description' => 'Fix it']));
+
+    expect(Thread::query()->whereKeyNot($thread->id)->exists())->toBeFalse();
 });

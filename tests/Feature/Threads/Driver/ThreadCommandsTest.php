@@ -12,6 +12,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\RunnerDelivery;
+use App\Services\Threads\SandboxAddress;
 use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
@@ -21,9 +22,23 @@ function commandsThread(): Thread
     return Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running', 'model' => 'opus']);
 }
 
+it('lets steps go on without auto mode only for a model that has none', function (bool $supportsAutoMode) {
+    $thread = commandsThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $placeholders = Mockery::mock(AuthProxyPlaceholders::class);
+    $placeholders->shouldReceive('issue')->andReturn('yakph-test');
+    $models = Mockery::mock(ClaudeModelCatalog::class)->makePartial();
+    $models->shouldReceive('supportsAutoMode')->with('opus')->andReturn($supportsAutoMode);
+
+    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, $models, app(RunnerDelivery::class)))
+        ->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['allowStepsWithoutAutoMode'])->toBe(! $supportsAutoMode);
+})->with(['auto mode' => true, 'no auto mode' => false]);
+
 it('sends start_runner with the placeholder and never a credential', function () {
     $thread = commandsThread();
-    $thread->forceFill(['prompt_pushable_repositories' => ['acme/app']]);
+    $thread->forceFill(['prompt_pushable_repositories' => ['acme/app'], 'settings_baseline_skills' => ['3f9c2ab']]);
     $account = ClaudeAccount::factory()->create(['secret' => 'sk-ant-oat01-supersecret']);
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
 
@@ -41,11 +56,13 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['container'])->toBe('thread-1')
         ->and($command['uid'])->toBe(1001)
         ->and($command['cwd'])->toBe('/workspace')
-        ->and($command['start']['type'])->toBe('start')
+        ->and($command['start']['type'])->toBe('start_auto')
         ->and($command['start']['model'])->toBe('claude-opus-5-5')
         ->and($command['start']['appendSystemPrompt'])->toBe('Be brief.')
-        ->and($command['start']['permissionMode'])->toBe('bypassPermissions')
+        ->and($command['start']['permissionMode'])->toBe('auto')
+        ->and($command['start']['trustedSkills'])->toBe(['3f9c2ab'])
         ->and($command['start']['askUserQuestion'])->toBeTrue()
+        ->and($command['start']['allowStepsWithoutAutoMode'])->toBeFalse()
         ->and($command['start']['resume'])->toBe('session-1')
         ->and($command['start']['partial'])->toBeTrue()
         ->and($command['start']['connections'])->toBe([])
@@ -54,7 +71,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['claudeConfigDir'])->toBe($thread->claude_config_dir)
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
-        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
+        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'])
         ->and(collect($command['start']['yakTools'])->pluck('name')->all())->toContain('find_threads', 'propose_plan')->not->toContain('finish_run', 'request_details')
         ->and(array_keys($command['start']['yakTools'][0]))->toBe(['name', 'description', 'inputSchema', 'alwaysLoad'])
         ->and(json_encode($command))->not->toContain('supersecret');
@@ -203,4 +220,74 @@ it('sends the hidden tool names as well, for a runner that kept its older list',
 
     expect($start['hiddenYakTools'])->toContain('finish_run', 'request_details')->not->toContain('find_threads')
         ->and(array_values(array_intersect($start['hiddenYakTools'], array_column($start['yakTools'], 'name'))))->toBe([]);
+});
+
+it('sends the settings baseline Yak knows from outside the sandbox, and reads no settings file in it', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('a', 64)]])->save();
+    $sandbox = app(SandboxManager::class);
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $command = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0];
+    $execs = collect($sandbox->calls)->where('operation', 'exec')->pluck('arguments.command');
+
+    expect((array) $command['start']['settingsBaseline'])->toBe([
+        "{$thread->claude_config_dir}/settings.json" => 'absent',
+        '/workspace/.claude/settings.json' => str_repeat('a', 64),
+        '/workspace/.claude/settings.local.json' => 'absent',
+        '/etc/claude-code/managed-settings.json' => 'absent',
+        '/etc/claude-code/managed-settings.d' => 'absent',
+    ])
+        ->and($command['start']['settingsChanged'])->toBeFalse()
+        ->and($execs->all())->toBe([SandboxAddress::COMMAND]);
+});
+
+it('compares a resumed session with the change a person accepted, and a fresh one with the default branch again', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('a', 64)], 'settings_accepted' => ['project' => str_repeat('b', 64), 'content' => '{}']])->save();
+    $sandbox = app(SandboxManager::class);
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+    $thread->forceFill(['fresh_session_pending' => true])->save();
+    app(ThreadCommands::class)->startRunner($thread->fresh(), ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $starts = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->pluck('start.settingsBaseline')->map(fn ($baseline) => ((array) $baseline)['/workspace/.claude/settings.json'])->all();
+
+    expect($starts)->toBe([str_repeat('b', 64), str_repeat('a', 64)])
+        ->and($thread->fresh()->settings_accepted)->toBeNull();
+});
+
+it('starts the first session against a change a person accepted before any session ran', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('a', 64)], 'settings_accepted' => ['project' => str_repeat('b', 64), 'content' => '{}']])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    expect(((array) app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['settingsBaseline'])['/workspace/.claude/settings.json'])->toBe(str_repeat('b', 64))
+        ->and($thread->fresh()->settings_accepted)->not->toBeNull();
+});
+
+it('sends no baseline while the thread has none, so the runner does not start the session', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['settingsBaseline'])->toBeNull();
+});
+
+it('tells the runner that the settings changed once, so a restored file does not start the session', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_changed_at' => now()])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['settingsChanged'])->toBeTrue();
 });

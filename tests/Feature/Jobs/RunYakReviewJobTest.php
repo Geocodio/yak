@@ -855,7 +855,7 @@ it('holds a level 2 review when hydrating prior findings fails', function () {
         'yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review]),
         'repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => $task->pr_url, 'github_review_id' => 11, 'dismissed_at' => now(),
     ]);
-    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777]);
+    PrReviewComment::factory()->create(['pr_review_id' => $previous->id, 'github_comment_id' => 777, 'severity' => 'consider']);
     $github->shouldReceive('listReviewThreads')->andThrow(new RuntimeException('502'));
     $github->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'docs/guide.md', 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+Docs"]]);
     $github->shouldReceive('listPullRequestCommits')->andReturn([]);

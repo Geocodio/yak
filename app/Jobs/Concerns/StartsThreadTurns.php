@@ -8,12 +8,14 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\TaskAttachmentStager;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadFactory;
@@ -25,6 +27,7 @@ use App\Services\Threads\WarmSandboxes;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * The before-turn half of a job that runs on a thread: wake the thread's
@@ -74,6 +77,11 @@ trait StartsThreadTurns
 
             if ($this->holdWhileBlocked($thread, $statusWhileWaiting)) {
                 return false;
+            }
+
+            // Before the tree is prepared: that would throw away what the held request has changed so far.
+            if (StepHold::gateClosedFor($thread->id)) {
+                throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
             }
 
             $held = $thread;
@@ -133,6 +141,12 @@ trait StartsThreadTurns
             app(WarmSandboxes::class)->recordAdoption($thread, $run);
 
             return true;
+        } catch (HeldStepWaits) {
+            // A held step waits for its answer, however long that takes: the job runs again from the thread's queue after it.
+            $this->task->update(['status' => $statusWhileWaiting]);
+            app(ThreadTurns::class)->queueHeldStart($thread, $this, Str::headline($kind->value), TurnSpeaker::forTask($this->task));
+
+            return false;
         } catch (ThreadBusy) {
             // Another turn is starting or running on this thread: wait for it instead of working on the same tree.
             $this->task->update(['status' => $statusWhileWaiting]);

@@ -89,6 +89,9 @@ class DispatchAfterTurnWork
 
         // A turn that was stopped has no finisher to ask what its stack does next.
         if (in_array($run->turn_state, [TurnState::StoppedByGuard, TurnState::Interrupted], true)) {
+            // Only jobs a held step parked go again here; the requests wait for the person.
+            app(QueuedMessageRunner::class)->afterTurn($run);
+
             // The review loop stops with its fix turn, and the page says so at once.
             if ($run->thread !== null && ReviewLoop::isFixTurn($run)) {
                 rescue(fn () => app(ReviewLoop::class)->afterTurn($run->thread, $run));

@@ -156,7 +156,7 @@ function reviewWithFixTurn(Thread $thread, array $statuses = [], bool $isRunning
         $isConfirmed = $status === 'fixed' && $isChecked;
         $finding = addressFinding($review, $severity, ['file_path' => $file, 'line_number' => $line, 'body' => $body, ...($isChecked ? ['resolution_status' => $isConfirmed ? 'fixed' : 'untouched'] : [])]);
         addressPlanItem($run, "finding:{$finding->id}", [
-            'severity' => $severity, 'file_path' => $file, 'line_number' => $line, 'summary' => strtok($body, "\n"), 'status' => $status, 'sha' => $status === 'fixed' ? $sha : null,
+            'severity' => $severity, 'file_path' => $file, 'line_number' => $line, 'summary' => strtok($body, "\n"), 'status' => $status, 'sha' => $status === 'fixed' ? $sha : null, 'created_at' => now()->subMinutes(15),
             'why' => $status === 'held' ? 'The test for failed exports still fails after 3 tries.' : null,
             'choice' => $name === 'zone' && $status === 'fixed' ? ['label' => 'ISO 8601 with the offset', 'reason' => 'Spreadsheets and scripts both read it', 'options' => [['label' => 'The date as the page shows it', 'description' => 'Easier to read, harder to sort']]] : null,
         ]);
@@ -238,6 +238,21 @@ it('saves a fix that failed', function (): void {
     changeReviewedPullRequest(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
 
     saveReviewState($this->thread, 'stuck', 'needs_you');
+});
+
+it('saves findings that three rounds did not settle, with what Yak tried', function (): void {
+    ['review' => $review, 'run' => $run] = reviewWithFixTurn($this->thread);
+    $file = ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 48];
+    $first = addressFinding($review, 'must_fix', [...$file, 'body' => 'The export breaks when a name holds a line break.', 'resolution_status' => 'still_outstanding']);
+    addressPlanItem($run, "finding:{$first->id}", ['status' => 'fixed', 'sha' => 'a41c9e2000000000000000000000000000000000', 'why' => 'Put quotes around the name.', 'review_answer' => 'A line break still starts a new row in the preview.', 'created_at' => now()->subMinutes(15)]);
+    $second = addressFinding($review, 'must_fix', [...$file, 'body' => 'The export breaks when a name holds a line break.', 'resolution_status' => 'still_outstanding', 'repeats_finding_id' => $first->id]);
+    addressPlanItem($run, "finding:{$second->id}", ['status' => 'fixed', 'sha' => '7be03d5000000000000000000000000000000000', 'why' => 'Removed line breaks before the export.', 'review_answer' => 'The last fix also changes the stored name.', 'created_at' => now()->subMinutes(3)]);
+    $last = addressReview(214, ['review_scope' => 'incremental', 'github_review_id' => 4403, 'submitted_at' => now()->subMinute()]);
+    addressFinding($last, 'must_fix', [...$file, 'body' => 'The export breaks when a name holds a line break.', 'repeats_finding_id' => $second->id]);
+    addressFinding($last, 'should_fix', ['file_path' => 'tests/Feature/UsageCsvTest.php', 'line_number' => 12, 'body' => 'No test covers an empty export.']);
+    changeReviewedPullRequest(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+
+    saveReviewState($this->thread, 'tried', 'needs_you');
 });
 
 it('saves a review that stopped at the usage limit halfway', function (): void {

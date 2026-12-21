@@ -24,6 +24,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const THREAD_BLOCKED = 'thread_blocked';
 
+    public const HOLD_OPEN = 'hold_open';
+
     public const TURN_RUNNING = 'turn_running';
 
     public const DECISION_OPEN = 'decision_open';

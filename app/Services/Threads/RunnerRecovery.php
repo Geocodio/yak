@@ -11,9 +11,11 @@ use App\Exceptions\ThreadActionRefused;
 use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
 use App\Models\ClaudeAccount;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -39,6 +41,9 @@ class RunnerRecovery
 
     /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
     public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
+
+    /** The runner error recorded when a restart needs the default branch's settings file and GitHub does not answer. */
+    public const NO_BASELINE = 'The settings could not be read from GitHub';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -112,7 +117,7 @@ class RunnerRecovery
             return;
         }
 
-        $this->restartRunner($thread, $run, $account, null, countsTowardCap: true);
+        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: true);
     }
 
     /**
@@ -242,7 +247,7 @@ class RunnerRecovery
                 if ($run !== null && $this->endIfRepositoryBecamePublic($thread, $run, $events)) {
                     // Nothing restarts for a thread that lost its private access.
                 } elseif ($run !== null && ($restarted && $account !== null)) {
-                    $this->restartRunner($thread, $run, $account, $pending['note'], countsTowardCap: false);
+                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: false);
                 } elseif ($run !== null) {
                     $this->failOutOfMemory($thread, $run, $events);
                 }
@@ -307,8 +312,40 @@ class RunnerRecovery
         return true;
     }
 
-    private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, bool $countsTowardCap): void
+    /**
+     * @param  list<object>  $events
+     */
+    private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, array &$events, bool $countsTowardCap): void
     {
+        // A held step waits for a person, so nothing may reach Claude: the turn ends here, as one that was cut
+        // short, and the answer starts the next.
+        if (StepHold::gateClosedFor($thread->id)) {
+            $this->commands->kill($thread);
+            ThreadTurns::abandonStarted($run);
+            $this->finisher->finish($thread, $run, TurnState::Interrupted, $events);
+            // The finisher leaves the thread Idle, and its runner is gone: the next turn must start one.
+            $thread->forceFill(['runner_state' => RunnerState::None]);
+            // An answer that had not reached Claude went back to the queue, and after an interrupted turn nothing else
+            // starts it: its card is folded, so nobody could answer again. Any other request stays behind the gate.
+            $events[] = fn () => app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+            return;
+        }
+
+        // A turn that a release without the settings check started has no baseline, and a runner refuses to work without
+        // one. While GitHub does not answer, the restart waits and tries again like any other.
+        if (SettingsBaseline::owner($thread)->settings_baseline === null) {
+            try {
+                app(SettingsBaseline::class)->ensure($thread);
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->failures->record($run, self::NO_BASELINE);
+                $this->backOff($thread, $run, countsTowardCap: true);
+
+                return;
+            }
+        }
+
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();
         $promptUuid = (string) $run->getAttribute('prompt_uuid');
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->uuid === $promptUuid);
@@ -337,6 +374,11 @@ class RunnerRecovery
             ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));
         }
 
+        $this->backOff($thread, $run, $countsTowardCap);
+    }
+
+    private function backOff(Thread $thread, TaskRun $run, bool $countsTowardCap): void
+    {
         if ($countsTowardCap) {
             $restartCount = (int) $run->getAttribute('restart_count') + 1;
             $run->forceFill(['restart_count' => $restartCount])->save();

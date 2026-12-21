@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Tasks\TaskActions;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
@@ -180,15 +181,17 @@ test('retry on a failed task whose thread already ran sets fresh_session_pending
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
 
-test('retry on a failed task with a live runner stops the runner first', function () {
+test('retry on a failed task with a live runner ends the runner without stopping the sandbox', function () {
     Queue::fake();
     [$thread, $task] = failedTaskOnThread(['runner_state' => RunnerState::Idle]);
-    $sandbox = Mockery::mock(ThreadSandbox::class);
-    $sandbox->shouldReceive('stop')->once();
-    app()->instance(ThreadSandbox::class, $sandbox);
+    $commands = Mockery::mock(ThreadCommands::class);
+    $commands->shouldReceive('kill')->once();
+    app()->instance(ThreadCommands::class, $commands);
+    $sandbox = $this->spy(ThreadSandbox::class);
 
     retryThread($task);
 
+    $sandbox->shouldNotHaveReceived('stop');
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
 

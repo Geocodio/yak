@@ -7,9 +7,11 @@ use App\Enums\TaskRunKind;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
@@ -80,6 +82,13 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        // A held step waits for a person, which can take days: the fix waits in the thread's queue and keeps no sandbox awake.
+        if (StepHold::gateClosedFor($thread->id)) {
+            $this->park($turns, $thread, $row);
+
+            return;
+        }
+
         $repoFullName = Repository::githubNameFor($row->repo);
         $pullRequest = $github->getPullRequest((int) config('yak.channels.github.installation_id'), $repoFullName, $row->pull_request_number);
 
@@ -107,6 +116,10 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
 
         try {
             $run = $turns->start($headTask, RepositoryTurnPrompts::mergeConflicts($row, $fixes->baseOf($row)), null, null, TaskRunKind::RepositoryEvent);
+        } catch (HeldStepWaits) {
+            $this->park($turns, $thread, $row);
+
+            return;
         } catch (ThreadBusy) {
             $this->release(10);
 
@@ -119,6 +132,14 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
         }
 
         $fixes->started($row, $thread, $run);
+    }
+
+    /**
+     * The state of the fix stays waiting; the job looks at the thread and the pull request again after the answer.
+     */
+    private function park(ThreadTurns $turns, Thread $thread, ThreadRepository $row): void
+    {
+        $turns->queueHeldStart($thread, $this, 'Merge conflicts on ' . RepositoryTurnPrompts::pullRequestReference($row));
     }
 
     public function failed(?\Throwable $exception): void

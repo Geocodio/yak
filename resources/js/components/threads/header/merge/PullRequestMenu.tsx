@@ -9,7 +9,7 @@ import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
 import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, mergeAllPlan, methodLabel } from './mergeFlow';
 import { rowSummary, statusLines, type StatusLine } from './statusRows';
-import { ActionButton, Chip, Spinner } from './ui';
+import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
 const MENU_LINE = 'mx-1 flex h-[30px] w-[calc(100%-0.5rem)] cursor-pointer items-center gap-[9px] rounded-[6px] border-0 bg-transparent px-2.5 text-left text-[12.5px] text-body no-underline hover:bg-panel-2 disabled:cursor-default disabled:opacity-50 [&_svg]:shrink-0 [&_svg]:text-muted';
 
@@ -314,6 +314,11 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRep
                 </div>
             </div>
             {row.state === 'open' && <RowMenu row={row} flow={flow} />}
+            {row.state !== 'open' && (
+                <ActionLink variant="ghost" size="sm" href={row.url} target="_blank" rel="noreferrer" aria-label={`Open #${row.number} on GitHub`} data-testid={`row-open-${row.number}`}>
+                    <ExternalLink size={14} aria-hidden />
+                </ActionLink>
+            )}
             {canDrive && row.state === 'open' && (
                 <span className="flex w-[6.5rem] shrink-0 justify-end">
                     {row.isDraft ? (

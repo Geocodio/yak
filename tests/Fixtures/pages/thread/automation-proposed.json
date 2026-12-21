@@ -413,6 +413,10 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "holds": [],
         "question": null,
         "milestones": [],
         "researchReport": null,
@@ -544,7 +548,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

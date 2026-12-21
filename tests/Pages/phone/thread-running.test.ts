@@ -97,7 +97,7 @@ test.describe('a running thread on an unfolded phone', () => {
         await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
 
         yak.props.thread.status = 'closed';
-        yak.props.closedInfo = { reason: 'Nobody used it for a while.', closedAt: '2026-03-02T09:30:00+00:00', canReopen: true, openPullRequests: 0 };
+        yak.props.closedInfo = { reason: 'Nobody used it for a while.', closedAt: '2026-03-02T09:30:00+00:00', canReopen: true, openPullRequests: 0, replyUntil: null };
         yak.append('thread', { status: 'closed', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'closed' });
 
         await expect(page.getByTestId('thread-composer')).toHaveCount(0);

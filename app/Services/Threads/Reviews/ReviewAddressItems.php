@@ -210,7 +210,21 @@ class ReviewAddressItems
         ]);
         ThreadPageRevision::bump($thread->id);
 
+        if ($item->kind === ReviewAddressItem::KIND_FINDING && in_array($status, ['fixed', 'handled', 'wont_fix'], true)) {
+            $this->withdrawQuestionsAbout($thread, $item);
+        }
+
         return $item;
+    }
+
+    /**
+     * Nobody has to answer a question about a problem that Yak has settled, also when an earlier review raised it.
+     */
+    private function withdrawQuestionsAbout(Thread $thread, ReviewAddressItem $item): void
+    {
+        foreach ([$item->subjectId(), ...PrReviewFinding::earlierIds($item->subjectId(), PrReviewFinding::repeatsOf($item->pr_url))] as $id) {
+            app(ReviewQuestionCards::class)->removeFor($thread, "finding:{$id}", 'The finding is settled.');
+        }
     }
 
     /**

@@ -18,6 +18,7 @@ use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 
 /**
@@ -66,6 +67,8 @@ class ThreadRecovery
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
             return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.', speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null));
+        } catch (HeldStepWaits) {
+            throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already working. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

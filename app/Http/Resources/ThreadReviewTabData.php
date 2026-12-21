@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -27,6 +28,10 @@ use Illuminate\Support\Str;
  * `queued`, `fixing`, `fixed` (Yak pushed a fix that no review has confirmed yet), `confirmed` (a later round confirmed
  * the fix), `decided` (a person answered and no code change followed), `left` (Yak settled it without a change and said
  * why), `already_fine` (there was nothing left to change), `wont_fix` (a person said not to fix it), `held` (the fix did not pass) or `withdrawn`.
+ *
+ * A finding that a later review raised again is one item: the later one, with the keys of the earlier ones in `earlierKeys`
+ * and what Yak did about each in `tries`, oldest first. `question` is what Yak asks about the item, with the public id of the
+ * thread to answer in when that is not this one.
  *
  * @phpstan-import-type FindingRating from FindingRatingData
  * @phpstan-import-type ReviewRow from ThreadReviews
@@ -56,7 +61,11 @@ use Illuminate\Support\Str;
  *     rating: ?FindingRating,
  *     request: ?array{kind: 'fix'|'revert'|'option', option: ?string, byName: string, canUndo: bool},
  *     choice: ?array{label: string, reason: string, options: list<array{label: string, description: string}>},
+ *     question: ?array{text: string, threadId: ?string},
+ *     tries: list<ReviewTabTry>,
+ *     earlierKeys: list<string>,
  * }
+ * @phpstan-type ReviewTabTry array{round: int, outcome: 'fixed'|'failed'|'not_pushed'|'left', what: ?string, sha: ?string, commitUrl: ?string, review: ?string}
  * @phpstan-type ReviewTabRound array{
  *     key: string,
  *     kind: 'round'|'deep',
@@ -98,7 +107,10 @@ final class ThreadReviewTabData
         $comments = PrReviewComment::query()->whereIn('id', $allFindings->pluck('pr_review_comment_id')->filter()->all())->get(['id', 'resolved_in_review_id'])->keyBy('id');
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
         $plan = ReviewAddressItem::query()->with('thread:id,public_id')->whereIn('pr_url', $urls)->lastWordLast()->get()->groupBy('pr_url');
-        $steps = self::stepsByItem($thread);
+        $steps = self::stepsByItem([$thread->id, ...array_diff(array_column($rows, 'threadId'), [$thread->id])]);
+        $holders = Thread::query()->withoutGlobalScopes()->whereIn('id', array_column($rows, 'threadId'))->get();
+        $threads = $holders->whereNotIn('id', [$thread->id])->pluck('public_id', 'id')->all();
+        $activeRunIds = $holders->mapWithKeys(fn (Thread $holder): array => [$holder->id => ThreadTurns::activeTurn($holder)?->id]);
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
@@ -107,13 +119,15 @@ final class ThreadReviewTabData
             $reviews->get($row['pullRequest']['url'], new Collection),
             $findings->get($row['pullRequest']['url'], new Collection),
             $comments,
-            $plan->get($row['pullRequest']['url'], new Collection)->keyBy('item_key'),
+            $plan->get($row['pullRequest']['url'], new Collection),
             $steps,
             $openTeammateItems->get($row['pullRequest']['url'], new Collection),
             $repositoryRows->get($row['pullRequest']['url'] . '|' . $row['threadId']),
             $viewer,
             $ratings,
             $isAddressing,
+            $threads,
+            $activeRunIds->get($row['threadId']),
         ), $rows);
     }
 
@@ -122,14 +136,16 @@ final class ThreadReviewTabData
      * @param  Collection<int, PrReview>  $reviews  every round, oldest first; a full round dismisses the ones before it, and what they found still counts
      * @param  Collection<int, PrReviewFinding>  $findings
      * @param  Collection<int, PrReviewComment>  $comments
-     * @param  Collection<string, ReviewAddressItem>  $plan  the latest plan row of each item
-     * @param  array<string, array{step: array<string, mixed>, isOpen: bool}>  $steps  the question about each item
+     * @param  Collection<int, ReviewAddressItem>  $words  every plan row, the last word on each item last
+     * @param  array<string, array{step: array<string, mixed>, isOpen: bool, threadId: int}>  $steps  the question about each item
      * @param  Collection<int, ReviewItem>  $openTeammateItems
      * @param  Collection<int, PrReviewRating>  $ratings
+     * @param  array<int, string>  $threads  the public ids of the other threads that hold a pull request
      * @return ReviewTab
      */
-    private static function tab(array $row, Collection $reviews, Collection $findings, Collection $comments, Collection $plan, array $steps, Collection $openTeammateItems, ?ThreadRepository $repositoryRow, ?User $viewer, Collection $ratings, bool $isAddressing): array
+    private static function tab(array $row, Collection $reviews, Collection $findings, Collection $comments, Collection $words, array $steps, Collection $openTeammateItems, ?ThreadRepository $repositoryRow, ?User $viewer, Collection $ratings, bool $isAddressing, array $threads, ?int $activeRunId): array
     {
+        $plan = $words->keyBy('item_key');
         $url = $row['pullRequest']['url'];
         $current = $reviews->whereNull('dismissed_at')->last();
         // A question stays in the list also when a later review of the whole pull request replaced its finding.
@@ -137,12 +153,23 @@ final class ThreadReviewTabData
         $reviews = $reviews->where('id', '<=', $current->id ?? 0)->values();
         $roundOf = $reviews->values()->mapWithKeys(fn (PrReview $review, int $index): array => [$review->id => $index + 1]);
 
+        $repeats = $findings->whereNotNull('repeats_finding_id')->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => (int) $finding->repeats_finding_id])->all();
+        // What a later open finding raises again is the same problem, so the list has it once.
+        $raisedAgain = array_merge(...$live->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->map(fn (PrReviewFinding $finding): array => PrReviewFinding::earlierIds($finding->id, $repeats))->values()->all());
         $items = [];
 
-        foreach ($live as $finding) {
+        foreach ($live->reject(fn (PrReviewFinding $finding): bool => $finding->isOpen() && in_array($finding->id, $raisedAgain, true)) as $finding) {
             $key = "finding:{$finding->id}";
+            $earlierIds = PrReviewFinding::earlierIds($finding->id, $repeats);
+            $earlierKeys = array_map(fn (int $id): string => "finding:{$id}", $earlierIds);
+            $step = $steps[$key] ?? null;
+
+            foreach ($finding->isOpen() ? $earlierKeys : [] as $earlierKey) {
+                $step = $step === null && ($steps[$earlierKey]['isOpen'] ?? false) ? $steps[$earlierKey] : $step;
+            }
+
             $resolvedIn = $finding->pr_review_comment_id === null ? null : $comments->get($finding->pr_review_comment_id)?->resolved_in_review_id;
-            $items[] = self::item($key, $plan->get($key), $steps[$key] ?? null, $isAddressing, [
+            $items[] = self::item($key, $plan->get($key), $step, $isAddressing, [
                 'findingId' => $finding->id,
                 'severity' => $finding->severity,
                 'category' => $finding->category,
@@ -157,7 +184,8 @@ final class ThreadReviewTabData
                 'confirmedInRound' => $resolvedIn === null ? null : $roundOf->get($resolvedIn),
                 'proof' => in_array($finding->proof_status, ['reproduced', 'traced'], true) ? $finding->proof_status : null,
                 'rating' => FindingRatingData::for($finding, $viewer, $ratings),
-            ], $url);
+                'isRejected' => $finding->resolution_status === 'still_outstanding' && ($plan->get($key)?->created_at?->lessThan($current?->submitted_at) ?? false),
+            ], $url, $threads, self::tries([...array_reverse($earlierIds), $finding->id], $words, $findings, $reviews, $activeRunId, $url), $earlierKeys);
         }
 
         $teammateKeys = $plan->filter(fn (ReviewAddressItem $item): bool => $item->isFromTeammate())->keys()->merge($openTeammateItems->pluck('key'))->unique();
@@ -180,7 +208,8 @@ final class ThreadReviewTabData
                 'confirmedInRound' => null,
                 'proof' => null,
                 'rating' => null,
-            ], $url);
+                'isRejected' => false,
+            ], $url, $threads);
         }
 
         usort($items, fn (array $a, array $b): int => [$a['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$a['severity'] ?? ''] ?? 3, $a['key']] <=> [$b['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$b['severity'] ?? ''] ?? 3, $b['key']]);
@@ -197,14 +226,17 @@ final class ThreadReviewTabData
     }
 
     /**
-     * @param  array{findingId: ?int, severity: ?string, category: ?string, isQuestion: bool, source: string, authorLogin: ?string, file: ?string, line: ?int, sentence: string, foundIn: array{kind: 'round'|'deep'|'github', round: ?int}, resolution: ?string, confirmedInRound: ?int, proof: ?string, rating: ?FindingRating}  $facts
-     * @param  array{step: array<string, mixed>, isOpen: bool}|null  $step
+     * @param  array{findingId: ?int, severity: ?string, category: ?string, isQuestion: bool, source: string, authorLogin: ?string, file: ?string, line: ?int, sentence: string, foundIn: array{kind: 'round'|'deep'|'github', round: ?int}, resolution: ?string, confirmedInRound: ?int, proof: ?string, rating: ?FindingRating, isRejected: bool}  $facts
+     * @param  array{step: array<string, mixed>, isOpen: bool, threadId: int}|null  $step
+     * @param  array<int, string>  $threads
+     * @param  list<ReviewTabTry>  $tries
+     * @param  list<string>  $earlierKeys
      * @return ReviewTabItem
      */
-    private static function item(string $key, ?ReviewAddressItem $planned, ?array $step, bool $isAddressing, array $facts, string $url): array
+    private static function item(string $key, ?ReviewAddressItem $planned, ?array $step, bool $isAddressing, array $facts, string $url, array $threads, array $tries = [], array $earlierKeys = []): array
     {
         $answer = $step === null || ! is_array($step['step']['answer'] ?? null) ? null : $step['step']['answer'];
-        $state = self::state($facts['resolution'], $planned, $step !== null && $step['isOpen'], $answer !== null, $isAddressing);
+        $state = self::state($facts['resolution'], $planned, $step !== null && $step['isOpen'], $answer !== null, $isAddressing, $facts['isRejected']);
         $sha = $planned?->sha;
 
         return [
@@ -231,6 +263,9 @@ final class ThreadReviewTabData
             'rating' => $facts['rating'],
             'request' => self::request($planned),
             'choice' => $planned?->choice,
+            'question' => $state === 'decide' && $step !== null ? ['text' => (string) $step['step']['question'], 'threadId' => $threads[$step['threadId']] ?? null] : null,
+            'tries' => $tries,
+            'earlierKeys' => $earlierKeys,
         ];
     }
 
@@ -259,7 +294,7 @@ final class ThreadReviewTabData
      * The one state a person reads. The finding's own resolution wins: a round confirmed it or withdrew it. Then the open
      * question card, then what the plan says Yak did.
      */
-    private static function state(?string $resolution, ?ReviewAddressItem $planned, bool $isAsked, bool $isAnswered, bool $isAddressing): string
+    private static function state(?string $resolution, ?ReviewAddressItem $planned, bool $isAsked, bool $isAnswered, bool $isAddressing, bool $isRejected): string
     {
         return match (true) {
             $resolution === 'fixed' => 'confirmed',
@@ -267,6 +302,8 @@ final class ThreadReviewTabData
             $resolution === PrReviewFinding::STATUS_WONT_FIX => 'wont_fix',
             $isAsked => 'decide',
             $planned === null => 'open',
+            // A review looked at the fix and left the finding open.
+            $isRejected && $planned->status === 'fixed' => 'open',
             $planned->status === 'fixed' => 'fixed',
             $planned->status === 'fixing' => 'fixing',
             $planned->status === 'handled' => $isAnswered ? 'decided' : 'already_fine',
@@ -278,21 +315,79 @@ final class ThreadReviewTabData
     }
 
     /**
-     * The last question about each item, over every card of the thread: open steps ask, sent ones carry the answer.
+     * What Yak did about a problem, over every finding that raised it, oldest first.
      *
-     * @return array<string, array{step: array<string, mixed>, isOpen: bool}>
+     * @param  list<int>  $findingIds  oldest first
+     * @param  Collection<int, ReviewAddressItem>  $words
+     * @param  Collection<int, PrReviewFinding>  $findings
+     * @param  Collection<int, PrReview>  $reviews
+     * @return list<ReviewTabTry>
      */
-    private static function stepsByItem(Thread $thread): array
+    private static function tries(array $findingIds, Collection $words, Collection $findings, Collection $reviews, ?int $activeRunId, string $url): array
     {
-        $waiting = ReviewQuestionCards::waitingItemKeys($thread->id);
+        $tries = [];
+
+        foreach ($findingIds as $index => $findingId) {
+            $next = $findings->firstWhere('id', $findingIds[$index + 1] ?? null);
+            $rows = $words->where('item_key', "finding:{$findingId}")->whereNotNull('task_run_id')->where('task_run_id', '!=', $activeRunId)->whereIn('status', ['fixed', 'held', 'skipped', 'handled', 'fixing'])->sortBy('id')->values();
+
+            foreach ($rows as $position => $row) {
+                $isLast = $position === $rows->count() - 1;
+                $tries[] = [
+                    'round' => max(1, $reviews->filter(fn (PrReview $review): bool => $review->submitted_at !== null && $row->created_at !== null && $review->submitted_at->lessThanOrEqualTo($row->created_at))->count()),
+                    'outcome' => match ($row->status) {
+                        'fixed' => 'fixed',
+                        'held' => 'failed',
+                        'fixing' => 'not_pushed',
+                        default => 'left',
+                    },
+                    'what' => $row->why,
+                    'sha' => $row->sha === null || $row->status !== 'fixed' ? null : substr($row->sha, 0, 7),
+                    'commitUrl' => $row->sha === null || $row->status !== 'fixed' ? null : "{$url}/commits/{$row->sha}",
+                    'review' => $row->status !== 'fixed' ? null : (filled($said = $row->review_answer ?? ($isLast ? $next?->body : null)) ? ThreadReviewsData::sentence($said) : null),
+                ];
+            }
+        }
+
+        return $tries;
+    }
+
+    /**
+     * The last question about each item, over every card of the threads: open steps ask, sent ones carry the answer. An
+     * open one wins, then the thread that comes first.
+     *
+     * @param  list<int>  $threadIds
+     * @return array<string, array{step: array<string, mixed>, isOpen: bool, threadId: int}>
+     */
+    private static function stepsByItem(array $threadIds): array
+    {
         $byItem = [];
 
-        foreach (ReviewQuestionCard::query()->where('thread_id', $thread->id)->whereIn('state', ['open', 'sent'])->orderBy('id')->get() as $card) {
+        foreach (array_reverse(array_values(array_unique($threadIds))) as $threadId) {
+            foreach (self::stepsOf($threadId) as $key => $step) {
+                if (! ($byItem[$key]['isOpen'] ?? false) || $step['isOpen']) {
+                    $byItem[$key] = $step;
+                }
+            }
+        }
+
+        return $byItem;
+    }
+
+    /**
+     * @return array<string, array{step: array<string, mixed>, isOpen: bool, threadId: int}>
+     */
+    private static function stepsOf(int $threadId): array
+    {
+        $waiting = ReviewQuestionCards::waitingItemKeys($threadId);
+        $byItem = [];
+
+        foreach (ReviewQuestionCard::query()->where('thread_id', $threadId)->whereIn('state', ['open', 'sent'])->orderBy('id')->get() as $card) {
             foreach ($card->currentSteps() as $step) {
                 $key = ReviewQuestionCards::itemKeyOf($step);
 
                 if ($key !== null) {
-                    $byItem[$key] = ['step' => $step, 'isOpen' => $card->state === 'open' && ($step['sentAt'] ?? null) === null && in_array($key, $waiting, true)];
+                    $byItem[$key] = ['step' => $step, 'isOpen' => $card->state === 'open' && ($step['sentAt'] ?? null) === null && in_array($key, $waiting, true), 'threadId' => $threadId];
                 }
             }
         }

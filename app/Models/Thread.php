@@ -57,6 +57,14 @@ use Illuminate\Support\Str;
  * @property string|null $effort
  * @property string|null $runner_effort
  * @property bool $fresh_session_pending
+ * @property array{project?: string}|null $settings_baseline
+ * @property string|null $settings_baseline_commit
+ * @property list<string>|null $settings_baseline_skills
+ * @property int|null $runner_holds_generation
+ * @property CarbonImmutable|null $settings_changed_at
+ * @property string|null $settings_baseline_content
+ * @property array{project: string, content: string|null}|null $settings_accepted
+ * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, isRedacted?: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
  * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
@@ -92,6 +100,7 @@ use Illuminate\Support\Str;
  * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
  * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
+ * @property CarbonImmutable|null $reopened_by_reply_at a reply opened the merged thread again; it closes again after a quiet day
  * @property CarbonImmutable|null $shared_work_started_at
  * @property CarbonImmutable|null $first_comment_at
  * @property int $last_note_number
@@ -200,6 +209,11 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'settings_baseline' => 'array',
+            'settings_baseline_skills' => 'array',
+            'settings_changed_at' => 'datetime',
+            'settings_accepted' => 'array',
+            'settings_stop' => 'array',
             'needs_sandbox_restart' => 'boolean',
             'has_public_repo_limits' => 'boolean',
             'oom_restart' => 'array',
@@ -217,6 +231,7 @@ class Thread extends Model
             'last_activity_at' => 'immutable_datetime',
             'last_pull_request_event_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
+            'reopened_by_reply_at' => 'immutable_datetime',
             'shared_work_started_at' => 'immutable_datetime',
             'first_comment_at' => 'immutable_datetime',
             'first_teleported_at' => 'immutable_datetime',
@@ -655,6 +670,14 @@ class Thread extends Model
     public function participants(): HasMany
     {
         return $this->hasMany(ThreadParticipant::class)->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<StepHold, $this>
+     */
+    public function holds(): HasMany
+    {
+        return $this->hasMany(StepHold::class);
     }
 
     /**

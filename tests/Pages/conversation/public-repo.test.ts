@@ -17,10 +17,42 @@ test.describe('a thread in a public repo', () => {
         await expect(overview).toContainText('Read code, push branches, open pull requests');
         await expect(overview).toContainText('Docs and public packages');
         await expect(overview).toContainText('Yak cannot read them here');
-        await expect(overview.getByTestId('public-limits-connections')).toHaveText('Active now: Acme Errors, Acme Tracker');
+        await expect(overview.getByTestId('public-limits-connections')).toHaveText('Off this turn: Turn started by Yak');
         await expect(overview.getByTestId('public-limits-why')).toContainText('Anyone can write issues and comments on a public repo, and Yak reads them.');
         await expect(page.getByTestId('public-limit-title')).toHaveText('Tracker is off in public repo threads');
         await expect(page.getByTestId('public-limit-body')).toHaveText('Yak wanted to read ENG-123. Paste the part it needs, and leave out anything private, because it can end up in the pull request.');
+    });
+
+    test('while connections are on, nothing sits above the message box and the limits list the connections in use', async ({ yak, page }) => {
+        await yak.open('thread/public/limited', (props) => {
+            props.publicRepoLimits!.connectionsOff = null;
+        });
+
+        await expect(page.getByTestId('thread-composer')).toBeVisible();
+        await expect(page.getByTestId('connections-off-line')).toHaveCount(0);
+        await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
+        const overview = page.getByTestId('public-repo-tooltip');
+        await expect(overview.getByTestId('public-limits-connections')).toHaveText('Acme Errors, Acme Tracker');
+        await expect(overview).not.toContainText('Off this turn');
+    });
+
+    test('says that connections are active when the viewer may see none of them', async ({ yak, page }) => {
+        await yak.open('thread/public/limited', (props) => {
+            props.publicRepoLimits = { ...props.publicRepoLimits!, activeConnections: [], hasHiddenConnections: true, connectionsOff: null };
+        });
+
+        await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
+        await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Active now');
+    });
+
+    test('while connections are off, one line above the message box says why, and the limits say it too', async ({ yak, page }) => {
+        await yak.open('thread/public/connections-off');
+
+        const line = page.getByTestId('thread-composer').getByTestId('connections-off-line');
+        await expect(line).toHaveText(/^Connections off this turn\s*Started by a Sentry alert$/);
+        await expect(line.getByTestId('connections-off-reason')).toHaveAttribute('title', 'Started by a Sentry alert');
+        await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
+        await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Off this turn: Started by a Sentry alert');
     });
 
     test('Add details puts the cursor in the message box and keeps what was typed', async ({ yak, page }) => {
@@ -185,6 +217,18 @@ test.describe('a thread in a public repo', () => {
 
 test.describe('a thread in a public repo on a phone', () => {
     test.use(phone);
+
+    test('a long reason for connections being off ends in an ellipsis and keeps its whole text', async ({ yak, page }) => {
+        const reason = "Sam's Linear is shared and not scoped to this repo";
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsOff = { text: reason };
+        });
+
+        const text = page.getByTestId('connections-off-reason');
+        await expect(text).toHaveAttribute('title', reason);
+        expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
 
     test('a tap on the badge opens the limits', async ({ yak, page }) => {
         await yak.open('thread/public/limited');

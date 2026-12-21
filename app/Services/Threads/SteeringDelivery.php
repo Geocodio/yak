@@ -7,10 +7,12 @@ use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Threads\Holds\HoldAnswerers;
 
 /**
  * Hands a steering message to the thread's running turn. The message keeps its
@@ -39,12 +41,19 @@ class SteeringDelivery
                 return false;
             }
 
+            // While a step is held, or its answer has not reached Claude, only that answer reaches the agent, and only while
+            // its author may still answer; every other message stays queued.
+            $uuid = (string) $message->uuid;
+            $boundUuid = StepHold::isBoundTo($uuid) && HoldAnswerers::keepsAnswer($locked, $uuid, $message->author_user_id) ? $uuid : null;
+
+            if (StepHold::gateClosedFor($locked->id, $boundUuid) && ! HoldAnswerers::narrowsPermission($locked, $message->intent, $message->author_user_id)) {
+                return false;
+            }
+
             // A new prompt may have drained this message between the insert and the lock; it was already sent.
             if (! PendingSteeringMessage::query()->whereKey($message->id)->lockForUpdate()->exists()) {
                 return true;
             }
-
-            $uuid = (string) $message->uuid;
 
             if (ThreadTurnMessage::query()->where('uuid', $uuid)->exists()) {
                 return true;
@@ -78,6 +87,7 @@ class SteeringDelivery
                 'text' => $message->text,
                 'pending_steering_message_id' => $message->id,
                 'send_key' => $message->send_key,
+                'intent' => $message->intent,
                 'answered_questions' => $message->answered_questions,
                 ...$message->conversationAuthor(),
             ]);

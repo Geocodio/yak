@@ -25,6 +25,7 @@
         ],
         "runningCount": 2
     },
+    "allowances": [],
     "brief": null,
     "canDrive": true,
     "canOpenPullRequest": false,
@@ -130,6 +131,8 @@
     "diffTotals": null,
     "earlierWalkthroughs": [],
     "earlyWarning": null,
+    "endedAllowances": [],
+    "holds": [],
     "isLegacy": false,
     "latestSequence": 40,
     "legacyAnswers": [],
@@ -240,6 +243,7 @@
         "startedAt": "2026-11-15T11:40:00+00:00",
         "stepCount": 10
     },
+    "settingsStop": null,
     "sharedFiles": [],
     "slashCommands": {
         "capturedAt": "2026-11-15T12:00:00+00:00",

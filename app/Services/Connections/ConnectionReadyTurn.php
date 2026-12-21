@@ -8,6 +8,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -99,10 +100,23 @@ class ConnectionReadyTurn
         }
     }
 
-    /** Whether the text of a connection card waits in this request. Its turn goes on with the work that asked for the connection. */
-    public static function isFor(PendingSteeringMessage $request): bool
+    /** Whether the message is the text of a connection card. Its turn goes on with the work that asked for the connection. */
+    public static function isFor(PendingSteeringMessage|ThreadTurnMessage $request): bool
     {
         return $request->source === PendingSteeringMessage::STACK_SOURCE && (str_starts_with((string) $request->send_key, self::SEND_KEY) || str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
+    }
+
+    /**
+     * The turn of this thread that asked for the card of this text, or null when there is no such card or turn.
+     */
+    public static function askedByRunId(ThreadTurnMessage $message, Thread $thread): ?int
+    {
+        $key = (string) $message->send_key;
+        $card = str_starts_with($key, self::GITHUB_LINK_SEND_KEY)
+            ? ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::GITHUB_LINK_SEND_KEY))
+            : ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SEND_KEY));
+
+        return $card?->task_run_id === null ? null : $thread->runs()->whereKey($card->task_run_id)->value('id');
     }
 
     /**

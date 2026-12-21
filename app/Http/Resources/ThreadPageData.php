@@ -66,7 +66,7 @@ final class ThreadPageData
      *     publishWarning: bool,
      *     teleport: array{state: 'none'|'waiting'|'teleporting'|'on_device', ownerDevice: ?array{id: int, name: string}, ownerName: ?string, since: ?string, viewerIsOwner: bool, command: string, link: string, hasDevices: bool, runningTurn: bool, requestedRunningTurn: ?string, openTeleportState: ?string, failure: ?array{code: string, message: string}, heldEvents: list<array{id: int, kind: string, title: string, summary: string, pullRequestUrl: ?string, createdAt: string, isTinted: bool}>, environmentNote: ?string, environmentSwitches: list<array{from: string, to: string, at: string}>, environmentSwitch: ?array{from: string, to: string, at: string}, accountName: ?string, continuedFromThreadId: ?string, continuedFromTitle: ?string, canTeleport: bool},
      *     capacity: ?array{turns: array{used: int, limit: int}, sandboxes: array{used: int, limit: int}, share: array{used: int, limit: int}},
-     *     publicRepoLimits?: array{repo: string, activeConnections: list<string>, hasHiddenConnections: bool},
+     *     publicRepoLimits?: array{repo: string, activeConnections: list<string>, hasHiddenConnections: bool, connectionsOff?: array{text: string}|null},
      * }
      */
     public static function build(Thread $thread, ?User $viewer): array
@@ -121,7 +121,7 @@ final class ThreadPageData
         ];
 
         if ($thread->hasPublicRepoLimits()) {
-            $page['publicRepoLimits'] = PublicRepoLimitsData::for($thread->repo, $viewer);
+            $page['publicRepoLimits'] = PublicRepoLimitsData::for($thread->repo, $viewer, $thread);
         }
 
         return $page;

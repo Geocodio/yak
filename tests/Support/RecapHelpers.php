@@ -52,7 +52,7 @@ function startRecapTurn(Thread $thread, TaskRun $run): TaskRun
     $thread->refresh();
 
     if ($thread->runner_generation < 1) {
-        pushRunnerLine($thread, $thread->applied_sequence + 1, ['type' => 'runner', 'event' => 'started', 'pid' => 1]);
+        pushRunnerLine($thread, $thread->applied_sequence + 1, ['type' => 'runner', 'event' => 'started', 'pid' => 1, 'holdsSteps' => true]);
     }
 
     pushRecapLine($thread, ['type' => 'command_lifecycle', 'command_uuid' => $run->prompt_uuid, 'state' => 'started']);

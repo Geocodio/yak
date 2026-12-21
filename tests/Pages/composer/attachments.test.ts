@@ -196,7 +196,7 @@ test.describe('the files of a sent message', () => {
 
     test('show as thumbnails linked to their labels, and the image opens in the lightbox', async ({ yak, page }) => {
         await yak.open('thread/composer/files');
-        const label = page.locator('[data-testid="thread-conversation-scroller"] [data-attachment-ref="Image #1"]');
+        const label = page.locator('[data-testid="thread-message"] [data-attachment-ref="Image #1"]');
 
         await expect(page.getByTestId('sent-attachment-1').locator('img')).toBeVisible();
         await expect(page.getByTestId('sent-attachment-2')).toContainText('worker.log');

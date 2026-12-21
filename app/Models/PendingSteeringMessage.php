@@ -3,28 +3,45 @@
 namespace App\Models;
 
 use App\Enums\SteeringMode;
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
+use App\Jobs\Concerns\StartsThreadTurns;
+use App\Jobs\ResearchFollowUpJob;
+use App\Jobs\ResearchYakJob;
+use App\Jobs\RetryYakJob;
+use App\Jobs\RunFollowUpJob;
+use App\Jobs\RunYakJob;
+use App\Jobs\Threads\FixMergeConflictsJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Services\Stacks\StackText;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\Decisions\DecisionText;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadShowChanged;
+use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Contracts\Database\ModelIdentifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * @property SteeringMode $mode
  * @property string|null $send_key
+ * @property string|null $held_job
+ * @property list<int>|null $answers_hold_ids
  * @property string|null $effort
  * @property string|null $intent The intent of the turn this request starts, so an answer to a recording's question continues the recording.
  * @property array<string, mixed>|null $review_feedback
@@ -47,11 +64,14 @@ class PendingSteeringMessage extends Model
     /** The request of an automation run: it carries the person the automation acts for, who did not write it. */
     public const string AUTOMATION_SOURCE = 'automation';
 
+    /** A message or answer that Claude wrote in one thread for another. It is for a person, who did not write it, so it never counts as theirs. */
+    public const string AGENT_SOURCE = 'agent';
+
     /** Text that Yak writes and that runs in the name of a person. A page shows the line that says what it is. */
     public const array NAMED_SOURCES = [self::STACK_SOURCE, self::AUTOMATION_SOURCE];
 
     /** Every source whose text Yak writes: it is never shown as the words of a person. */
-    public const array INTERNAL_SOURCES = [...self::YAK_SOURCES, ...self::NAMED_SOURCES];
+    public const array INTERNAL_SOURCES = [...self::YAK_SOURCES, ...self::NAMED_SOURCES, self::AGENT_SOURCE];
 
     /** Sources whose queued messages run as their own follow-up task. */
     public const array FOLLOW_UP_TASK_SOURCES = ['slack', 'linear', 'github_review'];
@@ -59,10 +79,13 @@ class PendingSteeringMessage extends Model
     /** Queued on a task chain from a channel: runs as its own follow-up task. */
     public const string STARTS_AS_FOLLOW_UP_TASK = 'follow_up_task';
 
+    /** A start a held step blocked: its job runs again once the queue reaches it, after the answer. */
+    public const string HELD_START_SOURCE = 'held_start';
+
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent', 'answers_hold_ids'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -95,6 +118,7 @@ class PendingSteeringMessage extends Model
             'answered_questions' => 'array',
             'note_set' => 'array',
             'decision' => 'array',
+            'answers_hold_ids' => 'array',
         ];
     }
 
@@ -230,12 +254,94 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Whether the message answers held steps: the answer that closed them bound itself to them.
+     */
+    public function isHoldAnswer(): bool
+    {
+        return $this->answers_hold_ids !== null && $this->answers_hold_ids !== [];
+    }
+
+    /**
+     * Whether the message tells Claude that a person took an allowance back.
+     */
+    public function takesAllowanceBack(): bool
+    {
+        return $this->intent === HoldAnswerers::NARROWING_INTENT;
+    }
+
+    /**
+     * The jobs whose start a held step can park, and what their serialized form holds.
+     */
+    public const array HELD_JOB_CLASSES = [
+        RunYakJob::class, RetryYakJob::class, RunFollowUpJob::class, ResearchYakJob::class, ResearchFollowUpJob::class,
+        RetryRepositoryCiJob::class, StartRepositoryTurnJob::class, FixMergeConflictsJob::class, ModelIdentifier::class, CarbonImmutable::class, Carbon::class,
+    ];
+
+    /**
+     * The parked job, restored only as one of the classes that can be parked; anything else reads as null.
+     */
+    public function heldJob(): ?object
+    {
+        try {
+            $job = $this->held_job === null ? false : @unserialize($this->held_job, ['allowed_classes' => self::HELD_JOB_CLASSES]);
+        } catch (Throwable) {
+            // A record the job names is gone.
+            return null;
+        }
+
+        return is_object($job) && ! $job instanceof \__PHP_Incomplete_Class && in_array($job::class, self::HELD_JOB_CLASSES, true) ? $job : null;
+    }
+
+    /**
+     * A parked job that can no longer be restored never runs, so its task must not wait for it: it fails, and a person
+     * can retry it. The task is read from the text of the job, because the job itself cannot be.
+     */
+    public function failLostHeldTask(): void
+    {
+        $isNamed = preg_match('/"' . preg_quote(YakTask::class, '/') . '";s:2:"id";i:(\d+);/', (string) $this->held_job, $matches) === 1;
+        $task = $isNamed ? YakTask::query()->find((int) $matches[1]) : null;
+
+        if (in_array($task?->status, [TaskStatus::Pending, TaskStatus::Retrying], true)) {
+            $task->update(['status' => TaskStatus::Failed, 'error_log' => 'Yak could not start this work again after the held step was answered. Retry it.', 'completed_at' => now()]);
+        }
+    }
+
+    /**
+     * A job's start that a held step parked, given up: its task stops waiting. A retry goes back to failed, so it can
+     * be retried again; any other task is cancelled. A fix of merge conflicts is no longer waited for.
+     */
+    public function releaseHeldTask(): void
+    {
+        $job = $this->heldJob();
+
+        if ($job instanceof FixMergeConflictsJob) {
+            $job->failed(null);
+
+            return;
+        }
+
+        $task = is_object($job) && in_array(StartsThreadTurns::class, class_uses_recursive($job), true) && property_exists($job, 'task') ? $job->task : null;
+
+        if (! $task instanceof YakTask) {
+            return;
+        }
+
+        $task->refresh();
+
+        if ($task->status === TaskStatus::Retrying) {
+            $task->update(['status' => TaskStatus::Failed]);
+        } elseif ($task->status === TaskStatus::Pending) {
+            $task->update(['status' => TaskStatus::Cancelled, 'completed_at' => now()]);
+        }
+    }
+
+    /**
      * Whether the message can be handed to the running agent. A GitHub
      * review has to wait for the follow-up, which re-requests the review.
      */
     public function canSteer(): bool
     {
-        return $this->reviewer_login === null && $this->note_set === null && ! $this->isWrittenInAPersonsName();
+        return $this->reviewer_login === null && $this->note_set === null && $this->held_job === null && ! $this->isWrittenInAPersonsName();
     }
 
     /**
@@ -255,11 +361,12 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Whether a person can hold it for a decision: only words that somebody wrote to Yak, not notes, a command or Yak's own text.
+     * Whether a person can hold it for a decision: only words that somebody wrote to Yak, not notes, a command, Yak's own text or
+     * an allowance taken back, which must reach Claude.
      */
     public function canBeHeld(): bool
     {
-        return $this->note_set === null && $this->starts_as === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
+        return ! $this->takesAllowanceBack() && $this->note_set === null && $this->starts_as === null && $this->held_job === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
     }
 
     /**
@@ -274,10 +381,11 @@ class PendingSteeringMessage extends Model
      * Only the signed-in person who wrote a message can change its text, and not for a message from a channel: the
      * text of a Slack, Linear or GitHub reply belongs to its channel, whoever it maps to. A request that carries a
      * decision card is fixed: the team decided on the text the card showed. So is an answer to questions: its card shows it.
+     * Nobody edits the message that takes an allowance back.
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
+        return $user !== null && ! $this->takesAllowanceBack() && $this->held_job === null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
     }
 
     /**
@@ -339,7 +447,14 @@ class PendingSteeringMessage extends Model
      */
     public static function nextRequestFor(Thread $thread): ?self
     {
-        return self::queuedRequestsFor($thread)->first();
+        // A taken-back allowance, then an answer to a held step that had to wait, go before every other request.
+        // The allowance only while it can start: behind the gate it needs an author who may still answer.
+        $isGateClosed = StepHold::gateClosedFor($thread->id);
+
+        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->get()
+            ->first(fn (self $request): bool => ! $isGateClosed || HoldAnswerers::narrowsPermission($thread, $request->intent, $request->author_user_id))
+            ?? self::queuedRequestsFor($thread)->whereNotNull('answers_hold_ids')->first()
+            ?? self::queuedRequestsFor($thread)->first();
     }
 
     /**
@@ -377,6 +492,11 @@ class PendingSteeringMessage extends Model
             return new Collection;
         }
 
+        // While a step is held only a hold answer reaches the agent; Yak's notes wait for the answer.
+        if (StepHold::gateClosedFor($task->thread_id)) {
+            return new Collection;
+        }
+
         return self::where('root_task_id', $task->rootTask()->id)
             ->whereIn('source', self::YAK_SOURCES)
             ->unread()
@@ -386,11 +506,27 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * The waiting messages that take an allowance back. They go along with whatever turn starts next, a turn that a job
+     * starts included, so Claude never works on with an allowance that has ended.
+     *
+     * @return Collection<int, self>
+     */
+    public static function takenBackAllowancesFor(Thread $thread, ?int $exceptId = null): Collection
+    {
+        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->whereKeyNot($exceptId ?? 0)->with('attachments')->lockForUpdate()->get();
+    }
+
+    /**
      * Withdraw the message before Yak sees it, deleting its files too. A file of a pinned note goes back to its note,
-     * which can be sent again.
+     * which can be sent again. A message that takes an allowance back stays: nothing else tells Claude, and it goes
+     * along with the next turn.
      */
     public function withdraw(): void
     {
+        if ($this->takesAllowanceBack()) {
+            return;
+        }
+
         $this->attachments->each(fn (TaskAttachment $attachment) => $attachment->getAttribute('thread_note_id') === null
             ? $attachment->delete()
             : $attachment->forceFill(['context' => TaskAttachment::CONTEXT_NOTE, 'pending_steering_message_id' => null, 'reference' => null])->save());
@@ -427,7 +563,7 @@ class PendingSteeringMessage extends Model
     {
         $messages = self::yakNotesFor($task);
 
-        if ($withNote !== null && ! $task->answer_only) {
+        if ($withNote !== null && ! $task->answer_only && ! StepHold::gateClosedFor($task->thread_id, $withNote->isHoldAnswer() ? $withNote->uuid : null)) {
             $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
 
             if ($note !== null) {
@@ -478,7 +614,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'intent' => $message->intent, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 
@@ -650,6 +786,10 @@ class PendingSteeringMessage extends Model
         }
 
         $text = (string) $this->text;
+
+        if ($this->source === self::AGENT_SOURCE) {
+            return SpeakerLine::fromAgent($verifiedName ?? $this->author_name, $text);
+        }
 
         if ($this->isFromYak() || $this->isWrittenInAPersonsName() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
             return SpeakerLine::neutralise($text);

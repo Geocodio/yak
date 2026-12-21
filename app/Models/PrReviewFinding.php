@@ -153,6 +153,33 @@ class PrReviewFinding extends Model
                 ->orWhereIn('resolution_status', self::STANDING_STATUSES));
     }
 
+    /**
+     * Which finding each finding of a pull request raises again.
+     *
+     * @return array<int, int> id => the id of the earlier finding
+     */
+    public static function repeatsOf(string $prUrl): array
+    {
+        return self::query()->where('pr_url', $prUrl)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id', 'id')->map(fn (mixed $id): int => (int) $id)->all();
+    }
+
+    /**
+     * The findings that raised the same problem before this one, the latest first.
+     *
+     * @param  array<int, int>  $repeats  {@see repeatsOf()}
+     * @return list<int>
+     */
+    public static function earlierIds(int $id, array $repeats): array
+    {
+        $earlier = [];
+
+        while (($id = $repeats[$id] ?? null) !== null && ! in_array($id, $earlier, true)) {
+            $earlier[] = $id;
+        }
+
+        return $earlier;
+    }
+
     public function isOpen(): bool
     {
         return ! in_array($this->resolution_status, self::CLOSED_STATUSES, true);

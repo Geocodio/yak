@@ -7,6 +7,7 @@ enum NotificationType: string
     case Acknowledgment = 'acknowledgment';
     case Progress = 'progress';
     case Clarification = 'clarification';
+    case HeldStep = 'held-step';
     case Retry = 'retry';
     case Result = 'result';
     case Expiry = 'expiry';

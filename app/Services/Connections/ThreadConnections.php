@@ -3,15 +3,17 @@
 namespace App\Services\Connections;
 
 use App\Enums\ConnectionAccess as Access;
+use App\Enums\ConnectionsOffReason;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none.
+ * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while {@see PublicRepoConnectionGate} says off.
  */
 class ThreadConnections
 {
@@ -24,7 +26,7 @@ class ThreadConnections
      */
     public function startLine(Thread $thread): array
     {
-        if ($thread->hasPublicRepoLimits()) {
+        if ($this->isOff($thread)) {
             return [];
         }
 
@@ -60,11 +62,26 @@ class ThreadConnections
     }
 
     /**
+     * A runner may start in a request or under the thread's lock, so a person's access is read from the cache alone. An
+     * access that was not read lately does not take the offer away: each call asks GitHub itself before it runs.
+     */
+    private function isOff(Thread $thread): bool
+    {
+        $gate = app(PublicRepoConnectionGate::class);
+
+        if (($gate->offReason($thread)['reason'] ?? null) === ConnectionsOffReason::PersonWithoutWriteAccess) {
+            $gate->warm($thread);
+        }
+
+        return $gate->offReason($thread, passesUnread: true) !== null;
+    }
+
+    /**
      * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
      */
     private function offered(Thread $thread): array
     {
-        if ($thread->hasPublicRepoLimits()) {
+        if ($this->isOff($thread)) {
             return [];
         }
 

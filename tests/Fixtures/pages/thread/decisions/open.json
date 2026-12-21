@@ -477,6 +477,10 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "holds": [],
         "question": null,
         "milestones": [],
         "researchReport": null,
@@ -702,7 +706,7 @@
         }
     },
     "url": "/threads/thread01",
-    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

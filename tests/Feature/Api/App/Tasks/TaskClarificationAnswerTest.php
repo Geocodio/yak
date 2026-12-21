@@ -1,10 +1,13 @@
 <?php
 
 use App\Jobs\RunYakJob;
+use App\Models\StepHold;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
+
+require_once __DIR__ . '/../../../../Support/LiveQuestionHelpers.php';
 
 function clarificationBody(): array
 {
@@ -32,6 +35,19 @@ it('refuses closed questions', function () {
     $this->postJson(appTaskPath($this->task, '/clarification-answers'), clarificationBody(), $this->headers)
         ->assertStatus(409)->assertJsonPath('error', 'question_closed')->assertJsonPath('message', 'These questions were already answered.');
     Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('says that a held step waits instead of closing the questions', function () {
+    [$thread, , $task] = threadWithRunningTurn();
+    $task->update(['public_id' => 'm4n8q2rb', 'started_by_user_id' => $this->user->id]);
+    questionLineFor($thread, [widthQuestion()]);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $id = $task->refresh()->pendingClarificationQuestions()[0]->id;
+
+    $this->postJson(appTaskPath($task, '/clarification-answers'), ['answers' => [$id => ['choices' => ['Laptop'], 'other' => null]]], $this->headers)
+        ->assertStatus(409)->assertJsonPath('error', 'hold_open');
+
+    expect($task->refresh()->liveClarificationRound())->not->toBeNull();
 });
 
 it('validates answers that do not match', function (array $payload, string $field) {

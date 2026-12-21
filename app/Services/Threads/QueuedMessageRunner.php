@@ -10,6 +10,7 @@ use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -19,8 +20,11 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Holds\HoldAnswerers;
 use Closure;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -55,8 +59,25 @@ class QueuedMessageRunner
     {
         $threadId = $run->thread_id;
 
-        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $threadId === null || ! $this->isLatestRun($run)) {
+        if ($threadId === null || ! $this->isLatestRun($run)) {
             return null;
+        }
+
+        // After a failed or stopped turn the requests stay queued, but a parked job goes again: it checks the thread itself.
+        if (! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) {
+            return $this->underLock(
+                $threadId,
+                function () use ($run, $threadId): null {
+                    $thread = Thread::query()->find($threadId);
+
+                    if ($thread !== null && $this->isLatestRun($run)) {
+                        $this->dispatchHeldStarts($thread);
+                    }
+
+                    return null;
+                },
+                fn () => null,
+            );
         }
 
         return $this->underLock(
@@ -165,6 +186,10 @@ class QueuedMessageRunner
         $thread = Thread::query()->find($threadId);
         $head = $thread?->headTask();
 
+        if ($thread !== null) {
+            $this->dispatchHeldStarts($thread);
+        }
+
         if ($thread === null
             || $head === null
             || ! $this->isFree($thread)
@@ -179,6 +204,11 @@ class QueuedMessageRunner
         };
 
         if ($request === null || ($requestId !== null && ! $ignoresPause && PublicTextChecks::holdsRequest($thread, $request))) {
+            return null;
+        }
+
+        // No queued request starts a turn while a step is held, but its answer or a taken-back allowance; the queue goes on once it is answered.
+        if ($request->held_job !== null || (StepHold::gateClosedFor($thread->id, $request->isHoldAnswer() ? $request->uuid : null) && ! HoldAnswerers::narrowsPermission($thread, $request->intent, $request->author_user_id))) {
             return null;
         }
 
@@ -208,6 +238,57 @@ class QueuedMessageRunner
     }
 
     /**
+     * Dispatches again every job whose start a held step blocked, once no step is held and no turn runs. Each job
+     * checks the thread itself, as on its first try; its follow-up task need not have a turn yet, so this comes
+     * before {@see isFree()}. A row stays when its dispatch fails.
+     */
+    private function dispatchHeldStarts(Thread $thread): void
+    {
+        if (StepHold::gateClosedFor($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
+            return;
+        }
+
+        $ids = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->pluck('id');
+
+        foreach ($ids as $id) {
+            // One row at a time: a job that cannot be restored (its class changed in a deploy) is reported and dropped,
+            // and never keeps the others or the queue waiting.
+            DB::transaction(function () use ($id): void {
+                $row = PendingSteeringMessage::query()->whereKey($id)->whereNotNull('held_job')->lockForUpdate()->first();
+
+                if ($row === null) {
+                    return;
+                }
+
+                $job = $row->heldJob();
+
+                if ($job === null) {
+                    report(new \RuntimeException("Held start {$row->id} cannot be restored."));
+                    $row->failLostHeldTask();
+                    $row->delete();
+
+                    return;
+                }
+
+                try {
+                    // The lock of the run that parked the job can still be held, and a dispatch it absorbs would lose the row's work.
+                    if ($job instanceof ShouldBeUnique) {
+                        (new UniqueLock(Cache::driver()))->release($job);
+                    }
+
+                    dispatch($job);
+                } catch (Throwable $exception) {
+                    report($exception);
+
+                    return;
+                }
+
+                $row->delete();
+            });
+        }
+    }
+
+    /**
      * The request that builds a decision's variants, the only one that starts while the decision holds the queue, and
      * only when `$requestId` is absent or names it.
      */
@@ -224,7 +305,7 @@ class QueuedMessageRunner
      */
     private function handOver(Thread $thread, PendingSteeringMessage $request, ?string $resumedBecause): void
     {
-        if (in_array($request->source, [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AUTOMATION_SOURCE], true)) {
+        if (in_array($request->source, [...PendingSteeringMessage::NAMED_SOURCES, PendingSteeringMessage::AGENT_SOURCE], true)) {
             return;
         }
 

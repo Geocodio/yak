@@ -193,6 +193,7 @@ class NotificationDriver implements NotificationDriverContract
     {
         return match ($type) {
             NotificationType::Clarification,
+            NotificationType::HeldStep,
             NotificationType::Reminder,
             NotificationType::Result,
             NotificationType::Error,

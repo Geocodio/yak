@@ -61,6 +61,7 @@ it('the tool opens one card for the turn\'s unlinked person and a second call up
         ->and($text)->toBe('The thread shows a Connect GitHub card for Priya Nair. Tell them, and end your reply.')
         ->and($isErrorAgain)->toBeFalse()
         ->and($card->reason)->toBe('comment on #412')
+        ->and($card->task_run_id)->toBe($this->thread->runs()->max('id'))
         ->and($card->user_id)->toBe($this->priya->id);
 });
 
