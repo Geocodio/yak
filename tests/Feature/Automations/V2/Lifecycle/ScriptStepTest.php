@@ -20,9 +20,14 @@ use App\Services\Automations\Steps\CiTimingStep;
 use App\Services\Automations\Steps\CodeStep;
 use App\Services\Automations\Steps\ScriptStep;
 use App\Services\Automations\Steps\WorkItem;
+use App\Services\IncusSandboxManager;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
+use Symfony\Component\Process\Process as SymfonyProcess;
 
 /**
  * Fakes the sandbox: the copy of the template starts, and the script ends with the given exit code and output.
@@ -128,6 +133,21 @@ it('fails the run with a short reason when the script exits otherwise or runs to
     'an error' => [2, 'The script exited with code 2: gh: command failed'],
     'the time limit' => [124, 'The script ran longer than 120 seconds.'],
 ]);
+
+it('fails the run and still removes the sandbox when the sandbox call itself times out', function (): void {
+    $sandboxes = Mockery::mock(IncusSandboxManager::class);
+    $sandboxes->shouldReceive('createContainer')->once();
+    $sandboxes->shouldReceive('run')->with(Mockery::any(), 'cat > /tmp/yak-step.sh', Mockery::any(), Mockery::any(), Mockery::any())->andReturn(new FakeProcessResult);
+    $sandboxes->shouldReceive('run')->andThrow(new ProcessTimedOutException(new SymfonyTimedOut(new SymfonyProcess(['true']), SymfonyTimedOut::TYPE_GENERAL), new FakeProcessResult));
+    $sandboxes->shouldReceive('destroy')->once()->with(Mockery::pattern('/^script-\d+-[a-z0-9]{8}$/'));
+    app()->instance(IncusSandboxManager::class, $sandboxes);
+
+    $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+
+    expect($result->hasFailed)->toBeTrue()
+        ->and($result->say)->toBe('The script ran longer than 120 seconds.')
+        ->and($result->script?->hasTimedOut)->toBeTrue();
+});
 
 it('cuts what the script printed at 16 KB', function (): void {
     fakeScriptStepSandbox(0, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES + 1));
