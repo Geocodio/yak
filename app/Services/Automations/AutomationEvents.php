@@ -5,6 +5,7 @@ namespace App\Services\Automations;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationTrigger;
 use App\Enums\RepositoryMode;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
@@ -27,8 +28,6 @@ class AutomationEvents
     public const int MAX_DEPTH = 3;
 
     private const int TEXT_LIMIT = 1000;
-
-    public function __construct(private readonly AutomationNotice $notice) {}
 
     /**
      * Called once at each source. Costs one query when no automation waits.
@@ -218,7 +217,7 @@ class AutomationEvents
         self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-depth:{$automation->id}", true, now()->addDay())) {
-            $this->notice->tellCreator($automation, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
+            TellAutomationCreatorJob::dispatch($automation->id, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
         }
     }
 
@@ -231,7 +230,7 @@ class AutomationEvents
         self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-loop:{$automation->id}", true, now()->addDay())) {
-            $this->notice->tellCreator($automation, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');
+            TellAutomationCreatorJob::dispatch($automation->id, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');
         }
     }
 

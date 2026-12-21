@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\AutomationEventKind;
 use App\Enums\RepositoryMode;
+use App\Jobs\Automations\TellAutomationCreatorJob;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
@@ -82,7 +83,6 @@ it('never wakes the automation whose work caused the event', function () {
 
 it('refuses a chain deeper than three, counts it as dropped and tells the owner once a day', function () {
     $automation = listening(attributes: ['repository_mode' => RepositoryMode::All]);
-    $this->notice->shouldReceive('tellCreator')->once()->withArgs(fn (Automation $told): bool => $told->is($automation));
 
     expect($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(), 'pr-7', originAutomationId: 999, triggerDepth: 2))->toBe(1)
         ->and($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(), 'pr-8', originAutomationId: 999, triggerDepth: 3))->toBe(0)
@@ -90,6 +90,8 @@ it('refuses a chain deeper than three, counts it as dropped and tells the owner 
 
     expect($automation->events()->count())->toBe(1)
         ->and($automation->refresh()->events_dropped)->toBe(2);
+    Queue::assertPushed(TellAutomationCreatorJob::class, 1);
+    Queue::assertPushed(TellAutomationCreatorJob::class, fn (TellAutomationCreatorJob $job): bool => $job->automationId === $automation->id);
 });
 
 it('cuts long text so an issue body cannot fill a prompt', function () {
