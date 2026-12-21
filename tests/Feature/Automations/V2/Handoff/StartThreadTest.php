@@ -18,6 +18,9 @@ use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\Prompt\HandOffSection;
 use App\Services\Automations\Tools\StartThreadHandler;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 
@@ -210,6 +213,18 @@ it('never lets a run in a private repository start a thread in a public one, eve
 
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/api is public')
         ->and(Thread::query()->where('repo', 'acme/api')->exists())->toBeFalse();
+});
+
+it('refuses instead of starting when another start holds the lock, so two calls cannot pass the same limit', function () {
+    $run = ($this->run)();
+    $lock = Mockery::mock(Lock::class);
+    $lock->shouldReceive('block')->andThrow(new LockTimeoutException);
+    Cache::shouldReceive('lock')->with('automation-start-thread', 60)->andReturn($lock);
+
+    $result = ($this->startThread)($run);
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Try again')
+        ->and(Thread::query()->where('started_by_run_id', $run->id)->exists())->toBeFalse();
 });
 
 it('refuses outside a run of an automation', function () {

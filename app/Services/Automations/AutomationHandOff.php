@@ -23,6 +23,8 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -67,36 +69,45 @@ class AutomationHandOff
 
         $runRepository = $this->repositoryOf($run);
         $repository = trim((string) ($input['repo'] ?? '')) ?: $runRepository;
-        $refusal = $this->refuseRepository($automation, $runThread, $runRepository, $repository)
-            ?? $this->refuseLimits($run, $automation, $kind, $repository, $key);
 
-        if ($refusal !== null) {
-            return $this->refuse($refusal);
-        }
-
-        if ($automation->threadStartMode() === StartMode::Draft) {
-            $draft = $automation->drafts()->create([
-                'automation_run_id' => $run->id,
-                'kind' => $kind,
-                'title' => $title,
-                'key' => $key,
-                'payload' => ['what' => $what, 'repo' => $repository],
-                'state' => AutomationDraftState::Waiting,
-                'expires_at' => now()->addDays(self::DRAFT_DAYS),
-            ]);
-            $this->ledger->record($run, AutomationEffectKind::DraftCreated, 'draft', $draft->public_id, ['title' => $title, 'kind' => $kind, 'repo' => $repository]);
-            $this->notice->tellResult($run, $runThread, "A draft waits for you to start it: {$title}");
-
-            return new YakToolResult(false, "Saved \"{$title}\" as a draft. A person starts it or skips it, and it expires after " . self::DRAFT_DAYS . ' days. Do not start it again.');
-        }
-
+        // The limits are read and the thread starts under one lock, so two calls at once cannot both pass the same limit;
+        // the pull request budget counts every automation of a repository, so the lock is one for all of them.
         try {
-            $thread = $this->launch($automation, $run, $kind, $title, $what, $key, $repository);
-        } catch (ThreadAccountUnavailable|ValidationException $exception) {
-            return $this->refuse($this->firstMessage($exception));
-        }
+            return Cache::lock('automation-start-thread', 60)->block(15, function () use ($run, $runThread, $automation, $runRepository, $repository, $kind, $key, $title, $what): YakToolResult {
+                $refusal = $this->refuseRepository($automation, $runThread, $runRepository, $repository)
+                    ?? $this->refuseLimits($run, $automation, $kind, $repository, $key);
 
-        return new YakToolResult(false, "Started thread {$thread->public_id}: \"{$title}\". It works on its own now; do not start it again.");
+                if ($refusal !== null) {
+                    return $this->refuse($refusal);
+                }
+
+                if ($automation->threadStartMode() === StartMode::Draft) {
+                    $draft = $automation->drafts()->create([
+                        'automation_run_id' => $run->id,
+                        'kind' => $kind,
+                        'title' => $title,
+                        'key' => $key,
+                        'payload' => ['what' => $what, 'repo' => $repository],
+                        'state' => AutomationDraftState::Waiting,
+                        'expires_at' => now()->addDays(self::DRAFT_DAYS),
+                    ]);
+                    $this->ledger->record($run, AutomationEffectKind::DraftCreated, 'draft', $draft->public_id, ['title' => $title, 'kind' => $kind, 'repo' => $repository]);
+                    $this->notice->tellResult($run, $runThread, "A draft waits for you to start it: {$title}");
+
+                    return new YakToolResult(false, "Saved \"{$title}\" as a draft. A person starts it or skips it, and it expires after " . self::DRAFT_DAYS . ' days. Do not start it again.');
+                }
+
+                try {
+                    $thread = $this->launch($automation, $run, $kind, $title, $what, $key, $repository);
+                } catch (ThreadAccountUnavailable|ValidationException $exception) {
+                    return $this->refuse($this->firstMessage($exception));
+                }
+
+                return new YakToolResult(false, "Started thread {$thread->public_id}: \"{$title}\". It works on its own now; do not start it again.");
+            });
+        } catch (LockTimeoutException) {
+            return $this->refuse('Another automation thread is starting. Try again in a moment.');
+        }
     }
 
     /**
