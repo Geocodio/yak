@@ -106,7 +106,7 @@ class AutomationVersions
 
             // So is the runs per day of one repository on the board and that repository's own Sentry limit.
             if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('guardrails')) {
-                $this->syncSentryRepositoryLimits((array) ($locked->getOriginal('guardrails') ?? []), (array) ($locked->guardrails ?? []));
+                $locked->guardrails = $this->syncSentryRepositoryLimits((array) ($locked->getOriginal('guardrails') ?? []), (array) ($locked->guardrails ?? []));
             }
 
             $locked->save();
@@ -553,17 +553,28 @@ class AutomationVersions
     /**
      * @param  array<string, mixed>  $from
      * @param  array<string, mixed>  $to
+     * @return array<string, mixed> the new guardrails, with a limit above the ceiling kept when the board saved it unchanged
      */
-    private function syncSentryRepositoryLimits(array $from, array $to): void
+    private function syncSentryRepositoryLimits(array $from, array $to): array
     {
         $before = (array) ($from[Guardrails::REPOSITORIES] ?? []);
         $after = (array) ($to[Guardrails::REPOSITORIES] ?? []);
 
         foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $slug) {
             $limit = $after[$slug]['runs_per_day'] ?? null;
+            $old = $before[$slug]['runs_per_day'] ?? null;
+            // The board shows a Sentry limit above its ceiling as the ceiling; saving that shown value again keeps the limit.
+            $shown = is_numeric($old) ? min((int) $old, $this->guardrails->ceilings()['runs_per_day'] ?? PHP_INT_MAX) : null;
+
+            if (is_numeric($limit) && $old !== $limit && (int) $limit === $shown) {
+                $to[Guardrails::REPOSITORIES][$slug]['runs_per_day'] = $old;
+
+                continue;
+            }
+
             $repository = Repository::query()->where('slug', $slug)->first();
 
-            if ($repository === null || ($before[$slug]['runs_per_day'] ?? null) === $limit) {
+            if ($repository === null || $old === $limit) {
                 continue;
             }
 
@@ -571,6 +582,8 @@ class AutomationVersions
             $policy['dailyLimit'] = is_numeric($limit) ? (int) $limit : null;
             $repository->forceFill(['sentry_policy' => SentryPolicy::overrides($policy)])->saveQuietly();
         }
+
+        return $to;
     }
 
     /**

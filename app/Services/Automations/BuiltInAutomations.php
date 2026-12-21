@@ -195,15 +195,17 @@ class BuiltInAutomations
     }
 
     /**
-     * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
-     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board. A
-     * repository's limit on the board and its Sentry limit are kept as one number, so its settings page shows the one that holds.
+     * The Sentry threads Yak starts in a repository each day: the repository's runs per day on the job's board, which is
+     * the same number as its Sentry limit and is used in full (Sentry settings allow more than the board's ceiling); then
+     * the guardrail `runs_per_day` of the job; then the repository's own Sentry limit; then the runs per day on the board.
      */
     public function sentryDailyLimit(Repository $repository): int
     {
         $row = $this->row(BuiltInAutomation::SentryIssues);
+        $ofRepository = ($row->guardrails ?? [])[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] ?? null;
 
-        return app(Guardrails::class)->explicitCap($row, 'runs_per_day', $repository)
+        return (is_numeric($ofRepository) ? max(1, (int) $ofRepository) : null)
+            ?? app(Guardrails::class)->explicitCap($row, 'runs_per_day')
             ?? SentryPolicy::overridesOf($repository)['dailyLimit']
             ?? max(1, $row->daily_limit);
     }
