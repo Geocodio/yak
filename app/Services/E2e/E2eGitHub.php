@@ -60,6 +60,11 @@ final class E2eGitHub
 
                 return Http::response(['message' => 'Not Found'], 404);
             },
+            'api.github.com/repos/example/api/git/trees/*' => function (Request $request) use ($log) {
+                $log($request);
+
+                return Http::response(['truncated' => false, 'tree' => []]);
+            },
             'api.github.com/markdown' => function (Request $request) use ($log) {
                 $log($request);
 
