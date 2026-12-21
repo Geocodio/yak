@@ -477,7 +477,7 @@ function publicGateAlertThread(array $attributes = []): Thread
 {
     Queue::fake();
     ClaudeAccount::factory()->system()->create(['is_default' => true]);
-    Connection::factory()->create(['name' => 'Acme Errors', 'slug' => 'acme-errors', 'url' => 'https://mcp.sentry.dev/mcp']);
+    Connection::factory()->create(['name' => 'Acme Errors', 'slug' => 'acme-errors', 'url' => 'https://mcp.sentry.dev/mcp', 'tools' => array_map(fn (string $name, bool $isReadOnly): array => ['name' => $name, 'description' => '', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => $isReadOnly], ['read_report', 'update_issue'], [true, false])]);
     $task = app(BuiltInStarter::class)->start(BuiltInAutomation::SentryIssues, 'acme/storefront', TaskMode::Fix, 'TypeError in cart total', fake()->unique()->numerify('######'), [], launches: false);
     app(ThreadTurns::class)->start($task, 'Fix the error.', null, null, speaker: TurnSpeaker::forTask($task), queuesAdvance: true);
     $task->thread->forceFill($attributes)->save();
@@ -488,9 +488,12 @@ function publicGateAlertThread(array $attributes = []): Thread
 it('offers only the Sentry connection in the thread of a Sentry alert, from its first turn, and says so in the prompt', function (): void {
     Queue::fake();
     $thread = publicGateAlertThread();
-    $call = fn (string $slug) => app(YakToolRouter::class)->handle($thread->fresh(), new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => $slug, 'tool' => 'nope', 'arguments' => []]));
+    $call = fn (string $slug, string $tool = 'read_report') => app(YakToolRouter::class)->handle($thread->fresh(), new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => $slug, 'tool' => $tool, 'arguments' => []]));
+    $offered = app(ThreadConnections::class)->startLine($thread);
 
-    expect(array_column(app(ThreadConnections::class)->startLine($thread), 'slug'))->toBe(['acme-errors'])
+    expect(array_column($offered, 'slug'))->toBe(['acme-errors'])
+        ->and(array_column($offered[0]['tools'], 'name'))->toBe(['read_report'])
+        ->and($call('acme-errors', 'update_issue')->content)->toContain('connection_call is off')
         ->and(YakPromptBuilder::refreshThreadSystemPrompt($thread))->toContain('Sentry stays on')->not->toContain('Connections stay on for this turn')
         ->and($call('acme-errors')->content)->toContain('sign in to Acme Errors')
         ->and($call(Connection::query()->oldest('id')->value('slug'))->content)->toContain('connection_call is off');
@@ -518,7 +521,7 @@ it('does not open Sentry in a thread that something else started', function (Thr
     expect(app(ThreadConnections::class)->startLine($thread))->toBe([]);
 })->with([ThreadSource::Slack, ThreadSource::Automation, ThreadSource::Stack]);
 
-it('has the call job read Sentry on an alert turn and refuse another connection', function (bool $isSentry): void {
+it('has the call job read Sentry on an alert turn and refuse a tool that writes and another connection', function (bool $isSentry, string $tool, bool $isCalled): void {
     resolveHostsPublicly();
     fakeMcpServer('Stack trace of the error');
     $thread = publicGateAlertThread(['runner_generation' => 1]);
@@ -527,11 +530,11 @@ it('has the call job read Sentry on an alert turn and refuse another connection'
     $callId = (string) Str::uuid();
     DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => $callId, 'generation' => 1, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
 
-    app()->call([new CallConnectionJob($thread->id, $callId, $connection->id, null, 'read_report', []), 'handle']);
+    app()->call([new CallConnectionJob($thread->id, $callId, $connection->id, null, $tool, []), 'handle']);
 
     $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
-    expect($results[0]['content'])->toContain($isSentry ? 'Stack trace of the error' : 'connection_call is off');
-})->with(['Sentry' => [true], 'another connection' => [false]]);
+    expect($results[0]['content'])->toContain($isCalled ? 'Stack trace of the error' : 'connection_call is off');
+})->with(['a Sentry tool that reads' => [true, 'read_report', true], 'a Sentry tool that writes' => [true, 'update_issue', false], 'another connection' => [false, 'read_report', false]]);
 
 it('lets a person with write access turn all connections on for a thread from outside, and anyone who drives it turn them off', function (): void {
     $thread = publicGateAlertThread();

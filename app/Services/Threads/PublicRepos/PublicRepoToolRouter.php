@@ -38,7 +38,7 @@ class PublicRepoToolRouter implements YakToolRouter
 
         // The call job checks the gate again and asks GitHub about an access the cache no longer knows, so a long turn
         // keeps its connections, and one that closes the gate after this check still gets the refusal.
-        $isOpenConnectionCall = $call->tool === 'connection_call' && app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true, connection: $this->connectionOf($call)) === null;
+        $isOpenConnectionCall = $call->tool === 'connection_call' && $this->mayCallConnection($thread, $call);
 
         if (! $isOpenConnectionCall && ! in_array($call->tool, self::ALLOWED_TOOLS, true)) {
             return new YakToolResult(true, "This thread works in a public repo, so {$call->tool} is off. Ask the person for what you need with request_details.");
@@ -51,11 +51,13 @@ class PublicRepoToolRouter implements YakToolRouter
         };
     }
 
-    private function connectionOf(YakToolCall $call): ?Connection
+    private function mayCallConnection(Thread $thread, YakToolCall $call): bool
     {
         $slug = $call->input['connection'] ?? null;
+        $tool = $call->input['tool'] ?? null;
+        $connection = is_string($slug) ? Connection::query()->where('slug', $slug)->first() : null;
 
-        return is_string($slug) ? Connection::query()->where('slug', $slug)->first() : null;
+        return app(PublicRepoConnectionGate::class)->mayCall($thread, $connection, is_string($tool) ? $tool : '', passesUnread: true);
     }
 
     /**

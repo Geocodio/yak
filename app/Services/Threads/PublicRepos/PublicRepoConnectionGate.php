@@ -8,6 +8,7 @@ use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\ConnectionToolKind;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\TurnOrigin;
@@ -80,6 +81,16 @@ class PublicRepoConnectionGate
 
         return Connection::query()->where('is_active', true)->get()
             ->filter(fn (Connection $connection): bool => $connection->isSentry() && $this->offReason($thread, passesUnread: true, connection: $connection) === null);
+    }
+
+    /**
+     * Whether the turn may call this tool. While only Sentry is on, that is a tool of Sentry that says it reads. The flags
+     * are those of {@see offReason()}.
+     */
+    public function mayCall(Thread $thread, ?Connection $connection, string $tool, bool $mayAskGitHub = false, bool $passesUnread = false): bool
+    {
+        return $this->offReason($thread, $mayAskGitHub, $passesUnread) === null
+            || ($connection !== null && app(ConnectionToolKind::class)->isRead($connection, $tool) && $this->offReason($thread, $mayAskGitHub, $passesUnread, $connection) === null);
     }
 
     /** Whether a person can turn the connections of this thread on and off: a main thread that was started from outside. */

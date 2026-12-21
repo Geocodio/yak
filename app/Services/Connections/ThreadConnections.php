@@ -7,6 +7,7 @@ use App\Enums\ConnectionsOffReason;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Services\Automations\ConnectionToolKind;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 
 /**
  * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while
- * {@see PublicRepoConnectionGate} says off, except Sentry in the thread of a Sentry alert.
+ * {@see PublicRepoConnectionGate} says off, except the tools of Sentry that read in the thread of a Sentry alert.
  */
 class ThreadConnections
 {
@@ -100,7 +101,7 @@ class ThreadConnections
             ->map(fn (Connection $connection): array => [
                 'slug' => $connection->slug,
                 'name' => $connection->name,
-                'tools' => $this->toolsOf($connection),
+                'tools' => $this->toolsOf($connection, isReadOnly: $keptOn !== null),
             ])
             ->filter(fn (array $entry): bool => $entry['tools'] !== [])
             ->all();
@@ -111,12 +112,16 @@ class ThreadConnections
     /**
      * @return list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>
      */
-    private function toolsOf(Connection $connection): array
+    private function toolsOf(Connection $connection, bool $isReadOnly): array
     {
         $tools = [];
 
         foreach ($connection->tools ?? [] as $tool) {
             if ($connection->allowed_tools !== null && ! Str::is($connection->allowed_tools, $tool['name'])) {
+                continue;
+            }
+
+            if ($isReadOnly && ! app(ConnectionToolKind::class)->isRead($connection, $tool['name'])) {
                 continue;
             }
 
