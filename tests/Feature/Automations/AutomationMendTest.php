@@ -211,6 +211,23 @@ it('keeps the thread of a connection_check step on a sensitive connection privat
     expect(Thread::query()->withoutGlobalScopes()->findOrFail($run->thread_id)->visibility)->toBe(ThreadVisibility::Private);
 });
 
+it('guards every sensitive connection a run reads, from its check and its steps', function () {
+    $tools = ['tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'readOnly' => true]], 'access' => 'chosen'];
+    $checked = Connection::factory()->sensitive()->create($tools);
+    $stepped = Connection::factory()->sensitive()->create($tools);
+    $checked->users()->attach($this->jane->id);
+    $stepped->users()->attach($this->jane->id);
+    $automation = checkAutomation($checked, $this->jane, $this->shared);
+    $automation->update(['steps' => [['step' => 'connection_check', 'settings' => ['connection_id' => $stepped->id, 'tool' => 'read_report', 'path' => 'total']]]]);
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->andReturn(new StepGateResult(true, 'Both read', ''));
+    app()->instance(AutomationStepGate::class, $gate);
+
+    $run = app(AutomationRunner::class)->start($automation->refresh(), AutomationRunReason::Manual);
+
+    expect(DB::table('thread_connection_uses')->where('root_thread_id', $run->thread_id)->pluck('connection_id')->sort()->values()->all())->toBe([$checked->id, $stepped->id]);
+});
+
 it('does not let an admin run instructions that the person it acts for never agreed to', function () {
     $this->actingAs($this->admin)->patch(route('automations.update', $this->automation), ['prompt' => 'Do something else'])->assertRedirect();
     expect($this->automation->refresh()->is_active)->toBeFalse();
