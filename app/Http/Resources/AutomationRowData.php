@@ -221,7 +221,7 @@ final class AutomationRowData
         $repositories = $automations->map(fn (Automation $automation): string => $automation->repository ?? Repository::WORKSPACE_SLUG)->unique()->values();
 
         return [
-            'runs' => self::ranked($ids, null)->where('rank_in_automation', '<=', self::RUNS_SHOWN)->orderByDesc('id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
+            'runs' => self::ranked($ids, null)->where('rank_in_automation', '<=', self::RUNS_SHOWN)->orderByDesc('automation_runs.id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
             'lastResults' => self::ranked($ids, AutomationRunState::Result)->where('rank_in_automation', 1)->get()->keyBy('automation_id'),
             'users' => User::query()->whereIn('id', $automations->flatMap(fn (Automation $automation): array => $automation->tell_user_ids ?? [])->unique()->all())->get(['id', 'name'])->keyBy('id'),
             'connections' => $connections->pluck('name', 'id'),
@@ -238,12 +238,13 @@ final class AutomationRowData
      */
     private static function ranked(array $ids, ?AutomationRunState $state): Builder
     {
+        // Only the ids are numbered, so a long history of runs is not copied, payloads and all, on every poll of the list.
+        $numbered = AutomationRun::query()->whereIn('automation_id', $ids)->when($state, fn (Builder $query) => $query->where('state', $state))
+            ->selectRaw('id as ranked_id, row_number() over (partition by automation_id order by id desc) as rank_in_automation');
+
         return AutomationRun::query()
-            ->fromSub(
-                AutomationRun::query()->whereIn('automation_id', $ids)->when($state, fn (Builder $query) => $query->where('state', $state))
-                    ->selectRaw('automation_runs.*, row_number() over (partition by automation_id order by id desc) as rank_in_automation'),
-                'automation_runs',
-            )
+            ->joinSub($numbered, 'ranked', 'ranked.ranked_id', '=', 'automation_runs.id')
+            ->select('automation_runs.*')
             ->with('thread');
     }
 }
