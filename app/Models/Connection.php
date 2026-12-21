@@ -59,6 +59,14 @@ class Connection extends Model
     }
 
     /**
+     * Whether a turn that no person asked for, such as a Sentry alert, can use it.
+     */
+    public function worksWithoutPerson(): bool
+    {
+        return $this->account_mode === ConnectionAccountMode::Shared && $this->access === ConnectionAccess::Everyone;
+    }
+
+    /**
      * Whether it reads Sentry: by its address, or by its name for a Sentry on a host of its own.
      */
     public function isSentry(): bool

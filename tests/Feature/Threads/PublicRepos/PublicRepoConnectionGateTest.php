@@ -562,3 +562,18 @@ it('has no switch for a thread a person started, a sub-thread or a private repo'
         $this->actingAs($this->dana)->post(route('threads.connections.store', $thread))->assertNotFound();
     }
 });
+
+it('does not say that Sentry is on in an alert turn when the connection needs a person, and does once a person asks', function (array $attributes): void {
+    $thread = publicGateAlertThread();
+    $sentry = Connection::query()->where('slug', 'acme-errors')->sole();
+    $sentry->update($attributes);
+    $sentry->users()->attach($this->dana);
+    $gate = app(PublicRepoConnectionGate::class);
+
+    expect($gate->sentryKeptOn($thread))->toBeEmpty()
+        ->and(YakPromptBuilder::refreshThreadSystemPrompt($thread))->not->toContain('Sentry stays on');
+
+    publicGateTurn($thread, 'thread', $this->dana);
+
+    expect($gate->sentryKeptOn($thread)->values()->modelKeys())->toBe([$sentry->id]);
+})->with(['each person signs in' => [['account_mode' => 'personal']], 'chosen people only' => [['access' => 'chosen']]]);
