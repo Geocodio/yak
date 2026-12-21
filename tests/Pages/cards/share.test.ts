@@ -161,6 +161,33 @@ test.describe('a thread that is shared with people', () => {
         await expect(page.getByTestId('shared-people')).toHaveCount(0);
     });
 
+    test('a second Remove before the list is read again does not give the first person access back', async ({ yak, page }) => {
+        const saved = await yak.open('thread/cards/shared-with-people');
+        const state = saved.answers!['/threads/thread01/share'];
+        const [first, second] = state.userIds as number[];
+        await expect(page.getByTestId(`share-remove-${second}`)).toBeVisible();
+
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        yak.answer('GET', '/threads/thread01/share', async () => {
+            await held;
+            return { json: state };
+        });
+        yak.answer('PUT', '/threads/thread01/share', ({ body }) => {
+            yak.props.thread.sharedWithCount = body.user_ids.length;
+            state.mode = body.mode;
+            state.userIds = body.user_ids;
+        });
+
+        await page.getByTestId(`share-remove-${first}`).click();
+        await page.getByTestId(`share-remove-${second}`).click();
+
+        expect((await yak.waitForSent('PUT', '/threads/thread01/share', 2)).body).toEqual({ mode: 'only_me', user_ids: [] });
+        release();
+        await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
+        await expect(page.getByTestId('shared-people')).toHaveCount(0);
+    });
+
     test('shows a person it is shared with the thread without a Share button', async ({ yak, page }) => {
         await yak.open('thread/cards/shared-with-people', ({ thread }) => {
             Object.assign(thread, { isOwner: false, canShare: false, sharedWithCount: 2 });

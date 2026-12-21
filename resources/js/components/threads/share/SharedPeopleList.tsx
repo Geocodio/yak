@@ -36,7 +36,10 @@ export function SharedPeopleList({ thread }: { thread: ThreadData }) {
         setPendingId(id);
         setHasRemoveFailed(false);
         updateThreadShare(thread.id, remaining.length === 0 ? 'only_me' : 'people', remaining)
-            .then(() => router.reload({ only: ['thread', 'publishWarning'], onFinish: load }))
+            .then(() => {
+                setState((current) => current && { ...current, userIds: remaining });
+                router.reload({ only: ['thread', 'publishWarning'], onFinish: load });
+            })
             .catch(() => setHasRemoveFailed(true))
             .finally(() => setPendingId(null));
     };
