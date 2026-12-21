@@ -71,8 +71,11 @@ class WebhookController extends Controller
     /** Events whose payload describes a state that a newer event can have replaced. */
     private const array EVENTS_THAT_AGE = ['pull_request', 'pull_request_review', 'push', 'delete'];
 
-    /** Longer than GitHub's list of workflow runs lags behind its events. */
-    private const int SECOND_LOOK_SECONDS = 60;
+    /**
+     * When a held pass is looked at again. The first wait is longer than GitHub's list of workflow runs lags behind its
+     * events; the others are for a GitHub that does not answer.
+     */
+    private const array LOOK_AGAIN_SECONDS = [60, 300, 900, 1800, 3600];
 
     public function __invoke(Request $request, AppService $github): JsonResponse
     {
@@ -670,9 +673,9 @@ class WebhookController extends Controller
     /**
      * The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs.
      *
-     * @param  bool  $isSecondLook  a pass that was held before and is looked at once more
+     * @param  int  $looks  how often this pass was held before
      */
-    public function continueCheckSuite(Request $request, bool $isSecondLook = false): JsonResponse
+    public function continueCheckSuite(Request $request, int $looks = 0): JsonResponse
     {
         $github = app(AppService::class);
 
@@ -698,30 +701,29 @@ class WebhookController extends Controller
 
         // A failure counts at once; a pass counts only when it is the last answer.
         if ($this->hasPassed($request) && $repository?->settings()->ciSystem() === 'github_actions') {
-            // The workflow of an old pass can have run again since, so a second look reads its run like the others.
-            $checkSuiteId = $isSecondLook ? null : (int) $request->input('check_suite.id');
+            // The workflow of an old pass can have run again since, so a later look reads its run like the others.
+            $checkSuiteId = $looks > 0 ? null : (int) $request->input('check_suite.id');
             $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), $checkSuiteId);
 
             if (in_array($others, ['running', 'unknown'], true)) {
                 // Workflows that start with the pull request run on a commit that passed before it opened.
-                $hasStarted = $routed?->row->ci_status === 'passing';
-                // No other event may come, and the CI timeout asks GitHub only about a row that waits.
-                $isUnanswered = $others === 'unknown' && $isSecondLook && $routed?->row->isChangesRepo();
-
-                if ($routed !== null && ($hasStarted || $isUnanswered)) {
+                if ($routed?->row->ci_status === 'passing') {
                     $routed->row->reopenChecks();
                 }
 
                 // GitHub's list lags behind its events, so two workflows that end together can each hold the other's pass.
-                if (! $isSecondLook) {
-                    $this->dispatchJob($request, 'continueCheckSuite', [true], $this->checkSuiteLockKey($request), delaySeconds: self::SECOND_LOOK_SECONDS);
+                // Without an answer no other event may come, and the CI timeout asks only about a row that waits.
+                $delaySeconds = $looks === 0 || $others === 'unknown' ? self::LOOK_AGAIN_SECONDS[$looks] ?? null : null;
+
+                if ($delaySeconds !== null) {
+                    $this->dispatchJob($request, 'continueCheckSuite', [$looks + 1], $this->checkSuiteLockKey($request), delaySeconds: $delaySeconds);
                 }
 
                 return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
             }
 
             // A workflow that skipped its work says nothing against the failure of another one, and neither does an old pass.
-            if ($others === 'failed' && ($isSecondLook || $request->input('check_suite.conclusion') !== 'success')) {
+            if ($others === 'failed' && ($looks > 0 || $request->input('check_suite.conclusion') !== 'success')) {
                 return response()->json(['ok' => true, 'skipped' => 'another workflow of the commit failed']);
             }
         }

@@ -187,20 +187,42 @@ it('looks again at the passes of two workflows that ended together', function (s
     Queue::assertPushed(ProcessCIResultJob::class, $passes ? 1 : 0);
 })->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false]]);
 
-it('leaves the answer to the CI timeout when GitHub does not say twice', function (?string $before) {
-    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => $before])->save();
-    $this->web->forceFill(['ci_started_at' => now()->subHour()])->save();
+it('asks again later when GitHub does not say, and starts no second fix of a failure', function (?string $before, bool $passes) {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'last_commit_sha' => 'abc', 'ci_status' => $before, 'ci_retry_count' => 1])->save();
     workflowRunsOfSuites(new RuntimeException('GitHub is down'));
     Queue::fake();
     sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
 
-    runWebhookJobs(runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all()));
+    $looks = runWebhookJobs(runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all()));
 
-    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed', 'conclusion' => 'success']]);
+    expect($looks)->toHaveCount(1)->and($looks[0]->delay)->toBe(300)
+        ->and($this->web->refresh()->ci_status)->toBe($before);
+
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed', 'conclusion' => 'success'], ['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => $passes ? 'success' : 'failure']]);
+    $this->travel(31)->minutes();
     $this->artisan('yak:timeout-ci')->assertSuccessful();
 
-    expect($this->web->refresh()->ci_status)->toBe('passing');
-})->with(['failing' => 'failing', 'no answer' => null, 'running' => 'running', 'passing' => 'passing']);
+    expect(runWebhookJobs($looks))->toBe([])->and($this->web->refresh()->ci_status)->toBe($passes ? 'passing' : $before)
+        ->and($this->web->ci_retry_count)->toBe($passes ? 0 : 1);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+})->with([
+    'a failure that was solved' => ['failing', true],
+    'a failure that is still there' => ['failing', false],
+    'no answer yet' => [null, true],
+]);
+
+it('stops asking when GitHub never says', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'failing'])->save();
+    workflowRunsOfSuites(new RuntimeException('GitHub is down'));
+    Queue::fake();
+    sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
+
+    for ($jobs = Queue::pushed(ProcessWebhookJob::class)->all(), $runs = 0; $jobs !== []; $runs++) {
+        $jobs = runWebhookJobs($jobs);
+    }
+
+    expect($runs)->toBe(6);
+});
 
 it('opens the pull request of a repository once when two passes come together', function () {
     $this->web->forceFill(['last_pushed_sha' => 'abc', 'pull_request_url' => null, 'pull_request_number' => null])->save();
