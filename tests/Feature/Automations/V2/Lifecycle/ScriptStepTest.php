@@ -240,6 +240,19 @@ it('keeps the payload and the board readable when the script prints bytes that a
         ->and(json_encode(BoardRunsData::runs($this->automation, $this->person), JSON_THROW_ON_ERROR))->toContain('broken');
 });
 
+it('removes the forwarded variables and build credentials from what the script printed', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    putenv('NPM_TOKEN=npm-secret-value');
+    $this->repository->update(['build_credentials' => ['REGISTRY_PASSWORD' => 'registry-secret']]);
+    fakeScriptStepSandbox(ScriptStep::NOTHING_TO_DO, "token npm-secret-value\nlogin registry-secret\n");
+
+    $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+    putenv('NPM_TOKEN');
+
+    expect($result->script?->output)->not->toContain('npm-secret-value')->not->toContain('registry-secret')
+        ->and($result->say)->not->toContain('registry-secret');
+});
+
 it('runs in a limited sandbox for a public repository', function (): void {
     fakeScriptStepSandbox(0, 'ok');
     $isLimited = fn (): bool => collect(scriptStepSandboxCommands())->contains(fn (string $command): bool => str_contains($command, 'file delete script-') && str_contains($command, 'mcp-config.json'));

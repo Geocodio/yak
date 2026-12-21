@@ -4,6 +4,7 @@ namespace App\Services\Automations\Steps;
 
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
+use App\Support\SecretRedactor;
 use Closure;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Str;
@@ -123,8 +124,10 @@ class ScriptStep implements CodeStep
             $this->sandboxes->destroy($container);
         }
 
-        // A script may print any bytes; invalid UTF-8 would empty the JSON of the payload and of the board.
-        $output = $process->output();
+        // A script may print any bytes; invalid UTF-8 would empty the JSON of the payload and of the board. The sandbox
+        // holds the forwarded variables, so their values and the repository's build credentials never reach the board.
+        $secrets = [...array_map(fn (string $name): string => (string) getenv($name), IncusSandboxManager::passthroughNames()), ...array_values($repository->build_credentials ?? [])];
+        $output = SecretRedactor::redactExact($process->output(), $secrets);
 
         // The end is kept: its last line says why a run stops or fails.
         if (strlen($output) > self::OUTPUT_LIMIT_BYTES) {
