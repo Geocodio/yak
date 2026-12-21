@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * @property SteeringMode $mode
@@ -281,9 +282,28 @@ class PendingSteeringMessage extends Model
      */
     public function heldJob(): ?object
     {
-        $job = $this->held_job === null ? false : @unserialize($this->held_job, ['allowed_classes' => self::HELD_JOB_CLASSES]);
+        try {
+            $job = $this->held_job === null ? false : @unserialize($this->held_job, ['allowed_classes' => self::HELD_JOB_CLASSES]);
+        } catch (Throwable) {
+            // A record the job names is gone.
+            return null;
+        }
 
         return is_object($job) && ! $job instanceof \__PHP_Incomplete_Class && in_array($job::class, self::HELD_JOB_CLASSES, true) ? $job : null;
+    }
+
+    /**
+     * A parked job that can no longer be restored never runs, so its task must not wait for it: it fails, and a person
+     * can retry it. The task is read from the text of the job, because the job itself cannot be.
+     */
+    public function failLostHeldTask(): void
+    {
+        $isNamed = preg_match('/"' . preg_quote(YakTask::class, '/') . '";s:2:"id";i:(\d+);/', (string) $this->held_job, $matches) === 1;
+        $task = $isNamed ? YakTask::query()->find((int) $matches[1]) : null;
+
+        if (in_array($task?->status, [TaskStatus::Pending, TaskStatus::Retrying], true)) {
+            $task->update(['status' => TaskStatus::Failed, 'error_log' => 'Yak could not start this work again after the held step was answered. Retry it.', 'completed_at' => now()]);
+        }
     }
 
     /**

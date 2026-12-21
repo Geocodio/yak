@@ -16,6 +16,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -325,6 +326,9 @@ class RunnerRecovery
             $this->finisher->finish($thread, $run, TurnState::Interrupted, $events);
             // The finisher leaves the thread Idle, and its runner is gone: the next turn must start one.
             $thread->forceFill(['runner_state' => RunnerState::None]);
+            // An answer that had not reached Claude went back to the queue, and after an interrupted turn nothing else
+            // starts it: its card is folded, so nobody could answer again. Any other request stays behind the gate.
+            $events[] = fn () => app(QueuedMessageRunner::class)->startNext($thread->refresh());
 
             return;
         }
@@ -341,6 +345,11 @@ class RunnerRecovery
 
                 return;
             }
+        }
+
+        // The new runner is told which connections it has, so an access that went stale during the turn is read again first.
+        if ($thread->hasPublicRepoLimits()) {
+            app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true);
         }
 
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();

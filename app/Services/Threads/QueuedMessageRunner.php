@@ -264,6 +264,7 @@ class QueuedMessageRunner
 
                 if ($job === null) {
                     report(new \RuntimeException("Held start {$row->id} cannot be restored."));
+                    $row->failLostHeldTask();
                     $row->delete();
 
                     return;

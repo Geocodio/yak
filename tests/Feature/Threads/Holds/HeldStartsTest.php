@@ -28,6 +28,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -145,6 +146,34 @@ it('drops a parked start that cannot be restored, runs the others and goes on wi
     expect(PendingSteeringMessage::query()->whereKey([$broken->id, $parked->id])->exists())->toBeFalse()
         ->and($run)->not->toBeNull()
         ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeFalse();
+});
+
+it('fails the waiting task of a parked start that cannot be restored, so a person can retry it', function (TaskStatus $status) {
+    Exceptions::fake();
+    [$thread, $task] = threadWithTask();
+    DB::table('tasks')->where('id', $task->id)->update(['status' => $status->value]);
+    app(ThreadTurns::class)->queueHeldStart($thread, new RunFollowUpJob($task), 'Follow up');
+    PendingSteeringMessage::query()->whereNotNull('held_job')->get()->each(fn (PendingSteeringMessage $row) => $row->forceFill(['held_job' => str_replace('O:23:"App\\Jobs\\RunFollowUpJob"', 'O:16:"App\\Jobs\\GoneJob"', (string) $row->held_job)])->save());
+
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+    expect(PendingSteeringMessage::query()->whereNotNull('held_job')->exists())->toBeFalse()
+        ->and($task->refresh()->status)->toBe(TaskStatus::Failed);
+    Queue::assertNotPushed(RunFollowUpJob::class);
+})->with([TaskStatus::Pending, TaskStatus::Retrying]);
+
+it('drops a parked start whose task is gone, and the queue goes on', function () {
+    Exceptions::fake();
+    [$thread] = threadWithTask();
+    $gone = YakTask::factory()->create(['thread_id' => $thread->id]);
+    app(ThreadTurns::class)->queueHeldStart($thread, new RunFollowUpJob($gone), 'Follow up');
+    DB::table('tasks')->where('id', $gone->id)->delete();
+    $parked = app(ThreadTurns::class)->queueHeldStart($thread, new StartRepositoryTurnJob(1, 'Rename the field.'), 'Comment on acme/web#12');
+
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+    Queue::assertPushed(StartRepositoryTurnJob::class, 1);
+    expect(PendingSteeringMessage::query()->whereNotNull('held_job')->exists())->toBeFalse();
 });
 
 it('runs a parked start again after a failed turn and leaves the other requests waiting', function () {

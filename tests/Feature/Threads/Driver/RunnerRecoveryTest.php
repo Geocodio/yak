@@ -1,7 +1,9 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
+use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -16,13 +18,20 @@ use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnFinisher;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -292,6 +301,48 @@ it('ends the turn without a restart while a typed reply to a held step is still 
     app(RunnerRecovery::class)->recover($thread);
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted);
+});
+
+it('starts the answer to a held step that a lost runner had not read as the next turn', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    YakTask::query()->whereKey($run->yak_task_id)->update(['thread_id' => $thread->id]);
+    $repository = Repository::factory()->create(['slug' => $thread->repo]);
+    $dana = User::factory()->create(['name' => 'Dana Lee', 'github_id' => 101]);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), 'write');
+    $answer = PendingSteeringMessage::create(['root_task_id' => $run->yak_task_id, 'text' => 'Go on.', 'source' => 'thread', 'mode' => 'steer', 'uuid' => (string) Str::uuid(), 'author_name' => 'Dana Lee', 'author_user_id' => $dana->id, 'intent' => StepHolds::ANSWER_INTENT]);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'answered_by_user_id' => $dana->id, 'answered_at' => now(), 'reply_message_uuid' => $answer->uuid]);
+    $answer->update(['answers_hold_ids' => [$hold->id]]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $answer->uuid, 'state' => TurnMessageState::Sent, 'pending_steering_message_id' => $answer->id]);
+    $commands->shouldReceive('kill', 'startRunner', 'turn', 'releaseSlot', 'syncSession')->byDefault();
+    $events = [];
+
+    app(RunnerRecovery::class)->recover($thread, $events);
+    $thread->save();
+    app(TurnFinisher::class)->dispatch($events);
+
+    $next = $thread->runs()->latest('id')->first();
+    expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
+        ->and($next->id)->not->toBe($run->id)
+        ->and($next->prompt)->toContain('Go on.')
+        ->and($hold->refresh()->answer)->toBe(StepHoldAnswer::AllowOnce);
+});
+
+it('reads a write access that went stale during the turn again before it tells a new runner its connections', function () {
+    [$thread, , $commands] = lostRunnerTurn();
+    $repository = Repository::factory()->public()->create(['slug' => $thread->repo]);
+    $dana = User::factory()->create(['github_id' => 101]);
+    $thread->forceFill(['source' => ThreadSource::Dashboard, 'owner_user_id' => $dana->id])->save();
+    DB::table('threads')->where('id', $thread->id)->update(['has_public_repo_limits' => true]);
+    $thread->refresh();
+    ThreadTurnMessage::query()->update(['source' => 'thread', 'author_user_id' => $dana->id]);
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('loginForUserId')->once()->andReturn('dana');
+    $github->shouldReceive('collaboratorPermission')->once()->andReturn(['role_name' => 'write']);
+    app()->instance(AppService::class, $github);
+    $commands->shouldReceive('kill', 'turn')->once();
+    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $given): bool => app(PublicRepoConnectionGate::class)->offReason($given) === null);
+
+    app(RunnerRecovery::class)->recover($thread);
 });
 
 it('fetches the settings baseline before it restarts a turn that has none', function () {
