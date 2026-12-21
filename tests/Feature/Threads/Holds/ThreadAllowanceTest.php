@@ -6,6 +6,8 @@ use App\Models\ThreadAllowance;
 use App\Models\ThreadEvent;
 use App\Services\Threads\ThreadMessageSender;
 
+require_once __DIR__ . '/../../../Support/HoldHelpers.php';
+
 require_once __DIR__ . '/AnswerStepHoldTest.php';
 
 it('removes an allowance, tells Claude once and says nothing the second time', function () {

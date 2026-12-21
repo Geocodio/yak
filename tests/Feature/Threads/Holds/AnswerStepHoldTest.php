@@ -17,19 +17,7 @@ use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-/**
- * @return array{0: Thread, 1: User}
- */
-function holdWorld(string $access = 'write'): array
-{
-    Http::preventStrayRequests();
-    $repository = Repository::factory()->create();
-    $dana = User::factory()->create(['github_id' => 501, 'name' => 'Dana Scully']);
-    $thread = Thread::factory()->create(['repo' => $repository->slug, 'owner_user_id' => $dana->id, 'created_by_user_id' => $dana->id]);
-    RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), $access);
-
-    return [$thread, $dana];
-}
+require_once __DIR__ . '/../../../Support/HoldHelpers.php';
 
 /** @param  list<array{string, ?string}>  $sent */
 function expectSent(&$sent): void
