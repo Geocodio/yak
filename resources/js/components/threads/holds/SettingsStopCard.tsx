@@ -330,6 +330,11 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
     // A run in progress keeps its panel open, also for a person who opened the page while it runs.
     const shown = isResetPending ? 'reset' : isAcceptPending ? 'accept' : panel;
 
+    // A run that fails closes the open panel, so why it failed and Try again show.
+    const failedResetId = resetRun?.status === 'failed' ? resetRun.id : null;
+    const failedAcceptId = acceptRun?.status === 'failed' ? acceptRun.id : null;
+    useEffect(() => setPanel(null), [failedResetId, failedAcceptId]);
+
     useEffect(() => {
         if (shown === null && lastPanel.current !== null) {
             // After a failure the button of its panel is Try again.

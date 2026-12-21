@@ -36,6 +36,15 @@ test.describe('a thread in a public repo', () => {
         await expect(overview).not.toContainText('Off this turn');
     });
 
+    test('says that connections are active when the viewer may see none of them', async ({ yak, page }) => {
+        await yak.open('thread/public/limited', (props) => {
+            props.publicRepoLimits = { ...props.publicRepoLimits!, activeConnections: [], hasHiddenConnections: true, connectionsOff: null };
+        });
+
+        await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
+        await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Active now');
+    });
+
     test('while connections are off, one line above the message box says why, and the limits say it too', async ({ yak, page }) => {
         await yak.open('thread/public/connections-off');
 

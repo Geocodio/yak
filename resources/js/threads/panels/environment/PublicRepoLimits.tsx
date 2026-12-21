@@ -27,7 +27,7 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
     const connections = limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : limits.hasHiddenConnections ? 'All connections are off' : 'None are active';
     const isThread = limits.connectionsOff !== undefined;
     const off = limits.connectionsOff ?? null;
-    const areOn = isThread && off === null && limits.activeConnections.length > 0;
+    const areOn = isThread && off === null && (limits.activeConnections.length > 0 || limits.hasHiddenConnections);
 
     return (
         <div data-testid="public-repo-limits-list">
@@ -38,7 +38,7 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
                     <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
                     {areOn && (
                         <LimitRow isAllowed title="Connections">
-                            <span data-testid="public-limits-connections">{limits.activeConnections.join(', ')}</span>
+                            <span data-testid="public-limits-connections">{limits.activeConnections.join(', ') || 'Active now'}</span>
                         </LimitRow>
                     )}
                 </ul>

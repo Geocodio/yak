@@ -3,6 +3,7 @@
 use App\Enums\RunnerState;
 use App\Enums\ThreadKind;
 use App\Http\Controllers\Threads\ThreadSettingsAcceptController;
+use App\Http\Resources\SettingsStopData;
 use App\Jobs\Threads\AcceptThreadSettingsJob;
 use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
@@ -363,5 +364,6 @@ it('takes no acceptance of a file whose content Yak redacted, which nobody can r
     app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'changed during the session', 'blocked' => true, 'settingsChanged' => true, 'content' => $content, 'isAbsent' => false, 'isTooLarge' => false]));
 
     expect($thread->refresh()->settings_stop['content'])->not->toBe($content)
-        ->and(SettingsBaseline::acceptBlockedReason($thread))->toBe('baseline_unknown');
+        ->and(SettingsBaseline::acceptBlockedReason($thread))->toBe('baseline_unknown')
+        ->and(SettingsStopData::for($thread, $this->dana))->diff->toBeNull()->canAccept->toBeFalse();
 });

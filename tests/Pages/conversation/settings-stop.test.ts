@@ -171,6 +171,25 @@ test('a failed reset says why and offers to try again', async ({ yak, page }) =>
     await expect.poll(() => yak.sentTo('POST', '/threads/thread01/settings/reset').length).toBe(1);
 });
 
+for (const [kind, name] of [['settings.reset', 'reset'], ['settings.accept', 'accept']] as const) {
+    test(`a ${name} that fails while its panel is open closes the panel and says why`, async ({ yak, page }) => {
+        yak.answer('POST', '/threads/thread01/settings/accept', { status: 202, json: {} });
+        await openStopped(yak, page);
+        await page.getByTestId(`settings-${name}`).click();
+        yak.props.actionRuns = { [kind]: run(kind, 'pending') };
+        await page.getByTestId(`settings-${name}-confirm`).click();
+        await expect(page.getByTestId(`settings-${name}-confirm`)).toBeDisabled();
+        await expect(page.getByTestId(`settings-${name}-confirm`)).toHaveText(name === 'reset' ? 'Resetting…' : 'Accepting…');
+
+        yak.props.actionRuns = { [kind]: run(kind, 'failed', 'GitHub did not answer.') };
+        yak.append('hold', { open: true });
+
+        await expect(page.getByTestId('settings-stop-failure')).toHaveText('GitHub did not answer.');
+        await expect(page.getByTestId(`settings-${name}-panel`)).toHaveCount(0);
+        await expect(page.getByTestId('settings-stop-retry')).toBeFocused();
+    });
+}
+
 test('a failed accept keeps the change on the card, and trying again asks first', async ({ yak, page }) => {
     await openStopped(yak, page, {}, (props) => { props.actionRuns = { 'settings.accept': run('settings.accept', 'failed', 'Couldn’t check the branch on GitHub. Nothing was changed.') }; });
 

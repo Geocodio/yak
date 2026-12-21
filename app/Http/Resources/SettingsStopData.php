@@ -57,7 +57,7 @@ final class SettingsStopData
         $hasContent = $stop !== null && $contentHash !== null;
         $compared = SettingsBaseline::comparedContent($owner);
         // A diff from anything but the content the session compares against would show a change nobody made.
-        $hasDiff = $hasContent && SettingsBaseline::knowsComparedContent($owner);
+        $hasDiff = $hasContent && ! ($stop['isRedacted'] ?? false) && SettingsBaseline::knowsComparedContent($owner);
 
         $acceptBlockedReason = match (true) {
             $variant === 'branch' => 'branch_commit',
