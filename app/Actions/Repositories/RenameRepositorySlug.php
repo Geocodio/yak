@@ -100,7 +100,7 @@ class RenameRepositorySlug
     {
         $prefix = "{$oldSlug}#";
 
-        foreach (DB::table('tasks')->where('source', 'github')->where('external_id', 'like', "{$prefix}%")->pluck('external_id', 'id') as $id => $externalId) {
+        foreach (DB::table('tasks')->where('external_id', 'like', "{$prefix}%")->pluck('external_id', 'id') as $id => $externalId) {
             if (str_starts_with($externalId, $prefix)) {
                 DB::table('tasks')->where('id', $id)->update(['external_id' => $newSlug . substr($externalId, strlen($oldSlug))]);
             }

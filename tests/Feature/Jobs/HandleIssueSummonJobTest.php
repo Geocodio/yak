@@ -197,6 +197,17 @@ it('only answers a question from somebody who did not ask for the work', functio
     expect(YakTask::query()->latest('id')->firstOrFail()->answer_only)->toBe($isAnswerOnly);
 })->with(['a question' => ['question', true], 'a clear request' => ['change', false]]);
 
+it('keeps a change held for a co-owner when it only answers', function () {
+    $task = issueSummonWork(['status' => TaskStatus::AwaitingCoOwner, 'branch_name' => 'yak/csv']);
+    linkGitHubPerson(2002, 'sam');
+    YakRequestIntent::fake(['question']);
+
+    summonOnIssue('why this way?', githubId: 2002);
+
+    expect(YakTask::query()->latest('id')->firstOrFail()->answer_only)->toBeTrue()
+        ->and($task->refresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
+});
+
 it('answers a question that a later turn of finished work asks', function () {
     $task = issueSummonWork(['status' => TaskStatus::Success]);
     $task->recordClarificationRound([new ClarificationQuestion('rows', 'Rows', 'Include archived rows?', [['label' => 'Leave them out', 'description' => '', 'preview' => '']])], '', ['live' => true, 'runner_question_id' => 'rq-1']);

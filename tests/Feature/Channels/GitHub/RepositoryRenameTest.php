@@ -363,7 +363,7 @@ it('moves the agreed version and a waiting draft of an automation to the new slu
 it('moves work asked for on an issue to the new slug, also after it moved to another repository', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/old']);
     $task = YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/old', 'external_id' => 'acme/old#12']);
-    $moved = YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/api', 'external_id' => 'acme/old#12-followup-9']);
+    $moved = YakTask::factory()->create(['source' => 'dashboard', 'repo' => 'acme/api', 'external_id' => 'acme/old#12-followup-9']);
     $other = YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/older', 'external_id' => 'acme/older#12']);
 
     app(RenameRepositorySlug::class)->handle($repository, 'acme/new');
