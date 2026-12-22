@@ -47,6 +47,7 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Walkthroughs\WalkthroughExport;
@@ -564,6 +565,7 @@ class ThreadTurns
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        app(CommitAuthor::class)->install($thread);
 
         // The turn is recorded as running before the command goes out: the broker can answer no_runner within
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.

@@ -570,7 +570,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
         <TerrainFieldHost value={fieldHost}>
-        <div ref={scroller} tabIndex={0} aria-busy={!isSettled} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+        <div ref={scroller} tabIndex={0} aria-busy={!isSettled} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 outline-none sm:px-8" data-testid="thread-conversation-scroller">
             <TerrainFieldLayer onHost={setFieldHost} />
             <PinnedRequest scroller={scroller} requests={pinnableRequests} onLeaveBottom={leaveBottom} />
             {!isSettled && <ConversationSkeleton />}

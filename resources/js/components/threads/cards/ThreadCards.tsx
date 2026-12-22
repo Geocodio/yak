@@ -80,7 +80,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
 
     return (
         // An open question may take the height that the conversation has; any other card stops at a part of the window.
-        <div className={cn('thread-cards', isInline ? 'pt-4' : 'overflow-y-auto bg-app px-4 py-3 sm:px-8', !isInline && (isOpenQuestion ? 'flex min-h-0 flex-col short:py-1.5' : 'max-h-[60dvh] shrink-0'))} data-testid="thread-cards">
+        <div className={cn('thread-cards', isInline ? 'pt-4' : 'overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8', !isInline && (isOpenQuestion ? 'flex min-h-0 flex-col short:py-1.5' : 'max-h-[60dvh] shrink-0'))} data-testid="thread-cards">
             <div className={cn('mx-auto flex w-full flex-col gap-3', isOpenQuestion && !isInline && 'min-h-0', isOpenQuestion && hasPictures(question?.questions ?? []) ? 'max-w-[1240px]' : 'max-w-[820px]')}>
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
                 {proposal}

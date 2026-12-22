@@ -126,8 +126,8 @@ class FollowUpTaskFactory
                 ]);
             }
 
-            // Feedback on a held change closes its request; the held task rests as Success.
-            if ($head->status === TaskStatus::AwaitingCoOwner) {
+            // Feedback on a held change closes its request; the held task rests as Success. An answer changes nothing, so the request stays.
+            if (! $answerOnly && $head->status === TaskStatus::AwaitingCoOwner) {
                 app(CoOwnerDecisions::class)->supersede($head);
             }
 

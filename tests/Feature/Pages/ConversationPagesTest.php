@@ -42,6 +42,7 @@ use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadParticipants;
+use App\Support\ChannelCard;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
@@ -381,6 +382,15 @@ it('saves a thread that came from a channel', function (): void {
     conversationChannelThread();
 
     SavedPage::thread('thread/conversation/channel', $this->thread, [route('threads.runs.log', [$this->thread, TaskRun::query()->where('thread_id', $this->thread->id)->firstOrFail()])]);
+});
+
+it('saves a thread that came from a GitHub issue', function (): void {
+    conversationChannelThread();
+    $this->thread->forceFill(['title' => 'CSV export stops', 'source' => ThreadSource::Github, 'source_reference' => '#12', 'source_url' => 'https://github.com/acme/app/issues/12', 'branch' => 'yak/csv-export'])->save();
+    $comment = ChannelCard::gitHubIssue(12, 'CSV export stops', 'https://github.com/acme/app/issues/12#issuecomment-42');
+    YakTask::query()->whereKey($this->task->id)->update(['source' => 'github', 'external_id' => 'acme/app#12', 'external_url' => 'https://github.com/acme/app/issues/12', 'channel_card' => json_encode($comment)]);
+
+    SavedPage::thread('thread/conversation/github-issue', $this->thread);
 });
 
 it('saves a channel thread whose address names an entry of the log', function (): void {

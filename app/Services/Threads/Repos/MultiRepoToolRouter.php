@@ -37,7 +37,8 @@ class MultiRepoToolRouter implements YakToolRouter
         $outcome = $this->add->add($thread, $slug, $role, trim((string) ($call->input['reason'] ?? '')));
 
         return match ($outcome->status) {
-            'added' => new YakToolResult(false, "Added {$slug} at {$outcome->path} ({$role->value}). Use absolute paths between repositories."),
+            'added' => new YakToolResult(false, "Added {$slug} at {$outcome->path} ({$role->value}). Use absolute paths between repositories." . ($role === RepositoryRole::Context ? ' It is for reading: edits there never get a pull request.' : '')),
+            'promoted' => new YakToolResult(false, "{$slug} at {$outcome->path} now has the role changes. Commit your edits there; it gets its own pull request."),
             'duplicate' => new YakToolResult(false, "{$slug} is already in this thread at {$outcome->path}."),
             'setup_failed' => new YakToolResult(true, "Cloned {$slug} at {$outcome->path} but its setup failed: {$outcome->message}. Stop and ask the person how to proceed; do not continue in that repo."),
             'no_access' => new YakToolResult(true, (string) $outcome->message),

@@ -16,6 +16,7 @@ use App\Services\Datasets\DatasetClones;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -276,7 +277,7 @@ class SandboxRestorer
 
         $incus = app(IncusSandboxManager::class);
         $container = $this->sandboxes->containerName($thread);
-        $incus->configureGitIdentity($container);
+        $incus->configureGitIdentity($container, CommitAuthor::for($thread));
 
         if ((int) config('yak.channels.github.installation_id') !== 0) {
             $incus->installGhWrapper($container);

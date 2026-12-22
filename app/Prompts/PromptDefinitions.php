@@ -328,6 +328,14 @@ class PromptDefinitions
                 'type' => 'utility',
                 'variables' => [],
             ],
+            'partials-github-issue' => [
+                'view' => 'prompts.partials.github-issue',
+                'label' => 'Partial: GitHub Issue',
+                'description' => 'Added to the first prompt of work that a person asked for on a GitHub issue. Gives Claude the issue, tells it to read the comments itself, and says that Yak posts the answer on the issue.',
+                'category' => 'advanced',
+                'type' => 'utility',
+                'variables' => ['number', 'title', 'body'],
+            ],
             'partials-public-repo' => [
                 'view' => 'prompts.partials.public-repo',
                 'label' => 'Partial: Public Repo',

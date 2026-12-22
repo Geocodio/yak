@@ -297,9 +297,9 @@ class CoOwnerBlocks
      * Empty when the status has none (an approval goes through the Result
      * notification).
      */
-    public static function resolvedNoteText(CoOwnerRequest $request, bool $shouldEscape = true): ?string
+    public static function resolvedNoteText(CoOwnerRequest $request, bool $shouldEscape = true, bool $shouldName = true): ?string
     {
-        $name = $request->decidedBy !== null ? $request->decidedBy->name : 'A co-owner';
+        $name = $shouldName && $request->decidedBy !== null ? $request->decidedBy->name : 'A co-owner';
         $name = $shouldEscape ? SlackText::escape($name) : $name;
         $branch = $shouldEscape ? SlackText::escape((string) $request->judgedBranch()) : (string) $request->judgedBranch();
 

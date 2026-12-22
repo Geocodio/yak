@@ -8,10 +8,10 @@ use App\Models\YakTask;
 use App\Services\Linear\ThreadLinearIssues;
 
 /**
- * Where a message from Slack, Linear or email came from, stored with the
+ * Where a message from Slack, Linear, email or a GitHub issue came from, stored with the
  * message so the thread can show it as a card that links back to it.
  *
- * @phpstan-type Card array{channel: 'slack'|'linear'|'email', url: ?string, reference: ?string, title: ?string, avatarUrl: ?string, mentions: list<string>}
+ * @phpstan-type Card array{channel: 'slack'|'linear'|'email'|'github', url: ?string, reference: ?string, title: ?string, avatarUrl: ?string, mentions: list<string>}
  */
 final class ChannelCard
 {
@@ -82,6 +82,23 @@ final class ChannelCard
             'reference' => $identifier !== '' ? $identifier : null,
             'title' => $title !== '' ? $title : null,
             'avatarUrl' => $avatarUrl !== null && str_starts_with($avatarUrl, 'https://') ? $avatarUrl : null,
+            'mentions' => [],
+        ];
+    }
+
+    /**
+     * A GitHub issue or a comment on it, with the link to what was written.
+     *
+     * @return Card
+     */
+    public static function gitHubIssue(int $number, string $title, string $url): array
+    {
+        return [
+            'channel' => 'github',
+            'url' => str_starts_with($url, 'https://') ? $url : null,
+            'reference' => "#{$number}",
+            'title' => trim($title) !== '' ? trim($title) : null,
+            'avatarUrl' => null,
             'mentions' => [],
         ];
     }
