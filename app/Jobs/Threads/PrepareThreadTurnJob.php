@@ -12,8 +12,8 @@ use Throwable;
 
 /**
  * Does the slow part of sending a message: wakes the sandbox, prepares the GitHub tokens and sends the turn the
- * request recorded. The action run shows the step the job has reached; a failure leaves the turn pending, so the
- * sweep goes on trying, and the message offers Retry and Edit.
+ * request recorded. The action run keeps the step the job has reached, which names a failure. A failure leaves the
+ * turn pending, so the sweep goes on trying, and the message offers Retry and Edit.
  */
 class PrepareThreadTurnJob implements ShouldQueue
 {
@@ -33,7 +33,6 @@ class PrepareThreadTurnJob implements ShouldQueue
     /** What a person reads when the job fails on a step. */
     private const FAILURES = [
         ThreadTurns::STEP_SANDBOX => 'Yak could not wake the sandbox for this thread.',
-        ThreadTurns::STEP_GITHUB => 'Yak could not prepare GitHub access for this thread. The GitHub App may have lost access to the repository.',
         ThreadTurns::STEP_TURN => 'Yak could not start the turn.',
     ];
 

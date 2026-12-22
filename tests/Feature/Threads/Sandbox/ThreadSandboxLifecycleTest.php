@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Events\ThreadEventBroadcast;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -17,6 +18,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -63,6 +65,17 @@ test('every recorded state change is logged with the state it replaces', functio
         'from' => 'running',
         'to' => 'paused',
     ]);
+});
+
+test('open pages hear of a pause and a wake as they happen', function () {
+    Event::fake([ThreadEventBroadcast::class]);
+    $thread = runningSandboxThread();
+
+    app(ThreadSandbox::class)->pauseIfIdle($thread);
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    $states = Event::dispatched(ThreadEventBroadcast::class)->map(fn (array $arguments): ?string => $arguments[0]->broadcastWith()['data']['sandboxState'] ?? null);
+    expect($states->all())->toBe(['paused', 'running']);
 });
 
 test('an open session keeps the sandbox awake at turn end', function () {
