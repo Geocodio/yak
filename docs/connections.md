@@ -45,13 +45,17 @@ The thread shows the line "A connection is ready", never the text itself.
 
 A thread that works in a public repo keeps its connections for a turn when all three hold:
 
-- a person started the thread
+- a person started the thread, or a person with write access to the repo pressed **Turn on** above the message box of a thread that was started from outside
 - only people with write access to the repo take part
 - the turn comes from a person's message, not from an alert or an automation
 
 A turn that goes on after a connection card or a **Connect GitHub** card counts like the turn that asked for the card. When another thread asked for it, the turn runs without connections.
 
-Shared connections count too. When one of these does not hold, the turn runs without connections and the thread shows "Connections off this turn" with the reason. That turn makes no new connection calls. The thread keeps one Claude session, so results an earlier person turn read through a connection stay in it and can shape what the turn writes. Sentry reaches a public-repo thread only when it is set up as a connection in Settings. See [Public repos](public-repos.md).
+Shared connections count too. When one of these does not hold, the turn runs without connections and the thread shows that they are off, with the reason. That turn makes no new connection calls. The thread keeps one Claude session, so results an earlier person turn read through a connection stay in it and can shape what the turn writes. See [Public repos](public-repos.md).
+
+Connections that a person turned on stay on until somebody presses **Turn off**. They work from the next turn that a person starts.
+
+The thread of a Sentry alert is the one exception: it can use the tools of the Sentry connection that only read from its first turn, without a click, as long as only people with write access take part. This needs Sentry as a connection in Settings, with one shared account and open to everyone, because an alert has no person to sign in as. Yak knows the connection by its address (`sentry.dev` or `sentry.io`) or by the name Sentry.
 
 ## Sensitive data
 
