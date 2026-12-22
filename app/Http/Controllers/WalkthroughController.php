@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\WalkthroughPageData;
 use App\Models\Artifact;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Support\ServedFile;
 use Illuminate\Support\Facades\Storage;
@@ -53,6 +54,8 @@ class WalkthroughController extends Controller
         $people = app(RepositoryPeople::class);
         $viewer = auth()->user() ?? abort(401);
         $thread = $task->thread()->withoutGlobalScopes()->first();
+        // As for a team link to a file: the video can show what a sensitive connection answered.
+        abort_if($visibleTask === null && $thread !== null && ! app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $viewer), 404);
         abort_unless($thread === null ? $people->canSeeSlug($viewer, (string) $task->repo) : $people->canSeeThread($viewer, $thread), 404);
 
         $cut = $task->artifacts()->cut()->latest('id')->firstOrFail();
