@@ -6,9 +6,13 @@ export type OutboxStore = {
     save: (threadId: string, messages: UnsentMessage[]) => void;
     /** Hands over what pages that are gone left behind. A page that is still open keeps its own messages. */
     adopt: (restore: (threadId: string, messages: UnsentMessage[]) => void) => Promise<void>;
+    /** Removes every kept message, for when the person logs out. */
+    clear: () => Promise<void>;
 };
 
 const STORE = 'unsent';
+/** A message that nobody came back for in this time is removed. */
+const KEEP_FOR_MS = 7 * 24 * 60 * 60 * 1000;
 const lockOf = (pageId: string): string => `yak-outbox:${pageId}`;
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -48,11 +52,17 @@ export function openOutboxStore(userId: number): OutboxStore | null {
 
     const adoptOrphans = async (restore: (threadId: string, messages: UnsentMessage[]) => void): Promise<void> => {
         const open = new Set((await locks?.query())?.held?.map((lock) => lock.name));
-        const orphans = (await readAll(await database)).filter((kept) => kept.userId === userId && kept.pageId !== pageId && !open.has(lockOf(kept.pageId)));
+        const orphans = (await readAll(await database)).filter((kept) => kept.pageId !== pageId && !open.has(lockOf(kept.pageId)));
 
-        for (const { id, threadId, messages } of orphans) {
-            // Saved under this page before the old record goes, so a page that closes in between loses nothing.
-            restore(threadId, messages);
+        for (const { id, userId: authorId, threadId, messages } of orphans) {
+            const recent = messages.filter((message) => Date.now() - Date.parse(message.createdAt) < KEEP_FOR_MS);
+
+            // Saved under this page before the old record goes, so a page that closes in between loses nothing. What another
+            // person left in this browser is never restored, only removed.
+            if (authorId === userId && recent.length > 0) {
+                restore(threadId, recent);
+            }
+
             await change((records) => records.delete(id));
         }
     };
@@ -62,6 +72,7 @@ export function openOutboxStore(userId: number): OutboxStore | null {
             const id = `${pageId}:${threadId}`;
             void change((records) => (messages.length === 0 ? records.delete(id) : records.put({ id, pageId, userId, threadId, messages } satisfies Kept)));
         },
+        clear: () => change((records) => records.clear()),
         // One page at a time, so two tabs that open together do not both take the same message.
         adopt: (restore) => (locks === undefined ? adoptOrphans(restore) : locks.request('yak-outbox', () => adoptOrphans(restore))).catch(() => {}),
     };
