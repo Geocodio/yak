@@ -139,9 +139,10 @@ test.describe('the account and limit notices', () => {
         await yak.open('thread/cards/usage-limit');
 
         await expect(notice(page)).toContainText('Usage limit reached');
-        await expect(page.getByTestId('usage-reset')).toContainText('Resets at');
+        await expect(page.getByTestId('usage-reset')).toContainText(/Resets (\w+ )?at/);
         await expect(page.getByTestId('usage-countdown')).toBeVisible();
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveText('Start a new thread on another account');
+        await expect(page.getByTestId('usage-limit-check')).toHaveText('Check again');
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveAttribute('href', /\/threads\/new$/);
         await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak. It reads this after the limit resets.');
         await expect(page.locator('body')).not.toContainText('null');
