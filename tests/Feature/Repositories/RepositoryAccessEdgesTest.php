@@ -65,11 +65,11 @@ function threadIn(string $repo, array $attributes = []): Thread
 }
 
 /** The person writes a message on the thread page. */
-function writeIn(Thread $thread, User $person): void
+function writeIn(Thread $thread, User $person, string $source = 'thread'): void
 {
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'source' => 'thread', 'author_user_id' => $person->id]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $person->id]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => $source, 'author_user_id' => $person->id]);
 }
 
 test('Claude reads another thread only when everybody who sees its own can open that repository', function () {
@@ -143,6 +143,35 @@ test('an automation that an outside text started leaves pushes to Yak until a wr
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue()->and(app(OutsideText::class)->started($next))->toBeTrue();
 })->with(['run of the thread', 'run that started it', 'earlier run']);
+
+test('an outside text that reaches Claude after the message of a person directs the work', function () {
+    $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
+    $thread = threadIn('acme/api', ['automation_run_id' => $run->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'automation', 'started_by_user_id' => $this->jane->id]);
+    $this->travel(1)->minutes();
+    $waiting = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $task->id, 'source' => 'automation', 'text' => 'From outside', 'author_user_id' => $this->jane->id]);
+    writeIn($thread, $this->jane);
+
+    expect(app(OutsideText::class)->directs($thread))->toBeTrue();
+
+    // The queue hands it over: now it is the newest message that Claude read.
+    $waiting->delete();
+    expect(app(OutsideText::class)->directs($thread))->toBeFalse();
+    writeIn($thread, $this->jane, 'automation');
+    expect(app(OutsideText::class)->directs($thread))->toBeTrue();
+});
+
+test('a message in another sub-thread does not take the work up', function () {
+    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $first = Thread::factory()->child($thread)->create(['repo' => 'acme/api']);
+    $second = Thread::factory()->child($thread)->create(['repo' => 'acme/api']);
+    $this->travel(1)->minutes();
+    writeIn($first, $this->jane);
+
+    expect(app(OutsideText::class)->directs($first))->toBeFalse()
+        ->and(app(OutsideText::class)->directs($second))->toBeTrue()
+        ->and(app(OutsideText::class)->directs($thread))->toBeTrue();
+});
 
 test('config files are held when an outside text started the work, also for people who can write', function (string $source) {
     $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);

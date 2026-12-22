@@ -38,15 +38,31 @@ class OutsideText
      */
     public function directs(Thread $thread): bool
     {
-        $threadIds = $this->requesters->familyIds($thread);
-        $arrivedAt = $this->lastArrivedAt($threadIds);
+        $familyIds = $this->requesters->familyIds($thread);
+        $arrivedAt = $this->lastArrivedAt($familyIds);
 
-        return $arrivedAt !== null && ThreadTurnMessage::query()
+        if ($arrivedAt === null) {
+            return false;
+        }
+
+        $messages = fn (array $threadIds): Builder => ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds));
+
+        // The text of a run can wait in the queue while a person writes, and reaches Claude after them.
+        $isWaiting = PendingSteeringMessage::query()
+            ->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)
+            ->whereIn('root_task_id', YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)->select('id'))
+            ->exists();
+
+        // Only a person who wrote here takes the work up, not one in another part of the family.
+        $here = array_values(array_filter([$thread->id, $thread->root_thread_id, $thread->continued_from_thread_id]));
+
+        return $isWaiting || $messages($here)
             ->whereNotNull('author_user_id')
             ->whereNotIn('source', self::NOT_WRITTEN_HERE)
             ->where('created_at', '>', $arrivedAt)
-            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds))
+            ->where('id', '>', (int) $messages($familyIds)->whereIn('source', [PendingSteeringMessage::AUTOMATION_SOURCE, ...self::ALERT_SOURCES])->max('id'))
             ->doesntExist();
     }
 
