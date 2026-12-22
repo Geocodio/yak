@@ -8,8 +8,14 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 function commitAuthorPerson(string $login): User
 {
@@ -82,4 +88,27 @@ it('sets the person as the author and Yak as the committer in a sandbox', functi
 
         return preg_match('/user\.email \S*jane@example\.com.*committer\.email \S*yak@example\.com/s', $command) === 1;
     });
+});
+
+it('sets the person of each new turn as the author when two people take turns in one thread', function () {
+    Queue::fake();
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    [$thread, $task] = threadWithTask();
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    $sandboxes->shouldReceive('containerName')->andReturn('box');
+    app()->instance(SandboxManager::class, $sandboxes);
+    $authors = [];
+    $this->mock(IncusSandboxManager::class)->shouldReceive('configureGitIdentity')->andReturnUsing(function (string $container, ?array $author) use (&$authors): void {
+        $authors[] = $author[0] ?? null;
+    });
+
+    foreach (['jane', 'alex'] as $login) {
+        $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'claude_account_id' => $thread->claude_account_id, 'turn_state' => TurnState::Pending, 'prompt_uuid' => fake()->uuid(), 'prompt' => 'go']);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => 'thread', 'author_user_id' => commitAuthorPerson($login)->id]);
+        app(ThreadTurns::class)->dispatchTurn($thread->refresh(), $run);
+        $run->forceFill(['turn_state' => TurnState::Completed])->save();
+    }
+
+    expect($authors)->toBe(['Jane', 'Alex']);
 });
