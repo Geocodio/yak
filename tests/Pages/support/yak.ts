@@ -256,7 +256,8 @@ export const test = base.extend<{ live: LiveHub; yak: Yak; join: () => Promise<Y
     yak: async ({ page, live }, use) => {
         const yak = new Yak(page, live);
         const errors: Error[] = [];
-        page.on('pageerror', (error) => errors.push(error));
+        // WebKit reports a request that a new page cut off as an error of the old page.
+        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || errors.push(error));
         await provideRandomUuid(page);
         await page.route('**/*', (route) => yak.handle(route));
         await live.attach(page);
