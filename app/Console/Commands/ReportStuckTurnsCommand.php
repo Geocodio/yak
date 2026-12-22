@@ -5,10 +5,10 @@ namespace App\Console\Commands;
 use App\Enums\TurnState;
 use App\Exceptions\TurnStuck;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -27,7 +27,7 @@ class ReportStuckTurnsCommand extends Command
             ->whereIn('turn_state', [TurnState::Pending, TurnState::Running])
             ->whereNull('agent_started_at')
             ->where('created_at', '<=', now()->subMinutes(self::STUCK_AFTER_MINUTES))
-            ->whereHas('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->whereNull('blocked_reason'))
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id'))
             ->get()
             ->filter(fn (TaskRun $run): bool => Cache::add("stuck-turn-reported:{$run->id}", true, now()->addDay()))
             ->each(fn (TaskRun $run) => report(new TurnStuck("Claude has not started on turn {$run->id} of thread {$run->thread_id} after " . self::STUCK_AFTER_MINUTES . ' minutes.')));

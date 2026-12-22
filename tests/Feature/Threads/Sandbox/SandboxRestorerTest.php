@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GitHubVisibility;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
@@ -7,6 +8,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSessionKind;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -166,6 +168,19 @@ test('retry resumes at the failed step without recreating the sandbox', function
         ->and($thread->restoreSteps()->count())->toBe(7);
 });
 
+test('a sandbox destroyed after a failed restore is created again', function () {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(SandboxRestorer::class)->restore($thread);
+    $sandbox->destroy($thread);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue()
+        ->and(array_count_values(array_column($sandbox->calls, 'operation'))['create'])->toBe(2);
+});
+
 test('retry success clears restore failed', function () {
     $thread = destroyedThread();
     $sandbox = app(SandboxManager::class);
@@ -263,6 +278,71 @@ test('ensure awake reports a failed restore as neither ready nor restoring', fun
 
     expect(app(ThreadSandbox::class)->restore($thread->fresh()))->toBeTrue();
 });
+
+test('a half-built sandbox is finished before it counts as awake, also when another block replaced the failed restore', function (ThreadSandboxState $state, string $wake) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    if ($state === ThreadSandboxState::Stopped) {
+        $sandbox->stop($thread, 1);
+    }
+    $thread->update(['sandbox_state' => $state, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+
+    expect(app(ThreadSandbox::class)->{$wake}($thread->fresh())->ready)->toBeTrue()
+        ->and(stepStatuses($thread)['restore_session_files'])->toBe(RestoreStepStatus::Succeeded)
+        ->and($thread->fresh()->blocked_reason)->toBeNull();
+})->with([ThreadSandboxState::Running, ThreadSandboxState::Stopped])->with(['ensureAwake', 'restoreIfNeeded']);
+
+test('steps that a failed restore left are no reason to restore once Claude worked in the sandbox', function (string $agentStartedAt, int $restoredTimes) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    $thread->update(['blocked_reason' => null]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'agent_started_at' => now()->modify($agentStartedAt)]);
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
+        ->and($this->sync->restored)->toHaveCount($restoredTimes);
+})->with(['worked since' => ['+1 minute', 0], 'worked only before' => ['-1 minute', 1]]);
+
+test('a terminal does not finish a failed restore once the repository became public', function (ThreadBlockReason $reason) {
+    $repository = Repository::factory()->create(['slug' => 'acme/app', 'build_credentials' => ['NPM_TOKEN' => 'npm-secret']]);
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $thread->update(['blocked_reason' => $reason]);
+    $sandbox->calls = [];
+
+    app(ThreadSandbox::class)->ensureAwake($thread->fresh());
+
+    expect(json_encode($sandbox->calls))->not->toContain('npm-secret')
+        ->and(stepStatuses($thread)['run_setup_script'])->toBe(RestoreStepStatus::Failed);
+})->with(['the stop reached the thread' => ThreadBlockReason::RepositoryBecamePublic, 'the stop is still to come' => ThreadBlockReason::RestoreFailed]);
+
+test('a half-built sandbox never replaces the stored session files when it is stopped or destroyed', function (string $end) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    app(ThreadSandbox::class)->{$end}($thread->fresh());
+
+    expect($this->sync->synced)->toBe([])
+        ->and($thread->fresh()->sandbox_state)->not->toBe(ThreadSandboxState::Running);
+
+    app(ThreadSandbox::class)->restore($thread->fresh());
+    app(ThreadSandbox::class)->{$end}($thread->fresh());
+
+    expect($this->sync->synced)->toBe([$thread->id]);
+})->with(['stop', 'destroy']);
 
 test('ensure awake during a restore reports restoring', function () {
     $thread = destroyedThread();
