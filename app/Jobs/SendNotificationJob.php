@@ -27,6 +27,7 @@ use App\Services\YakPersonality;
 use App\Support\TaskContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -117,8 +118,10 @@ class SendNotificationJob implements ShouldQueue
             $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor((string) $this->task->source === 'slack'));
             $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(true));
 
-            // Linear keeps its own failures to itself, so another try is for the source channel only.
-            if (count($linearIssues) > 0 && $this->attempts() === 1) {
+            // Linear keeps its own failures to itself, so a try after the one that told it is for the source channel only.
+            $toldLinear = 'notification-told-linear:' . $this->job?->uuid();
+
+            if (count($linearIssues) > 0 && ($this->job === null || ! Cache::has($toldLinear))) {
                 $linearMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(false));
 
                 Telemetry::time('notification.sent', fn () => app(LinearIssueSync::class)->notify($this->task, $this->type, $linearMessage), [
@@ -126,6 +129,8 @@ class SendNotificationJob implements ShouldQueue
                     'channel' => 'linear',
                     'length' => mb_strlen($linearMessage),
                 ], task: $this->task);
+
+                Cache::put($toldLinear, true, now()->addDay());
             }
 
             if ($driver !== null) {

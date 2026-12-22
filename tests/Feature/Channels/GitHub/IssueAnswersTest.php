@@ -109,7 +109,7 @@ it('tries again when GitHub is down, and reports a refusal', function (int $stat
     }
 })->with(['down' => [502, true], 'a locked issue' => [403, false]]);
 
-it('tells a linked Linear ticket once when the comment on GitHub has to be tried again', function () {
+it('tells a linked Linear ticket once, on whichever try reaches it', function (int $firstTry) {
     config()->set('yak.channels.github', ['app_id' => '1', 'private_key' => 'key', 'webhook_secret' => 'secret', 'installation_id' => 99, ...array_filter((array) config('yak.channels.github'))]);
     $task = issueAnswerTask(['result_summary' => 'Done.']);
     $this->mock(ThreadLinearIssues::class)->shouldReceive('forTask')->andReturn(new Collection([new ThreadLinearIssue]));
@@ -117,14 +117,15 @@ it('tells a linked Linear ticket once when the comment on GitHub has to be tried
     Http::swap(new Factory);
     Http::fake(['api.github.com/*' => Http::sequence()->push([], 502)->push(['id' => 1], 201)]);
     $job = (new SendNotificationJob($task, NotificationType::Result, 'x', personalize: false))->withFakeQueueInteractions();
+    $job->job->attempts = $firstTry;
     $send = fn () => app()->call([$job, 'handle']);
 
     expect($send)->toThrow(RequestException::class);
-    $job->job->attempts = 2;
+    $job->job->attempts++;
     $send();
 
     expect(issueAnswerComments())->toHaveCount(2);
-});
+})->with(['the first' => 1, 'a later one, after the first died early' => 2]);
 
 it('names the pull request that a follow-up on held work opened', function () {
     $held = issueAnswerTask();
