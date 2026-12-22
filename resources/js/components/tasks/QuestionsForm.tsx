@@ -29,7 +29,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     const [answers, setAnswers] = useCardDraft<Record<string, QuestionAnswer>>(draft('answers'), Object.fromEntries(questions.map((question) => [question.id, emptyAnswer()])));
     const [note, setNote] = useCardDraft(draft('note'), '');
     const [isCancelling, setIsCancelling] = useState(false);
-    const [sendError, setSendError] = useState<string | null>(null);
+    const [failure, setFailure] = useState<{ action: 'send' | 'cancel'; message: string } | null>(null);
     const errors = form.errors as Record<string, string | undefined>;
     const [chosenStep, setChosenStep] = useCardDraft(draft('step'), 0);
     const step = visibleStep(chosenStep, questions.length);
@@ -66,13 +66,12 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     const updateAnswer = (question: QuestionData, answer: QuestionAnswer) => setAnswers({ ...answers, [question.id]: answer });
 
     // Returns nothing, so the global handlers still run: they reload an ended session and tell the phone app that the send failed.
-    const onUnreachable = (message: string) => () => setSendError(message);
-    const visit = {
+    const visitFor = (action: 'send' | 'cancel') => ({
         preserveScroll: true,
-        onStart: () => setSendError(null),
-        onHttpException: onUnreachable('Your answers could not be sent. They are kept here. Try again.'),
-        onNetworkError: onUnreachable('You are offline. Your answers are kept here. Try again when the connection is back.'),
-    };
+        onStart: () => setFailure(null),
+        onHttpException: () => setFailure({ action, message: action === 'send' ? 'Your answers could not be sent. They are kept here. Try again.' : 'The questions could not be cancelled. Try again.' }),
+        onNetworkError: () => setFailure({ action, message: `You are offline. Your answers are kept here. ${action === 'send' ? 'Try again' : 'Cancel again'} when the connection is back.` }),
+    });
 
     const submit = () => {
         form.transform(() => ({
@@ -83,17 +82,17 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
             ),
             note,
         }));
-        form.post(storeThreadAnswers.url(threadId), visit);
+        form.post(storeThreadAnswers.url(threadId), visitFor('send'));
     };
 
     const cancel = () => {
         setIsCancelling(true);
         form.transform(() => ({ cancel: true }));
-        form.post(storeThreadAnswers.url(threadId), { ...visit, onFinish: () => setIsCancelling(false) });
+        form.post(storeThreadAnswers.url(threadId), { ...visitFor('cancel'), onFinish: () => setIsCancelling(false) });
     };
 
     const title = `${who} needs your answer`;
-    const errorText = errors.answers ?? sendError;
+    const errorText = errors.answers ?? failure?.message;
 
     if (isFolded) {
         return (
@@ -214,7 +213,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                     ) : (
                         // Send takes the place of Next, so the second click of a double click on Next must not send.
                         <Button variant="primary" onClick={(event) => event.detail < 2 && submit()} pending={form.processing && !isCancelling} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
-                            {sendError === null ? 'Send answers' : 'Try again'}
+                            {failure?.action === 'send' ? 'Try again' : 'Send answers'}
                         </Button>
                     )}
                 </div>

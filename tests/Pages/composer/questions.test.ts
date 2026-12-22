@@ -222,6 +222,19 @@ test.describe("Claude's live question", () => {
         await expect(form(page)).toHaveCount(0);
     });
 
+    test('says that the cancel failed, and keeps Send for the answers', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', keepWidthQuestion);
+        yak.answer('POST', answers, { status: 500, body: 'no' });
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+
+        await page.getByTestId('questions-cancel').click();
+
+        await expect(page.getByTestId('questions-error')).toHaveText('The questions could not be cancelled. Try again.');
+        await expect(page.getByTestId('questions-submit')).toHaveText('Send answers');
+        await page.getByTestId('questions-cancel').click();
+        expect((await yak.waitForSent('POST', answers, 2)).body).toEqual({ cancel: true });
+    });
+
     test('shows the cancel in the conversation, with the questions as not answered', async ({ yak, page }) => {
         await yak.open('thread/questions/cancelled');
 
