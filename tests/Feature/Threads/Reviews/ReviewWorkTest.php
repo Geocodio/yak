@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Resources\ReviewStatusData;
 use App\Models\PrTeammateReview;
 use App\Models\ThreadRepository;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewWork;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -29,4 +31,13 @@ it('asks nothing more about a pull request that a teammate only commented on', f
     PrTeammateReview::factory()->create(['pr_url' => $this->url, 'repo' => 'acme/app', 'pr_number' => 214, 'state' => 'commented', 'author_login' => 'priya']);
 
     expect(reviewWorkOf($this->row))->toBe([[], $queries]);
+});
+
+it('waits for a deep review on hold, also on an older pull request that Yak did not open', function (): void {
+    $this->review->update(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Team', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]);
+    $this->row->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null, 'review_rounds' => null, 'review_acted_at' => null])->save();
+
+    expect(ReviewLoop::isHeldBacklog($this->row->fresh()))->toBeTrue()
+        ->and(ReviewStatusData::for($this->row->fresh())['key'])->toBe('deep_waiting')
+        ->and(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
 });

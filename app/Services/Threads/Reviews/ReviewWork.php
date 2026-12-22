@@ -105,12 +105,9 @@ final class ReviewWork
      */
     private static function hasWorkLeft(ThreadRepository $row, array $review): bool
     {
-        if (ReviewLoop::isHeldBacklog($row)) {
-            return $review['findings']['open'] > 0;
-        }
-
         return $row->review_fix_run_id !== null
-            || $review['isBehindHead']
+            // Nobody reviews the new commits of a backlog pull request by themselves.
+            || ($review['isBehindHead'] && ! ReviewLoop::isHeldBacklog($row))
             || $review['findings']['open'] > 0
             || in_array($review['state'], ['queued', 'reviewing', 'deep_running', 'deep_held'], true)
             || array_any($review['teammates'], fn (array $teammate): bool => $teammate['openThreads'] > 0 || $teammate['state'] === 'changes_requested');
