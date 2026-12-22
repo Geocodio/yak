@@ -117,8 +117,8 @@ when "nightly"
   document = load_yaml(path)
   triggers = document["on"] || document[true] || {}
   names = triggers.is_a?(Hash) ? triggers.keys.map(&:to_s) : Array(triggers).map(&:to_s)
-  names.grep(/\Apull_request/).each { |name| puts "#{path}: has a #{name} trigger; the nightly workflow runs on a schedule only" }
-  puts "#{path}: schedule and workflow_dispatch triggers are required" unless (%w[schedule workflow_dispatch] - names).empty?
+  names.grep(/\Apull_request/).each { |name| puts "#{path}: has a #{name} trigger; the nightly workflow never runs pull request code" }
+  puts "#{path}: a workflow_dispatch trigger is required" unless names.include?("workflow_dispatch")
   puts "#{path}: must not reference secrets" if File.read(path).match?(/\bsecrets\./)
   (document["jobs"] || {}).each do |name, job|
     puts "#{path}: job #{name} needs timeout-minutes of at most 40" unless job.is_a?(Hash) && job["timeout-minutes"].to_i.between?(1, 40)

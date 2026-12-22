@@ -1,6 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
 import { Menu, cn } from '@geocodio/console-ui';
-import { Check, ChevronDown, Loader2, Plus, Search, TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Plus, Search, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
@@ -232,7 +232,7 @@ const ROLE_CHOICES: Record<StartRepositoryRole, string> = { changes: 'Changes, w
 
 /**
  * The repositories of a new thread: the primary chip (no role menu), one chip
- * per extra repository with a Changes or Context menu, and "Add repo", which
+ * per extra repository with a Changes or Context menu and a remove button, and "Add repo", which
  * checks that Yak can reach the repository before the chip appears.
  */
 export function RepositoryPicker({
@@ -289,6 +289,7 @@ export function RepositoryPicker({
         }
     };
 
+    const remove = (repo: string) => onChange(extras.filter((extra) => extra.repo !== repo));
     const setRole = (repo: string, role: StartRepositoryRole) => onChange(extras.map((extra) => (extra.repo === repo ? { ...extra, role } : extra)));
 
     return (
@@ -343,6 +344,16 @@ export function RepositoryPicker({
                                     }))}
                                 />
                             )}
+                            <button
+                                type="button"
+                                aria-label={`Remove ${extra.repo}`}
+                                disabled={disabled || checking !== null}
+                                onClick={() => remove(extra.repo)}
+                                className="-ml-[3px] flex shrink-0 rounded-[5px] p-[3px] text-muted hover:bg-panel-2 hover:text-body disabled:cursor-not-allowed disabled:opacity-60"
+                                data-testid="repo-remove"
+                            >
+                                <X size={12} aria-hidden="true" />
+                            </button>
                         </span>
                     );
                 })}
@@ -376,7 +387,7 @@ export function RepositoryPicker({
                         <strong className="font-semibold">Yak cannot reach {blockedRepo.repo}.</strong> {blockedRepo.blocked}{' '}
                         <span data-testid="start-thread-blocked">Remove {blockedRepo.repo} or fix its access to start.</span>
                         <span className="mt-0.5 flex gap-3">
-                            <button type="button" className="font-medium underline underline-offset-2" onClick={() => onChange(extras.filter((extra) => extra.repo !== blockedRepo.repo))} data-testid="repo-remove-blocked">
+                            <button type="button" className="font-medium underline underline-offset-2" onClick={() => remove(blockedRepo.repo)} data-testid="repo-remove-blocked">
                                 Remove it
                             </button>
                             <a href={docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">
