@@ -282,6 +282,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "canClaim": true,
             "hasRepository": true
         },
         "canDrive": true,

@@ -164,6 +164,15 @@ test('a second claim changes nothing and says who was faster', function () {
     expect($thread->refresh()->owner_user_id)->toBe($this->priya->id);
 });
 
+test('a thread that a teammate started is theirs, also while no owner is stored', function () {
+    $thread = alertThread(thread: ['source' => ThreadSource::Linear, 'created_by_user_id' => $this->priya->id]);
+
+    $this->actingAs($this->jane)->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('thread.canClaim'));
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertSessionHas('error');
+
+    expect($thread->refresh()->owner_user_id)->toBeNull();
+});
+
 test('a private thread of somebody else cannot be claimed', function () {
     $thread = Thread::factory()->private($this->priya)->create();
 
@@ -176,10 +185,10 @@ test('the thread page names the owner of a thread that Yak started', function ()
     $thread = alertThread();
 
     $this->actingAs($this->jane)->get(route('threads.show', $thread))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canShare', true)->where('thread.isOwner', false)->missing('thread.ownerName'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canClaim', true)->missing('thread.ownerName'));
 
     $thread->update(['owner_user_id' => $this->priya->id]);
 
     $this->actingAs($this->jane)->get(route('threads.show', $thread))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canShare', false)->where('thread.ownerName', 'Priya Shah'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->missing('thread.canClaim')->where('thread.ownerName', 'Priya Shah'));
 });

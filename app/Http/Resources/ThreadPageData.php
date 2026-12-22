@@ -52,6 +52,7 @@ final class ThreadPageData
      *         pullRequestCount: int,
      *         isOwner: bool,
      *         canShare: bool,
+     *         canClaim?: true,
      *         ownerName?: string,
      *         isStarred: bool,
      *         sharedWithCount: int,
@@ -126,6 +127,10 @@ final class ThreadPageData
         // Only for a thread that Yak started: any other names its starter, who owns it.
         if ($thread->created_by_user_id === null && $owner !== null) {
             $page['thread']['ownerName'] = $owner->name;
+        }
+
+        if ($access->canClaim($viewer, $thread)) {
+            $page['thread']['canClaim'] = true;
         }
 
         if ($thread->hasPublicRepoLimits()) {

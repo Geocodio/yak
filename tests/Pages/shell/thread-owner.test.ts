@@ -72,9 +72,9 @@ test('the filter menu offers the threads without an owner under their own headin
 test('the header of a thread without an owner offers to claim it, and then names the owner', async ({ yak, page }) => {
     // A narrow header leaves the badge out: the Claim button says enough.
     await page.setViewportSize({ width: 1720, height: 900 });
-    await yak.open('thread/working', (props) => Object.assign(props.thread, { canShare: true, isOwner: false }));
+    await yak.open('thread/working', (props) => Object.assign(props.thread, { canClaim: true }));
     yak.answer('POST', `/threads/${yak.props.thread.id}/claim`, () => {
-        Object.assign(yak.props.thread, { isOwner: true, ownerName: 'Jane Cooper' });
+        Object.assign(yak.props.thread, { canClaim: undefined, ownerName: 'Jane Cooper' });
     });
 
     await expect(page.getByTestId('thread-no-owner')).toHaveText('No owner');

@@ -93,18 +93,18 @@ class ThreadSharing
     /**
      * Makes the person the owner of a thread that nobody owns yet, without a message to Yak.
      *
-     * @return int|null who owns the thread now: the person, or a teammate who was faster
+     * @return int|null who has the thread now: the person, a teammate who was faster, or the person who started it
      */
     public function claim(Thread $thread, User $actor): ?int
     {
         return DB::transaction(function () use ($thread, $actor): ?int {
             $root = $this->lockedRoot($thread);
 
-            if (app(ThreadAccess::class)->canShare($actor, $root) && $root->owner_user_id === null) {
+            if (app(ThreadAccess::class)->canClaim($actor, $root)) {
                 $root->update(['owner_user_id' => $actor->id]);
             }
 
-            return $root->owner_user_id;
+            return $root->owner_user_id ?? $root->created_by_user_id;
         });
     }
 

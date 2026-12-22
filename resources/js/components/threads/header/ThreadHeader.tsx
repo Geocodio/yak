@@ -13,7 +13,6 @@ import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
-import { isWithoutOwner } from '@/threads/owner';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
@@ -139,7 +138,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isDesktop = useMediaQuery('(min-width: 1024px)');
     const isOpen = thread.status === 'open';
     const claim = useClaimThread(thread.id);
-    const canClaim = isWithoutOwner(thread) && isOpen && thread.parentThreadId === null;
+    const canClaim = thread.canClaim === true && isOpen && thread.parentThreadId === null;
     const canStar = thread.parentThreadId === null;
     // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
     const canOpenPullRequest = canDrive && isOpen && pullRequest === null && diffTotals !== null && composer.state !== 'disabled_computer' && (!publishWarning || thread.isOwner);
