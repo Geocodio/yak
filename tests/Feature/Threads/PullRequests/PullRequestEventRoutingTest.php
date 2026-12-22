@@ -138,7 +138,7 @@ it('records a green primary result on the repo row once no run waits on it', fun
 function workflowRunsOfSuites(array|Throwable $runs): void
 {
     $call = test()->partialMock(AppService::class)->shouldReceive('latestCommitWorkflowRunsForBranch');
-    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'abc', 'conclusion' => null, ...$run], $runs));
+    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'workflow_id' => $run['check_suite_id'], 'head_sha' => 'abc', 'conclusion' => null, ...$run], $runs));
 }
 
 it('waits for the other workflows of a commit before it counts as passed', function (string $before, string $after) {
@@ -185,7 +185,7 @@ it('looks again at the passes of two workflows that ended together', function (s
 
     expect(runWebhookJobs($secondLooks))->toBe([]);
     Queue::assertPushed(ProcessCIResultJob::class, $passes ? 1 : 0);
-})->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false]]);
+})->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false], 'somebody cancelled the other' => ['cancelled', false]]);
 
 it('asks again later when GitHub does not say, and starts no second fix of a failure', function (?string $before, bool $passes) {
     $this->web->forceFill(['last_pushed_sha' => 'abc', 'last_commit_sha' => 'abc', 'ci_status' => $before, 'ci_retry_count' => 1])->save();
@@ -280,13 +280,25 @@ it('counts a last workflow that was skipped or neutral as passed', function (str
     expect($this->web->refresh()->ci_status)->toBe('passing');
 })->with(['skipped', 'neutral']);
 
-it('keeps the failure of another workflow when the last one was skipped', function () {
+it('keeps the failure of another workflow when the last one was skipped', function (string $conclusion) {
     $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'failing'])->save();
-    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => 'failure']]);
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => $conclusion]]);
 
     sendGitHub('check_suite', checkSuite('acme/web', 'skipped'))->assertOk()->assertWebhookJson(['skipped' => 'another workflow of the commit failed']);
 
     expect($this->web->refresh()->ci_status)->toBe('failing');
+})->with(['failure', 'cancelled', 'action_required']);
+
+it('takes the newer run of a workflow that cancelled its older one', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc'])->save();
+    workflowRunsOfSuites([
+        ['id' => 11, 'workflow_id' => 5, 'check_suite_id' => 72, 'status' => 'completed', 'conclusion' => 'cancelled'],
+        ['id' => 12, 'workflow_id' => 5, 'check_suite_id' => 73, 'status' => 'completed', 'conclusion' => 'success'],
+    ]);
+
+    sendGitHub('check_suite', checkSuite('acme/web', 'skipped'))->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    expect($this->web->refresh()->ci_status)->toBe('passing');
 });
 
 it('acts on a failed workflow while the others still run', function () {

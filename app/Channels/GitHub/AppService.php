@@ -973,7 +973,7 @@ class AppService
      * commit has other runs, so theirs is the answer; alone it stays, because then nothing else checked the commit.
      *
      * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user or run in a short job
-     * @return list<array{id: int, check_suite_id: int, head_sha: string, status: ?string, conclusion: ?string, run_started_at: ?string}>
+     * @return list<array{id: int, check_suite_id: int, workflow_id: int, head_sha: string, status: ?string, conclusion: ?string, run_started_at: ?string}>
      */
     public function latestCommitWorkflowRunsForBranch(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): array
     {
@@ -983,7 +983,7 @@ class AppService
             return [];
         }
 
-        /** @var array<int, array{id?: int, check_suite_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
+        /** @var array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
         $runs = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
@@ -1006,6 +1006,7 @@ class AppService
             fn (array $run): array => [
                 'id' => (int) ($run['id'] ?? 0),
                 'check_suite_id' => (int) ($run['check_suite_id'] ?? 0),
+                'workflow_id' => (int) ($run['workflow_id'] ?? 0),
                 'head_sha' => $headSha,
                 'status' => $run['status'] ?? null,
                 'conclusion' => $run['conclusion'] ?? null,

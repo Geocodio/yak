@@ -71,12 +71,15 @@ class CommitChecks
             return 'unknown';
         }
 
-        $others = array_filter($runs, fn (array $run): bool => $run['head_sha'] === $commitSha && $run['check_suite_id'] !== $checkSuiteId);
+        $commitRuns = array_filter($runs, fn (array $run): bool => $run['head_sha'] === $commitSha);
+        $others = array_filter($commitRuns, fn (array $run): bool => $run['check_suite_id'] !== $checkSuiteId);
+        // A newer run of the same workflow can cancel the older one, and then the newer one gives the answer.
+        $isReplaced = fn (array $run): bool => $run['conclusion'] === 'cancelled'
+            && array_any($commitRuns, fn (array $newer): bool => $newer['workflow_id'] === $run['workflow_id'] && $newer['id'] > $run['id']);
 
         return match (true) {
             array_any($others, AppService::isUnfinishedWorkflowRun(...)) => 'running',
-            // A newer run of the same workflow cancels the older one, so a cancelled run is no failure.
-            array_any($others, fn (array $run): bool => in_array($run['conclusion'], ['failure', 'timed_out', 'startup_failure'], true)) => 'failed',
+            array_any($others, fn (array $run): bool => ! in_array($run['conclusion'], AppService::PASSING_CONCLUSIONS, true) && ! $isReplaced($run)) => 'failed',
             default => 'passed',
         };
     }
