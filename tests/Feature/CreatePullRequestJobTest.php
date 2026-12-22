@@ -4,6 +4,7 @@ use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\GitHub\YakPullRequests;
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\TaskRunKind;
 use App\Enums\TurnState;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\CreatePullRequestJob;
@@ -886,6 +887,18 @@ test('PR text leaves out what a follow-up wrote for the pull request that was me
     'no report since' => [null, 'Renamed the button.'],
     'a report since' => ["## Summary\n\nThe work after the merge.", 'The work after the merge.'],
 ]);
+
+test('PR text leaves out a turn that worked on the pull request of another repository', function () {
+    fakePrOpening();
+    $task = taskAfterTurns("## Summary\n\nAdded a tooltip.", "## Summary\n\nFixed the checks of the other repository.", 'Yes, I built it.');
+    TaskRun::query()->where('thread_id', $task->thread_id)->orderBy('id')->skip(1)->first()->update(['kind' => TaskRunKind::RepositoryEvent]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], 'Added a tooltip.')
+        && ! str_contains($request['body'], 'other repository'));
+});
 
 test('PR body omits the Files changed section and Yak warning footer', function () {
     Http::fake([

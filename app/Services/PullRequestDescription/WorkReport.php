@@ -3,6 +3,7 @@
 namespace App\Services\PullRequestDescription;
 
 use App\Enums\RepositoryRole;
+use App\Enums\TaskRunKind;
 use App\Enums\TurnState;
 use App\Models\Scopes\VisibleTaskRunScope;
 use App\Models\TaskRun;
@@ -37,6 +38,8 @@ final class WorkReport
         $runs = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)
             ->where('thread_id', $task->thread_id)
             ->where('turn_state', TurnState::Completed)
+            // Such a turn works on the pull request of another repository of the thread.
+            ->where('kind', '!=', TaskRunKind::RepositoryEvent)
             ->whereNotNull('last_result_event')
             ->when($lastPullRequestAt !== null, fn ($query) => $query->where('finished_at', '>', $lastPullRequestAt))
             ->lazyByIdDesc(20);
