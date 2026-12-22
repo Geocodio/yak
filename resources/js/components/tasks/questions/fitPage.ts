@@ -14,28 +14,38 @@ export function fitPage(box: { width: number; height: number }, contentHeight: n
     return { width, height: Math.ceil(box.height / scale), scale };
 }
 
-/** What the reports of a framed page say about its height. `cutOff` and `frame` belong to the last height that was taken over; `rest` is the part that a taller frame does not show either. */
-export type PageMeasure = { height: number | null; cutOff: number; frame: number; rest: number };
+/**
+ * What the reports of a framed page say about its height. `cutOff` and `frame` belong to the last height that was taken
+ * over; `rest` is the part that a taller frame does not show either. `fallback` is the height to go back to while a
+ * taller frame is tried for a page that may follow its window.
+ */
+export type PageMeasure = { height: number | null; cutOff: number; frame: number; rest: number; fallback: number | null };
 
-export const UNMEASURED: PageMeasure = { height: null, cutOff: 0, frame: 0, rest: 0 };
+export const UNMEASURED: PageMeasure = { height: null, cutOff: 0, frame: 0, rest: 0, fallback: null };
 
 /**
  * The next measure after a report of `pageHeight`, of which `cutOff` does not fit the frame. A page as tall as its window
- * (`min-height: 100vh` plus a margin) grows along with the frame: when a taller frame cuts off as much as before, that
- * part is left alone, or the page would shrink further with every report.
+ * (`min-height: 100vh` plus a margin) grows along with the frame, and would shrink further with every report. A taller
+ * frame that cuts off as much as before can also mean that content arrived meanwhile, so the frame grows once more; when
+ * that does not help either, the page follows its window and that part is left alone.
  */
 export function measurePage(measure: PageMeasure, { pageHeight, cutOff }: { pageHeight: number; cutOff: number }): PageMeasure {
     const frame = pageHeight - cutOff;
 
     if (cutOff <= measure.rest) {
-        return measure.cutOff === 0 ? measure : { ...measure, cutOff: 0 };
+        return measure.cutOff === 0 ? measure : { ...measure, cutOff: 0, fallback: null };
     }
 
-    if (measure.cutOff > 0 && frame > measure.frame && cutOff >= measure.cutOff) {
-        return { ...measure, cutOff: 0, rest: cutOff };
+    const isNoBetter = measure.cutOff > 0 && frame > measure.frame && cutOff >= measure.cutOff;
+
+    if (isNoBetter && measure.fallback !== null) {
+        return { ...measure, height: measure.fallback, cutOff: 0, rest: cutOff, fallback: null };
     }
 
-    return { ...measure, height: pageHeight, cutOff, frame };
+    // Another report about the same frame says nothing about whether a taller one helps.
+    const fallback = frame === measure.frame ? measure.fallback : isNoBetter ? measure.height : null;
+
+    return { ...measure, height: pageHeight, cutOff, frame, fallback };
 }
 
 /** What still holds once the box has another size: the height of a page that fitted. One that follows its window, or is not settled yet, is measured again. */

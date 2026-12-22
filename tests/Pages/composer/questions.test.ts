@@ -337,10 +337,10 @@ test.describe('what Claude attaches to a question', () => {
         });
     }
 
-    /** Opens a question whose picture is this shared page, and gives the scale that it is drawn at. */
-    const openWithPage = async (yak: Yak, page: import('playwright/test').Page, body: string) => {
+    /** Opens a question whose picture is this shared page, and gives the height of the window that it is drawn in. `before` runs before the notes script. */
+    const openWithPage = async (yak: Yak, page: import('playwright/test').Page, body: string, before = '') => {
         await page.setViewportSize({ width: 1440, height: 900 });
-        yak.answer('GET', '/files/page/raw', { body: `<!doctype html><script>${readFileSync('public/yak-notes.js', 'utf8')}</script>${body}`, contentType: 'text/html' });
+        yak.answer('GET', '/files/page/raw', { body: `<!doctype html>${before}<script>${readFileSync('public/yak-notes.js', 'utf8')}</script>${body}`, contentType: 'text/html' });
         await yak.open('thread/questions/attachments', (props) => {
             props.question!.questions[0].context = [{ id: 'page', name: 'flow.html', alt: 'Proposed flow', kind: 'report', url: '/files/page', rawUrl: '/files/page/raw' }];
         });
@@ -378,6 +378,22 @@ test.describe('what Claude attaches to a question', () => {
         await openWithPage(yak, page, `<body style="margin:0"><div id="late"></div><script>
             addEventListener('load', () => setTimeout(() => { late.innerHTML = '<div style="height:1100px">Flow</div><p id="end">End</p>'; }, 400));
         </script>`);
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows all of a shared page that draws more while its frame grows', async ({ yak, page }) => {
+        // This script stands before the one that reports the height, so the chart is there when the taller frame is reported.
+        await openWithPage(yak, page, '<body style="margin:0"><div id="flow">Flow</div><div id="late"></div>', `<script>
+            addEventListener('message', (event) => { if (event.data === 'draw') { flow.style.height = '900px'; } });
+            addEventListener('resize', () => { if (flow.style.height !== '') { late.innerHTML = '<div style="height:350px">Chart</div><p id="end">End</p>'; } });
+        </script>`);
+        // The page draws once the card stands still, so no other resize measures it again.
+        await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'false');
+        const card = context(page).getByTestId('question-picture');
+        let width = -1;
+        await expect.poll(async () => width === (width = (await card.boundingBox())!.width), { intervals: [150] }).toBe(true);
+        await card.locator('iframe').evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.postMessage('draw', '*'));
 
         await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
     });

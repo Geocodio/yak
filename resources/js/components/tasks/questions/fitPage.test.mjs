@@ -42,6 +42,25 @@ test('takes content that arrives later, also in a page as tall as its window', (
     assert.equal(settle((frame) => Math.max(900, frame) + 32, 632, settle((frame) => frame + 32, 600)).height, 932);
 });
 
+test('does not mistake content that arrives while the frame grows for a page that follows its window', () => {
+    const first = measurePage(UNMEASURED, { pageHeight: 900, cutOff: 300 });
+    const late = measurePage(first, { pageHeight: 1250, cutOff: 350 });
+
+    assert.equal(late.height, 1250);
+    assert.deepEqual(measurePage(late, { pageHeight: 1250, cutOff: 0 }), { height: 1250, cutOff: 0, frame: 900, rest: 0, fallback: null });
+});
+
+test('goes back to the first height when a second taller frame does not help either, also after a repeated report', () => {
+    const first = measurePage(UNMEASURED, { pageHeight: 632, cutOff: 32 });
+    const tried = measurePage(first, { pageHeight: 664, cutOff: 32 });
+    const repeated = measurePage(tried, { pageHeight: 664, cutOff: 32 });
+    const settled = measurePage(repeated, { pageHeight: 696, cutOff: 32 });
+
+    assert.equal(repeated.height, 664);
+    assert.deepEqual([settled.height, settled.rest], [632, 32]);
+    assert.equal(measurePage(settled, { pageHeight: 664, cutOff: 32 }), settled);
+});
+
 test('measures a page that follows its window again in a new box, and keeps the height of one that fitted', () => {
     assert.equal(measureInNewBox(settle((frame) => frame + 32, 600)).height, null);
     assert.equal(measureInNewBox(measurePage(UNMEASURED, { pageHeight: 1100, cutOff: 500 })).height, null);
