@@ -7,7 +7,6 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
-use App\Enums\ThreadStatus;
 use App\Jobs\RunYakJob;
 use App\Models\CiFailureClaim;
 use App\Models\ClaudeAccount;
@@ -634,7 +633,7 @@ test('a commit where Yak found nothing to do is not worked on again, a newer one
     $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
     $task = YakTask::where('repo', 'settled-repo')->sole();
     YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
-    $task->thread->update(['status' => ThreadStatus::Closed, 'close_reason' => 'nothing_to_do']);
+    FlakyTestClaim::where('yak_task_id', $task->id)->update(['settled_at' => now()]);
 
     $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
     expect(YakTask::where('repo', 'settled-repo')->count())->toBe(1);

@@ -8,7 +8,6 @@ use App\Channels\GitHub\ActionsBuildScanner as GitHubActionsBuildScanner;
 use App\DataTransferObjects\CIBuildFailure;
 use App\DataTransferObjects\ExistingFixPrMatch;
 use App\DataTransferObjects\PullRequestCandidate;
-use App\Enums\ThreadCloseReason;
 use App\Models\CiFailureClaim;
 use App\Models\FlakyTestClaim;
 use App\Models\Repository;
@@ -123,15 +122,14 @@ class FlakyTestStep implements CodeStep
     /**
      * The group without the tests that Yak already looked at for this commit and found nothing to do. The scan window still
      * holds their failures, so the same work would start again with every scan. Another test that fails at the commit, or
-     * the same one at a newer commit, is new work.
+     * the same one at a newer commit, is new work. A person who opens the thread again changes nothing here.
      */
     private function withoutSettled(FlakyCommitGroup $group): FlakyCommitGroup
     {
         $settled = FlakyTestClaim::query()
             ->where('repo', $group->repository->slug)
-            ->whereHas('task', fn (Builder $task) => $task
-                ->where('external_id', $group->key())
-                ->whereHas('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->where('close_reason', ThreadCloseReason::NothingToDo)))
+            ->whereNotNull('settled_at')
+            ->whereHas('task', fn (Builder $task) => $task->where('external_id', $group->key()))
             ->pluck('id', 'test_class')
             ->all();
 

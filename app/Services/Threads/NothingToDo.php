@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadCloseReason;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadDiffData;
+use App\Models\FlakyTestClaim;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -37,6 +38,7 @@ class NothingToDo
         if ($this->isVerdict($task, $run)
             && $this->hasEmptyDiffOf($thread, $run)
             && $this->familyWork->reasonToStayOpen($thread) === null) {
+            FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
             $this->closer->close($thread, ThreadCloseReason::NothingToDo->value);
         }
     }

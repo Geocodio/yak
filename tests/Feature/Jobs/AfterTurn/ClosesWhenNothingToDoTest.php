@@ -5,12 +5,14 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Models\FlakyTestClaim;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadReopener;
 use App\Support\ReplyTrailers;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
@@ -60,6 +62,20 @@ it('closes the thread of a job that found nothing to do', function (string $sour
     'CI failure, separate causes' => ['ci-failure', "Each branch has its own cause.\n\nCI-FAILURE-OUTCOME: not_shared"],
     'CI failure, covered by a pull request' => ['ci-failure', "Another pull request fixes it.\n\nCI-FAILURE-OUTCOME: covered_by_pr #12"],
 ]);
+
+it('settles the tests of a job that found nothing to do, also after a person opens its thread again', function () {
+    [$task, $run, $thread] = endedTurn(resultEvent(NOTHING_TO_DO), ['source' => 'flaky-test', 'started_by_user_id' => null]);
+    $thread->update(['owner_user_id' => null, 'created_by_user_id' => null]);
+    $claim = FlakyTestClaim::factory()->create(['yak_task_id' => $task->id]);
+    $other = FlakyTestClaim::factory()->create();
+
+    runFinisher($run);
+    app(ThreadReopener::class)->reopen($thread->refresh());
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and($claim->refresh()->settled_at)->not->toBeNull()
+        ->and($other->refresh()->settled_at)->toBeNull();
+});
 
 it('keeps the thread open for a person without that verdict', function (string $source, string $reply) {
     expect(endJobWithoutChanges($reply, $source)->status)->toBe(ThreadStatus::Open);
