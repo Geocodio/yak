@@ -8,7 +8,7 @@
     "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fb2c3d4e5",
     "expectations": [
         "example/api opens first",
-        "example/docs gets none, it is context"
+        "example/docs is read only"
     ],
     "hasGitHubToken": false,
     "mergeAllRun": null,

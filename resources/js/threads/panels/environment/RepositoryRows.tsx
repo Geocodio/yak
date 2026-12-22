@@ -4,7 +4,7 @@ import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import { clockTime } from '@/lib/format';
 import type { ThreadEnvironmentRepository } from '@/types/thread-changes';
 
-const ROLE_LABEL: Record<ThreadEnvironmentRepository['role'], string> = { primary: 'Primary', changes: 'Changes', context: 'Context' };
+const ROLE_LABEL: Record<ThreadEnvironmentRepository['role'], string> = { primary: 'Primary', changes: 'Changes', context: 'Read only' };
 
 const STATUS_DOT: Record<ThreadEnvironmentRepository['setupStatus'], string> = {
     pending: 'bg-idle',
@@ -22,9 +22,9 @@ const STATUS_LABEL: Record<ThreadEnvironmentRepository['setupStatus'], string> =
     failed: 'Setup failed',
 };
 
-function roleSentence(repository: ThreadEnvironmentRepository): string {
+function roleSentence(repository: ThreadEnvironmentRepository): string | null {
     if (repository.role === 'context') {
-        return 'Read only. No pull request, discarded with the sandbox.';
+        return null;
     }
     if (repository.role === 'primary') {
         return "The sandbox started from this repo's template.";
@@ -67,9 +67,9 @@ export function RepositoryRows({ threadId, repositories, canDrive, onChanged, on
                             {STATUS_LABEL[repository.setupStatus]}
                         </p>
                     )}
-                    <p className="mt-0.5 text-[12px] text-muted">{roleSentence(repository)}</p>
+                    {roleSentence(repository) && <p className="mt-0.5 text-[12px] text-muted">{roleSentence(repository)}</p>}
                     {addedByLine(repository) && <p className="mt-0.5 text-[12px] text-muted">{addedByLine(repository)}</p>}
-                    {!repository.isDatasetAttached && repository.role !== 'primary' && <p className="mt-0.5 text-[12px] text-muted">dataset not attached</p>}
+                    {!repository.isDatasetAttached && repository.role === 'changes' && <p className="mt-0.5 text-[12px] text-muted">dataset not attached</p>}
 
                     {repository.setupStatus === 'failed' && (
                         <div className="mt-2" data-testid="environment-repository-error">
