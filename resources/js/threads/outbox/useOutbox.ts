@@ -1,5 +1,5 @@
 import { toast } from '@geocodio/console-ui';
-import { router } from '@inertiajs/react';
+import { progress, router } from '@inertiajs/react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { home, logout } from '@/routes';
@@ -9,7 +9,7 @@ import type { SharedProps } from '@/types/shared';
 import { createOutbox, needsPerson, SESSION_ENDED, type PostOutcome, type UnsentMessage } from './outbox';
 import { openOutboxStore, type OutboxStore } from './outboxStore';
 
-/** A stalled link holds a request open without failing it; past this the send counts as unreachable and is repeated. */
+/** A stalled link holds a request open without failing it; past this the send counts as unreachable and is repeated, and a log out has failed. */
 const SEND_TIMEOUT_MS = 30000;
 
 async function post(threadId: string, message: UnsentMessage, signal: AbortSignal): Promise<PostOutcome> {
@@ -147,14 +147,17 @@ async function forgetAll(): Promise<void> {
 
 /** Logs the person out, and then makes every page of this browser forget their unsent messages. A log out that fails changes nothing. */
 export async function logOut(): Promise<void> {
+    progress.start();
     const response = await fetch(logout.url(), {
         method: 'POST',
         headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     }).catch(() => null);
 
     // A 401 says that the session had already ended.
     if (response === null || !(response.ok || response.status === 401)) {
+        progress.finish();
         toast.error('Could not log you out. Check your connection and try again.');
 
         return;

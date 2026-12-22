@@ -123,6 +123,28 @@ test('a log out that does not reach the server keeps the messages, and the page 
     await expect.poll(() => keptIn(page)).toEqual(['Hello', 'Another one']);
 });
 
+test('a log out that gets no answer shows its progress, and says after a while that it failed', async ({ yak, page }) => {
+    // The clock of the test moves timers only, so the time limit of a request runs on one here.
+    await page.addInitScript(() => {
+        AbortSignal.timeout = (milliseconds) => {
+            const controller = new AbortController();
+            setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), milliseconds);
+
+            return controller.signal;
+        };
+    });
+    await yak.open('thread/composer/waiting');
+    yak.answer('POST', '/logout', noAnswer);
+    await page.getByTestId('rail-user').click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+    await expect(page.locator('#nprogress')).toBeAttached();
+
+    await yak.waitForSent('POST', '/logout');
+    await page.clock.fastForward(31_000);
+    await expect(page.getByText('Could not log you out.').first()).toBeVisible();
+    await expect(page.locator('#nprogress')).toHaveCount(0);
+});
+
 test('a second tab leaves a message to the tab that sends it, and takes it once that tab is closed', async ({ yak, page, context, live }) => {
     await yak.open('thread/composer/waiting');
     yak.answer('POST', messages, noAnswer);
