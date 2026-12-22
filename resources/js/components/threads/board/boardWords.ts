@@ -111,15 +111,23 @@ function workLine(row: BoardRow, isOpen: boolean): string {
 const asksYou = (row: Pick<BoardRow, 'stateText'>): boolean => row.stateText === 'Asks you';
 
 /** The checks passed, but Yak still works on the review. */
-const REVIEW_WORDS = ['Fixing review feedback', 'Yak reviewing'];
+const REVIEW_WORDS = ['Fixing review feedback', 'Yak reviewing'] as const;
+
+/** What Yak does on the review of a row whose checks passed; null for every other row, also one whose checks still run. */
+export function reviewWorkOf(row: { state?: BoardRowState; stateText?: string }): (typeof REVIEW_WORDS)[number] | null {
+    return row.state === 'checks' ? (REVIEW_WORDS.find((words) => words === row.stateText) ?? null) : null;
+}
 
 /** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
 export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
     if (row.state === 'waiting' && row.stateText.startsWith('Asks ')) {
         return row.stateText;
     }
-    if (row.state === 'checks' && REVIEW_WORDS.includes(row.stateText)) {
-        return row.stateText;
+
+    const reviewWork = reviewWorkOf(row);
+
+    if (reviewWork !== null) {
+        return reviewWork;
     }
 
     const words: Record<BoardRowState, string> = {

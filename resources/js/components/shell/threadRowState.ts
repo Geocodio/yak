@@ -1,5 +1,5 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
-import type { BoardTone } from '@/components/threads/board/boardWords';
+import { reviewWorkOf, type BoardTone } from '../threads/board/boardWords.ts';
 import type { ThreadListRow } from '@/types/shell';
 
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -34,8 +34,18 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pu
     if (row.pullRequests.length > 1 && pending > 0) {
         return { text: `Checks run on ${plural(pending, 'pull request')}`, tone: 'info' };
     }
-    if (count('checks') > 0) {
-        return { text: `Checks run on ${plural(count('checks'), 'sub-thread')}`, tone: 'info' };
+    const fixing = row.children.filter((child) => reviewWorkOf(child) === 'Fixing review feedback').length;
+    const reviewing = row.children.filter((child) => reviewWorkOf(child) === 'Yak reviewing').length;
+    const checking = count('checks') - fixing - reviewing;
+
+    if (checking > 0) {
+        return { text: `Checks run on ${plural(checking, 'sub-thread')}`, tone: 'info' };
+    }
+    if (fixing > 0) {
+        return { text: `Fixing feedback on ${plural(fixing, 'sub-thread')}`, tone: 'info' };
+    }
+    if (reviewing > 0) {
+        return { text: `Reviewing ${plural(reviewing, 'sub-thread')}`, tone: 'info' };
     }
     if (count('waiting') > 0) {
         return { text: `${plural(count('waiting'), 'sub-thread')} waiting`, tone: 'idle' };

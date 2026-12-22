@@ -19,6 +19,16 @@ test('the main row says what its family does now', () => {
     assert.equal(sentence({ pullRequests: [pullRequest()] }), null);
 });
 
+test('a sub-thread whose checks passed does not read as checks that run while Yak works on its review', () => {
+    const fixing = { state: 'checks', stateText: 'Fixing review feedback' };
+    const reviewed = { state: 'checks', stateText: 'Yak reviewing' };
+    const checking = { state: 'checks', stateText: 'Checks are running' };
+
+    assert.equal(sentence({ children: [fixing, reviewed, { state: 'ready' }] }), 'Fixing feedback on 1 sub-thread');
+    assert.equal(sentence({ children: [reviewed, reviewed] }), 'Reviewing 2 sub-threads');
+    assert.equal(sentence({ children: [fixing, checking] }), 'Checks run on 1 sub-thread');
+});
+
 test('a failure comes before what is ready, and only a pull request whose checks passed is to review', () => {
     const pullRequests = [pullRequest(), pullRequest('open', 'failing'), pullRequest('open', 'pending'), pullRequest('merged')];
 
