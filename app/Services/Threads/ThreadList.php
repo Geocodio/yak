@@ -276,6 +276,7 @@ class ThreadList
     /**
      * The rows of the threads that nobody owns and that wait for a person: they ask something, failed, have a pull
      * request to review or are finished. All but the ones that ask something leave once they are quiet.
+     * Failures of one title keep a row each, as a claim is for one thread.
      *
      * @param  list<array<string, mixed>>  $rows  one per root
      * @param  Collection<int, Thread>  $roots
@@ -301,7 +302,7 @@ class ThreadList
             }
         }
 
-        return self::withFailuresGrouped($waiting);
+        return $waiting;
     }
 
     /**

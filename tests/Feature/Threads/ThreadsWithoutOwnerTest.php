@@ -83,6 +83,14 @@ test('the group leaves out threads that work, wait for checks, review a pull req
     expect(ThreadList::for($this->jane, withSidebarExtras: true))->not->toHaveKey('needsOwner');
 });
 
+test('failed threads of one title keep a row each, so each can be claimed', function () {
+    $failed = collect(range(1, 3))->map(fn (): Thread => alertThread(TurnState::Failed, ['status' => TaskStatus::Failed], ['title' => 'Nightly import']));
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $failed[0]));
+
+    expect(array_keys(needsOwnerLines($this->jane)))->toEqualCanonicalizing([$failed[1]->public_id, $failed[2]->public_id]);
+});
+
 test('the group leaves out a private thread whose owner has no account any more', function () {
     $thread = alertThread(thread: ['visibility' => ThreadVisibility::Private]);
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->jane->id]);
