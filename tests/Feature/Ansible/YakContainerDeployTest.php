@@ -110,14 +110,22 @@ it('stops the workers a cut-off deploy left beside the current ones before it wa
         ->and($stop)->toBeLessThan($indexOf($all, 'Wait for a free worker address'));
 });
 
-it('sets aside a worker container of the same release that was told to stop, so it is never taken for the new one', function () use ($tasks, $indexOf) {
+it('sets aside a worker container of the same release that no longer takes jobs, so it is never taken for the new one', function (string $state, bool $isSetAside) use ($tasks, $indexOf) {
     $all = $tasks();
-    $setAside = $indexOf($all, 'Set aside this release\'s worker container that was told to stop');
+    $setAside = $indexOf($all, 'Set aside this release\'s worker container that stops or has exited');
+    preg_match("/^yak_own_worker\\.stdout is match\\('(.+)'\\)$/", $all[$setAside]['when'], $match);
 
     expect($all[$setAside]['ansible.builtin.command']['cmd'])->toStartWith('docker rename {{ yak_worker_container_name }} {{ yak_worker_container_name }}-')
-        ->and($all[$setAside]['when'])->toBe("yak_own_worker.stdout is match('true no ')")
-        ->and($setAside)->toBeLessThan($indexOf($all, 'List the running worker containers, newest first'));
-});
+        ->and($setAside)->toBeLessThan($indexOf($all, 'List the running worker containers, newest first'))
+        // What the inspect before it prints: running, restart policy and id.
+        ->and(preg_match("~^(?:{$match[1]})~", $state) === 1)->toBe($isSetAside);
+})->with([
+    'told to stop, on its last job' => ['true no 9679fab378fe', true],
+    'exited after it was told to stop' => ['false no 9679fab378fe', true],
+    'stopped by hand' => ['false unless-stopped 9679fab378fe', true],
+    'working' => ['true unless-stopped 9679fab378fe', false],
+    'none yet' => ['', false],
+]);
 
 it('checks that the new queue workers run, and takes their container out of service when they do not', function () use ($workerTasks) {
     $check = $workerTasks()[1];

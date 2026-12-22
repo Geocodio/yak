@@ -114,8 +114,9 @@
       - subnet: "{{ yak_app_network_subnet }}"
 
 # A worker container of this release that was told to stop, by a deploy that failed or was followed by another release, takes no
-# job any more. Under another name it finishes its last job like any old one, and this deploy starts a new container.
-- name: Read whether this release's worker container was told to stop
+# job any more. Under another name it finishes its last job like any old one, and this deploy starts a new container. One that
+# has exited goes the same way: only a new container waits with its first job until the old workers are told to stop.
+- name: Read whether this release's worker container still works
   ansible.builtin.command:
     cmd: docker inspect --format {% raw %}'{{.State.Running}} {{.HostConfig.RestartPolicy.Name}} {{.Id}}'{% endraw %} {{ yak_worker_container_name }}
   register: yak_own_worker
@@ -123,10 +124,10 @@
   failed_when: false
   check_mode: false
 
-- name: Set aside this release's worker container that was told to stop
+- name: Set aside this release's worker container that stops or has exited
   ansible.builtin.command:
     cmd: docker rename {{ yak_worker_container_name }} {{ yak_worker_container_name }}-{{ yak_own_worker.stdout.split()[2][:12] }}
-  when: yak_own_worker.stdout is match('true no ')
+  when: yak_own_worker.stdout is match('true no |false ')
   changed_when: true
 
 # A deploy that was cut off between the start of its workers and the stop of the earlier ones leaves both running, so no
