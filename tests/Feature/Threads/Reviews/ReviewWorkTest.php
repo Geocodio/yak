@@ -1,8 +1,12 @@
 <?php
 
+use App\Enums\ReviewFailureKind;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\ReviewStatusData;
+use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
 use App\Models\ReviewAddressItem;
 use App\Models\Thread;
@@ -100,6 +104,25 @@ it('reads any number of pull requests with open findings in the same number of q
         ->and($queries)->toBe($few[1])
         ->and($queries)->toBeLessThan(15);
 });
+
+it('stays open after a pushed fix whose review never came', function (Closure $stop, string $key): void {
+    $finding = addressFinding($this->review);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixed']);
+    $this->row->update(['pull_request_head_sha' => 'def456']);
+    $stop($this->row, fn (array $attributes) => YakTask::factory()->create(['mode' => TaskMode::Review, 'thread_id' => null, 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, ...$attributes]));
+    $status = ReviewStatusData::for($this->row->fresh());
+
+    expect([$status['key'], $status['counts']['toFix']])->toBe([$key, 0])
+        ->and(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'left_open']);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+
+    expect(reviewWorkOf($this->row)[0])->toBe([]);
+})->with([
+    'the review failed' => [fn (ThreadRepository $row, Closure $review) => $review([]), 'failed'],
+    'the review hit the usage limit' => [fn (ThreadRepository $row, Closure $review) => $review(['failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()]), 'paused'],
+    'a person stopped it' => [fn (ThreadRepository $row) => $row->update(['review_stopped_for' => 'person']), 'blocked'],
+]);
 
 it('forgets its answer as soon as something behind it changes', function (): void {
     $finding = addressFinding($this->review);

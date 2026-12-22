@@ -116,7 +116,9 @@ final class ReviewWork
         return match (true) {
             $status['key'] === 'fixing' => 'fixing',
             $status['tone'] === 'work' => 'reviewing',
-            in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true) && $counts['toFix'] + $counts['stuck'] + $counts['questions'] > 0 => 'left_open',
+            in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true)
+                // A pushed fix leaves the count, but its finding stays open until a review has confirmed it.
+                && ($counts['toFix'] + $counts['stuck'] + $counts['questions'] > 0 || ReviewStatusData::hasUnsettledFindings($row, $review)) => 'left_open',
             default => null,
         };
     }
