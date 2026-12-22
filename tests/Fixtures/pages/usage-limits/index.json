@@ -69,7 +69,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.6",
+                        "label": "Opus 5.5",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +101,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -2542,7 +2542,7 @@
             ],
             "byModel": [
                 {
-                    "name": "claude-opus-5-5",
+                    "name": "Opus 5.5",
                     "costUsd": 30.6
                 },
                 {
@@ -2554,70 +2554,70 @@
                 {
                     "title": "Pull request 12",
                     "detail": "acme/api #812",
-                    "url": "/pr-reviews/for/acme/api/812#run-v4ffs7hf",
+                    "url": "/pr-reviews/for/acme/api/812#run-7gq4gsk1",
                     "costUsd": 7,
                     "lastAt": "2026-02-28T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 11",
                     "detail": "acme/api #811",
-                    "url": "/pr-reviews/for/acme/api/811#run-zp4vw9zs",
+                    "url": "/pr-reviews/for/acme/api/811#run-h46pckre",
                     "costUsd": 6.5,
                     "lastAt": "2026-03-01T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 10",
                     "detail": "acme/api #810",
-                    "url": "/pr-reviews/for/acme/api/810#run-gb1t1ch2",
+                    "url": "/pr-reviews/for/acme/api/810#run-t3abm4ch",
                     "costUsd": 6,
                     "lastAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 9",
                     "detail": "acme/api #809",
-                    "url": "/pr-reviews/for/acme/api/809#run-yzmx7ray",
+                    "url": "/pr-reviews/for/acme/api/809#run-pcrt2eyq",
                     "costUsd": 5.5,
                     "lastAt": "2026-02-21T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 8",
                     "detail": "acme/api #808",
-                    "url": "/pr-reviews/for/acme/api/808#run-3f2gxxy0",
+                    "url": "/pr-reviews/for/acme/api/808#run-nk9zn3ah",
                     "costUsd": 5,
                     "lastAt": "2026-02-22T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 7",
                     "detail": "acme/api #807",
-                    "url": "/pr-reviews/for/acme/api/807#run-a6frkrtm",
+                    "url": "/pr-reviews/for/acme/api/807#run-dxwymec8",
                     "costUsd": 4.5,
                     "lastAt": "2026-02-23T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 6",
                     "detail": "acme/api #806",
-                    "url": "/pr-reviews/for/acme/api/806#run-g7kgywkf",
+                    "url": "/pr-reviews/for/acme/api/806#run-e739eytb",
                     "costUsd": 4,
                     "lastAt": "2026-02-24T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 5",
                     "detail": "acme/api #805",
-                    "url": "/pr-reviews/for/acme/api/805#run-qefe45h4",
+                    "url": "/pr-reviews/for/acme/api/805#run-sd71gzes",
                     "costUsd": 3.5,
                     "lastAt": "2026-02-25T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 4",
                     "detail": "acme/api #804",
-                    "url": "/pr-reviews/for/acme/api/804#run-46ddj7v4",
+                    "url": "/pr-reviews/for/acme/api/804#run-5v8a7amg",
                     "costUsd": 3,
                     "lastAt": "2026-02-26T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 3",
                     "detail": "acme/api #803",
-                    "url": "/pr-reviews/for/acme/api/803#run-y7v2xqqc",
+                    "url": "/pr-reviews/for/acme/api/803#run-edbf3j5s",
                     "costUsd": 2.5,
                     "lastAt": "2026-02-27T09:30:00+00:00"
                 }
@@ -2626,7 +2626,7 @@
         }
     },
     "url": "/usage",
-    "version": "53cb65aee78c236c751b3858159d2fd2",
+    "version": "5d97d9254be6e8a06e6832dc73d615a1",
     "sharedProps": [
         "errors",
         "userActionRuns",
