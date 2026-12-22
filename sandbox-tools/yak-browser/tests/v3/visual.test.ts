@@ -36,8 +36,9 @@ test('step reveals data-step elements up to n', { skip: skipWithoutChromium }, a
     const opacity = (n: number) => page.locator(`[data-step="${n}"]`).evaluate((el: Element) => getComputedStyle(el).opacity);
     assert.strictEqual(await opacity(2), '0');
     await runAction(page, { step: 2 }, 'http://localhost', ctx);
-    assert.strictEqual(await opacity(1), '1');
-    assert.strictEqual(await opacity(2), '1');
+    // The step waits as long as the fade lasts, so the fade's last frame may still be due.
+    assert.ok(Number(await opacity(1)) > 0.99);
+    assert.ok(Number(await opacity(2)) > 0.99);
   } finally {
     await browser.close();
   }
