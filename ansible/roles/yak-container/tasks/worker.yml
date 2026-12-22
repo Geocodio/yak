@@ -30,7 +30,6 @@
       - name: "{{ yak_app_network_name }}"
         ipv4_address: "{{ yak_worker_address }}"
         gw_priority: 10
-  register: yak_started_worker
 
 - name: Check the workers of this release before any other worker stops
   block:
@@ -108,13 +107,12 @@
   changed_when: true
 
 # The jobs that killed workers still hold go back to their queues. That takes every held job, so it runs only while nobody can
-# work on one: no other worker container was found, and the workers of this one are new and still wait with their first job.
+# work on one: no other worker container was found, and the workers of this one still wait with their first job. They do while
+# the file is there, but no longer than 15 minutes (HoldJobsUntilOldWorkersStop), so an older file says nothing.
 - name: Hand back the jobs that killed workers left
   ansible.builtin.command:
-    cmd: docker exec -u www-data {{ yak_worker_container_name }} sh -c '[ ! -e /etc/yak-holds-jobs ] || php /app/artisan yak:queue:requeue-orphans --no-interaction'
-  when:
-    - yak_is_transition or yak_retiring_workers | length == 0
-    - yak_started_worker.container.Id != (yak_current_worker_info.container.Id | default(''))
+    cmd: docker exec -u www-data {{ yak_worker_container_name }} sh -c '[ -z "$(find /etc/yak-holds-jobs -mmin -14 2>/dev/null)" ] || php /app/artisan yak:queue:requeue-orphans --no-interaction'
+  when: yak_is_transition or yak_retiring_workers | length == 0
   changed_when: true
   failed_when: false
 
