@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\PrTeammateReview;
+use App\Models\ReviewAddressItem;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -78,4 +80,42 @@ it('is not read for the badge count and the widgets, which show no state', funct
     expect($reviewQueries(fn () => ThreadList::for($this->jane)))->toBeGreaterThan(0)
         ->and($reviewQueries(fn () => NeedsYouCount::for($this->jane)))->toBe(0)
         ->and($reviewQueries(fn () => WidgetFingerprint::snapshot($this->jane)))->toBe(0);
+});
+
+it('reads any number of pull requests with open findings in the same number of queries', function (): void {
+    $rows = [$this->row];
+    addressFinding($this->review);
+    $few = [reviewWorkOf(...$rows), reviewWorkOf(...$rows)][1];
+
+    foreach ([215, 216, 217] as $number) {
+        $thread = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
+        $rows[] = addressPullRequest($thread, $number);
+        addressFinding(addressReview($number));
+    }
+
+    reviewWorkOf(...$rows);
+    [$work, $queries] = reviewWorkOf(...$rows);
+
+    expect($work)->toHaveCount(4)->each->toBe('fixing')
+        ->and($queries)->toBe($few[1])
+        ->and($queries)->toBeLessThan(15);
+});
+
+it('forgets its answer as soon as something behind it changes', function (): void {
+    $finding = addressFinding($this->review);
+    $state = fn (): ?string => reviewWorkOf($this->row)[0][$this->row->id] ?? null;
+    expect($state())->toBe('fixing');
+
+    $this->row->update(['review_stopped_for' => 'person']);
+    expect($state())->toBe('left_open');
+
+    $this->row->update(['review_stopped_for' => null]);
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::AccountInvalid]);
+    expect($state())->toBe('left_open');
+
+    $this->thread->update(['blocked_reason' => null]);
+    expect($state())->toBe('fixing');
+
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'wont_fix']);
+    expect($state())->toBeNull();
 });

@@ -10,7 +10,10 @@ use App\Http\Resources\ReviewStatusData;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What is left of Yak's review of a pull request, for a whole list at once: the same answer as the header of the thread.
@@ -23,9 +26,13 @@ use Illuminate\Support\Collection;
  */
 final class ReviewWork
 {
+    /** How long an answer may outlive a change that its facts do not name, such as a thread that moves to a computer. */
+    private const int REMEMBER_MINUTES = 5;
+
     /**
      * What is left of the review of each open pull request, by id of its row. {@see ReviewStatusData} reads one
-     * pull request at a time, so it is asked only about those where something is left to do.
+     * pull request at a time, in dozens of queries, so it is asked only where something can be left, and its answer is
+     * kept until the facts behind it change.
      *
      * @param  Collection<int, ThreadRepository>  $repositories
      * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>|null  $openReviews  {@see openReviews()} when the caller has it already
@@ -39,26 +46,106 @@ final class ReviewWork
 
         $openReviews ??= self::openReviews($repositories);
         $work = array_map(fn (): string => 'reviewing', self::reviewingRows($repositories));
-        $statuses = [];
+        $asked = array_filter($openReviews, fn (array $open): bool => self::hasWorkLeft($open['holders'], $open['review']));
+        $urls = $repositories->reject(fn (ThreadRepository $repository): bool => isset($work[$repository->id]))->pluck('pull_request_url')->unique()->all();
+        $states = self::states(array_intersect_key($asked, array_flip(array_filter($urls))));
 
         foreach ($repositories as $repository) {
-            $url = (string) $repository->pull_request_url;
-            $open = $openReviews[$url] ?? null;
+            $state = $states[(string) $repository->pull_request_url] ?? null;
 
-            if (isset($work[$repository->id]) || $open === null || ! self::hasWorkLeft($open['holders'], $open['review'])) {
-                continue;
-            }
-
-            $status = $statuses[$url] ??= ReviewStatusData::for($open['holders']->firstOrFail(), $open['review']);
-
-            if ($status['tone'] === 'work') {
-                $work[$repository->id] = $status['key'] === 'fixing' ? 'fixing' : 'reviewing';
-            } elseif (in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true) && $status['counts']['toFix'] + $status['counts']['stuck'] + $status['counts']['questions'] > 0) {
-                $work[$repository->id] = 'left_open';
+            if ($state !== null) {
+                $work[$repository->id] ??= $state;
             }
         }
 
         return $work;
+    }
+
+    /**
+     * Drops the kept answer, for a change that only the review loop knows about.
+     */
+    public static function forget(string $prUrl): void
+    {
+        Cache::forget(self::key($prUrl));
+    }
+
+    /**
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
+     * @return array<string, ReviewWorkState|null> by pull request URL
+     */
+    private static function states(array $openReviews): array
+    {
+        if ($openReviews === []) {
+            return [];
+        }
+
+        $facts = self::facts($openReviews);
+        $kept = Cache::many(array_map(self::key(...), array_keys($openReviews)));
+        $states = [];
+        $new = [];
+
+        foreach ($openReviews as $url => $open) {
+            $answer = $kept[self::key($url)] ?? null;
+
+            if (is_array($answer) && $answer['facts'] === $facts[$url]) {
+                $states[$url] = $answer['state'];
+
+                continue;
+            }
+
+            $states[$url] = self::stateOf($open['holders']->firstOrFail(), $open['review']);
+            $new[self::key($url)] = ['facts' => $facts[$url], 'state' => $states[$url]];
+        }
+
+        if ($new !== []) {
+            Cache::putMany($new, now()->addMinutes(self::REMEMBER_MINUTES));
+        }
+
+        return $states;
+    }
+
+    /**
+     * @param  ReviewRow  $review
+     * @return ReviewWorkState|null
+     */
+    private static function stateOf(ThreadRepository $row, array $review): ?string
+    {
+        $status = ReviewStatusData::for($row, $review);
+        $counts = $status['counts'];
+
+        return match (true) {
+            $status['key'] === 'fixing' => 'fixing',
+            $status['tone'] === 'work' => 'reviewing',
+            in_array($status['key'], ['needs_you', 'blocked', 'paused', 'failed'], true) && $counts['toFix'] + $counts['stuck'] + $counts['questions'] > 0 => 'left_open',
+            default => null,
+        };
+    }
+
+    /**
+     * One short string per pull request that changes whenever what {@see ReviewStatusData} reads about it changes, in
+     * three queries for all of them. The page revision of a thread counts every change its header shows, so it stands
+     * for the plan, the questions and the presses.
+     *
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
+     * @return array<string, string> by pull request URL
+     */
+    private static function facts(array $openReviews): array
+    {
+        $threadIds = collect($openReviews)->flatMap(fn (array $open) => $open['holders']->pluck('thread_id'))->unique()->all();
+        $threads = DB::table('threads')->whereIn('id', $threadIds)->get(['id', 'status', 'page_revision', 'blocked_reason', 'queue_paused_reason', 'open_questions', 'owner_side'])->keyBy('id');
+        $turns = DB::table('task_runs')->whereIn('thread_id', $threadIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->groupBy('thread_id')->selectRaw('thread_id, max(id) as run_id')->pluck('run_id', 'thread_id');
+        $items = DB::table('review_address_items')->whereIn('pr_url', array_keys($openReviews))->groupBy('pr_url')->selectRaw('pr_url, count(*) as total, max(id) as latest, max(updated_at) as changed_at')->get()->keyBy('pr_url');
+
+        return array_map(fn (array $open): string => md5(serialize([
+            $open['review'],
+            $items->get($open['review']['pullRequest']['url']),
+            $open['holders']->map(fn (ThreadRepository $row): array => [$row->getAttributes(), $threads->get($row->thread_id), $turns->get($row->thread_id)])->all(),
+        ])), $openReviews);
+    }
+
+    private static function key(string $prUrl): string
+    {
+        return 'review-work:' . sha1($prUrl);
     }
 
     /**
