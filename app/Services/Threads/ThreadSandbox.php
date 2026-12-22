@@ -824,6 +824,9 @@ class ThreadSandbox
 
         $thread->forceFill($values)->save();
         $thread->refresh();
+
+        // An open page names the sandbox in its waiting row, so it hears of a pause or a wake as it happens.
+        ThreadShowChanged::publish($thread->id);
     }
 
     private function sessionKey(Thread $thread): string

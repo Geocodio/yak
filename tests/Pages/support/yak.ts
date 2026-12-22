@@ -17,7 +17,7 @@ const origin = 'http://yak.test';
 type Json = any;
 export type SavedPage = { component: string; url: string; savedAt: string; props: Json; answers?: Record<string, Json>; [key: string]: Json };
 /** The props of a saved page: typed for a thread, so that a change which the app no longer knows fails the type check. */
-type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
+export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
 type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
 type Answering = Answer | ((sent: SentRequest) => Answer | void | Promise<Answer | void>);

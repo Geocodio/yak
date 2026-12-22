@@ -176,6 +176,7 @@ use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
+use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -523,6 +524,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
+        Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');

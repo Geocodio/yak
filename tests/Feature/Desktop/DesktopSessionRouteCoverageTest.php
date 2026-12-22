@@ -126,6 +126,7 @@ function desktopCoverageAllowed(): array
             'threads.checklist.update',
             'threads.ci.rerun',
             'threads.ci.refresh',
+            'threads.usage-limit.check',
             'threads.clarification-answers.store',
             'threads.close',
             'threads.holds.answer',

@@ -881,7 +881,7 @@ class ThreadDriver
             }
 
             if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt);
+                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt, $thread->model);
             }
 
             $this->commands->interrupt($thread);

@@ -155,7 +155,9 @@ final class ThreadBoardData
         $subThread = $child === null ? null : $context['states'][$child->id];
         [$state, $stateText] = $subThread === null ? self::partState($plan, $part) : [$subThread['state'], $subThread['text']];
         $startedAt = $runs->first()?->started_at;
-        $hasEnded = in_array($state, self::ENDED_STATES, true);
+        // Its state is `waiting`, for a person, but the sub-thread itself is done and can start again.
+        $hasFindingsOpen = $state === 'waiting' && $stateText === SubThreadState::FINDINGS_OPEN;
+        $hasEnded = $hasFindingsOpen || in_array($state, self::ENDED_STATES, true);
         $finishedAt = $hasEnded ? ($runs->max('finished_at') ?? $child?->closed_at) : null;
         $hasStarted = $child !== null;
         $checks = $child === null ? collect() : $context['checks']->get($child->id, collect());
@@ -191,10 +193,10 @@ final class ThreadBoardData
             'finishedAt' => $finishedAt?->toIso8601String(),
             'seconds' => $startedAt !== null && $finishedAt !== null ? max(0, (int) $startedAt->diffInSeconds($finishedAt)) : null,
             'actions' => [
-                'canRerun' => $canDrive && $child !== null && in_array($state, self::RERUN_STATES, true) && $child->rootThread()->stack_stopped_at === null && Route::has('threads.rerun'),
+                'canRerun' => $canDrive && $child !== null && ($hasFindingsOpen || in_array($state, self::RERUN_STATES, true)) && $child->rootThread()->stack_stopped_at === null && Route::has('threads.rerun'),
                 'canEdit' => $canDrive && $part !== null && ! $hasStarted,
                 'canLeaveOut' => $canDrive && $part !== null && ! $hasStarted,
-                'canStop' => $canDrive && $hasStarted && ! $waitsForBrief && in_array($state, ['starting', 'waiting', 'working', 'needs_you'], true),
+                'canStop' => $canDrive && $hasStarted && ! $waitsForBrief && ! $hasFindingsOpen && in_array($state, ['starting', 'waiting', 'working', 'needs_you'], true),
                 // Red checks and a failed setup read as failed too, but taking over, splitting and dropping answer a reported failure.
                 'canOverride' => $canDrive && $state === 'failed' && ($subThread['stackState'] ?? null) === 'failed' && $subThread['takenOver'] === null,
             ],

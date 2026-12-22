@@ -140,9 +140,11 @@ When an account hits a usage limit:
    - The account owner gets a push notification, an email and, if Slack direct messages are on, a Slack direct message: `Claude account "Personal" hit its usage limit. It resets in 41 minutes.` For a Yak account, the admins get it.
    - The person who last drove the thread gets the same message, and a "Needs you" push for the thread (see [Notifications](notifications.md)).
    - Yak sends each of these once per account (and once per driver) per episode of up to six hours, however many threads are blocked.
-5. You can wait, or choose **Start a new thread on another account** in the notice.
+5. You can wait, choose **Check again** if you know the limit was reset early, or choose **Start a new thread on another account** in the notice.
 
-When the reset time passes, Yak lifts the block on every thread of that account. The turn that hit the limit does not start again by itself. What happens next depends on what is waiting:
+Claude can reset a limit before the time it reported. Yak sends a tiny test message on each account at its limit every 15 minutes, and at once when you choose **Check again**. If Claude answers, Yak treats the limit as reset and ends any cover of the account.
+
+When the reset time passes or a check succeeds, Yak lifts the block on every thread of that account. The turn that hit the limit does not start again by itself. What happens next depends on what is waiting:
 
 - A message you sent while the thread was blocked is saved. Yak starts it after the block lifts, so Claude reads it after the reset.
 - A task from a channel (Slack, Linear, Sentry, email, GitHub) that tries to start on a blocked account is held and tried again every five minutes until the block lifts.
@@ -162,7 +164,7 @@ A blocked thread shows one notice above the message box. These are the reasons t
 
 | Status pill | Notice | Meaning | What to do |
 |---|---|---|---|
-| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, or start a new thread on another account. |
+| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or start a new thread on another account. |
 | Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts. |
 | Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or start a new thread on your own account. |
 | Waiting for the account | Waiting for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
