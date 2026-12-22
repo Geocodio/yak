@@ -1,20 +1,36 @@
 <?php
 
+use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\RepositoryMode;
 use App\Enums\RepositoryPermission;
 use App\Models\Automation;
+use App\Models\AutomationDraft;
+use App\Models\AutomationEffect;
+use App\Models\AutomationEvent;
 use App\Models\AutomationMemoryVersion;
 use App\Models\AutomationRun;
+use App\Models\AutomationSuggestion;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationDigest;
+use App\Services\Automations\AutomationEventDrain;
+use App\Services\Automations\AutomationEvents;
+use App\Services\Automations\AutomationHandOff;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationVersions;
+use App\Services\Automations\Guardrails;
+use App\Services\Automations\Tools\AutomationInventoryHandler;
+use App\Services\Automations\Tools\ProposeAutomationHandler;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -149,4 +165,116 @@ it('records one skipped run when the maker can open no repository', function () 
         ->and($runs[0]->state)->toBe(AutomationRunState::Skipped)
         ->and($runs[0]->headline)->toBe('The person it acts for can open no repository on GitHub.')
         ->and($runs[0]->repository)->toBeNull();
+});
+
+it('keeps what a run in a closed repository left behind off the page, and out of reach', function () {
+    $this->priya->forceFill(['is_admin' => true])->save();
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $closed = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret', 'state' => AutomationRunState::Quiet]);
+    $open = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'state' => AutomationRunState::Quiet]);
+    $of = fn (AutomationRun $run): array => ['automation_id' => $automation->id, 'automation_run_id' => $run->id];
+    $draft = AutomationDraft::factory()->create([...$of($closed), 'title' => 'Closed draft']);
+    // Its run worked in an open repository, but the thread would start in the closed one.
+    $draftElsewhere = AutomationDraft::factory()->create([...$of($open), 'title' => 'Closed target', 'payload' => ['what' => 'Closed work', 'repo' => 'acme/secret']]);
+    AutomationDraft::factory()->create([...$of($open), 'title' => 'Open draft', 'payload' => ['what' => 'Open work', 'repo' => 'acme/open']]);
+    $suggestion = AutomationSuggestion::factory()->create([...$of($closed), 'why' => 'Closed reason']);
+    AutomationSuggestion::factory()->create([...$of($open), 'why' => 'Open reason']);
+    $effect = AutomationEffect::factory()->undoable()->create([...$of($closed), 'subject_ref' => 'closedref']);
+    $openEffect = AutomationEffect::factory()->undoable()->create([...$of($open), 'subject_ref' => 'openref']);
+    $effects = fn (User $viewer): array => array_column($this->actingAs($viewer)->get(route('automations.show', $automation))->inertiaProps('effects'), 'id');
+    $page = fn (User $viewer): string => json_encode([...$this->actingAs($viewer)->get(route('automations.show', $automation))->assertOk()->inertiaProps(), 'list' => $this->actingAs($viewer)->get(route('automations.index'))->inertiaProps()], JSON_UNESCAPED_SLASHES);
+
+    expect($page($this->jane))->toContain('Closed draft')->toContain('Closed target')->toContain('Closed reason')
+        ->and($page($this->priya))->toContain('Open draft')->toContain('Open reason')
+        ->not->toContain('Closed draft')->not->toContain('Closed target')->not->toContain('Closed work')->not->toContain('Closed reason')
+        ->and($effects($this->jane))->toHaveCount(2)
+        ->and($effects($this->priya))->toBe([$openEffect->id]);
+
+    $this->actingAs($this->priya);
+    $this->post(route('automations.effects.undo', [$automation, $effect]))->assertNotFound();
+    $this->post(route('automations.suggestions.accept', [$automation, $suggestion]))->assertNotFound();
+    $this->post(route('automations.suggestions.dismiss', [$automation, $suggestion]))->assertNotFound();
+
+    foreach ([$draft, $draftElsewhere] as $hidden) {
+        $this->post(route('automations.drafts.start', [$automation, $hidden]))->assertNotFound();
+        $this->post(route('automations.drafts.skip', [$automation, $hidden]))->assertNotFound();
+    }
+});
+
+it('leaves a draft for a closed repository out of the digest', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All, 'tell_user_ids' => [$this->priya->id]]);
+    AutomationDraft::factory()->create(['automation_id' => $automation->id, 'title' => 'Closed target', 'payload' => ['what' => 'Closed work', 'repo' => 'acme/secret']]);
+
+    expect(json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay())))->not->toContain('Closed target');
+});
+
+it('keeps a listed repository that its maker cannot open now when they change the list', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret', 'acme/open']]);
+    $more = Repository::factory()->create(['slug' => 'acme/more']);
+    letOpen($more, RepositoryPermission::Write, $this->priya);
+
+    $this->actingAs($this->priya)->patch(route('automations.update', $automation), ['repository_mode' => 'list', 'repositories' => ['acme/more']])->assertSessionHasNoErrors();
+
+    expect($automation->refresh()->repositories)->toBe(['acme/more', 'acme/secret']);
+});
+
+it('starts no thread in a repository that the maker of the automation cannot open', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All]);
+    $thread = Thread::factory()->create(['repo' => 'acme/open']);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'acts_for_user_id' => $this->priya->id, 'thread_id' => $thread->id]);
+
+    $refused = app(AutomationHandOff::class)->start($run, $thread, ['title' => 'Look there', 'what' => 'Look.', 'kind' => 'fix', 'key' => 'look', 'repo' => 'acme/secret']);
+
+    expect($refused->isError)->toBeTrue()
+        ->and($refused->content)->toBe('The person this automation acts for cannot open acme/secret on GitHub.')
+        ->and(Thread::query()->withoutGlobalScopes()->where('repo', 'acme/secret')->count())->toBe(0);
+});
+
+it('hears no events of a closed repository, and keeps those of one that Yak has not read yet', function () {
+    app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
+    $unread = Repository::factory()->create(['slug' => 'acme/unread', 'people_read_at' => null]);
+    $automation = Automation::factory()->active()->event()->create(['created_by_user_id' => $this->priya->id, 'repository_mode' => RepositoryMode::All, 'claude_account_id' => $this->shared->id, 'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'each']]);
+    $hears = fn (string $repository): bool => app(AutomationEvents::class)->matches($automation, AutomationEventKind::PullRequestMerged, $repository, []);
+
+    expect($hears('acme/open'))->toBeTrue()->and($hears('acme/secret'))->toBeFalse()->and($hears('acme/unread'))->toBeTrue();
+
+    foreach (['acme/secret', 'acme/unread'] as $repository) {
+        AutomationEvent::factory()->create(['automation_id' => $automation->id, 'repository' => $repository, 'payload' => ['number' => 1]]);
+    }
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect(AutomationEvent::query()->pluck('repository')->all())->toBe(['acme/unread'])
+        ->and(AutomationRun::query()->count())->toBe(0);
+
+    letOpen($unread, RepositoryPermission::Read, $this->priya);
+    app()->forgetScopedInstances();
+    app(AutomationEventDrain::class)->drain();
+
+    expect(AutomationEvent::query()->count())->toBe(0)->and(AutomationRun::query()->sole()->repository)->toBe('acme/unread');
+});
+
+it('names in a conversation only the repositories that everyone who asked there can open', function () {
+    ($this->automation)($this->jane, ['name' => 'Watch the closed one', 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'is_automation_setup' => true]);
+    $ask = function (User $person) use ($thread): void {
+        $run = TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open', 'author_user_id' => $person->id])->id, 'thread_id' => $thread->id]);
+        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $person->id]);
+    };
+    $propose = fn (array $more): string => app(ProposeAutomationHandler::class)->handle($thread, ['name' => 'Weekly', 'what' => 'Look.', 'trigger' => 'call', ...$more])->content;
+    $answers = fn (): array => [
+        app(AutomationInventoryHandler::class)->handle($thread, [])->content,
+        $propose(['repo' => 'acme/unknown']),
+        $propose(['repos' => ['mode' => 'list', 'slugs' => ['acme/unknown']]]),
+    ];
+
+    $ask($this->jane);
+
+    expect($answers())->each->toContain('acme/secret');
+
+    $ask($this->priya);
+
+    expect($answers())->each->not->toContain('acme/secret')
+        ->and($answers()[0])->toContain('acme/open')->not->toContain('Watch the closed one')
+        ->and($propose(['repo' => 'acme/secret']))->toBe('acme/secret is not an active repository. The active ones are: acme/open.');
 });

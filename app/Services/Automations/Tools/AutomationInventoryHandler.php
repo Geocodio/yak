@@ -27,7 +27,7 @@ class AutomationInventoryHandler
             return new YakToolResult(true, 'automation_inventory is only for a conversation that sets up an automation.');
         }
 
-        $inventory = $this->inventory->for($person);
+        $inventory = $this->inventory->for($person, thread: $thread);
         $inventory['repositories'] = array_slice($inventory['repositories'], 0, self::MAX_REPOSITORIES);
         $mcp = $this->inventory->mcpServers($person);
 

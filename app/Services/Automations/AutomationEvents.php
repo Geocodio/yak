@@ -143,8 +143,11 @@ class AutomationEvents
     {
         $slugs = $automation->repositories ?: array_filter([$automation->repository]);
 
-        // A repository that the person it acts for cannot open is left out, as an inactive one is.
-        if (! app(AutomationAccess::class)->actorCanOpen($automation, $repository)) {
+        $access = app(AutomationAccess::class);
+
+        // A repository that the person it acts for cannot open is left out, as an inactive one is. Its events wait while
+        // Yak has not read yet who can open it.
+        if (! $access->actorCanOpen($automation, $repository) && ! $access->isNotReadForActor($automation, $repository)) {
             return false;
         }
 

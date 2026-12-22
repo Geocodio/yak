@@ -21,6 +21,7 @@ class AutomationEffectController extends Controller
     {
         $user = $this->authorizeChange($request, $automation);
         abort_unless($effect->automation_id === $automation->id, 404);
+        $this->authorizeRun($user, $effect->run);
 
         $refusal = $ledger->refusalToUndo($effect);
 

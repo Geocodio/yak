@@ -55,7 +55,22 @@ class RepositoryAccess
      */
     public function openToEveryoneIn(Thread $thread, Collection $repositories): Collection
     {
-        return $repositories->filter(fn (Repository $repository): bool => $this->entryOf($thread, $repository->slug) === RepositoryEntry::Open)->values();
+        $slugs = $this->slugsOpenToEveryoneIn($thread, array_values($repositories->map(fn (Repository $repository): string => $repository->slug)->all()));
+
+        return $repositories->filter(fn (Repository $repository): bool => in_array($repository->slug, $slugs, true))->values();
+    }
+
+    /**
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    public function slugsOpenToEveryoneIn(Thread $thread, array $slugs): array
+    {
+        $asked = $this->askedIn($thread);
+
+        return $asked === []
+            ? array_values(array_intersect($slugs, app(RepositoryPeople::class)->openToReadersOf($thread)))
+            : array_values(array_filter($slugs, fn (string $slug): bool => app(RepositoryPeople::class)->entryForAll($asked, $slug) === RepositoryEntry::Open));
     }
 
     public function check(string $slug): RepositoryAccessResult
@@ -133,13 +148,19 @@ class RepositoryAccess
     private function entryOf(Thread $thread, string $slug): RepositoryEntry
     {
         $repositoryPeople = app(RepositoryPeople::class);
-        $asked = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
+        $asked = $this->askedIn($thread);
 
         if ($asked !== []) {
             return $repositoryPeople->entryForAll($asked, $slug);
         }
 
         return in_array($slug, $repositoryPeople->openToReadersOf($thread), true) ? RepositoryEntry::Open : RepositoryEntry::Closed;
+    }
+
+    /** @return list<User|null> */
+    private function askedIn(Thread $thread): array
+    {
+        return array_values(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all());
     }
 
     /** The repository of this slug or GitHub name, whatever its case; an active one first. */

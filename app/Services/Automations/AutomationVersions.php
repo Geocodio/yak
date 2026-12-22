@@ -69,6 +69,10 @@ class AutomationVersions
             ARRAY_FILTER_USE_KEY,
         );
 
+        if (is_array($changes['repositories'] ?? null) && $automation->repository_mode === RepositoryMode::List && in_array($changes['repository_mode'] ?? RepositoryMode::List, [RepositoryMode::List, RepositoryMode::List->value], true)) {
+            $changes['repositories'] = array_values(array_unique([...$changes['repositories'], ...array_keys($hidden(array_flip($automation->repositories ?? [])))]));
+        }
+
         if (is_array($changes['repository_notes'] ?? null)) {
             $changes['repository_notes'] = [...$changes['repository_notes'], ...$hidden($automation->repository_notes)];
         }

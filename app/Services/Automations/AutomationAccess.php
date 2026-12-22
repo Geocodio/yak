@@ -2,8 +2,10 @@
 
 namespace App\Services\Automations;
 
+use App\Enums\RepositoryEntry;
 use App\Enums\RepositoryMode;
 use App\Models\Automation;
+use App\Models\AutomationDraft;
 use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -52,6 +54,14 @@ class AutomationAccess
     public function mayOpenRepository(User $user, ?string $slug): bool
     {
         return $slug === null || $this->people->canSeeSlug($user, $slug);
+    }
+
+    /** A draft belongs to the repository of its run and to the one it would start a thread in. */
+    public function mayOpenDraft(User $user, AutomationDraft $draft): bool
+    {
+        $repository = $draft->payload['repo'] ?? null;
+
+        return $this->mayOpenRepository($user, $draft->run?->repository) && (! is_string($repository) || $repository === '' || $this->mayOpenRepository($user, $repository));
     }
 
     /**
@@ -120,6 +130,14 @@ class AutomationAccess
         $actor = $automation->created_by_user_id !== null ? $automation->createdBy : ($automation->is_draft ? $pressedBy : null);
 
         return $actor === null || $this->mayOpenRepository($actor, $slug);
+    }
+
+    /** Yak has not read yet who can open the repository, so nobody knows whether the person it acts for can. */
+    public function isNotReadForActor(Automation $automation, ?string $slug): bool
+    {
+        $actor = $automation->createdBy;
+
+        return $actor !== null && $slug !== null && $this->people->entry($actor, $slug) === RepositoryEntry::NotReadYet;
     }
 
     public function mayReadDetails(Automation $automation, User $user): bool

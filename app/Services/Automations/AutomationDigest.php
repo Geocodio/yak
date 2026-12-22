@@ -71,7 +71,7 @@ class AutomationDigest
             $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
         }
 
-        foreach (AutomationDraft::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get()->filter(fn (AutomationDraft $draft): bool => $this->access->mayOpenRepository($person, $draft->run?->repository)) as $draft) {
+        foreach (AutomationDraft::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get()->filter(fn (AutomationDraft $draft): bool => $this->access->mayOpenDraft($person, $draft)) as $draft) {
             $title = BoardRunsData::mayRead($draft->run, $person) ? $draft->title : BoardRunsData::HIDDEN_DRAFT;
             $needsYou[] = ['automation' => $automations[$draft->automation_id]->name, 'text' => "Draft waiting: {$title}", 'url' => $link($automations[$draft->automation_id])];
         }

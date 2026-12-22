@@ -52,7 +52,7 @@ final class BoardRunsData
         $runs = $access->openRuns($automation, $viewer)->with(['thread', 'version'])->latest('id')->limit(self::RUNS_SHOWN)->get();
         $ids = $runs->pluck('id')->all();
         $threads = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $ids)->with('repositories')->orderBy('id')->get()->groupBy('started_by_run_id');
-        $drafts = AutomationDraft::query()->whereIn('automation_run_id', $ids)->orderBy('id')->get()->groupBy('automation_run_id');
+        $drafts = AutomationDraft::query()->with('run')->whereIn('automation_run_id', $ids)->orderBy('id')->get()->groupBy('automation_run_id');
         $changed = $runs->filter(fn (AutomationRun $run): bool => $run->memory_version_saved_id !== null && $run->memory_version_saved_id !== $run->memory_version_seen_id)->take(self::MEMORY_DIFFS);
         $versions = AutomationMemoryVersion::query()->whereIn('id', $changed->flatMap(fn (AutomationRun $run): array => array_filter([$run->memory_version_seen_id, $run->memory_version_saved_id]))->all())->get()->keyBy('id');
         $threadAccess = app(ThreadAccess::class);
@@ -68,7 +68,7 @@ final class BoardRunsData
             'versionNumber' => $run->version?->number,
             'threadId' => $run->thread !== null && $threadAccess->canSee($viewer, $run->thread) ? $run->thread->public_id : null,
             'threads' => self::started($threads->get($run->id, collect()), $viewer, $threadAccess),
-            'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => self::mayRead($run, $viewer) ? $draft->skip_reason : null])->all()),
+            'drafts' => array_values(($drafts->get($run->id) ?? collect())->filter(fn (AutomationDraft $draft): bool => app(AutomationAccess::class)->mayOpenDraft($viewer, $draft))->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => self::mayRead($run, $viewer) ? $draft->skip_reason : null])->all()),
             'memory' => $changed->contains('id', $run->id) ? [
                 'seenId' => $run->memory_version_seen_id,
                 'seenNumber' => $versions->get($run->memory_version_seen_id)?->number,
@@ -91,9 +91,9 @@ final class BoardRunsData
      */
     public static function waitingDrafts(Automation $automation, User $viewer): array
     {
-        $openRuns = app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id');
+        $access = app(AutomationAccess::class);
 
-        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $openRuns))->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationDraft $draft): array => [
+        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->with('run.thread')->orderBy('id')->get()->filter(fn (AutomationDraft $draft): bool => $access->mayOpenDraft($viewer, $draft))->take(20)->map(fn (AutomationDraft $draft): array => [
             'id' => $draft->public_id,
             'kind' => $draft->kind,
             'title' => self::mayRead($draft->run, $viewer) ? $draft->title : self::HIDDEN_DRAFT,

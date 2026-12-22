@@ -5,11 +5,13 @@ namespace App\Services\Automations;
 use App\Models\Automation;
 use App\Models\Connection;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\McpServerReader;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\Repos\RepositoryAccess;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -40,9 +42,10 @@ class AutomationInventory
 
     /**
      * @param  bool  $fresh  skip the minute of cache, as a check right before a person turns something on does
+     * @param  Thread|null  $thread  the conversation that reads it: then it names only the repositories that everyone who asked there can open
      * @return Inventory
      */
-    public function for(User $person, bool $fresh = false): array
+    public function for(User $person, bool $fresh = false, ?Thread $thread = null): array
     {
         $key = "automation-inventory:{$person->id}";
 
@@ -50,8 +53,27 @@ class AutomationInventory
             Cache::forget($key);
         }
 
-        /** @var Inventory */
-        return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($person));
+        /** @var Inventory $inventory */
+        $inventory = Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($person));
+
+        return $thread === null ? $inventory : $this->openToEveryoneIn($thread, $inventory);
+    }
+
+    /**
+     * @param  Inventory  $inventory
+     * @return Inventory
+     */
+    private function openToEveryoneIn(Thread $thread, array $inventory): array
+    {
+        $named = [...array_column($inventory['repositories'], 'slug'), ...array_merge(...array_column($inventory['automations'], 'repositories'))];
+        $open = app(RepositoryAccess::class)->slugsOpenToEveryoneIn($thread, array_values(array_unique($named)));
+
+        return [
+            ...$inventory,
+            'repositories' => array_values(array_filter($inventory['repositories'], fn (array $repository): bool => in_array($repository['slug'], $open, true))),
+            // An automation that works in a closed repository can say in its name what that one is about.
+            'automations' => array_values(array_filter($inventory['automations'], fn (array $automation): bool => array_diff($automation['repositories'], $open) === [])),
+        ];
     }
 
     /**
