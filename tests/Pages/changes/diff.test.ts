@@ -64,6 +64,33 @@ test('says the diff is the last finished turn while a turn runs', async ({ yak, 
     await expect(page.getByTestId('changes-working-note')).toBeVisible();
 });
 
+test('keeps the files of an earlier turn, with a line that the last changes are not saved', async ({ yak, page }) => {
+    await yak.open('thread/changes/diff', (props) => {
+        props.composer.savingSince = '2026-03-02T09:26:00Z';
+    });
+    const { diff } = yak.answers['/threads/thread01/diff'];
+    diff.capturedAt = '2026-03-02T09:00:00Z';
+    diff.isTurnRunning = true;
+
+    await page.getByTestId('thread-dock-toggle-files').click();
+
+    await expect(page.getByTestId('changes-saving-note')).toHaveText('Changes of the last turn not saved yet · 4m');
+    await expect(page.getByTestId('changes-summary')).toBeVisible();
+    await expect(page.getByTestId('changes-working-note')).toHaveCount(0);
+});
+
+test('says nothing about saving once the files of the last turn are there', async ({ yak, page }) => {
+    await yak.open('thread/changes/diff', (props) => {
+        props.composer.savingSince = '2026-03-02T09:26:00Z';
+    });
+    yak.answers['/threads/thread01/diff'].diff.capturedAt = '2026-03-02T09:26:03Z';
+
+    await page.getByTestId('thread-dock-toggle-files').click();
+
+    await expect(page.getByTestId('changes-summary')).toBeVisible();
+    await expect(page.getByTestId('changes-saving-note')).toHaveCount(0);
+});
+
 test.describe('a thread without a diff', () => {
     test('shows the empty state', async ({ yak, page }) => {
         await yak.open('thread/changes/empty');
@@ -83,6 +110,33 @@ test.describe('a thread without a diff', () => {
 
         await expect(page.getByTestId('changes-working')).toContainText('Yak is working');
         await expect(page.getByTestId('changes-empty')).toContainText('when this turn ends');
+    });
+
+    test('says the files of the last turn are being saved, and warns after a minute', async ({ yak, page }) => {
+        await yak.open('thread/changes/empty', (props) => {
+            props.composer.savingSince = '2026-03-02T09:29:54Z';
+        });
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await page.getByTestId('files-mode-changed').click();
+
+        await expect(page.getByTestId('changes-saving')).toContainText('The turn is done');
+        await expect(page.getByTestId('changes-empty')).toHaveCount(0);
+
+        await page.clock.fastForward(4 * 60_000);
+        await expect(page.getByTestId('changes-saving')).toContainText('Not saved yet · 4m');
+        await expect(page.getByTestId('changes-saving')).toContainText('The changes wait to be saved');
+    });
+
+    test('keeps the warning while a new turn runs', async ({ yak, page }) => {
+        await yak.open('thread/changes/empty', (props) => {
+            props.thread.runnerState = 'busy';
+            props.composer.savingSince = '2026-03-02T09:20:00Z';
+        });
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await page.getByTestId('files-mode-changed').click();
+
+        await expect(page.getByTestId('changes-saving')).toContainText('The changes wait to be saved');
+        await expect(page.getByTestId('changes-working')).toHaveCount(0);
     });
 
     test('has no tabs in the Overview rail and lists the Terminal row', async ({ yak, page }) => {

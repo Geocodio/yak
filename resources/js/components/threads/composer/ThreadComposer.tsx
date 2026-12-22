@@ -30,6 +30,7 @@ import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, Th
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { SavingBar } from './SavingBar';
 import { WorkingBar } from './WorkingBar';
 import { composerBar } from './composerBar';
 import { ConnectionsOffLine } from '../conversation/ConnectionsOffLine';
@@ -85,7 +86,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = isWaitingForReview || composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
-    const bar = composerBar(composer, queued.length > 0);
+    const bar = composerBar(composer, queued.length > 0, notice?.kind);
     const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
 
     // A thread starts on Ask Yak; a sent comment switches back too.
@@ -422,6 +423,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     <ConnectionsOffLine />
                     {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
+                    {bar?.kind === 'saving' && !isCollapsed && <SavingBar since={bar.since} />}
                     {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     <AgentsBar />
                     <QueuedMessages

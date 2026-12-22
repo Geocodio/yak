@@ -21,7 +21,9 @@ import { FilterInput } from './FilterInput';
 import { OpenPullRequestButton } from './OpenPullRequestButton';
 import { RepositoryChangeCard } from './RepositoryChangeCard';
 import { RepositoryTabs } from './RepositoryTabs';
+import { SavingEmpty, SavingNote } from './SavingChanges';
 import { ViewedProgress } from './ViewedProgress';
+import { missingFilesSince } from '@/components/threads/composer/saving';
 import { useReportSpot } from '@/threads/presence/useLiveLayer';
 import { codePlaceKey } from '@/threads/notes/notePlaces';
 import { useReportNotesHere } from '@/threads/notes/notesHere';
@@ -56,10 +58,11 @@ function writeViewed(key: string, viewed: Set<string>): void {
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
 export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
-    const { publishWarning, pullRequest, publicRepoLimits } = usePage<ThreadPageData & Record<string, unknown>>().props;
+    const { publishWarning, pullRequest, publicRepoLimits, composer } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isPublicRepo = publicRepoLimits !== undefined;
     const [childId, setChildId] = useState<string | null>(changesOf?.threadId ?? null);
     const { diff, isLoading, isRefreshing, error, reload } = useThreadDiff(thread, childId);
+    const savingSince = childId === null ? missingFilesSince(composer?.savingSince ?? null, diff) : null;
     const [marks, setMarks] = useState<Map<string, FileMark>>(new Map());
     const [isJustUpdated, setIsJustUpdated] = useState(false);
     const shownDiff = useRef<{ childId: string | null; diff: typeof diff }>({ childId, diff: null });
@@ -201,6 +204,25 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
 
     if (diff === null || (diff.filesCount === 0 && diff.throwawayFilesCount === 0)) {
         const isWorking = thread.runnerState === 'busy' && childId === null;
+        const noChanges = (
+            <div className="flex w-full max-w-[380px] flex-col items-center gap-1.5 text-center" data-testid="changes-empty">
+                {isWorking && (
+                    <span className="mb-2 inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-[12px] font-medium text-accent-text" data-testid="changes-working">
+                        <span className="activity-pulse size-2 rounded-full bg-accent" aria-hidden />
+                        Yak is working
+                    </span>
+                )}
+                <p className="text-[14px] font-medium text-body">No changes yet</p>
+                <p className="text-[12.5px] text-muted">{isWorking ? 'Files Yak edits in the sandbox show up here when this turn ends.' : 'Files Yak edits in the sandbox show up here after each turn.'}</p>
+                {isWorking && (
+                    <div className="mt-3 flex w-full flex-col gap-1.5" aria-hidden>
+                        {[1, 0.6, 0.3].map((opacity) => (
+                            <div key={opacity} className="h-[34px] rounded-[10px] border border-dashed border-hair" style={{ opacity }} />
+                        ))}
+                    </div>
+                )}
+            </div>
+        );
 
         return (
             <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-testid="changes-panel">
@@ -218,24 +240,10 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
                                 Retry
                             </Button>
                         </div>
+                    ) : savingSince !== null ? (
+                        <SavingEmpty since={savingSince} whileFast={isWorking ? noChanges : null} />
                     ) : (
-                        <div className="flex w-full max-w-[380px] flex-col items-center gap-1.5 text-center" data-testid="changes-empty">
-                            {isWorking && (
-                                <span className="mb-2 inline-flex items-center gap-2 rounded-full bg-accent-soft px-3 py-1 text-[12px] font-medium text-accent-text" data-testid="changes-working">
-                                    <span className="activity-pulse size-2 rounded-full bg-accent" aria-hidden />
-                                    Yak is working
-                                </span>
-                            )}
-                            <p className="text-[14px] font-medium text-body">No changes yet</p>
-                            <p className="text-[12.5px] text-muted">{isWorking ? 'Files Yak edits in the sandbox show up here when this turn ends.' : 'Files Yak edits in the sandbox show up here after each turn.'}</p>
-                            {isWorking && (
-                                <div className="mt-3 flex w-full flex-col gap-1.5" aria-hidden>
-                                    {[1, 0.6, 0.3].map((opacity) => (
-                                        <div key={opacity} className="h-[34px] rounded-[10px] border border-dashed border-hair" style={{ opacity }} />
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        noChanges
                     )}
                 </div>
             </div>
@@ -244,6 +252,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
 
     const viewedCount = files.filter((file) => viewed.has(keyOf(file))).length;
     const canOpenPullRequest = canDrive && childId === null && thread.status === 'open';
+    const isLastTurnShown = diff.isTurnRunning && savingSince === null;
 
     const summary = (
         <p className="text-[13px] text-body" data-testid="changes-summary">
@@ -326,11 +335,11 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
                 )}
             </div>
 
-            {(diff.isTurnRunning || diff.isTruncated || (hasSeveralRepositories && childId === null) || (selectedRepository?.isThrowaway === true && childId === null)) && (
+            {(isLastTurnShown || diff.isTruncated || (hasSeveralRepositories && childId === null) || (selectedRepository?.isThrowaway === true && childId === null)) && (
                 <div className="flex shrink-0 flex-col gap-2 border-b border-hair px-3 py-2">
                     {hasSeveralRepositories && childId === null && <RepositoryTabs repositories={repositories} totalFilesCount={diff.filesCount} selected={selectedRepo} onSelect={(repo) => { setSelectedRepo(repo); setActiveKey(null); }} />}
                     {selectedRepository?.isThrowaway === true && childId === null && <ContextRepoCallout thread={thread} repo={selectedRepository.repo} canDrive={canDrive} onPromoted={reload} />}
-                    {diff.isTurnRunning && (
+                    {isLastTurnShown && (
                         <p className="rounded-card bg-panel-2 px-3 py-2 text-[12px] text-muted" data-testid="changes-working-note">
                             Yak is still working, showing the diff from the last finished turn.
                         </p>
@@ -338,6 +347,8 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
                     {diff.isTruncated && <p className="text-[12px] text-muted">This diff is large, so some files are listed without their changes.</p>}
                 </div>
             )}
+
+            {savingSince !== null && <SavingNote since={savingSince} />}
 
             <div className="flex min-h-0 flex-1">
                 {!isNarrow && (
