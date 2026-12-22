@@ -17,7 +17,7 @@ export function NewThreadDialog({
     initialPullRequest,
     ...data
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & { open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const panel = (isSheet: boolean) => (
         <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />

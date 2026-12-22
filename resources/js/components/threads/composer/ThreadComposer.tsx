@@ -68,7 +68,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const [mode, setMode] = useState<ComposerMode>('ask');
     const [steeringMode, setSteeringMode] = useState<SteeringMode>('steer');
-    const isPhone = useMediaQuery('(max-width: 1023px)');
+    const isPhone = useMediaQuery('(max-width: 899px)');
     // Below desktop width the composer rests as one slim bar. Focusing the field opens it with Send, the attach button,
     // the model picker and the hint. It stays open while a picker's popup takes the focus, and folds again after a send
     // or a tap outside it with nothing typed.

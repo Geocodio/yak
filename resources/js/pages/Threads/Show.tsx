@@ -95,7 +95,7 @@ import type { ThreadDecision } from '@/types/thread-decisions';
 type Props = PageProps<ThreadPageData>;
 
 /** From this width the page shows the views side by side; below it the phone tabs take over. */
-const DESKTOP_QUERY = '(min-width: 1024px)';
+const DESKTOP_QUERY = '(min-width: 900px)';
 
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
@@ -245,7 +245,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const hasRailRoom = (isPanelOpen: boolean): boolean => panelLayout(viewportWidth, { isListOpen: true, isPanelOpen }).rail;
     // Below desktop width, and in the web view at any width, the card scrolls with the conversation and only the composer stays pinned. The placement
     // follows the viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
-    const isPhone = useMediaQuery('(max-width: 1023px)') || isEmbed;
+    const isPhone = useMediaQuery('(max-width: 899px)') || isEmbed;
     // The tab row gives its height to the conversation while the keyboard is up.
     const [isComposerFocused, setIsComposerFocused] = useState(false);
     // A composer that unmounts while focused sends no blur, so the tabs would stay hidden.
@@ -474,7 +474,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const openAgentLog = (agent: ThreadAgent) => setLogTarget({ kind: 'url', id: agentLog.url({ thread: thread.id, agent: agent.id }), entryId: null, headline: agentTitle(agent) });
     const changesCount = diff?.filesCount ?? 0;
     useBoardRefresh(thread.id, loadedBoard, liveChildren);
-    /** A sub-thread opens beside its parent from 1024 px and as a page below; inside the frame and the phone's web view it is the page. */
+    /** A sub-thread opens beside its parent from 900 px and as a page below; inside the frame and the phone's web view it is the page. */
     const openSubThread = (threadId: string) => {
         if (!showsChrome || !canOpenBesideParent()) {
             router.visit(showThread.url(threadId));
