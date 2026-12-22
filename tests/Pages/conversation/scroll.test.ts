@@ -53,25 +53,31 @@ test('lets a reader scroll up a little from the bottom without snapping back', a
     expect(await gapToBottom(page)).toBeGreaterThanOrEqual(28);
 });
 
-test('marks and focuses the message a link points at only once the loading history shows it', async ({ yak, page }) => {
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(/\/threads\/thread01\/events/, async (route) => {
-        await held;
-        await route.fallback();
-    });
-    await yak.open('thread/conversation/long', undefined, '/threads/thread01#turn-task0002');
-    const message = page.locator(`[id="${yak.props.turnAnchors.task0002 as string}"]`);
-    await expect(message).toBeAttached();
-    await expect(message).toBeHidden();
-    await page.clock.runFor(500);
-    await expect(message).not.toHaveAttribute('data-fragment-target');
+test.describe('a link to a message while the history takes longer to load than the search for the message lasts', () => {
+    for (const { name, saved, id } of [
+        { name: 'marks and focuses a message that is in the page but hidden', saved: 'thread/conversation/long', id: 'message-4364294c-0876-3b54-a38f-e086e88612f1' },
+        { name: 'marks and focuses a message that comes with the history', saved: 'thread/working', id: 'message-m1:1' },
+    ]) {
+        test(name, async ({ yak, page }) => {
+            let release = () => {};
+            const held = new Promise<void>((resolve) => (release = resolve));
+            await page.route(/\/threads\/thread01\/events/, async (route) => {
+                await held;
+                await route.fallback();
+            });
+            await yak.open(saved, undefined, `/threads/thread01#${id}`);
+            const message = page.locator(`[id="${id}"]`);
+            await expect(page.locator(scrollerSelector)).toHaveAttribute('aria-busy', 'true');
+            await expect(message).toBeHidden();
+            await page.clock.runFor(4000);
+            await expect(message).toBeHidden();
 
-    release();
+            release();
 
-    await expect(message).toBeVisible();
-    await expect(message).toHaveAttribute('data-fragment-target', '');
-    await expect(message).toBeFocused();
+            await expect(message).toHaveAttribute('data-fragment-target', '');
+            await expect(message).toBeFocused();
+        });
+    }
 });
 
 test.describe('an area that takes the focus only to scroll or to be read shows no outline', () => {
