@@ -3,10 +3,14 @@
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadDiffCapture;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\LocalGitSandboxManager;
@@ -105,4 +109,36 @@ it('keeps the primary diff when an extra cannot be read', function () {
     $diff = app(ThreadDiffCapture::class)->capture($this->thread);
 
     expect($diff)->not->toBeNull()->and($diff->files_count)->toBe(1)->and($diff->repositories)->toHaveCount(0);
+});
+
+it('stores every repository when another capture finishes while an extra is read', function () {
+    Exceptions::fake();
+    $web = extraCheckout('web', RepositoryRole::Changes);
+    file_put_contents("{$web}/web.txt", "hello\n");
+
+    $sandbox = new class extends LocalGitSandboxManager
+    {
+        public ?Closure $whileReadingExtra = null;
+
+        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            if ($this->whileReadingExtra !== null && in_array('-C', $command, true)) {
+                [$callback, $this->whileReadingExtra] = [$this->whileReadingExtra, null];
+                $callback();
+            }
+
+            return parent::exec($thread, $command, $stdin, $env, $timeout);
+        }
+    };
+    $sandbox->workspace = $this->git->workspace;
+    $sandbox->whileReadingExtra = fn () => app(ThreadDiffCapture::class)->capture($this->thread);
+    app()->instance(SandboxManager::class, $sandbox);
+
+    $diff = app(ThreadDiffCapture::class)->capture($this->thread);
+
+    Exceptions::assertNotReported(QueryException::class);
+    expect($sandbox->whileReadingExtra)->toBeNull()
+        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$diff->id])
+        ->and($diff->repositories()->pluck('repo')->all())->toBe(['acme/web'])
+        ->and($diff->files()->pluck('path')->all())->toBe(['web.txt']);
 });
