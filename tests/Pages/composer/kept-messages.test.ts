@@ -133,11 +133,12 @@ test('a log out that gets no answer shows its progress, and says after a while t
             return controller.signal;
         };
     });
-    await yak.open('thread/composer/waiting');
+    // This page has no background reload, which would also remove the bar.
+    await yak.open('changelog');
     yak.answer('POST', '/logout', noAnswer);
     await page.getByTestId('rail-user').click();
     await page.getByRole('menuitem', { name: 'Log out' }).click();
-    await expect(page.locator('#nprogress')).toBeAttached();
+    await expect(page.locator('#nprogress .bar')).toBeVisible();
 
     await yak.waitForSent('POST', '/logout');
     await page.clock.fastForward(31_000);

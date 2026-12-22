@@ -147,6 +147,8 @@ async function forgetAll(): Promise<void> {
 
 /** Logs the person out, and then makes every page of this browser forget their unsent messages. A log out that fails changes nothing. */
 export async function logOut(): Promise<void> {
+    // A prefetch or a background reload leaves the bar hidden.
+    progress.reveal(true);
     progress.start();
     const response = await fetch(logout.url(), {
         method: 'POST',
