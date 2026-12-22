@@ -222,6 +222,24 @@ test.describe("Claude's live question", () => {
         await expect(form(page)).toHaveCount(0);
     });
 
+    test('keeps the answers while offline and sends them on the next try', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', keepWidthQuestion);
+        yak.answer('POST', answers, () => {
+            yak.props.question = null;
+        });
+        await page.route(`**${answers}`, (route) => route.abort('internetdisconnected'));
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+
+        await page.getByTestId('questions-submit').click();
+        await expect(page.getByTestId('questions-error')).toContainText('You are offline. Your answers are kept here.');
+        await expect(page.getByTestId('questions-submit')).toHaveText('Try again');
+
+        await page.unroute(`**${answers}`);
+        await page.getByTestId('questions-submit').click();
+        expect((await yak.waitForSent('POST', answers)).body.answers).toEqual({ q2: { choices: ['Desktop'], other: null } });
+        await expect(form(page)).toHaveCount(0);
+    });
+
     test('says that the cancel failed, and keeps Send for the answers', async ({ yak, page }) => {
         await yak.open('thread/questions/live', keepWidthQuestion);
         yak.answer('POST', answers, { status: 500, body: 'no' });
