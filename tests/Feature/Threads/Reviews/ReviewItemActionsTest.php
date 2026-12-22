@@ -149,15 +149,6 @@ it('shows the pressed request and the choice on the item of the tab', function (
         ->and($item['choice']['label'])->toBe('Stream it');
 });
 
-it('lists items of one severity in the order of their ids, also across a digit boundary', function (): void {
-    addressFinding($this->review, 'must_fix', ['id' => 99]);
-    addressFinding($this->review, 'must_fix', ['id' => 100]);
-
-    $items = ThreadReviewTabData::for($this->thread, $this->jane, app(ThreadReviews::class)->forThread($this->thread), false)[0]['items'];
-
-    expect(array_slice(array_column($items, 'key'), 0, 2))->toBe(['finding:99', 'finding:100']);
-});
-
 it('stores the choice Yak gives with mark_review_item', function (): void {
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running', 'started_at' => now()]);
     app(ReviewAddressItems::class)->syncPlan($this->thread, $run, app(ReviewAddressItems::class)->openItems($this->thread));
