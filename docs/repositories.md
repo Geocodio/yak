@@ -21,6 +21,7 @@ Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, 
 - **A repository that was removed from Yak** leaves its threads to their owners.
 - **A repository that is gone from GitHub**, or that the GitHub App can no longer reach, closes for everyone after 24 hours. Somebody with access to the server removes it with `yak:remove-repository <slug>`, which switches it off when it has tasks.
 - **Automations** work with the access of the person who made them. "All repositories" means every repository that person can open.
+- **Setup, reviews and previews of a private repository** run with a token that reads every private repository the GitHub App is installed on, so that an install can fetch private packages and submodules. It cannot push. Code in one of these sandboxes can therefore read a repository that the person who started it cannot open. Leave a repository out of the GitHub App's installation when that is not acceptable.
 - **Slack, Linear, email and pull request comments**: Yak checks the person who asks. Everyone in a Slack channel can read what Yak answers there, so ask about a private repository in a private channel or in Yak.
 
 ## Adding A Repository
