@@ -50,7 +50,8 @@ export default function Index({ repositories }: Props) {
                 }
             />
 
-            <div className="min-h-0 flex-1 overflow-auto">
+            {/* The table can be wider than the page, so the keyboard must reach it to scroll. */}
+            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Repositories">
                 {isListShown && access?.state === 'late' && access.readAt !== null && (
                     <p className="m-3 rounded-control bg-warn-soft px-3.5 py-2.5 text-[13px]" role="status" data-testid="access-late">
                         GitHub does not answer. This list shows the access that Yak read at {clockTime(new Date(access.readAt))}. Yak keeps trying.
