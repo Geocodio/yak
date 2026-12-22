@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { useOutputFrame } from '@/threads/output/useOutputFrame';
 import type { QuestionAttachmentData } from '@/types/tasks';
-import { fitPage } from './fitPage';
+import { UNMEASURED, fitPage, measureInNewBox, measurePage } from './fitPage';
 import { QuestionAttachment } from './QuestionAttachment';
 
 type PictureState = 'loading' | 'shown' | 'failed';
@@ -89,7 +89,7 @@ function Picture({ attachment, onOpen }: { attachment: QuestionAttachmentData; o
 function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData; onLoad: () => void }) {
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [box, setBox] = useState<{ width: number; height: number } | null>(null);
-    const [contentHeight, setContentHeight] = useState<number | null>(null);
+    const [measure, setMeasure] = useState(UNMEASURED);
     const [isLoaded, setIsLoaded] = useState(false);
     const src = `${attachment.rawUrl}?notes=1`;
     const { scroll } = useOutputFrame(frame, src);
@@ -103,6 +103,7 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
             // A hidden card has no size; the page keeps the last one.
             if (element.clientWidth > 0 && element.clientHeight > 0) {
                 setBox({ width: element.clientWidth, height: element.clientHeight });
+                setMeasure(measureInNewBox);
             }
         });
         observer.observe(element);
@@ -110,21 +111,25 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
         return () => observer.disconnect();
     }, []);
 
-    const fit = box === null ? null : fitPage(box, contentHeight);
+    const fit = box === null ? null : fitPage(box, measure.height);
     const layoutWidth = fit?.width;
+    // The extra pixel after the load is a resize, which makes the page report its height again, now with its own pictures in place.
+    const frameHeight = fit === null ? null : fit.height + (isLoaded ? 1 : 0);
 
     // Another width lays the page out again, with another height.
-    useEffect(() => setContentHeight(null), [layoutWidth]);
-    // A page that fits says nothing about its own height, so only a report of a page that is cut off counts.
+    useEffect(() => setMeasure(UNMEASURED), [layoutWidth]);
+    // A report can arrive after the frame got another size; only one about the frame as it is now counts.
     useEffect(() => {
-        if (scroll.maxY !== null && scroll.maxY > 0 && scroll.pageHeight !== null) {
-            setContentHeight(scroll.pageHeight);
+        const { maxY, pageHeight } = scroll;
+
+        if (maxY !== null && pageHeight !== null && pageHeight - maxY === frameHeight) {
+            setMeasure((current) => measurePage(current, { pageHeight, cutOff: maxY }));
         }
-    }, [scroll]);
+    }, [scroll, frameHeight]);
 
     return (
         <div ref={measureBox} className="absolute inset-0 flex justify-center">
-            {fit !== null && (
+            {fit !== null && frameHeight !== null && (
                 <div style={{ width: fit.width * fit.scale }} className="shrink-0">
                     <iframe
                         ref={setFrame}
@@ -136,8 +141,7 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
                             setIsLoaded(true);
                             onLoad();
                         }}
-                        // The extra pixel after the load is a resize, which makes the page report its height again, now with its own pictures in place.
-                        style={{ width: fit.width, height: fit.height + (isLoaded ? 1 : 0), transform: `scale(${fit.scale})` }}
+                        style={{ width: fit.width, height: frameHeight, transform: `scale(${fit.scale})` }}
                         className="block origin-top-left border-0 bg-white"
                     />
                 </div>

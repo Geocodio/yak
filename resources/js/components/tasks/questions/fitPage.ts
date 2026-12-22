@@ -13,3 +13,32 @@ export function fitPage(box: { width: number; height: number }, contentHeight: n
 
     return { width, height: Math.ceil(box.height / scale), scale };
 }
+
+/** What the reports of a framed page say about its height. `cutOff` and `frame` belong to the last height that was taken over; `rest` is the part that a taller frame does not show either. */
+export type PageMeasure = { height: number | null; cutOff: number; frame: number; rest: number };
+
+export const UNMEASURED: PageMeasure = { height: null, cutOff: 0, frame: 0, rest: 0 };
+
+/**
+ * The next measure after a report of `pageHeight`, of which `cutOff` does not fit the frame. A page as tall as its window
+ * (`min-height: 100vh` plus a margin) grows along with the frame: when a taller frame cuts off as much as before, that
+ * part is left alone, or the page would shrink further with every report.
+ */
+export function measurePage(measure: PageMeasure, { pageHeight, cutOff }: { pageHeight: number; cutOff: number }): PageMeasure {
+    const frame = pageHeight - cutOff;
+
+    if (cutOff <= measure.rest) {
+        return measure.cutOff === 0 ? measure : { ...measure, cutOff: 0 };
+    }
+
+    if (measure.cutOff > 0 && frame > measure.frame && cutOff >= measure.cutOff) {
+        return { ...measure, cutOff: 0, rest: cutOff };
+    }
+
+    return { ...measure, height: pageHeight, cutOff, frame };
+}
+
+/** What still holds once the box has another size: the height of a page that fitted. One that follows its window, or is not settled yet, is measured again. */
+export function measureInNewBox(measure: PageMeasure): PageMeasure {
+    return measure.cutOff === 0 && measure.rest === 0 ? measure : UNMEASURED;
+}

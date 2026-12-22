@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test } from '../support/yak.ts';
+import { expect, test, type Yak } from '../support/yak.ts';
 
 const LONG_QUESTION = "Who needs a second reviewer before a pull request opens? The check is off today unless a repository turns it on. A risky change is one that touches an area listed in the repository's risk profile.";
 const LONG_OPTIONS = [
@@ -305,6 +305,32 @@ test.describe('what Claude attaches to a question', () => {
             await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
         });
     }
+
+    /** Opens a question whose picture is this shared page, and gives the scale that it is drawn at. */
+    const openWithPage = async (yak: Yak, page: import('playwright/test').Page, body: string) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        yak.answer('GET', '/files/page/raw', { body: `<!doctype html><script>${readFileSync('public/yak-notes.js', 'utf8')}</script>${body}`, contentType: 'text/html' });
+        await yak.open('thread/questions/attachments', (props) => {
+            props.question!.questions[0].context = [{ id: 'page', name: 'flow.html', alt: 'Proposed flow', kind: 'report', url: '/files/page', rawUrl: '/files/page/raw' }];
+        });
+        await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+
+        return () => page.frameLocator('[data-testid="question-context"] iframe').locator('body').evaluate(() => window.innerHeight);
+    };
+
+    test('does not shrink a shared page that is as tall as its window', async ({ yak, page }) => {
+        const windowHeight = await openWithPage(yak, page, '<body style="min-height: 100vh; margin: 16px"><p>Flow</p>');
+        // How much taller the page is laid out than its box at desktop width: the margins of 32 px once, not once per report.
+        const excess = async () => (await windowHeight()) - (await context(page).getByTestId('question-picture').evaluate((element) => (element.clientHeight * 800) / element.clientWidth));
+
+        // The page reports on every resize; each report must leave the size alone.
+        for (const width of [1441, 1440, 1442, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect.poll(excess).toBeGreaterThan(30);
+        }
+
+        await expect.poll(excess).toBeLessThan(36);
+    });
 
     test('goes through several pictures, and says when one is gone', async ({ yak, page }) => {
         await yak.open('thread/questions/attachments', (props) => {
