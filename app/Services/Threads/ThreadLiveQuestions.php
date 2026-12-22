@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\ClarificationMessage;
+use App\Services\CoOwner\PushHold;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
@@ -155,6 +156,7 @@ class ThreadLiveQuestions
             return false;
         }
 
+        $this->leaveToNextTurn($task, $answeredByUser);
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
 
@@ -201,6 +203,8 @@ class ThreadLiveQuestions
             return false;
         }
 
+        $this->leaveToNextTurn($task, $answeredByUser);
+
         return $this->decline($task, [], 'Let Yak decide', $answeredBy, $via === PendingSteeringMessage::AGENT_SOURCE ? self::AGENT_DECIDE_MESSAGE : self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser, $via);
     }
 
@@ -242,6 +246,8 @@ class ThreadLiveQuestions
             return $this->answer($task, [$questions[0]->id => ClarificationAnswerSubmitter::matchReply($questions[0], $text)], null, $answeredBy, $answeredByUser, $via);
         }
 
+        $this->leaveToNextTurn($task, $answeredByUser);
+
         return $this->decline($task, [], $text, $answeredBy, ($via === PendingSteeringMessage::AGENT_SOURCE ? 'The agent' : 'The person') . ' replied instead of picking options: ' . SpeakerLine::neutralise($text), null, $answeredByUser, $via);
     }
 
@@ -264,6 +270,27 @@ class ThreadLiveQuestions
             return;
         }
 
+        $this->endWait($thread, $task, $round, $now);
+    }
+
+    /**
+     * The answer of somebody who may only read the repository directs Claude, whose tokens still push for the people who
+     * asked before. So Claude stops waiting, and the answer goes to the next turn, which takes those tokens back first.
+     */
+    private function leaveToNextTurn(YakTask $task, ?User $answeredByUser): void
+    {
+        $round = $task->liveClarificationRound();
+
+        if ($round !== null && $task->thread instanceof Thread && app(PushHold::class)->startsWith($task->thread, $answeredByUser)) {
+            $this->endWait($task->thread, $task, $round, CarbonImmutable::now());
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $round
+     */
+    private function endWait(Thread $thread, YakTask $task, array $round, CarbonImmutable $now): void
+    {
         $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], self::TIMEOUT_MESSAGE);
         $task->updateCurrentClarificationRound(['live' => false, 'park_pending' => true, 'declined_at' => $now->toIso8601String()]);
     }

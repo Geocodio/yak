@@ -33,6 +33,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -99,6 +100,28 @@ test('a message of somebody with only read access waits until the tokens are tak
     expect(app(SteeringDelivery::class)->deliver($thread, $message($this->priya)))->toBeFalse()
         ->and(app(SteeringDelivery::class)->deliver($thread, $message($this->jane)))->toBeTrue();
 });
+
+test('an answer of somebody with only read access goes to the next turn, which takes the tokens back', function (string $how) {
+    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    $ask = fn () => $task->recordClarificationRound([sampleQuestion('colour', ['Blue', 'Red'])], '', ['live' => true, 'runner_question_id' => 'rq-1']);
+    $commands = $this->mock(ThreadCommands::class);
+    $commands->shouldReceive('declineQuestion')->once()->withArgs(fn (Thread $of, string $id, string $message): bool => $id === 'rq-1' && $message === ThreadLiveQuestions::TIMEOUT_MESSAGE);
+    $commands->shouldReceive('answerQuestion')->once();
+    $ask();
+
+    expect($how === 'decide'
+        ? app(ThreadLiveQuestions::class)->decide($task, 'Priya Shah', $this->priya)
+        : app(ThreadLiveQuestions::class)->reply($task, $how, 'Priya Shah', $this->priya))->toBeTrue()
+        ->and($task->fresh()->clarificationAnswersAwaitingResume()['answered_by_user_id'])->toBe($this->priya->id);
+
+    ThreadTurnMessage::query()->delete();
+    $ask();
+
+    expect(app(ThreadLiveQuestions::class)->reply($task, 'Blue', 'Jane Cooper', $this->jane))->toBeTrue()
+        ->and($task->fresh()->clarificationAnswersAwaitingResume())->toBeNull();
+})->with(['Blue', 'decide']);
 
 test('work that Yak started is exempt from the gate only while nobody asked in its thread', function () {
     Http::fake();
