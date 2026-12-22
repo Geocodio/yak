@@ -54,7 +54,7 @@ update.patch = (args: { builtIn: string | number } | [builtIn: string | number ]
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:48
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 export const runs = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -69,7 +69,7 @@ runs.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:48
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.url = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -96,7 +96,7 @@ runs.url = (args: { builtIn: string | number } | [builtIn: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:48
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.get = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -106,7 +106,7 @@ runs.get = (args: { builtIn: string | number } | [builtIn: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\Automations\BuiltInAutomationController::runs
-* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:48
+* @see app/Http/Controllers/Automations/BuiltInAutomationController.php:47
 * @route '/automations/built-in/{builtIn}/runs'
 */
 runs.head = (args: { builtIn: string | number } | [builtIn: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

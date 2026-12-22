@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\ClarificationAnswerController::__invoke
-* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:14
 * @route '/api/app/v1/tasks/{task}/clarification-answers'
 */
 const ClarificationAnswerController = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ ClarificationAnswerController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\ClarificationAnswerController::__invoke
-* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:14
 * @route '/api/app/v1/tasks/{task}/clarification-answers'
 */
 ClarificationAnswerController.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ ClarificationAnswerController.url = (args: { task: string | { public_id: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\ClarificationAnswerController::__invoke
-* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/ClarificationAnswerController.php:14
 * @route '/api/app/v1/tasks/{task}/clarification-answers'
 */
 ClarificationAnswerController.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
