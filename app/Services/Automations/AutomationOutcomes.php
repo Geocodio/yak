@@ -139,8 +139,9 @@ class AutomationOutcomes
     }
 
     /**
-     * The thread of a run is closed or deleted before the run ended. It is settled before its turn is cut short, because
-     * that counts as a failed run, and failed runs in a row pause the automation. A move took the run along.
+     * The thread of a run was closed or deleted before the run ended. That is no failure, so it never counts toward
+     * pausing the automation. Called once the sandbox step is done: a close that fails leaves the run going. A move took
+     * the run along.
      */
     public function threadGoesAway(Thread $thread): void
     {

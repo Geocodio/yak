@@ -23,6 +23,7 @@ use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\ThreadDeleter;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
@@ -561,4 +562,22 @@ it('the revocation job revokes only its own token when the person linked again',
 
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/token') && $request['access_token'] === 'ghu_old');
+});
+
+it('ends the person token of a thread that is deleted during its turn, and tries again while GitHub is away', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    app(ThreadDeleter::class)->delete($thread);
+
+    Queue::assertPushed(RetirePersonGhTokensJob::class, fn (RetirePersonGhTokensJob $job): bool => $job->threadId === $thread->id);
+    expect(Thread::query()->whereKey($thread->id)->exists())->toBeFalse();
+
+    $this->world->isRefreshDown = true;
+    expect(fn () => app()->call([new RetirePersonGhTokensJob($thread->id), 'handle']))->toThrow(RuntimeException::class);
+
+    $this->world->isRefreshDown = false;
+    app()->call([new RetirePersonGhTokensJob($thread->id), 'handle']);
+    expect($this->jane->refresh()->github_access_token)->toBe('ghu_b');
 });

@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\Widgets\WidgetReloads;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,9 @@ class ThreadDeleter
             ->sortBy(fn (Thread $child): string => ($child->kind === ThreadKind::Research ? '0' : '1') . str_pad((string) $child->id, 12, '0', STR_PAD_LEFT))
             ->push($thread);
 
+        // A sub-thread that waits for a place would start in the one a deleted sandbox frees.
+        Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->update(['queued_for_slot_at' => null]);
+
         foreach ($threads as $member) {
             app(ThreadTurns::class)->endForRemoval($member);
             $this->sandbox->destroy($member, preserveWork: false);
@@ -46,6 +50,7 @@ class ThreadDeleter
             }
         }
 
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
 
         DB::transaction(function () use ($ids): void {

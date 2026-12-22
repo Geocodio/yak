@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\PublicTextChecks;
@@ -49,6 +50,7 @@ class ThreadCloser
 
         app(ThreadTurns::class)->endForRemoval($thread);
         $this->sandbox->destroy($thread);
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
 
         $thread->forceFill([
             'status' => ThreadStatus::Closed,

@@ -8,6 +8,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -85,8 +86,13 @@ class ThreadSandboxesCommand extends Command
             ->get()
             ->filter(fn (Thread $thread): bool => $thread->isSandboxBusy())
             ->each(fn (Thread $thread) => $this->isolated(function () use ($sandboxes, $thread): void {
+                if ($thread->refresh()->isOpen()) {
+                    return;
+                }
+
                 app(ThreadTurns::class)->endForRemoval($thread);
                 $sandboxes->destroy($thread);
+                app(AutomationOutcomes::class)->threadGoesAway($thread);
                 // Ending the work opened the channel again.
                 $streams = app(BrokerStreams::class);
                 $streams->unregister("threads:{$thread->id}");

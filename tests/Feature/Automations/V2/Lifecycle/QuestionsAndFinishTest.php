@@ -18,6 +18,7 @@ use App\Services\Automations\AutomationRunner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadDeleter;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -142,6 +143,17 @@ it('a run whose thread goes away during its turn is skipped, not failed, and pau
     'asking' => [true, 'Closed without an answer.'],
     'working' => [false, 'Closed before it finished.'],
 ]);
+
+it('a close that fails at the sandbox leaves the run going', function () {
+    [$run, $thread] = ($this->start)();
+    ($this->ask)($thread);
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')->andThrow(new RuntimeException('Incus is away'));
+
+    expect(fn () => app(ThreadCloser::class)->close($thread->refresh(), 'manual'))->toThrow(RuntimeException::class);
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and($run->refresh()->state)->toBe(AutomationRunState::Running)->and($run->finished_at)->toBeNull();
+});
 
 it('finished records the result, then pauses the automation with the headline as the reason', function () {
     [$run, $thread, $turn] = ($this->start)();

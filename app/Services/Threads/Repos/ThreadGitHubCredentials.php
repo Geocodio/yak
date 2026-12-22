@@ -426,6 +426,18 @@ class ThreadGitHubCredentials
         });
     }
 
+    /** The same for a thread that was deleted: its tokens outlive its row, and nothing uses them any more. */
+    public function retryPersonTokensOfDeleted(int $threadId): void
+    {
+        $deleted = (new Thread)->forceFill(['id' => $threadId]);
+
+        Cache::lock("thread-git-token:{$threadId}", self::LOCK_SECONDS)->block(self::LOCK_WAIT_SECONDS, function () use ($deleted): void {
+            if (! $this->retireEarlierPersonTokens($deleted, null)) {
+                throw new RuntimeException('A GitHub user token of a deleted thread is still live');
+            }
+        });
+    }
+
     /** Ending a person's token leaves the file stale, so the next check rewrites it. */
     private function forgetMarkerOfPersonTokens(Thread $holder): void
     {

@@ -7,7 +7,10 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\StartChildThreadJob;
+use App\Listeners\PublishTurnLifecycle;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -16,6 +19,8 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadDeleter;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
 function openThreadWithSandbox(array $attributes = []): Thread
@@ -84,6 +89,14 @@ it('ends the running turn, so the sandbox is destroyed', function () {
         ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$thread->id}");
 });
 
+it('kills the runner of a thread that something still works in', function () {
+    [$thread] = threadWaitingInItsTurn();
+
+    app(ThreadTurns::class)->endForRemoval($thread);
+
+    expect(array_column(app(BrokerStreams::class)->commands("threads:{$thread->id}"), 'type'))->toBe(['interrupt', 'kill']);
+});
+
 it('ends agents that run on after the reply, so the sandbox is destroyed', function () {
     $thread = openThreadWithSandbox();
     ThreadAgent::factory()->create(['thread_id' => $thread->id]);
@@ -129,4 +142,57 @@ it('the sweep ends the turn left in a closed thread and destroys its sandbox, an
         ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$closed->id}")
         ->and($open->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
         ->and($openRun->refresh()->turn_state)->toBe(TurnState::Running);
+});
+
+dataset('ways a thread goes away', [
+    'close' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
+    'delete' => [fn (Thread $thread) => app(ThreadDeleter::class)->delete($thread)],
+    'sweep' => [function (Thread $thread): void {
+        $thread->update(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
+        test()->artisan('yak:thread-sandboxes')->assertSuccessful();
+    }],
+]);
+
+it('tells open pages that the turn ended, but does not announce it as a failed turn', function (Closure $goesAway) {
+    [$thread, $run] = threadWaitingInItsTurn();
+    Event::fake([TurnFailed::class]);
+    $pages = $this->spy(PublishTurnLifecycle::class);
+
+    $goesAway($thread);
+
+    Event::assertNotDispatched(TurnFailed::class);
+    $pages->shouldHaveReceived('handle')->withArgs(fn (object $event): bool => $event instanceof TurnFailed && $event->run->is($run))->once();
+    expect(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed);
+})->with('ways a thread goes away');
+
+it('starts no sub-thread that waits for a place when its main thread goes away', function (Closure $goesAway) {
+    $root = openThreadWithSandbox();
+    [$working] = threadWaitingInItsTurn(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $queued = Thread::factory()->child($root)->create(['queued_for_slot_at' => now(), 'sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null]);
+    Queue::fake();
+
+    $goesAway($root);
+
+    Queue::assertNotPushed(StartChildThreadJob::class);
+    expect(app(SandboxManager::class)->state($working))->toBe(ThreadSandboxState::Destroyed)
+        ->and($queued->fresh()?->start_requested_at)->toBeNull();
+})->with([
+    'close' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
+    'delete' => [fn (Thread $thread) => app(ThreadDeleter::class)->delete($thread)],
+]);
+
+it('the sweep leaves a thread alone that a person opened again meanwhile', function () {
+    [$first] = threadWaitingInItsTurn(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
+    [$reopened, $run] = threadWaitingInItsTurn(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
+    Thread::updated(function (Thread $changed) use ($first, $reopened): void {
+        if ($changed->is($first) && $changed->sandbox_state === ThreadSandboxState::Destroyed) {
+            Thread::query()->whereKey($reopened->id)->update(['status' => ThreadStatus::Open]);
+        }
+    });
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect($first->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($reopened->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Running);
 });
