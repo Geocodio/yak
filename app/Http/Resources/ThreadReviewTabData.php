@@ -212,7 +212,9 @@ final class ThreadReviewTabData
             ], $url, $threads);
         }
 
-        usort($items, fn (array $a, array $b): int => [$a['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$a['severity'] ?? ''] ?? 3, $a['key']] <=> [$b['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$b['severity'] ?? ''] ?? 3, $b['key']]);
+        // A key ends in an id, so it is compared as a number: finding:99 comes before finding:100.
+        usort($items, fn (array $a, array $b): int => [$a['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$a['severity'] ?? ''] ?? 3] <=> [$b['source'] === 'teammate' ? 1 : 0, self::SEVERITY_ORDER[$b['severity'] ?? ''] ?? 3]
+            ?: strnatcmp($a['key'], $b['key']));
 
         return [
             'url' => $url,
