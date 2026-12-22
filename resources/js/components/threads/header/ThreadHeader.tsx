@@ -134,7 +134,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [titleError, setTitleError] = useState<string | null>(null);
     const titleInput = useRef<HTMLInputElement>(null);
     const isRenameSettled = useRef(false);
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
+    // An unfolded phone on its side: the title needs the room, so Share stays in the menu and the visibility goes below.
+    const isSnug = !useMediaQuery('(min-width: 1024px)') && isDesktop;
     const isOpen = thread.status === 'open';
     const canStar = thread.parentThreadId === null;
     // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
@@ -241,7 +243,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
-        ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+        ...(thread.canShare && (!isDesktop || isSnug) ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
         ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
@@ -310,9 +312,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
                         {hasLinearTickets && !hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="size-10 sm:hidden" />}
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
-                        <span className="contents max-sm:hidden">
-                            <VisibilityBadge thread={thread} />
-                        </span>
+                        {!isSnug && (
+                            <span className="contents max-sm:hidden">
+                                <VisibilityBadge thread={thread} />
+                            </span>
+                        )}
                         {canStar && (
                             <button
                                 type="button"
@@ -337,6 +341,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     )}
                     <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
+                        {isSnug && <VisibilityBadge thread={thread} />}
                         <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
@@ -367,7 +372,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 )}
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                    {isDesktop && <ShareButton thread={thread} />}
+                    {isDesktop && !isSnug && <ShareButton thread={thread} />}
                     <Menu
                         trigger={<MoreHorizontal size={15} aria-hidden />}
                         aria-label="More actions"

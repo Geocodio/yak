@@ -2,9 +2,12 @@ import { toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
+import { logout } from '@/routes';
 import { store as storeComment } from '@/routes/threads/comments';
 import { store as storeMessage } from '@/routes/threads/messages';
-import { createOutbox, type PostOutcome, type UnsentMessage } from './outbox';
+import type { SharedProps } from '@/types/shared';
+import { createOutbox, SESSION_ENDED, type PostOutcome, type UnsentMessage } from './outbox';
+import { openOutboxStore, type OutboxStore } from './outboxStore';
 
 /** A stalled link holds a request open without failing it; past this the send counts as unreachable and is repeated. */
 const SEND_TIMEOUT_MS = 30000;
@@ -66,8 +69,8 @@ async function post(threadId: string, message: UnsentMessage, signal: AbortSigna
         return { kind: 'unreachable' };
     }
 
-    if (response.status === 419) {
-        return { kind: 'refused', reason: 'Your session expired. Reload the page, then retry.' };
+    if (response.status === 401 || response.status === 419) {
+        return { kind: 'refused', reason: SESSION_ENDED };
     }
 
     const body = (await response.json().catch(() => ({}))) as { message?: string };
@@ -92,7 +95,28 @@ function onDelivered(threadId: string, outcome: { redirect?: string }): Promise<
     });
 }
 
-export const outbox = createOutbox({ post, onDelivered });
+let store: OutboxStore | null = null;
+
+export const outbox = createOutbox({ post, onDelivered, save: (threadId, messages) => store?.save(threadId, messages) });
+
+/** Keeps this person's unsent messages in the browser from now on, and sends what a page that iOS or the person closed left behind. */
+export function keepOutbox(userId: number): void {
+    store = openOutboxStore(userId);
+    void store?.adopt(outbox.restore);
+
+    router.on('start', (event) => {
+        if (event.detail.visit.url.pathname === logout.url()) {
+            void store?.clear();
+            store = null;
+        }
+    });
+    // Somebody else signed in from another tab: a fresh page holds none of the first person's messages.
+    router.on('success', (event) => {
+        if ((event.detail.page.props as Partial<SharedProps>).auth?.user?.id !== userId) {
+            window.location.reload();
+        }
+    });
+}
 
 if (typeof window !== 'undefined') {
     window.addEventListener('online', () => outbox.retryWaiting());

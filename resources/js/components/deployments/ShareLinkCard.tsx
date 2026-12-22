@@ -46,7 +46,7 @@ export function ShareLinkCard({ deploymentId, shareLink, mintedUrl }: { deployme
                     </>
                 ) : (
                     <div className="flex items-end gap-2">
-                        <Field label="Expires in (days)" className="flex-1">
+                        <Field label="Expires in (days)" className="min-w-0 flex-1">
                             <TextInput
                                 type="number"
                                 value={form.data.expires_in_days}

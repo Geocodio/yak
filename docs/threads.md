@@ -189,7 +189,7 @@ The overview rail reads in this order: **Now** and next (the plan, when there is
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
-A sub-thread opens beside its main thread from 1024 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the helpers of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 1024 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
+A sub-thread opens beside its main thread from 900 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the helpers of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 1024 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
 
 ### Environment
 

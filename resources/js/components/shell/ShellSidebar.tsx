@@ -95,7 +95,7 @@ export function ShellSidebar() {
     const togglePanelRef = useRef(togglePanel);
     togglePanelRef.current = togglePanel;
 
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
     const actions = useMemo<PaletteAction[]>(() => (!isDesktop ? [] : [{ id: 'toggle-sidebar', label: 'Toggle the sidebar', keywords: ['sidebar', 'collapse', 'hide', 'show', 'threads', 'panel'], shortcut: 'toggleSidebar', run: () => togglePanelRef.current() }]), [isDesktop]);
     useCommandPaletteActions('View', actions);
 

@@ -1,5 +1,5 @@
 /** Widths, in pixels, where the thread page changes how many columns sit side by side. */
-export const DESKTOP_MIN = 1024;
+export const DESKTOP_MIN = 900;
 export const RAIL_MIN = 1200;
 export const LIST_BESIDE_PANEL_MIN = 1440;
 export const RAIL_BESIDE_PANEL_MIN = 1680;

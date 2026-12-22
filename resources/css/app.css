@@ -49,6 +49,14 @@
     --brand-github-ink: light-dark(#ffffff, #181717);
 }
 
+/*
+ * Where the desktop layout starts: 900 px, so an unfolded iPhone Duo on its side (951 px) shows two panes. The same
+ * number stands in `DESKTOP_MIN` and in the media queries of the components.
+ */
+@theme {
+    --breakpoint-lg: 56.25rem;
+}
+
 @theme inline {
     --color-brand-sentry: var(--brand-sentry);
     --color-brand-sentry-ink: var(--brand-sentry-ink);
