@@ -201,3 +201,26 @@ test.describe('a message that is refused while the person is on another page', (
         await expect.poll(() => keptIn(page)).toEqual(['Hello']);
     });
 });
+
+test('a page that was already open does not send what a closed page left', async ({ yak, page, context, live }) => {
+    const open = await connect(context, live);
+    await open.open('thread/composer/waiting');
+    await expect(open.page.getByTestId('thread-composer-input')).toBeVisible();
+
+    await yak.open('thread/composer/waiting');
+    yak.answer('POST', messages, noAnswer);
+    await send(page);
+    await yak.waitForSent('POST', messages);
+    await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+    await page.close();
+
+    // Another page asks the open one to look at what is kept.
+    const other = await context.newPage();
+    await other.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '' }));
+    await other.goto('http://yak.test/empty');
+    await other.evaluate(() => new BroadcastChannel('yak-outbox').postMessage({ type: 'left' }));
+    await open.page.evaluate(() => navigator.locks.request('yak-outbox', () => undefined));
+
+    expect(open.sentTo('POST', messages)).toHaveLength(0);
+    expect(await keptIn(open.page)).toEqual(['Hello']);
+});
