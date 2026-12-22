@@ -82,7 +82,13 @@ class AutomationRunner
             $isOutdated = in_array($reason, [AutomationRunReason::Manual, AutomationRunReason::Check], true) && $locked->revision() !== $automation->revision();
             $reading = $isOutdated ? null : $reading;
             $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason, $repository);
-            $skipped ??= $this->automationAccess->actorCanOpen($locked, $repository, $pressedBy) ? null : "The person it acts for cannot open {$repository} on GitHub.";
+            $isClosed = ! $this->automationAccess->actorCanOpen($locked, $repository, $pressedBy);
+            // The card names the repository itself, or it asks for all and the person can open none.
+            $skipped ??= match (true) {
+                ! $isClosed => null,
+                $locked->repository_mode === RepositoryMode::All => 'The person it acts for can open no repository on GitHub.',
+                default => "The person it acts for cannot open {$repository} on GitHub.",
+            };
             $run = $locked->runs()->create([
                 'reason' => $reason,
                 'state' => $skipped === null ? AutomationRunState::Waiting : AutomationRunState::Skipped,
@@ -90,7 +96,8 @@ class AutomationRunner
                 ...$locked->readingColumns($reading),
                 'payload' => $payload === null ? null : mb_substr($payload, 0, 16384),
                 'incident_key' => $incidentKey,
-                'repository' => $repository,
+                // The run of a repository is hidden from who cannot open it, and this one has something to tell them.
+                'repository' => $isClosed ? null : $repository,
                 'automation_version_id' => $locked->current_version_id,
                 'trigger_depth' => $triggerDepth,
                 'origin_automation_id' => $originAutomationId,
@@ -256,7 +263,8 @@ class AutomationRunner
 
         // "All" means what the person it acts for can open. A repository that the card names gets a run that says why it was skipped.
         $isEach = $automation->repository_mode === RepositoryMode::All && $repository === null;
-        $slugs = array_filter($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => ! $isEach || $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
+        $all = $this->repositoriesOf($automation, $repository);
+        $slugs = array_filter($all, fn (?string $slug): bool => ! $isEach || $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy)) ?: array_slice($all, 0, 1);
 
         foreach ($slugs as $slug) {
             try {
@@ -273,12 +281,14 @@ class AutomationRunner
     }
 
     /**
-     * Where a run that a person starts to try it works: the first repository the automation runs in. One run is a try;
-     * the schedule and its events start one in each repository.
+     * Where a run that a person starts to try it works: the first repository the automation runs in that the person it acts
+     * for can open. One run is a try; the schedule and its events start one in each repository.
      */
-    public function tryRepository(Automation $automation): ?string
+    public function tryRepository(Automation $automation, ?User $pressedBy = null): ?string
     {
-        return $this->repositoriesOf($automation, null)[0] ?? null;
+        $slugs = $this->repositoriesOf($automation, null);
+
+        return array_find($slugs, fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy)) ?? $slugs[0] ?? null;
     }
 
     /**
@@ -291,7 +301,7 @@ class AutomationRunner
         }
 
         $slugs = match ($automation->repository_mode) {
-            RepositoryMode::All => Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all(),
+            RepositoryMode::All => Repository::selectable()->withoutVisibilityScope()->where('is_active', true)->orderBy('slug')->pluck('slug')->all(),
             RepositoryMode::List => $automation->repositories ?? [],
             RepositoryMode::One => array_slice($automation->repositories ?? [], 0, 1),
         };

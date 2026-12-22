@@ -88,7 +88,8 @@ it('runs with the access of the person it acts for', function () {
     $runs = app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Time);
 
     // A repository that the card names is not left out silently: its run says why it did not start.
-    expect(array_map(fn (AutomationRun $run): array => [$run->repository, $run->state === AutomationRunState::Skipped], $runs))->toBe([['acme/secret', true], ['acme/open', false]]);
+    expect(array_map(fn (AutomationRun $run): array => [$run->repository, $run->state === AutomationRunState::Skipped], $runs))->toBe([[null, true], ['acme/open', false]])
+        ->and($runs[0]->headline)->toBe('The person it acts for cannot open acme/secret on GitHub.');
 
     $skipped = app(AutomationRunner::class)->start($automation, AutomationRunReason::Time, repository: 'acme/secret');
 
@@ -128,4 +129,24 @@ it('keeps closed repositories out of the versions of an automation', function ()
 
     expect($read($this->jane))->toContain('acme/secret')->toContain('Hidden note')
         ->and($read($this->priya))->toContain('Other note')->not->toContain('acme/secret')->not->toContain('Hidden note');
+});
+
+it('tries an automation for all repositories in one that its maker can open', function () {
+    // The first one by name is closed for the maker.
+    Repository::factory()->create(['slug' => 'acme/aaa']);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All]);
+
+    expect(app(AutomationRunner::class)->tryRepository($automation))->toBe('acme/open');
+});
+
+it('records one skipped run when the maker can open no repository', function () {
+    $sam = User::factory()->create();
+    $automation = ($this->automation)($sam, ['repository_mode' => RepositoryMode::All]);
+
+    $runs = app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Check, incidentKey: 'check', reading: 5.0);
+
+    expect($runs)->toHaveCount(1)
+        ->and($runs[0]->state)->toBe(AutomationRunState::Skipped)
+        ->and($runs[0]->headline)->toBe('The person it acts for can open no repository on GitHub.')
+        ->and($runs[0]->repository)->toBeNull();
 });
