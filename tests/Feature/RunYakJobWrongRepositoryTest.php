@@ -15,6 +15,8 @@ use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\RepoClarificationResolver;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadFactory;
+use App\Support\ChannelCard;
+use App\YakPromptBuilder;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
@@ -198,6 +200,28 @@ test('a task that already has a pull request ignores the wrong repository verdic
         'branch_name' => 'yak/old-branch',
         'pr_url' => 'https://github.com/acme/widgets/pull/3',
     ]);
+
+    finishTaskTurn(FinishRetryTurnJob::class, $task, new FakeSandboxManager, wrongRepositoryEvent('acme/api'), TaskRunKind::Retry);
+
+    expect($task->refresh()->repo)->toBe('acme/widgets')
+        ->and(RepoClarificationResolver::awaitingRepoChoice($task))->toBeFalse();
+});
+
+test('work from a GitHub issue stays in the repository of the issue', function () {
+    Queue::fake();
+
+    Repository::factory()->create(['slug' => 'acme/widgets', 'path' => '/home/yak/repos/widgets']);
+    Repository::factory()->create(['slug' => 'acme/api']);
+    $task = YakTask::factory()->retrying()->create([
+        'repo' => 'acme/widgets',
+        'source' => 'github',
+        'external_id' => 'acme/widgets#12',
+        'external_url' => 'https://github.com/acme/widgets/issues/12',
+        'channel_card' => ChannelCard::gitHubIssue(12, 'CSV export stops', 'https://github.com/acme/widgets/issues/12'),
+        'branch_name' => 'yak/old-branch',
+    ]);
+
+    expect(YakPromptBuilder::retryPrompt($task, 'failure'))->not->toContain('acme/api');
 
     finishTaskTurn(FinishRetryTurnJob::class, $task, new FakeSandboxManager, wrongRepositoryEvent('acme/api'), TaskRunKind::Retry);
 
