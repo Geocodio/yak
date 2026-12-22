@@ -106,10 +106,8 @@ class DefaultBranchCi
         try {
             $comparison = $this->compare($repository, $branch, isTimeBounded: true);
 
-            return $comparison['branchFailing'] !== []
-                && array_diff($comparison['branchFailing'], $comparison['defaultPassing']) === []
-                && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
-                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch, isTimeBounded: true) > 0
+            return array_diff($comparison['branchFailing'], $comparison['defaultPassing']) === []
+                && $this->isNewFailureOnStaleBranch($repository, $branch, $comparison, isTimeBounded: true)
                 && $this->isDefaultBranchHeadUnclaimed($repository, $holder);
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the branch failures come from a stale base', ['repository' => $repository->slug, 'branch' => $branch, 'error' => $e->getMessage()]);
@@ -225,10 +223,7 @@ class DefaultBranchCi
         try {
             $comparison = $this->compare($repository, $branch);
 
-            if ($comparison['branchFailing'] === []
-                || ! $comparison['defaultHasChecks']
-                || array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) !== []
-                || $this->gitHub->commitsBehind($installationId, $repository->github_full_name, $repository->default_branch, $branch) === 0) {
+            if (! $this->isNewFailureOnStaleBranch($repository, $branch, $comparison)) {
                 return null;
             }
 
@@ -305,6 +300,19 @@ class DefaultBranchCi
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Whether the branch is behind a default branch that has checks and fails none of those failing on the branch.
+     *
+     * @param  array{branchFailing: list<string>, defaultFailing: list<string>, defaultHasChecks: bool}  $comparison
+     */
+    private function isNewFailureOnStaleBranch(Repository $repository, string $branch, array $comparison, bool $isTimeBounded = false): bool
+    {
+        return $comparison['branchFailing'] !== []
+            && $comparison['defaultHasChecks']
+            && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
+            && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch, $isTimeBounded) > 0;
     }
 
     private function isDefaultBranchHeadUnclaimed(Repository $repository, YakTask|ThreadRepository $holder): bool
