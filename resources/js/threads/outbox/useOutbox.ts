@@ -113,13 +113,24 @@ export const outbox = createOutbox({
         // This page sent it for a page that is gone, and has no place to show why it was refused. A message that only met an
         // ended session stays: other open pages have the same session.
         if (store !== null && messages[0]?.status === 'refused' && needsPerson(messages[0]) && !shownThreads.has(threadId)) {
-            outbox.release(threadId);
-            void store.leave(threadId, messages).then(() => pages?.postMessage({ type: 'left' } satisfies PagesMessage));
+            void store.leave(threadId, messages).then((isLeft) => isLeft && handOver(threadId));
         } else {
             store?.save(threadId, messages);
         }
     },
 });
+
+/** Lets go of messages that the browser now keeps for the page that shows their thread. Without that copy this page holds the only one. */
+function handOver(threadId: string): void {
+    if (shownThreads.has(threadId)) {
+        // The person came to the thread meanwhile, so the messages are this page's again.
+        store?.save(threadId, outbox.messages(threadId));
+        adoptForPerson();
+    } else {
+        outbox.release(threadId);
+        pages?.postMessage({ type: 'left' } satisfies PagesMessage);
+    }
+}
 
 /** Takes over the messages that need a person, for the threads that this page shows. It sends none of them. */
 function adoptForPerson(): void {

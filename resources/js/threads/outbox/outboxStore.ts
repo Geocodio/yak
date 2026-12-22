@@ -6,10 +6,10 @@ export type OutboxStore = {
     save: (threadId: string, messages: UnsentMessage[]) => void;
     /** Hands over what pages that are gone left behind, and what `leave` left, where `isWanted` says so. A page that is still open keeps its own messages. */
     adopt: (restore: (threadId: string, messages: UnsentMessage[]) => void, isWanted: (kept: Kept) => boolean) => Promise<void>;
-    /** Keeps the thread's messages for whichever page shows the thread, no longer as this page's own. */
-    leave: (threadId: string, messages: UnsentMessage[]) => Promise<void>;
+    /** Keeps the thread's messages for whichever page shows the thread, no longer as this page's own. Says whether the browser could store them. */
+    leave: (threadId: string, messages: UnsentMessage[]) => Promise<boolean>;
     /** Removes every kept message, for when the person logs out. */
-    clear: () => Promise<void>;
+    clear: () => Promise<boolean>;
 };
 
 const STORE = 'unsent';
@@ -51,14 +51,14 @@ export function openOutboxStore(userId: number): OutboxStore | null {
 
     let lastAdoption: Promise<void> = Promise.resolve();
 
-    /** Resolves once the change is on the disk, or was skipped. */
-    const change = (run: (records: IDBObjectStore) => void): Promise<void> =>
-        database.then((opened) => new Promise<void>((resolve, reject) => {
+    /** Resolves once the change is on the disk, or with false when it was skipped. */
+    const change = (run: (records: IDBObjectStore) => void): Promise<boolean> =>
+        database.then((opened) => new Promise<boolean>((resolve, reject) => {
             const transaction = opened.transaction(STORE, 'readwrite');
-            transaction.oncomplete = () => resolve();
+            transaction.oncomplete = () => resolve(true);
             transaction.onabort = () => reject(transaction.error);
             run(transaction.objectStore(STORE));
-        })).catch(() => {});
+        })).catch(() => false);
 
     const adoptOrphans = async (restore: (threadId: string, messages: UnsentMessage[]) => void, isWanted: (kept: Kept) => boolean): Promise<void> => {
         const open = new Set((await locks?.query())?.held?.map((lock) => lock.name));

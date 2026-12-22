@@ -128,3 +128,52 @@ test('a second tab leaves a message to the tab that sends it, and takes it once 
     expect((await third.waitForSent('POST', messages)).body).toEqual(first.body);
     expect(second.sentTo('POST', messages)).toHaveLength(0);
 });
+
+test.describe('a message that is refused while the person is on another page', () => {
+    /** Sends from the thread, goes to the start page without a page load, and gives the answer that `answer` holds back. */
+    async function leaveWhileSending(yak: Yak, page: Page, answer: { status: number; json: { message: string } }): Promise<() => void> {
+        let release = (): void => {};
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        yak.serve('home/start');
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, async () => {
+            await held;
+
+            return answer;
+        });
+        await send(page);
+        await yak.waitForSent('POST', messages);
+        await page.getByTestId('app-brand').click();
+        await expect(page.getByTestId('thread-composer')).toHaveCount(0);
+
+        return release;
+    }
+
+    test('is still there when the browser cannot store it', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            IDBObjectStore.prototype.put = () => {
+                throw new DOMException('Full', 'QuotaExceededError');
+            };
+        });
+        const release = await leaveWhileSending(yak, page, refusal);
+        const answered = page.waitForResponse((response) => response.url().endsWith(messages));
+        release();
+        await answered;
+        // The failed write is over once a later change of the same store is.
+        await keptIn(page);
+        await page.goBack();
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+    });
+
+    test('shows once when the person comes back to the thread', async ({ yak, page }) => {
+        const release = await leaveWhileSending(yak, page, refusal);
+        release();
+        await page.goBack();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(1);
+        await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+    });
+});
