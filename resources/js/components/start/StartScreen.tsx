@@ -35,8 +35,6 @@ export function StartScreen({ testId, myPullRequests, addressStart, ...panelProp
     const field = useMemo<StartFieldHandle>(
         () => ({
             wave: () => handleRef.current?.wave(),
-            erupt: () => handleRef.current?.erupt(),
-            settleMs: () => handleRef.current?.settleMs() ?? 0,
         }),
         [],
     );

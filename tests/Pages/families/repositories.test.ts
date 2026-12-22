@@ -38,6 +38,17 @@ test('shows the Environment rows, with the role of each repository', async ({ ya
     await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('dataset not attached');
 });
 
+test('shows the setup state of an extra repository, and none for the primary one', async ({ yak, page }) => {
+    await yak.open(repositories, undefined, undefined, (saved) => {
+        const environment = saved.answers!['/threads/thread01/environment'] as { repositories: { setupStatus: string }[] };
+        environment.repositories.forEach((repository) => (repository.setupStatus = 'pending'));
+    });
+
+    await expect(page.getByTestId('environment-repository-acme/web')).toContainText('Queued');
+    await expect(page.getByTestId('environment-repository-acme/app')).toContainText('Primary');
+    await expect(page.getByTestId('environment-repository-acme/app')).not.toContainText('Queued');
+});
+
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
     await yak.open('thread/families/single-repository');
     await page.getByTestId('thread-dock-toggle-files').click();

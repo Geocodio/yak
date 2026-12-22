@@ -21,7 +21,7 @@ export type SetupProps = {
 
 export type SharedProps = {
     auth: { user: { id: number; name: string; email: string; initials: string; isAdmin: boolean } | null };
-    flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedThreadId?: string | null; startedRunId?: number; claudeAccountRunKind?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
+    flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedRunId?: number; claudeAccountRunKind?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
     /** The signed-in person's recent settings actions by kind; absent while there are none. */
     userActionRuns?: Record<string, ActionRun> | null;
     /** Set while the phone's web view shows the page: the shell around the content is left out. */

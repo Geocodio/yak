@@ -25,7 +25,7 @@ A thread can use up to 6 repositories, the primary one included. At the limit th
 
 Yak must be able to reach every repository through its GitHub App. If it cannot, the picker shows "Yak cannot reach acme/docs" with the reason, and you can remove the repository from the thread before you start.
 
-After you start the thread, the page shows each repository as Queued, Cloning, Running setup, Ready or Setup failed. The first start takes longer with several repositories.
+The thread opens as soon as you start it. Until an extra repository is ready, the Environment panel shows it as Queued, Cloning, Running setup or Setup failed. The first start takes longer with several repositories.
 
 ![The new thread form with a primary repository and two extra repositories, one Changes and one Context](screenshot-multi-repo-picker.png)
 

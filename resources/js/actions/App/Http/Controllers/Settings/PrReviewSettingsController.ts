@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Settings/PrReviewSettingsController.php:52
 * @route '/repos/{repository}/review-deep-settings'
 */
-export const updateRepository = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+export const updateRepository = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: updateRepository.url(args, options),
     method: 'put',
 })
@@ -19,7 +19,7 @@ updateRepository.definition = {
 * @see app/Http/Controllers/Settings/PrReviewSettingsController.php:52
 * @route '/repos/{repository}/review-deep-settings'
 */
-updateRepository.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
+updateRepository.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -52,7 +52,7 @@ updateRepository.url = (args: { repository: string | { slug: string } } | [repos
 * @see app/Http/Controllers/Settings/PrReviewSettingsController.php:52
 * @route '/repos/{repository}/review-deep-settings'
 */
-updateRepository.put = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+updateRepository.put = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: updateRepository.url(args, options),
     method: 'put',
 })

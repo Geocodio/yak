@@ -13,7 +13,7 @@ async function addRepository(page: Page, slug: string): Promise<void> {
     await page.getByRole('option', { name: slug }).click();
 }
 
-test('adds a context repository, shows the note and the count, and the progress after starting', async ({ yak, page }) => {
+test('adds a context repository, shows the note and the count, and sends its role', async ({ yak, page }) => {
     allowAccessExcept(yak);
     await yak.open(start);
     await page.getByTestId('start-thread-description').fill('Move invoices to cursor pagination');
@@ -26,20 +26,10 @@ test('adds a context repository, shows the note and the count, and the progress 
     await expect(page.getByTestId('expected-pr-count')).toContainText('1 pull request expected');
     await expect(page.getByTestId('repo-note')).toContainText('Yak only reads acme/docs.');
 
-    yak.answer('POST', '/threads', () => {
-        yak.props.flash.startedThreadId = 'thread99';
-    });
-    yak.answer('GET', '/threads/thread99/repositories', {
-        json: { isReady: false, repositories: [{ repo: 'acme/api', role: 'primary', status: 'cloning' }, { repo: 'acme/docs', role: 'context', status: 'queued' }] },
-    });
     await page.getByTestId('start-thread-submit').click();
 
     const sent = await yak.waitForSent('POST', '/threads');
     expect(sent.body.repositories).toEqual([{ repo: 'acme/docs', role: 'context' }]);
-    await expect(page.getByTestId('repo-progress')).toBeVisible();
-    await expect(page.getByTestId('repo-progress-row')).toHaveCount(2);
-    await expect(page.getByTestId('repo-progress')).toContainText('acme/docs');
-    await expect(page.getByTestId('repo-progress')).not.toContainText('Running setup');
 });
 
 test('shows avatar chips, a Repositories label and a primary menu that switches the primary repository', async ({ yak, page }) => {

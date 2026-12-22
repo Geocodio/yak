@@ -61,7 +61,8 @@ export function RepositoryRows({ threadId, repositories, canDrive, onChanged, on
                         )}
                     </div>
                     <code className="font-mono text-[12px] text-muted">{repository.path}</code>
-                    {repository.setupStatus !== 'ready' && repository.setupStatus !== 'failed' && (
+                    {/* The primary has no setup of its own: it comes with the sandbox's template. */}
+                    {repository.role !== 'primary' && repository.setupStatus !== 'ready' && repository.setupStatus !== 'failed' && (
                         <p className="mt-1 flex items-center gap-2 text-[12px] text-muted">
                             <span className={cn('inline-block h-2 w-2 rounded-pill', STATUS_DOT[repository.setupStatus])} />
                             {STATUS_LABEL[repository.setupStatus]}
