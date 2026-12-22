@@ -168,6 +168,22 @@ it('gives a phone the same full web session, with the same limits', function () 
     $this->post('/settings/devices/pairing-codes')->assertForbidden();
 });
 
+it('replaces the embed session that a phone still holds', function (bool $isExpired) {
+    [$user, $device, $headers] = embedPhone();
+    $embedSession = embedSessionData($user, $device);
+    $this->travel($isExpired ? 13 : 0)->hours();
+    $code = mintDesktopCode($headers, '/settings/devices');
+    $this->withSession($embedSession);
+
+    redeemDesktopCode($code, ['User-Agent' => PHONE_USER_AGENT])->assertStatus(303)->assertRedirect('/settings/devices');
+
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->withHeader('User-Agent', PHONE_USER_AGENT)->get('/settings/devices')->assertOk();
+    $this->assertAuthenticatedAs($user);
+    expect(session('app_embed'))->toBeNull()
+        ->and(session('desktop_session'))->toBe(['device_id' => $device->id]);
+})->with(['live' => false, 'expired' => true]);
+
 it('ends the session at the next request after the phone is removed', function () {
     [$device, $headers] = phoneWithHeaders();
     redeemDesktopCode(mintDesktopCode($headers), ['User-Agent' => PHONE_USER_AGENT])->assertStatus(303);
