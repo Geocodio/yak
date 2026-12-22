@@ -6,14 +6,18 @@ use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
 use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\Widgets\WidgetFingerprint;
 use App\Services\Threads\NeedsYouCount;
@@ -141,6 +145,23 @@ it('keeps its answer longer than a poll while nothing changes, also where Yak st
 
     expect(reviewWorkOf($this->row))->toBe([[$this->row->id => $state], $kept]);
 })->with([[null, 'fixing'], ['person', 'left_open']]);
+
+it('gives nobody the answer that was worked out for a person who sees other threads', function (): void {
+    // Commits of a person after the review wait for a quiet time, and only who may see the private thread sees its turn end.
+    $this->thread->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->jane->id]);
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->thread->tasks()->sole()->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()->subMinutes(2)]);
+    $this->row->forceFill(['pull_request_head_sha' => 'def456', 'pull_request_head_moved_at' => now()->subHour()])->save();
+    $priya = User::factory()->create();
+
+    $this->actingAs($priya);
+    expect(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
+
+    $this->actingAs($this->jane);
+    expect(reviewWorkOf($this->row)[0])->toBe([]);
+
+    $this->actingAs($priya);
+    expect(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
+});
 
 it('forgets its answer as soon as something behind it changes', function (): void {
     $finding = addressFinding($this->review);

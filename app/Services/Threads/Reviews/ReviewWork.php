@@ -8,6 +8,7 @@ use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ReviewStatusData;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadReviews;
@@ -84,22 +85,27 @@ final class ReviewWork
         }
 
         $facts = self::facts($openReviews);
+        $visibleIds = Thread::query()->whereIn('id', self::threadIds($openReviews))->pluck('id');
         $kept = Cache::many(array_map(self::key(...), array_keys($openReviews)));
         $states = [];
         $new = [];
 
         foreach ($openReviews as $url => $open) {
-            $answer = $kept[self::key($url)] ?? null;
+            // The review loop reads only the turns that the person may see, so people who see other threads share no answer.
+            $audience = $open['holders']->pluck('thread_id')->intersect($visibleIds)->unique()->sort()->implode(',');
+            $answers = $kept[self::key($url)] ?? null;
+            $answers = is_array($answers) && $answers['facts'] === $facts[$url] ? $answers['byAudience'] : [];
 
-            if (is_array($answer) && $answer['facts'] === $facts[$url] && $answer['until'] > now()->getTimestamp()) {
-                $states[$url] = $answer['state'];
+            if (isset($answers[$audience]) && $answers[$audience]['until'] > now()->getTimestamp()) {
+                $states[$url] = $answers[$audience]['state'];
 
                 continue;
             }
 
             $states[$url] = $state = self::stateOf($open['holders']->firstOrFail(), $open['review']);
             $isTimed = $state === 'reviewing' || ($state === null && $open['review']['isBehindHead']);
-            $new[self::key($url)] = ['facts' => $facts[$url], 'state' => $state, 'until' => now()->addMinutes($isTimed ? self::REMEMBER_TIMED_MINUTES : self::REMEMBER_MINUTES)->getTimestamp()];
+            $answers[$audience] = ['state' => $state, 'until' => now()->addMinutes($isTimed ? self::REMEMBER_TIMED_MINUTES : self::REMEMBER_MINUTES)->getTimestamp()];
+            $new[self::key($url)] = ['facts' => $facts[$url], 'byAudience' => $answers];
         }
 
         if ($new !== []) {
@@ -138,7 +144,7 @@ final class ReviewWork
      */
     private static function facts(array $openReviews): array
     {
-        $threadIds = collect($openReviews)->flatMap(fn (array $open) => $open['holders']->pluck('thread_id'))->unique()->all();
+        $threadIds = self::threadIds($openReviews);
         $threads = DB::table('threads')->whereIn('id', $threadIds)->get(['id', 'status', 'page_revision', 'blocked_reason', 'queue_paused_reason', 'open_questions', 'owner_side'])->keyBy('id');
         $turns = DB::table('task_runs')->whereIn('thread_id', $threadIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->groupBy('thread_id')->selectRaw('thread_id, max(id) as run_id')->pluck('run_id', 'thread_id');
         $items = DB::table('review_address_items')->whereIn('pr_url', array_keys($openReviews))->groupBy('pr_url')->selectRaw('pr_url, count(*) as total, max(id) as latest, max(updated_at) as changed_at')->get()->keyBy('pr_url');
@@ -151,6 +157,15 @@ final class ReviewWork
             $items->get($open['review']['pullRequest']['url']),
             $open['holders']->map(fn (ThreadRepository $row): array => [$row->getAttributes(), ...array_map(fn (Collection $known): mixed => $known->get($row->thread_id), [$threads, $turns, $tasks, $messages, $moving])])->all(),
         ])), $openReviews);
+    }
+
+    /**
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
+     * @return list<int>
+     */
+    private static function threadIds(array $openReviews): array
+    {
+        return array_values(array_unique(array_merge(...array_map(fn (array $open): array => array_map(fn (ThreadRepository $row): int => $row->thread_id, $open['holders']->all()), array_values($openReviews)))));
     }
 
     private static function key(string $prUrl): string
