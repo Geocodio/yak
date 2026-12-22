@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
@@ -71,8 +72,10 @@ it('reads the thread that owns the pull request when an older thread holds it to
     expect(reviewWorkOf($owned)[0])->toBe([$owned->id => 'fixing']);
 });
 
-it('is not read for the badge count and the widgets, which show no state', function (): void {
+it('is not read for the badge count, the widgets and the open questions, which show no state', function (): void {
     addressFinding($this->review);
+    $main = Thread::factory()->create(['created_by_user_id' => $this->jane->id]);
+    $this->thread->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'questions' => [['text' => 'Which plan?', 'options' => []]]]]]);
     $reviewQueries = function (callable $read): int {
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -83,7 +86,9 @@ it('is not read for the badge count and the widgets, which show no state', funct
 
     expect($reviewQueries(fn () => ThreadList::for($this->jane)))->toBeGreaterThan(0)
         ->and($reviewQueries(fn () => NeedsYouCount::for($this->jane)))->toBe(0)
-        ->and($reviewQueries(fn () => WidgetFingerprint::snapshot($this->jane)))->toBe(0);
+        ->and($reviewQueries(fn () => WidgetFingerprint::snapshot($this->jane)))->toBe(0)
+        ->and(ThreadOpenQuestionsData::for($main->fresh(), $this->jane))->toHaveCount(1)
+        ->and($reviewQueries(fn () => ThreadOpenQuestionsData::for($main->fresh(), $this->jane)))->toBe(0);
 });
 
 it('reads any number of pull requests with open findings in the same number of queries', function (): void {
