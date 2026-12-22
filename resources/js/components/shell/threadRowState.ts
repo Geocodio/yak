@@ -1,5 +1,5 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
-import { reviewWorkOf, type BoardTone } from '../threads/board/boardWords.ts';
+import { hasFindingsOpen, reviewWorkOf, type BoardTone } from '../threads/board/boardWords.ts';
 import type { ThreadListRow } from '@/types/shell';
 
 const plural = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -24,6 +24,12 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pu
         const noun = briefs === reviews.length ? 'brief' : briefs === 0 ? 'message' : 'text';
 
         return { text: `${plural(reviews.length, noun)} to review`, tone: 'accent' };
+    }
+
+    const left = row.children.filter(hasFindingsOpen).length;
+
+    if (row.status !== 'running' && left > 0) {
+        return { text: `Findings open on ${plural(left, 'sub-thread')}`, tone: 'accent' };
     }
     if (count('working') > 0) {
         return { text: `${plural(count('working'), 'sub-thread')} working`, tone: 'info' };

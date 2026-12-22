@@ -118,10 +118,18 @@ export function reviewWorkOf(row: { state?: BoardRowState; stateText?: string })
     return row.state === 'checks' ? (REVIEW_WORDS.find((words) => words === row.stateText) ?? null) : null;
 }
 
+/** Yak stopped on the review of the row and left findings to a person; `SubThreadState::FINDINGS_OPEN` gives these words. */
+export function hasFindingsOpen(row: { state?: BoardRowState; stateText?: string }): boolean {
+    return row.state === 'waiting' && row.stateText === 'Review findings open';
+}
+
 /** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
 export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
     if (row.state === 'waiting' && row.stateText.startsWith('Asks ')) {
         return row.stateText;
+    }
+    if (hasFindingsOpen(row)) {
+        return 'Findings open';
     }
 
     const reviewWork = reviewWorkOf(row);

@@ -1,4 +1,4 @@
-import { reviewWorkOf } from '../components/threads/board/boardWords.ts';
+import { hasFindingsOpen, reviewWorkOf } from '../components/threads/board/boardWords.ts';
 import type { BoardRow, BoardRowState, PullRequestLink } from '@/types/redesign';
 import type { ThreadProgress } from '@/types/threads';
 
@@ -88,6 +88,9 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
     }
     if (!input.isWorking && count('failed') > 0) {
         return { label: `${count('failed')} failed`, tone: 'fail' };
+    }
+    if (!input.isWorking && rows.some(hasFindingsOpen)) {
+        return { label: 'Review findings open', tone: 'accent' };
     }
     if (input.isWorking || count('starting', 'working') > 0) {
         return { label: 'Working', tone: 'info' };

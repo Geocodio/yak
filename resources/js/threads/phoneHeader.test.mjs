@@ -61,6 +61,13 @@ test('a family whose checks passed says that Yak works on the reviews, not that 
     assert.equal(label('Fixing review feedback', 'Checks are running'), 'Checks running');
 });
 
+test('findings that Yak left open in a sub-thread ask for a person', () => {
+    const left = { name: 'Website', state: 'waiting', stateText: 'Review findings open' };
+
+    assert.deepEqual(headerPill({ ...base, rows: [left, { name: 'App', state: 'ready', stateText: 'Ready to merge' }] }), { label: 'Review findings open', tone: 'accent' });
+    assert.equal(headerPill({ ...base, isWorking: true, rows: [left] })?.label, 'Working');
+});
+
 test('what the thread or a sub-thread needs from the viewer stands in the header', () => {
     const needs = (name, stateText) => ({ name, state: 'needs_you', stateText });
 

@@ -29,6 +29,13 @@ test('a sub-thread whose checks passed does not read as checks that run while Ya
     assert.equal(sentence({ children: [fixing, checking] }), 'Checks run on 1 sub-thread');
 });
 
+test('findings that Yak left open ask for a person, before the work of other sub-threads', () => {
+    const left = { state: 'waiting', stateText: 'Review findings open' };
+
+    assert.deepEqual(familyState({ status: 'stopped', children: [left, { state: 'working' }], pullRequests: [] }), { text: 'Findings open on 1 sub-thread', tone: 'accent' });
+    assert.equal(sentence({ status: 'running', children: [left, { state: 'working' }] }), '1 sub-thread working');
+});
+
 test('a failure comes before what is ready, and only a pull request whose checks passed is to review', () => {
     const pullRequests = [pullRequest(), pullRequest('open', 'failing'), pullRequest('open', 'pending'), pullRequest('merged')];
 
