@@ -15,7 +15,7 @@
       # The requeue hands back every reserved job, so it runs only when no worker of another
       # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
       # A container that already runs keeps its value, because Docker replaces it, and stops its workers, when one changes.
-      YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or (yak_retiring_workers | length == 0 and 'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env | default([])))) else 'false' }}"
+      YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or 'YAK_REQUEUE_ORPHANS=true' in (yak_current_worker_info.container.Config.Env | default([])) or (yak_retiring_workers | length == 0 and 'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env | default([])))) else 'false' }}"
       # The new workers wait with their first job until those of the previous release are told to stop, at the end of this file.
       YAK_HOLD_JOBS: "true"
       # Reverb listens on loopback in the web container, whose nginx forwards /apps/ to it, so workers

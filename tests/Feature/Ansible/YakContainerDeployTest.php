@@ -177,6 +177,7 @@ it('lets the worker requeue orphans only after a transition or with no retiring 
 
     expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0')
         // A second deploy of the same release leaves the running container as it is.
+        ->toContain("or 'YAK_REQUEUE_ORPHANS=true' in (yak_current_worker_info.container.Config.Env")
         ->toContain("'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env");
 });
 
