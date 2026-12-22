@@ -65,6 +65,7 @@ beforeEach(function () {
 
 describe('asking for a warm sandbox', function () {
     test('a pause in typing starts one with a 60 second lease, and nothing of a thread', function () {
+        $this->freezeTime();
         $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         expect($warmup->state)->toBe(SandboxWarmupState::Starting)
