@@ -29,9 +29,34 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 2
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 2
+                    },
+                    {
+                        "key": "no_owner",
+                        "name": "No owner",
+                        "avatarUrl": null,
+                        "count": 2
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 2,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -43,6 +68,92 @@
                 "state": "ready",
                 "items": []
             },
+            "needsOwner": [
+                {
+                    "id": "answer02",
+                    "title": "Necessitatibus tenetur veniam.",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "question",
+                    "needsYouLabel": "Asked you a question",
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asks a question",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "answer01",
+                    "title": "Dolorem aliquid sint aut iure voluptates.",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "question",
+                    "needsYouLabel": "Asked you a question",
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asks a question",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
             "views": []
         },
         "nav": {

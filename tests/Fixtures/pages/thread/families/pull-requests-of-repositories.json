@@ -24,14 +24,104 @@
         "threadList": {
             "starred": [],
             "needsYou": [],
-            "threads": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Move invoices to cursor pagination",
+                    "repo": "acme/api",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 412,
+                            "url": "https://github.com/acme/widgets/pull/412",
+                            "state": "open",
+                            "ciStatus": "passing",
+                            "repo": "acme/api",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        },
+                        {
+                            "number": 188,
+                            "url": "https://github.com/acme/widgets/pull/188",
+                            "state": "open",
+                            "ciStatus": "failing",
+                            "repo": "acme/web",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
             "needsYouCount": 0,
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/api",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/web",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -229,6 +319,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "ownerName": "Jane Cooper",
             "hasRepository": true
         },
         "canDrive": true,
@@ -468,7 +559,7 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
-        "listTab": "everyone",
+        "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
             {

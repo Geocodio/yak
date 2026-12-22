@@ -112,6 +112,8 @@ export type ThreadListData = {
     grouping?: ThreadListGrouping;
     /** Group keys the person folded, such as `state:merged` or `date:older`. */
     collapsedGroups?: string[];
+    /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */
+    needsOwner?: ThreadListRow[];
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
     unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };

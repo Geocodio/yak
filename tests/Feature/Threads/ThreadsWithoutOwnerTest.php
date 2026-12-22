@@ -1,0 +1,185 @@
+<?php
+
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadListFilter;
+use App\Enums\ThreadSource;
+use App\Enums\TurnState;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadList;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
+
+/*
+ * Threads that Yak started and nobody owns: the "Needs an owner" group of Mine, the "No owner" filter, and claiming one.
+ */
+
+/** A thread from a Sentry alert whose first turn ended. */
+function alertThread(TurnState $turn = TurnState::Completed, array $task = [], array $thread = []): Thread
+{
+    $created = Thread::factory()->create(['source' => ThreadSource::Sentry, 'last_activity_at' => now()->subHour(), ...$thread]);
+    $request = YakTask::factory()->create(['thread_id' => $created->id, 'started_by_user_id' => null, 'status' => TaskStatus::Success, ...$task]);
+    TaskRun::factory()->create(['yak_task_id' => $request->id, 'thread_id' => $created->id, 'turn_state' => $turn, 'driver_user_id' => null, 'finished_at' => $turn === TurnState::Completed ? now()->subHour() : null]);
+
+    return $created;
+}
+
+function withPullRequest(Thread $thread, string $ciStatus): Thread
+{
+    ThreadRepository::factory()->create([
+        'thread_id' => $thread->id, 'repo' => $thread->repo, 'pull_request_number' => 7, 'pull_request_url' => "https://github.com/acme/widgets/pull/{$thread->id}",
+        'pull_request_state' => 'open', 'ci_status' => $ciStatus, 'pull_request_mergeable_state' => 'clean',
+    ]);
+
+    return $thread;
+}
+
+/** @return array<string, string> the line of each thread in the group, by thread id */
+function needsOwnerLines(User $user): array
+{
+    return array_column(ThreadList::for($user, withSidebarExtras: true)['needsOwner'] ?? [], 'stateLine', 'id');
+}
+
+beforeEach(function (): void {
+    $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->priya = User::factory()->create(['name' => 'Priya Shah']);
+});
+
+test('the group lists the threads without an owner that wait for a person, and says for what', function () {
+    $asks = alertThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $failed = alertThread(TurnState::Failed, ['status' => TaskStatus::Failed]);
+    $blocked = alertThread(thread: ['blocked_reason' => ThreadBlockReason::AccountExpired]);
+    $toReview = withPullRequest(alertThread(), 'passing');
+    $finished = alertThread();
+
+    expect(needsOwnerLines($this->jane))->toEqualCanonicalizing([
+        $asks->public_id => 'Asks a question',
+        $failed->public_id => 'Failed',
+        $blocked->public_id => 'Blocked',
+        $toReview->public_id => 'To review',
+        $finished->public_id => 'Finished',
+    ])->and(needsOwnerLines($this->priya))->toHaveCount(5);
+});
+
+test('the group leaves out threads that work, wait for checks, review a pull request, never started or have a person', function () {
+    alertThread(TurnState::Running);
+    withPullRequest(alertThread(), 'pending');
+    alertThread(task: ['mode' => TaskMode::Review]);
+    Thread::factory()->create(['source' => ThreadSource::Sentry]);
+    alertThread(thread: ['owner_user_id' => $this->priya->id]);
+    alertThread(thread: ['created_by_user_id' => $this->priya->id]);
+
+    expect(ThreadList::for($this->jane, withSidebarExtras: true))->not->toHaveKey('needsOwner');
+});
+
+test('a quiet thread leaves the group at the dust setting of the viewer, but a question stays', function () {
+    $quiet = ['last_activity_at' => now()->subDays(8)];
+    $asks = alertThread(task: ['status' => TaskStatus::AwaitingClarification], thread: $quiet);
+    $finished = alertThread(thread: $quiet);
+    $this->priya->forceFill(['dust_after_days' => 0])->save();
+
+    expect(array_keys(needsOwnerLines($this->jane)))->toBe([$asks->public_id])
+        ->and(array_keys(needsOwnerLines($this->priya->refresh())))->toEqualCanonicalizing([$asks->public_id, $finished->public_id]);
+});
+
+test('the counts and the lists of the apps leave out the threads without an owner', function () {
+    alertThread(task: ['status' => TaskStatus::AwaitingClarification]);
+
+    $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect($sidebar['needsYouCount'])->toBe(0)
+        ->and($sidebar['attentionCount'])->toBe(0)
+        ->and($sidebar['needsYou'])->toBe([])
+        ->and(ThreadList::for($this->jane))->not->toHaveKey('needsOwner');
+});
+
+test('the group costs the same number of queries for 1 thread and for 20', function () {
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        ThreadList::for($this->jane, withSidebarExtras: true);
+
+        return count(DB::getQueryLog());
+    };
+    withPullRequest(alertThread(), 'passing');
+    $one = $count();
+    collect(range(1, 19))->each(fn () => withPullRequest(alertThread(), 'passing'));
+
+    expect($count())->toBe($one);
+});
+
+test('the filter finds every thread without an owner, together with the other filters', function () {
+    $working = alertThread(TurnState::Running);
+    $review = alertThread(task: ['mode' => TaskMode::Review], thread: ['source' => ThreadSource::Github]);
+    alertThread(thread: ['owner_user_id' => $this->priya->id]);
+    $ids = fn (array $sources): array => collect(ThreadList::for($this->jane, ThreadListFilter::Everyone, sources: $sources, starters: [ThreadList::NO_OWNER_KEY], withSidebarExtras: true)['threads'])->pluck('id')->all();
+
+    $facets = ThreadList::for($this->jane, ThreadListFilter::Everyone, withSidebarExtras: true)['facets']['starters'];
+
+    expect($ids([]))->toEqualCanonicalizing([$working->public_id, $review->public_id])
+        ->and($ids(['github']))->toBe([$review->public_id])
+        ->and(end($facets))->toBe(['key' => 'no_owner', 'name' => 'No owner', 'avatarUrl' => null, 'count' => 2])
+        // The phone has no place for it among its starters.
+        ->and(array_column(ThreadList::for($this->jane, ThreadListFilter::Everyone)['facets']['starters'], 'key'))->not->toContain('no_owner');
+});
+
+test('a claimed thread moves to the lists of its owner and leaves the group for everybody', function () {
+    $asks = alertThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    $failed = alertThread(TurnState::Failed, ['status' => TaskStatus::Failed]);
+
+    foreach ([$asks, $failed] as $thread) {
+        $this->actingAs($this->jane)->from('/threads/log')->post(route('threads.claim', $thread))->assertRedirect('/threads/log')->assertSessionMissing('error');
+    }
+
+    $mine = ThreadList::for($this->jane, withSidebarExtras: true);
+
+    expect($asks->refresh()->owner_user_id)->toBe($this->jane->id)
+        ->and(array_column($mine['needsYou'], 'stateLine', 'id'))->toEqualCanonicalizing([$asks->public_id => 'Asked you a question', $failed->public_id => 'Failed'])
+        ->and($mine['attentionCount'])->toBe(2)
+        ->and($mine)->not->toHaveKey('needsOwner')
+        ->and(ThreadList::for($this->priya, withSidebarExtras: true))->not->toHaveKey('needsOwner')
+        ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['needsYouCount'])->toBe(0);
+});
+
+test('a sub-thread that a teammate asked for stays theirs in the thread of its owner', function () {
+    $thread = alertThread(thread: ['owner_user_id' => $this->jane->id]);
+    Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->priya->id]);
+
+    expect(ThreadList::for($this->jane, withSidebarExtras: true)['threads'][0]['children'][0]['viewerState'])->toBe('waiting_on_others')
+        ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['threads'][0]['children'][0]['viewerState'])->toBe('your_turn');
+});
+
+test('a second claim changes nothing and says who was faster', function () {
+    $thread = alertThread();
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertSessionHas('error', 'Priya Shah already claimed this thread.');
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread))->assertSessionMissing('error');
+
+    expect($thread->refresh()->owner_user_id)->toBe($this->priya->id);
+});
+
+test('a private thread of somebody else cannot be claimed', function () {
+    $thread = Thread::factory()->private($this->priya)->create();
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread))->assertNotFound();
+
+    expect($thread->refresh()->owner_user_id)->toBe($this->priya->id);
+});
+
+test('the thread page names the owner of a thread that Yak started', function () {
+    $thread = alertThread();
+
+    $this->actingAs($this->jane)->get(route('threads.show', $thread))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canShare', true)->where('thread.isOwner', false)->missing('thread.ownerName'));
+
+    $thread->update(['owner_user_id' => $this->priya->id]);
+
+    $this->actingAs($this->jane)->get(route('threads.show', $thread))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canShare', false)->where('thread.ownerName', 'Priya Shah'));
+});

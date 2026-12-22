@@ -11,6 +11,7 @@ import { useArrival } from '@/components/shell/useListLayout';
 import { STATE_LINE_TONE } from '@/components/shell/threadStates';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { ThreadTip } from '@/components/shell/ThreadTip';
+import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
@@ -103,9 +104,9 @@ function UnreadDot({ id }: { id: string }) {
 }
 
 /** The second line of a main row: what it needs first, then what its family does, then where it works. */
-function StatusLine({ row }: { row: ThreadListRow }) {
+function StatusLine({ row, isQuiet = false }: { row: ThreadListRow; isQuiet?: boolean }) {
     if (row.viewerState !== undefined && row.stateLine) {
-        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[row.viewerState];
+        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : isQuiet ? null : STATE_LINE_TONE[row.viewerState];
 
         return (
             <span className={cn('truncate', tone)} data-testid={`thread-state-line-${row.id}`}>
@@ -147,8 +148,9 @@ function StatusLine({ row }: { row: ThreadListRow }) {
     return row.repo === WORKSPACE_SLUG ? <span className="truncate">No repository</span> : <span className={cn('truncate', row.repo !== '' && 'font-mono')}>{row.repo || STATUS_TEXT[row.status]}</span>;
 }
 
-export function ThreadRow({ row, active = false, activeThreadId = null }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null }) {
+export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean }) {
     const [isExpanded, setIsExpanded] = useState(true);
+    const claim = useClaimThread(row.id);
     const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
     // An open sub-thread is never hidden by a collapsed parent.
     useEffect(() => {
@@ -212,11 +214,11 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
                             )}
                         </span>
-                        <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10')}>
+                        <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
                             <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
                                 {row.source.label}
                             </span>
-                            <StatusLine row={row} />
+                            {claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : <StatusLine row={row} isQuiet={isClaimable} />}
                             {row.failureCount > 1 ? (
                                 <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" data-testid={`thread-failure-count-${row.id}`}>
                                     ×{row.failureCount}
@@ -224,7 +226,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 </span>
                             ) : null}
                             {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
-                            {row.pullRequests.length === 1 && !hasChildren ? (
+                            {row.pullRequests.length === 1 && !hasChildren && !claim.hasFailed ? (
                                 <PullRequestNumber row={row} />
                             ) : row.pullRequests.length > 0 ? (
                                 <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>
@@ -242,7 +244,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 <span className="ml-auto flex shrink-0">
                                     <PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} />
                                 </span>
-                            ) : isStartedByMe ? null : (
+                            ) : isStartedByMe || isClaimable ? null : (
                                 <span className="ml-auto flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                                     {row.starter.key === 'yak' ? <YakAvatar className="size-5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} />}
                                 </span>
@@ -258,6 +260,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                 <button type="button" aria-label={row.isStarred ? 'Remove star' : 'Star thread'} aria-pressed={row.isStarred} title={row.isStarred ? 'Remove star' : 'Star thread'} data-testid={`thread-star-${row.id}`} onClick={() => toggleStar(row.id)} className={cn(hoverControl, 'right-1.5')}>
                     <Star size={12} className={cn(row.isStarred && 'fill-warn text-warn')} aria-hidden />
                 </button>
+                {isClaimable ? <ClaimButton claim={claim} title={row.title} testId={`thread-claim-${row.id}`} className={cn('absolute top-[28px] h-5 px-1.5 text-[11px] after:absolute after:-inset-x-1 after:-inset-y-2 max-md:top-[32px]', hasChildren ? 'right-11' : 'right-2')} /> : null}
                 {hasChildren ? (
                     <button
                         type="button"

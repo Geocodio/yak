@@ -8,6 +8,8 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
@@ -81,8 +83,16 @@ class ThreadList
 {
     public const LIKE_ESCAPE = '!';
 
+    /**
+     * The key of the filter "No owner". It travels with the picked starters, so saved views keep it, but it narrows the
+     * list on its own: the thread must be without an owner and match a picked starter.
+     */
+    public const NO_OWNER_KEY = 'no_owner';
+
     /** The label of a thread whose latest task failed; a new task in the thread clears it. */
     private const FAILED_LABEL = 'Failed';
+
+    private const TOKEN_LABEL = 'Your token stopped working';
 
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
@@ -96,7 +106,7 @@ class ThreadList
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
@@ -124,6 +134,12 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
+        $hasOwnerGroup = $withSidebarExtras && ! $isOtherTab;
+
+        if ($hasOwnerGroup) {
+            $extraRoots = self::rootsWithoutOwner($user, $roots);
+        }
+
         $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
@@ -136,13 +152,19 @@ class ThreadList
             $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots))),
             default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user), $user))),
         };
-        $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters, $repos);
+        // They wait for anybody, so neither count includes them.
+        $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots) : [];
+        $facets = self::withPickedKeys(self::facets([...$rows, ...$needsOwner], $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
+        $isWithoutOwnerOnly = in_array(self::NO_OWNER_KEY, $starters, true);
+        $starters = array_values(array_diff($starters, [self::NO_OWNER_KEY]));
 
         // ponytail: filters the whole tab in memory; move to whereSources / whereStarters / whereRepos in SQL once the list paginates.
-        $rows = array_filter($rows, fn (array $row): bool => ($sources === [] || in_array($row['source']['key'], $sources, true))
+        $isPicked = fn (array $row): bool => ($sources === [] || in_array($row['source']['key'], $sources, true))
             && ($starters === [] || in_array($row['starter']['key'], $starters, true))
-            && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []));
-        $rows = array_map(self::withoutRepoWork(...), $rows);
+            && (! $isWithoutOwnerOnly || $row['hasNoOwner'])
+            && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []);
+        $rows = array_map(self::withoutListKeys(...), array_filter($rows, $isPicked));
+        $needsOwner = array_values(array_map(self::withoutListKeys(...), array_filter($needsOwner, $isPicked)));
 
         $reviewCountFromSummaries = count(array_filter($summaries, fn (array $summary): bool => in_array($summary['state'], [ReviewState::BackToYou->value, ReviewState::NotReviewed->value], true)));
         $starred = [];
@@ -192,8 +214,12 @@ class ThreadList
         ];
 
         if ($withSidebarExtras && $filter === ThreadListFilter::Mine && $searchText === '') {
-            $response['merged'] = array_map(self::withoutRepoWork(...), self::rows(self::recentlyMergedRoots($user), $user));
+            $response['merged'] = array_map(self::withoutListKeys(...), self::rows(self::recentlyMergedRoots($user), $user));
             $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
+        }
+
+        if ($needsOwner !== []) {
+            $response['needsOwner'] = $needsOwner;
         }
 
         if ($review !== null) {
@@ -201,6 +227,66 @@ class ThreadList
         }
 
         return $response;
+    }
+
+    /**
+     * The open threads that nobody owns and the list does not have yet, each with the viewer as its owner: a row then
+     * says what its thread would ask of the viewer after a claim. That owner is never saved. A thread that is quiet
+     * longer than the viewer's dust setting is left out, unless it asks a question. The database decides that, as this
+     * runs for every page and nobody closes these threads.
+     *
+     * @param  Collection<int, Thread>  $listed
+     * @return Collection<int, Thread>
+     */
+    private static function rootsWithoutOwner(User $user, Collection $listed): Collection
+    {
+        $dustAfterDays = (int) ($user->dust_after_days ?? 7);
+        $quietSince = now()->subDays($dustAfterDays);
+
+        return self::withoutClosing(self::rootsQuery($user, 'open'))
+            ->when($dustAfterDays > 0, fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereRaw('coalesce(threads.last_activity_at, threads.created_at) > ?', [$quietSince])
+                ->orWhere('last_pull_request_event_at', '>', $quietSince)
+                ->orWhereNotNull('open_questions')
+                ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('status', TaskStatus::AwaitingClarification))))
+            ->whereNull('owner_user_id')
+            ->whereNull('created_by_user_id')
+            // A review ends on its pull request, and that has an author.
+            ->whereDoesntHave('tasks', fn (Builder $tasks) => $tasks->where('mode', TaskMode::Review))
+            ->whereKeyNot($listed->pluck('id')->all())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->each(fn (Thread $root) => $root->owner_user_id = $user->id);
+    }
+
+    /**
+     * The rows of the threads that nobody owns and that wait for a person: they ask something, failed, have a pull
+     * request to review or are finished.
+     *
+     * @param  list<array<string, mixed>>  $rows  one per root
+     * @param  Collection<int, Thread>  $roots
+     * @return list<array<string, mixed>>
+     */
+    private static function needsOwnerRows(array $rows, Collection $roots): array
+    {
+        $waiting = [];
+
+        foreach ($rows as $index => $row) {
+            $isAsking = $row['needsYouReason'] !== null && $row['needsYouReason'] !== NeedsYouReason::Blocked->value;
+            $hasStarted = $roots[$index]?->getAttribute('latest_run_id') !== null;
+
+            if ($isAsking || ($hasStarted && ThreadState::from($row['viewerState'])->isImportant())) {
+                $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
+                    $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
+                    $row['needsYouLabel'] === self::TOKEN_LABEL => 'Blocked',
+                    $row['viewerState'] === ThreadState::ReviewForYou->value => 'To review',
+                    default => $row['stateLine'] ?? 'Finished',
+                }];
+            }
+        }
+
+        return self::withFailuresGrouped($waiting);
     }
 
     /**
@@ -527,7 +613,7 @@ class ThreadList
             }
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || $root->owner_user_id === $user->id, $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
 
             if ($withSidebarExtras && $root->isOpen()) {
                 $row['startedAt'] = $root->created_at?->toIso8601String();
@@ -597,7 +683,7 @@ class ThreadList
             $row['canClose'] = $thread->isOpen() && app(ThreadAccess::class)->canDrive($user, $thread);
         }
 
-        return $row === null ? null : self::withoutRepoWork($row);
+        return $row === null ? null : self::withoutListKeys($row);
     }
 
     /**
@@ -660,12 +746,13 @@ class ThreadList
 
     /**
      * Counts the tab's root rows by source, by starter and by repository for the filter menu. A repository also
-     * counts the rows that are working now, so the menu can mark it.
+     * counts the rows that are working now, so the menu can mark it. The rows without an owner come last among the
+     * starters, when there are any.
      *
      * @param  list<array<string, mixed>>  $rows
      * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}
      */
-    private static function facets(array $rows, User $viewer): array
+    private static function facets(array $rows, User $viewer, bool $withNoOwner): array
     {
         $sources = [];
         $starters = [];
@@ -694,6 +781,11 @@ class ThreadList
         usort($sourceList, fn (array $a, array $b): int => [$b['count'], $a['label']] <=> [$a['count'], $b['label']]);
         usort($starterList, fn (array $a, array $b): int => [$a['key'] === 'yak', $a['key'] !== $viewerKey, $b['count'], $a['name']]
             <=> [$b['key'] === 'yak', $b['key'] !== $viewerKey, $a['count'], $b['name']]);
+        $noOwnerCount = $withNoOwner ? count(array_filter($rows, fn (array $row): bool => $row['hasNoOwner'])) : 0;
+
+        if ($noOwnerCount > 0) {
+            $starterList[] = ['key' => self::NO_OWNER_KEY, 'name' => 'No owner', 'avatarUrl' => null, 'count' => $noOwnerCount];
+        }
 
         return ['sources' => $sourceList, 'starters' => $starterList, 'repos' => $repoList];
     }
@@ -701,7 +793,7 @@ class ThreadList
     /**
      * The repositories a thread works in (its own, those it changes, and those of its sub-threads; never a context
      * repository or the workspace and unknown placeholders), each with whether a thread working in it is running.
-     * Only the list's facets and repository filter read it: it leaves the row before the list is sent.
+     * Only the list's facets and repository filter read it: it leaves the row before the list is sent, as `hasNoOwner` does.
      *
      * @param  list<array<string, mixed>>  $children
      * @return array<string, bool>
@@ -743,12 +835,12 @@ class ThreadList
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
-    private static function withoutRepoWork(array $row): array
+    private static function withoutListKeys(array $row): array
     {
-        unset($row['repoWork']);
+        unset($row['repoWork'], $row['hasNoOwner']);
 
         if (isset($row['children']) && is_array($row['children'])) {
-            $row['children'] = array_map(self::withoutRepoWork(...), $row['children']);
+            $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
         }
 
         return $row;
@@ -791,6 +883,7 @@ class ThreadList
         foreach ($missing as $key) {
             $starter = match (true) {
                 $key === 'yak' => ['name' => 'Yak', 'avatarUrl' => null],
+                $key === self::NO_OWNER_KEY => ['name' => 'No owner', 'avatarUrl' => null],
                 str_starts_with($key, 'name:') && strlen($key) > 5 => ['name' => substr($key, 5), 'avatarUrl' => null],
                 preg_match('/^user:(\d+)$/', $key, $matches) === 1 && $users->has((int) $matches[1]) => [
                     'name' => $users->get((int) $matches[1])->name,
@@ -926,16 +1019,12 @@ class ThreadList
         $ids = collect([$root->created_by_user_id])
             ->merge(TaskRun::query()->where('thread_id', $root->id)->whereNotNull('driver_user_id')->pluck('driver_user_id'))
             ->merge(YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->whereNotNull('started_by_user_id')->pluck('started_by_user_id'))
+            ->push($root->owner_user_id)
             ->merge(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->whereNotNull('brief_by_user_id')->pluck('brief_by_user_id'))
             ->merge(CoOwnerRequest::query()
                 ->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->select('id'))
                 ->where('status', CoOwnerRequestStatus::Pending)
                 ->pluck('asked_user_ids')->flatten());
-
-        if ($root->owner_user_id !== null && $root->visibility === ThreadVisibility::Private
-            && ThreadAccessRequest::query()->where('thread_id', $root->id)->where('status', ThreadAccessRequestStatus::Pending)->exists()) {
-            $ids->push($root->owner_user_id);
-        }
 
         return array_values($ids->filter()->map(fn (mixed $id): int => (int) $id)->unique()->all());
     }
@@ -948,6 +1037,9 @@ class ThreadList
     {
         return $query->where(function (Builder $query) use ($user): void {
             $query->where('created_by_user_id', $user->id)
+                // The owner may not be the person who started the thread: somebody claims a thread that Yak started. A
+                // sub-thread copies the owner of its main thread, but it asks the person who wrote its brief.
+                ->orWhere(fn (Builder $owned) => $owned->where('owner_user_id', $user->id)->whereNull('parent_thread_id'))
                 ->orWhereHas('runs', fn (Builder $runs) => $runs->where('driver_user_id', $user->id))
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('started_by_user_id', $user->id))
                 // A sub-thread asks the person who wrote its brief anew, also in the thread of somebody else.
@@ -955,10 +1047,7 @@ class ThreadList
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
                     ->select('task_id')
                     ->where('status', CoOwnerRequestStatus::Pending)
-                    ->whereJsonContains('asked_user_ids', $user->id)))
-                // The owner may not be the person who started the thread, and only the owner can answer a request.
-                ->orWhere(fn (Builder $owned) => $owned->where('owner_user_id', $user->id)->where('visibility', ThreadVisibility::Private)
-                    ->whereIn('threads.id', ThreadAccessRequest::query()->select('thread_id')->where('status', ThreadAccessRequestStatus::Pending)));
+                    ->whereJsonContains('asked_user_ids', $user->id)));
         });
     }
 
@@ -1076,6 +1165,7 @@ class ThreadList
             'step' => $thread->current_step,
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
+            'hasNoOwner' => $thread->owner_user_id === null && $thread->created_by_user_id === null,
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
@@ -1257,7 +1347,7 @@ class ThreadList
             $couldNotStart = $thread->blocked_reason === ThreadBlockReason::RestoreFailed && $thread->parent_thread_id !== null && $run === null;
 
             return [NeedsYouReason::Blocked, match (true) {
-                $isTokenProblem => 'Your token stopped working',
+                $isTokenProblem => self::TOKEN_LABEL,
                 $couldNotStart => SubThreadState::COULD_NOT_START,
                 default => 'Blocked',
             }];

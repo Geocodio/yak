@@ -36,6 +36,7 @@ import { ConnectionsLine } from '../conversation/ConnectionsLine';
 import { ConflictBar } from './ConflictBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
+import { isWithoutOwner } from '@/threads/owner';
 import { ContextRing } from './ContextRing';
 import { Elapsed } from '@/components/activity/Elapsed';
 import { TerrainMark } from '@/components/terrain/TerrainWait';
@@ -92,7 +93,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     useEffect(() => {
         setMode('ask');
     }, [thread.id]);
-    const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
+    const isOwnerless = isWithoutOwner(thread);
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
     const hint = isWaitingForReview ? '' : DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;

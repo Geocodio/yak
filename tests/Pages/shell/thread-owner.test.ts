@@ -1,0 +1,100 @@
+import { expect, test } from '../support/yak.ts';
+
+type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** Moves two rows of the saved list into the group that the server sends for threads without an owner. */
+function withoutOwner(props: { threadList: Json }): void {
+    const list = props.threadList;
+    const take = (id: string, stateLine: string): Json => {
+        const row = [...list.needsYou, ...list.threads].find((candidate: Json) => candidate.id === id);
+        list.needsYou = list.needsYou.filter((candidate: Json) => candidate !== row);
+        list.threads = list.threads.filter((candidate: Json) => candidate !== row);
+
+        return { ...row, viewerState: 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
+    };
+    list.needsOwner = [take('slack001', 'Asks a question'), take('linear01', 'Finished')];
+}
+
+test('a thread without an owner is claimed from the sidebar, and the row says that it works', async ({ yak, page }) => {
+    let answer = () => {};
+    const isAnswered = new Promise<void>((resolve) => (answer = resolve));
+    await yak.open('threads/new', withoutOwner);
+    yak.answer('POST', '/threads/slack001/claim', async () => {
+        await isAnswered;
+        const list = yak.props.threadList;
+        list.needsYou = [{ ...list.needsOwner[0], stateLine: 'Asked you a question' }, ...list.needsYou];
+        list.needsOwner = list.needsOwner.slice(1);
+    });
+    const group = page.getByTestId('thread-group-needs-owner');
+
+    await expect(group.getByTestId('thread-group-count')).toHaveText('2');
+    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Asks a question');
+    await group.getByRole('button', { name: 'Claim Slack request' }).click();
+    await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
+    answer();
+
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Asked you a question');
+    await expect(group.getByTestId('thread-group-count')).toHaveText('1');
+    await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
+});
+
+test('a claim that fails keeps the row and offers another try', async ({ yak, page }) => {
+    let tries = 0;
+    await yak.open('threads/new', withoutOwner);
+    yak.answer('POST', '/threads/slack001/claim', () => {
+        tries += 1;
+
+        return tries === 1 ? { status: 500, body: 'Server error' } : undefined;
+    });
+    const row = page.getByTestId('thread-group-needs-owner').locator('[data-thread-row="slack001"]');
+
+    await page.getByTestId('thread-claim-slack001').click();
+    await expect(row.getByRole('alert')).toHaveText('Could not claim');
+    await row.getByRole('button', { name: 'Try again to claim Slack request' }).click();
+
+    await expect(row.getByRole('alert')).toHaveCount(0);
+    await expect.poll(() => tries).toBe(2);
+});
+
+test('the filter menu offers the threads without an owner under their own heading', async ({ yak, page }) => {
+    await yak.open('threads/new', (props: Json) => {
+        props.threadList.facets.starters.push({ key: 'no_owner', name: 'No owner', avatarUrl: null, count: 4 });
+    });
+
+    await page.getByTestId('thread-filter-menu-button').click();
+    const owner = page.getByTestId('thread-filter-menu').getByRole('group', { name: 'Owner' });
+    await expect(owner.getByTestId('thread-filter-owner-no_owner-count')).toHaveText('4');
+    await owner.getByText('No owner').click();
+
+    await expect(page.getByTestId('thread-filter-chips')).toContainText('No owner');
+});
+
+test('the header of a thread without an owner offers to claim it, and then names the owner', async ({ yak, page }) => {
+    // A narrow header leaves the badge out: the Claim button says enough.
+    await page.setViewportSize({ width: 1720, height: 900 });
+    await yak.open('thread/working', (props) => Object.assign(props.thread, { canShare: true, isOwner: false }));
+    yak.answer('POST', `/threads/${yak.props.thread.id}/claim`, () => {
+        Object.assign(yak.props.thread, { isOwner: true, ownerName: 'Jane Cooper' });
+    });
+
+    await expect(page.getByTestId('thread-no-owner')).toHaveText('No owner');
+    await page.getByTestId('thread-claim').click();
+
+    await expect(page.getByTestId('thread-owner')).toHaveText('Owned by Jane Cooper');
+    await expect(page.getByTestId('thread-claim')).toHaveCount(0);
+    await expect(page.getByTestId('thread-no-owner')).toHaveCount(0);
+});
+
+test('a thread that is open from the group stays on Mine, and any other thread without an owner opens Everyone', async ({ yak, page }) => {
+    const open = (needsOwner: boolean) => yak.open('thread/working', (props: Json) => {
+        const [row] = [...props.threadList.starred, ...props.threadList.needsYou, ...props.threadList.threads];
+        props.listTab = 'everyone';
+        props.threadList.needsOwner = needsOwner ? [{ ...row, id: props.thread.id }] : [];
+    });
+
+    await open(true);
+    await expect(page.getByTestId('thread-filter-mine')).toHaveAttribute('aria-pressed', 'true');
+
+    await open(false);
+    await expect(page.getByTestId('thread-filter-everyone')).toHaveAttribute('aria-pressed', 'true');
+});

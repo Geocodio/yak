@@ -31,6 +31,8 @@ export type ListGroup = {
     pullRequests: UnthreadedPullRequest[];
     /** Its count wears the accent colour: the groups the badge counts. */
     isLoud: boolean;
+    /** Nobody owns its threads, so each row offers to claim it. */
+    isClaimable?: boolean;
 };
 
 /** A row's state, also for a row an older server sent without one. */
@@ -66,6 +68,11 @@ function pullRequestGroup(data: ThreadListData, grouping: ThreadListGrouping): L
     return { key: `${grouping}:pull_requests`, slug: 'pull-requests', title: 'Your PRs without a thread', rows: [], pullRequests: data.unthreadedPullRequests?.items ?? [], isLoud: false };
 }
 
+/** Threads that nobody owns, for everybody on the team. Its count stays quiet, as the badge leaves them out. */
+function needsOwnerGroup(data: ThreadListData, grouping: ThreadListGrouping): ListGroup {
+    return { ...group(grouping, 'needs_owner', 'Needs an owner', data.needsOwner ?? []), isClaimable: true };
+}
+
 /** Every row once, outside Starred: the server's order, which is the newest thread first. */
 function unstarredRows(data: ThreadListData): ThreadListRow[] {
     const seen = new Set(data.starred.map((row) => row.id));
@@ -80,7 +87,7 @@ export function listGroups(data: ThreadListData, grouping: ThreadListGrouping): 
         grouping === 'state'
             ? [
                   group('state', 'starred', 'Starred', sortByState(data.starred)),
-                  ...STATE_ORDER.map((state) =>
+                  ...STATE_ORDER.flatMap((state) => [
                       group(
                           'state',
                           state,
@@ -88,12 +95,14 @@ export function listGroups(data: ThreadListData, grouping: ThreadListGrouping): 
                           rows.filter((row) => row.isDusty !== true && stateOf(row) === state),
                           state === 'needs_you' || state === 'review_for_you',
                       ),
-                  ),
+                      ...(state === 'review_for_you' ? [needsOwnerGroup(data, 'state')] : []),
+                  ]),
                   group('state', 'dust', 'Collecting dust', rows.filter((row) => row.isDusty === true)),
                   pullRequestGroup(data, 'state'),
               ]
             : [
                   group('date', 'starred', 'Starred', sortByState(data.starred)),
+                  needsOwnerGroup(data, 'date'),
                   group('date', 'today', 'Today', byNewest(rows.filter((row) => row.group === 'today'))),
                   group('date', 'this_week', 'This week', byNewest(rows.filter((row) => row.group === 'this_week'))),
                   group('date', 'older', 'Older', byNewest(rows.filter((row) => row.group === 'older'))),
@@ -131,7 +140,7 @@ export function movesRows(before: ThreadListData | null, after: ThreadListData |
 }
 
 function rowIds(data: ThreadListData): Set<string> {
-    return new Set([...data.starred, ...data.needsYou, ...data.threads, ...(data.merged ?? [])].map((row) => row.id));
+    return new Set([...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads, ...(data.merged ?? [])].map((row) => row.id));
 }
 
 /** The rows a refresh brought onto the list, such as a thread just started, so each can arrive with a short motion. */
