@@ -5,6 +5,7 @@ use App\Models\ThreadDiff;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\ThreadPublishGuard;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->withoutVite());
@@ -36,6 +37,33 @@ it('gives a thread without a diff or pull request null header props', function (
     $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
         ->where('diffTotals', null)
         ->where('pullRequest', null));
+});
+
+it('says when a pull request would be empty', function (?int $files, bool $hasThrowaway, bool $isEmpty) {
+    $thread = Thread::factory()->create();
+    $diff = $files === null ? null : ThreadDiff::factory()->create(['thread_id' => $thread->id, 'files_count' => $files, 'additions' => 0, 'deletions' => 0]);
+
+    if ($hasThrowaway) {
+        ThreadDiffRepository::factory()->create(['thread_diff_id' => $diff->id, 'is_throwaway' => true, 'files_count' => 3]);
+    }
+
+    $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $isEmpty
+        ? $page->where('thread.hasNothingToPublish', true)
+        : $page->missing('thread.hasNothingToPublish'));
+})->with([
+    'no diff yet' => [null, false, false],
+    'an empty diff' => [0, false, true],
+    'only throwaway files' => [0, true, true],
+    'a change without lines, such as an image' => [1, false, false],
+]);
+
+it('keeps the button of a private main thread whose sub-thread has commits that wait for the owner', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    Thread::factory()->child($thread)->create(['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'files_count' => 0, 'additions' => 0, 'deletions' => 0]);
+
+    $this->actingAs($owner)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->missing('thread.hasNothingToPublish'));
 });
 
 it('gives a sub-thread its brief', function () {

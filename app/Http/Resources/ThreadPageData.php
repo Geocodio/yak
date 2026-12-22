@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
+use App\Services\Threads\PullRequests\HeldWork;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
@@ -54,6 +55,7 @@ final class ThreadPageData
      *         canShare: bool,
      *         canClaim?: true,
      *         ownerName?: string,
+     *         hasNothingToPublish?: true,
      *         isStarred: bool,
      *         sharedWithCount: int,
      *         startedOnDevice: bool,
@@ -114,7 +116,7 @@ final class ThreadPageData
                 'pullRequestOpening' => app(PullRequestOpening::class)->stateFor($thread),
             ],
             'canDrive' => $access->canDrive($viewer, $thread),
-            'diffTotals' => self::diffTotals($thread),
+            'diffTotals' => self::diffTotals($thread, $storedTotals = ThreadDiffData::totals($thread)),
             'pullRequest' => self::pullRequest($thread),
             'brief' => self::brief($thread),
             'publishWarning' => $thread->effectiveVisibility() !== ThreadVisibility::Team,
@@ -131,6 +133,10 @@ final class ThreadPageData
 
         if ($access->canClaim($viewer, $thread)) {
             $page['thread']['canClaim'] = true;
+        }
+
+        if (self::hasNothingToPublish($thread, $storedTotals)) {
+            $page['thread']['hasNothingToPublish'] = true;
         }
 
         if ($thread->hasPublicRepoLimits()) {
@@ -166,12 +172,11 @@ final class ThreadPageData
     }
 
     /**
+     * @param  ?array{additions: int, deletions: int, filesCount: int, pullRequestFilesCount: int}  $diffTotals
      * @return ?array{additions: int, deletions: int, filesCount: int}
      */
-    private static function diffTotals(Thread $thread): ?array
+    private static function diffTotals(Thread $thread, ?array $diffTotals): ?array
     {
-        $diffTotals = ThreadDiffData::totals($thread);
-
         if ($diffTotals === null) {
             return null;
         }
@@ -179,6 +184,18 @@ final class ThreadPageData
         $totals = ThreadChangeTotals::forThread($thread);
 
         return ['additions' => $totals['additions'], 'deletions' => $totals['deletions'], 'filesCount' => $totals['changedFiles'] + $diffTotals['filesCount'] - $diffTotals['pullRequestFilesCount']];
+    }
+
+    /**
+     * Whether a pull request of the thread would be empty. A thread without a diff yet is unknown, and commits of a private
+     * family that wait for the owner go out with the click on its main thread.
+     *
+     * @param  ?array{additions: int, deletions: int, filesCount: int, pullRequestFilesCount: int}  $diffTotals
+     */
+    private static function hasNothingToPublish(Thread $thread, ?array $diffTotals): bool
+    {
+        return ($diffTotals['pullRequestFilesCount'] ?? null) === 0
+            && app(HeldWork::class)->waitingFor($thread)->isEmpty();
     }
 
     /**

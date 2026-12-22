@@ -39,4 +39,6 @@ open pull request already covers it, do NOT commit anything. Say so in your
 final summary and stop — an accurate report is the useful outcome, and a
 second pull request for a fix that already exists is not.
 
+@include('prompts.partials.nothing-to-do')
+
 @include('prompts.partials.clarification-contract')

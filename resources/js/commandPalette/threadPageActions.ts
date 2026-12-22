@@ -69,6 +69,7 @@ export type HeaderActionOptions = {
     visibility: 'team' | 'private';
     canOpenPullRequest: boolean;
     pullRequestOpeningState: 'opening' | 'held' | 'failed' | null | undefined;
+    hasNothingToPublish: boolean;
     publishWarning: boolean;
     isPublicRepo?: boolean;
     openShareDialog: () => void;
@@ -79,7 +80,7 @@ export type HeaderActionOptions = {
     subThreadCount: number;
 };
 
-export function headerActions({ threadId, parentThreadId = null, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
+export function headerActions({ threadId, parentThreadId = null, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, hasNothingToPublish, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
     const makePrivate = (): void => {
         updateThreadShare(threadId, 'only_me', []).then(
             () => {
@@ -113,7 +114,7 @@ export function headerActions({ threadId, parentThreadId = null, isOwner, visibi
                       id: 'thread-create-pull-request',
                       label: isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open a pull request',
                       keywords: ['pr', 'create', 'publish', 'github', 'review'],
-                      unavailable: pullRequestUnavailableReason(pullRequestOpeningState),
+                      unavailable: pullRequestUnavailableReason(pullRequestOpeningState, hasNothingToPublish),
                       confirm: publishWarning ? (({ title, message, confirmLabel }) => ({ title, body: message, confirmLabel }))(privatePublishCopy(isPublicRepo)) : undefined,
                       run: () => requestPullRequest(threadId, publishWarning),
                   },

@@ -8,6 +8,7 @@ use App\Channels\GitHub\ActionsBuildScanner as GitHubActionsBuildScanner;
 use App\DataTransferObjects\CIBuildFailure;
 use App\DataTransferObjects\ExistingFixPrMatch;
 use App\DataTransferObjects\PullRequestCandidate;
+use App\Enums\ThreadCloseReason;
 use App\Models\CiFailureClaim;
 use App\Models\FlakyTestClaim;
 use App\Models\Repository;
@@ -15,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\ExistingFixPrFinder;
 use App\Services\ObservationRecorder;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -113,8 +115,27 @@ class FlakyTestStep implements CodeStep
                 (string) $commitSha,
                 $this->filterAlreadyHandled($repository, $group, $claimed, $openPullRequests),
             ))
-            ->reject(fn (FlakyCommitGroup $group): bool => $group->tests->isEmpty())
+            ->reject(fn (FlakyCommitGroup $group): bool => $group->tests->isEmpty() || $this->isSettled($group))
             ->values();
+    }
+
+    /**
+     * Whether Yak already looked at the failures of this commit and found nothing to do. The scan window still holds them,
+     * so without this the same work starts again with every scan. A failure at a newer commit is new work.
+     */
+    private function isSettled(FlakyCommitGroup $group): bool
+    {
+        $isSettled = YakTask::query()
+            ->where('repo', $group->repository->slug)
+            ->where('external_id', $group->key())
+            ->whereHas('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->where('close_reason', ThreadCloseReason::NothingToDo))
+            ->exists();
+
+        if ($isSettled) {
+            $this->say('info', "Skipping commit {$group->commitSha}: Yak found nothing to do there.");
+        }
+
+        return $isSettled;
     }
 
     private function say(string $level, string $message): void

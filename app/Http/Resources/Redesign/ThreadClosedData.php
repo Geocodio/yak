@@ -45,6 +45,7 @@ final class ThreadClosedData
             'manual' => 'A person closed it.',
             'parent_closed' => 'The main thread was closed.',
             'automation_quiet' => 'The automation had nothing to report.',
+            'nothing_to_do' => 'Yak found nothing to do.',
             'dropped' => 'It was left out of the plan.',
             'moved' => 'It moved to another thread.',
             default => 'It was closed.',

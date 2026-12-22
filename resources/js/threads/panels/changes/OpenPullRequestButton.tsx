@@ -1,8 +1,9 @@
 import { Popover } from '@base-ui/react/popover';
 import { router } from '@inertiajs/react';
-import { Button, Menu, toast } from '@geocodio/console-ui';
+import { Button, Menu, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
@@ -88,7 +89,14 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
         return <HeldPullRequestButton />;
     }
 
+    const hasNothingToPublish = thread.hasNothingToPublish === true;
     const triggerClass = variant === 'primary' ? 'border border-l border-accent bg-accent text-accent-ink hover:opacity-90' : 'border border-hair bg-panel text-body hover:bg-panel-2';
+
+    const openButton = (openPullRequest: () => void) => (
+        <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening || hasNothingToPublish} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
+            {isOpening ? (isPublicRepo ? 'Opening public pull request…' : 'Opening PR…') : openLabel}
+        </Button>
+    );
 
     return (
         <PrivatePublishGate required={publishWarning} onConfirm={submit}>
@@ -96,17 +104,22 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
                 <PrivatePublishGate required={publishWarning} onConfirm={() => requestWalkthrough(thread.id, 'record_walkthrough_and_open_pr', publishWarning)}>
                     {(recordAndOpen) => (
                         <span className="inline-flex" data-testid="open-pull-request-split">
-                            <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
-                                {isOpening ? (isPublicRepo ? 'Opening public pull request…' : 'Opening PR…') : openLabel}
-                            </Button>
+                            {hasNothingToPublish ? (
+                                // A disabled button takes no focus, so the reason sits on its wrapper.
+                                <Tooltip label={NOTHING_TO_PUBLISH} side="bottom">
+                                    <span className="inline-flex rounded-l-[8px]" tabIndex={0} data-testid="open-pull-request-reason">{openButton(openPullRequest)}</span>
+                                </Tooltip>
+                            ) : (
+                                openButton(openPullRequest)
+                            )}
                             <Menu
                                 trigger={<ChevronDown size={14} aria-hidden />}
                                 aria-label={isPublicRepo ? 'More ways to open a public pull request' : 'More ways to open a PR'}
                                 align="end"
                                 items={[
-                                    { key: 'open', label: openLabel, icon: <OpenIcon size={14} />, onSelect: openPullRequest, testId: 'open-pull-request-menu-open' },
+                                    { key: 'open', label: openLabel, icon: <OpenIcon size={14} />, disabled: hasNothingToPublish, onSelect: openPullRequest, testId: 'open-pull-request-menu-open' },
                                     recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false)),
-                                    { key: 'record-open', label: isPublicRepo ? 'Record walkthrough & open public pull request' : 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: recordAndOpen, testId: 'record-walkthrough-and-open-pull-request' },
+                                    { key: 'record-open', label: isPublicRepo ? 'Record walkthrough & open public pull request' : 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: hasNothingToPublish || isRecording || thread.runnerState === 'busy', onSelect: recordAndOpen, testId: 'record-walkthrough-and-open-pull-request' },
                                 ]}
                                 className={`${chevronClass} ${triggerClass}`}
                                 data-testid="open-pull-request-menu"

@@ -62,6 +62,22 @@ test.describe('the Open PR button', () => {
         await expect(page.getByTestId('record-walkthrough-and-open-pull-request')).toBeVisible();
     });
 
+    test('a thread without changes cannot open a pull request and says why, but still records a walkthrough', async ({ yak, page }) => {
+        await yak.open('thread/cards/ready-for-pull-request', (props) => {
+            props.diffTotals = { additions: 0, deletions: 0, filesCount: 0 };
+            props.thread.hasNothingToPublish = true;
+        });
+
+        await expect(openPullRequest(page)).toBeDisabled();
+        await page.getByTestId('open-pull-request-reason').focus();
+        await expect(page.getByRole('tooltip')).toHaveText('No changes to open a pull request for');
+
+        await page.getByTestId('open-pull-request-menu').click();
+        await expect(page.getByTestId('open-pull-request-menu-open')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.getByTestId('record-walkthrough-and-open-pull-request')).toHaveAttribute('aria-disabled', 'true');
+        await expect(page.getByTestId('record-walkthrough')).not.toHaveAttribute('aria-disabled', 'true');
+    });
+
     test('a thread with an open pull request keeps Record walkthrough in the arrow menu', async ({ yak, page }) => {
         await yak.open('thread/cards/with-pull-request');
         await expect(page.getByTestId('thread-header-pr')).toContainText('#12');

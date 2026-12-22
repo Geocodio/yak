@@ -14,4 +14,6 @@ Fix the following Sentry error:
 **Instructions:**
 {{ $instructions }}
 
+@include('prompts.partials.nothing-to-do')
+
 @include('prompts.partials.clarification-contract')

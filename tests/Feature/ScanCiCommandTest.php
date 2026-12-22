@@ -7,6 +7,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Jobs\RunYakJob;
 use App\Models\CiFailureClaim;
 use App\Models\ClaudeAccount;
@@ -617,6 +618,30 @@ test('a claim whose task failed is claimable again', function () {
     $this->artisan('yak:scan-ci', ['--repo' => 'retry-repo'])->assertSuccessful();
 
     expect(YakTask::where('repo', 'retry-repo')->count())->toBe(2);
+});
+
+test('a commit where Yak found nothing to do is not worked on again, a newer one is', function () {
+    Repository::factory()->create(['slug' => 'settled-repo', 'ci_system' => 'github_actions']);
+    $failureAt = fn (string $commitSha): CIBuildFailure => new CIBuildFailure(
+        testName: 'Tests\Feature\LoginTest > it logs in',
+        output: 'boom',
+        buildUrl: 'https://github.com/org/repo/actions/runs/78',
+        buildId: '78',
+        branch: 'main',
+        commitSha: $commitSha,
+    );
+    fakeScannerWith($failureAt('sha-old'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    $task = YakTask::where('repo', 'settled-repo')->sole();
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+    $task->thread->update(['status' => ThreadStatus::Closed, 'close_reason' => 'nothing_to_do']);
+
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(1);
+
+    fakeScannerWith($failureAt('sha-new'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(2);
 });
 
 test('a claim whose pull request closed unmerged is claimable again', function () {
