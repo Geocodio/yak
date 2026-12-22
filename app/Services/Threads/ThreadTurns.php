@@ -502,7 +502,9 @@ class ThreadTurns
 
         // This runs in a job, so the connection gate may ask GitHub: the checks of the turn below read its fresh answers.
         if ($thread->hasPublicRepoLimits()) {
-            app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true);
+            $gate = app(PublicRepoConnectionGate::class);
+            $gate->offReason($thread, mayAskGitHub: true);
+            $gate->sentryKeptOn($thread, mayAskGitHub: true);
         }
 
         // The runner judges the settings files against a baseline from GitHub. Until it is fetched the turn waits: a failed

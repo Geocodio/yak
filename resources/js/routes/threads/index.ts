@@ -7,6 +7,7 @@ import notes from './notes'
 import openQuestions from './open-questions'
 import decisions from './decisions'
 import stepLimit from './step-limit'
+import connections from './connections'
 import connectionRequests from './connection-requests'
 import apiRequests from './api-requests'
 import plan from './plan'
@@ -1571,7 +1572,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:812
+* @see routes/web.php:815
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1585,7 +1586,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:812
+* @see routes/web.php:815
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1611,7 +1612,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:812
+* @see routes/web.php:815
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1620,7 +1621,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:812
+* @see routes/web.php:815
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1638,6 +1639,7 @@ const threads = {
     openQuestions: Object.assign(openQuestions, openQuestions),
     decisions: Object.assign(decisions, decisions),
     stepLimit: Object.assign(stepLimit, stepLimit),
+    connections: Object.assign(connections, connections),
     connectionRequests: Object.assign(connectionRequests, connectionRequests),
     apiRequests: Object.assign(apiRequests, apiRequests),
     plan: Object.assign(plan, plan),

@@ -52,7 +52,7 @@ it('saves a thread in a public repo with a limit card, ready for its pull reques
     $publisher->append($this->thread->id, 'entry', ['role' => 'assistant', 'messageId' => 'm1', 'blocks' => [['type' => 'text', 'text' => 'I found the command. I need the details from the ticket first.']]]);
     app(LimitCardPublisher::class)->publish($this->thread, 'Tracker', 'ENG-123');
 
-    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => ['text' => 'Turn started by Yak']]));
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => ['text' => 'Turn started by Yak', 'isSentryOn' => false], 'connectionsSwitch' => null]));
     SavedPage::thread('thread/public/limited', $this->thread);
 });
 
@@ -63,9 +63,9 @@ it('saves a thread that Yak stopped because its repo became public', function ()
     SavedPage::thread('thread/public/stopped', $this->thread);
 });
 
-it('saves a public repo thread that a Sentry alert started, whose connections are off this turn', function (): void {
+it('saves a public repo thread that a Sentry alert started, whose connections other than Sentry are off', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/storefront']);
-    Connection::factory()->create(['name' => 'Sentry', 'is_active' => true]);
+    Connection::factory()->create(['name' => 'Sentry', 'is_active' => true, 'tools' => [['name' => 'get_issue', 'description' => 'Reads an issue.', 'inputSchema' => [], 'isReadOnly' => true]]]);
     $this->thread->update(['repo' => 'acme/storefront', 'title' => 'TypeError in cart total', 'source' => ThreadSource::Sentry]);
     $this->task->update(['repo' => 'acme/storefront', 'description' => 'TypeError in cart total']);
     $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
@@ -74,6 +74,8 @@ it('saves a public repo thread that a Sentry alert started, whose connections ar
     $publisher->append($this->thread->id, 'entry', ['role' => 'system', 'subtype' => 'init', 'model' => 'claude-sonnet-5-5']);
     $publisher->append($this->thread->id, 'entry', ['role' => 'assistant', 'messageId' => 'm1', 'blocks' => [['type' => 'text', 'text' => 'Reading the alert and the failing test.']]]);
 
-    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits.connectionsOff', ['text' => 'Started by a Sentry alert']));
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('publicRepoLimits.connectionsOff', ['text' => 'Started by a Sentry alert', 'isSentryOn' => true])
+        ->where('publicRepoLimits.connectionsSwitch', ['turnedOnBy' => null, 'isFromNextTurn' => false, 'canPress' => false]));
     SavedPage::thread('thread/public/connections-off', $this->thread);
 });
