@@ -52,8 +52,10 @@ export function RepositoryAccessCard({ view, onStartWithoutRepository, onDismiss
     const [isLeaving, setIsLeaving] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const installDocs = useDocsUrl('channels/#user-sign-in-with-github');
-    const isChecking = isSending || userActionRuns?.[CHECK_RUN]?.status === 'pending';
-    const hasChecked = userActionRuns?.[CHECK_RUN]?.status === 'done';
+    const checkRun = userActionRuns?.[CHECK_RUN];
+    const isChecking = isSending || checkRun?.status === 'pending';
+    const hasChecked = checkRun?.status === 'done' && !isChecking;
+    const hasCheckFailed = checkRun?.status === 'failed' && !isChecking;
 
     const connectButton = (label: string) => (
         <Button
@@ -153,6 +155,7 @@ export function RepositoryAccessCard({ view, onStartWithoutRepository, onDismiss
                     title: 'GitHub does not answer',
                     text: 'Yak cannot check which repositories are yours, so it shows none. It keeps trying, and this page updates by itself.',
                     actions: checkButton,
+                    note: hasCheckFailed ? <p role="status">Yak just asked again, and GitHub still does not answer.</p> : undefined,
                 };
             case 'empty':
                 return {
@@ -171,7 +174,11 @@ export function RepositoryAccessCard({ view, onStartWithoutRepository, onDismiss
                             {checkButton}
                         </>
                     ),
-                    note: hasChecked && !isChecking ? <p role="status">GitHub gives {view.login} no access to a repository on Yak. New access can take a minute to arrive.</p> : undefined,
+                    note: hasCheckFailed ? (
+                        <p role="status" className="flex items-center justify-center gap-1.5 text-warn"><CircleAlert size={14} className="shrink-0" aria-hidden="true" />{checkRun?.message ?? 'The check did not finish. Try again.'}</p>
+                    ) : hasChecked ? (
+                        <p role="status">GitHub gives {view.login} no access to a repository on Yak. New access can take a minute to arrive.</p>
+                    ) : undefined,
                 };
         }
     })();

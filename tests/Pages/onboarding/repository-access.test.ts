@@ -96,6 +96,20 @@ test.describe('a connected person without repositories', () => {
         await expect(card(yak)).toContainText('GitHub gives jane-cooper no access');
     });
 
+    for (const [state, text] of [['ready', 'GitHub does not answer. Try again in a moment.'], ['unreachable', 'Yak just asked again, and GitHub still does not answer.']] as const) {
+        test(`hears that the check failed and can try again: ${state}`, async ({ yak }) => {
+            await yak.open('home/connect', (props) => {
+                props.repositoryAccess = { ...connected, state };
+                props.repos = [];
+                props.welcome.hasRepository = false;
+                props.userActionRuns = run('repository-access.check', 'failed', { message: 'GitHub does not answer. Try again in a moment.' });
+            });
+
+            await expect(card(yak).getByRole('status')).toHaveText(text);
+            await expect(yak.page.getByTestId('access-check')).toBeEnabled();
+        });
+    }
+
     test('waits for the first read, and hears when GitHub is away', async ({ yak }) => {
         await yak.open('home/connect', (props) => {
             props.repositoryAccess = { ...connected, state: 'reading' };
