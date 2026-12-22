@@ -128,7 +128,7 @@ test('on a phone the thread menu claims the thread, and offers another try when 
     await expect(item).toHaveCount(0);
 });
 
-test('the composer says that the first message makes you the owner, until somebody owns the thread', async ({ yak, page }) => {
+test('the composer of a main thread says that the first message makes you the owner, until somebody owns it', async ({ yak, page }) => {
     const hint = page.getByTestId('thread-composer-hint');
     await yak.open('thread/conversation/alert-ci-failed');
     await expect(hint).toContainText('Your first message makes you the owner.');
@@ -136,5 +136,10 @@ test('the composer says that the first message makes you the owner, until somebo
     // Yak started this thread too, but a teammate claimed it.
     await yak.open('thread/conversation/alert-ci-failed', (props) => Object.assign(props.thread, { canClaim: undefined, ownerName: 'Priya Shah' }));
     await expect(page.getByTestId('thread-owner')).toHaveText('Owned by Priya Shah');
+    await expect(hint).not.toContainText('makes you the owner');
+
+    // A message in a sub-thread does not give its main thread an owner.
+    await yak.open('thread/conversation/alert-ci-failed', (props) => Object.assign(props.thread, { parentThreadId: 'parent01' }));
+    await expect(hint).toBeVisible();
     await expect(hint).not.toContainText('makes you the owner');
 });
