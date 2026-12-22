@@ -1,4 +1,4 @@
 ---
-title: A conversation no longer shows orange lines above and below it when it has the focus
+title: Orange focus lines no longer show around a conversation, a linked message or a whole page
 kind: fix
 ---

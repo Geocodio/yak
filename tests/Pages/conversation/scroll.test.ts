@@ -53,16 +53,38 @@ test('lets a reader scroll up a little from the bottom without snapping back', a
     expect(await gapToBottom(page)).toBeGreaterThanOrEqual(28);
 });
 
-test('takes keyboard focus to scroll without an outline around the conversation', async ({ yak, page }) => {
-    await yak.open('thread/conversation/long');
-    const scroller = page.locator(scrollerSelector);
-    await expect(scroller).toHaveAttribute('aria-busy', 'false');
+test.describe('an area that takes the focus only to scroll or to be read shows no outline', () => {
+    for (const { name, saved, area } of [
+        { name: 'the conversation', saved: 'thread/conversation/long', area: scrollerSelector },
+        { name: 'the costs page', saved: 'costs/index', area: '[role="region"][aria-label="Costs"]' },
+        { name: 'the usage page', saved: 'usage-limits/index', area: '[role="region"][aria-label="Usage"]' },
+        { name: 'the rendered prompt', saved: 'prompts/index', area: '[role="region"][aria-label="Rendered prompt"]' },
+    ]) {
+        test(name, async ({ yak, page }) => {
+            await yak.open(saved);
+            const element = page.locator(area);
+            await expect(element).not.toHaveAttribute('aria-busy', 'true');
 
-    await page.keyboard.press('Shift');
-    await scroller.focus();
+            await page.keyboard.press('Shift');
+            await element.focus();
 
-    expect(await scroller.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
-    await expect(scroller).toHaveCSS('outline-style', 'none');
+            await expect(page.locator(`${area}:focus-visible`)).toHaveCount(1);
+            await expect(element).toHaveCSS('outline-style', 'none');
+        });
+    }
+
+    test('the message a link points at, once its mark is gone', async ({ yak, page }) => {
+        await yak.open('thread/conversation/long', undefined, '/threads/thread01#turn-task0002');
+        const message = page.locator(`[id="${yak.props.turnAnchors.task0002 as string}"]`);
+
+        await expect(message).toHaveAttribute('data-fragment-target', '');
+        await expect(message).toHaveCSS('outline-style', 'solid');
+        await page.clock.fastForward(2000);
+        await expect(message).not.toHaveAttribute('data-fragment-target');
+
+        await expect(message).toBeFocused();
+        await expect(message).toHaveCSS('outline-style', 'none');
+    });
 });
 
 test.describe('an old link to a task or its questions', () => {
