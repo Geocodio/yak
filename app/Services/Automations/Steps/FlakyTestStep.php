@@ -115,27 +115,31 @@ class FlakyTestStep implements CodeStep
                 (string) $commitSha,
                 $this->filterAlreadyHandled($repository, $group, $claimed, $openPullRequests),
             ))
-            ->reject(fn (FlakyCommitGroup $group): bool => $group->tests->isEmpty() || $this->isSettled($group))
+            ->map($this->withoutSettled(...))
+            ->reject(fn (FlakyCommitGroup $group): bool => $group->tests->isEmpty())
             ->values();
     }
 
     /**
-     * Whether Yak already looked at the failures of this commit and found nothing to do. The scan window still holds them,
-     * so without this the same work starts again with every scan. A failure at a newer commit is new work.
+     * The group without the tests that Yak already looked at for this commit and found nothing to do. The scan window still
+     * holds their failures, so the same work would start again with every scan. Another test that fails at the commit, or
+     * the same one at a newer commit, is new work.
      */
-    private function isSettled(FlakyCommitGroup $group): bool
+    private function withoutSettled(FlakyCommitGroup $group): FlakyCommitGroup
     {
-        $isSettled = YakTask::query()
+        $settled = FlakyTestClaim::query()
             ->where('repo', $group->repository->slug)
-            ->where('external_id', $group->key())
-            ->whereHas('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->where('close_reason', ThreadCloseReason::NothingToDo))
-            ->exists();
+            ->whereHas('task', fn (Builder $task) => $task
+                ->where('external_id', $group->key())
+                ->whereHas('thread', fn (Builder $thread) => $thread->withoutGlobalScopes()->where('close_reason', ThreadCloseReason::NothingToDo)))
+            ->pluck('id', 'test_class')
+            ->all();
 
-        if ($isSettled) {
-            $this->say('info', "Skipping commit {$group->commitSha}: Yak found nothing to do there.");
+        foreach (array_keys($settled) as $testClass) {
+            $this->say('info', "Skipping {$testClass}: Yak found nothing to do for it at commit {$group->commitSha}.");
         }
 
-        return $isSettled;
+        return $group->without($settled);
     }
 
     private function say(string $level, string $message): void

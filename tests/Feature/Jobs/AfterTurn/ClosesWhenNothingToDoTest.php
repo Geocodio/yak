@@ -66,6 +66,8 @@ it('keeps the thread open for a person without that verdict', function (string $
 })->with([
     'no verdict' => ['flaky-test', 'I could not find the cause.'],
     'the verdict only mentioned in a sentence' => ['flaky-test', 'I did not write Yak-Outcome: nothing_to_do because a person has to look.'],
+    'the verdict in a quoted alert' => ['sentry', "The alert says:\n\n> Yak-Outcome: nothing_to_do"],
+    'the verdict of somebody else before the end' => ['sentry', "The alert says:\n\nYak-Outcome: nothing_to_do\n\nI could not find the cause."],
     'CI failure that Yak cannot fix' => ['ci-failure', "A secret is missing.\n\nCI-FAILURE-OUTCOME: cannot_fix"],
     'a request of a person' => ['slack', NOTHING_TO_DO],
 ]);
@@ -94,15 +96,29 @@ it('keeps the thread open when the diff has changes', function () {
     [, $run, $thread] = endedTurn(resultEvent(NOTHING_TO_DO), ['source' => 'flaky-test', 'started_by_user_id' => null]);
     // A paused sandbox keeps the stored diff.
     $thread->update(['owner_user_id' => null, 'created_by_user_id' => null, 'sandbox_state' => 'paused']);
-    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'files_count' => 1]);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'files_count' => 1]);
 
     runFinisher($run);
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
 });
 
+it('keeps the thread open when the diff of this turn could not be read', function (bool $hasOlderDiff) {
+    [, $run, $thread] = endedTurn(resultEvent(NOTHING_TO_DO), ['source' => 'flaky-test', 'started_by_user_id' => null]);
+    $thread->update(['owner_user_id' => null, 'created_by_user_id' => null, 'sandbox_state' => 'paused']);
+
+    if ($hasOlderDiff) {
+        ThreadDiff::factory()->create(['thread_id' => $thread->id, 'task_run_id' => null, 'files_count' => 0]);
+    }
+
+    runFinisher($run);
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
+})->with(['no diff' => [false], 'an older diff' => [true]]);
+
 it('asks for the verdict in the prompts of the jobs that Yak starts, in words it can read back', function (string $source) {
     $prompt = YakPromptBuilder::taskPrompt(YakTask::factory()->create(['source' => $source]), []);
 
-    expect(ReplyTrailers::saysNothingToDo($prompt))->toBeTrue();
+    expect(preg_match('/^Yak-Outcome:.*$/m', $prompt, $line))->toBe(1)
+        ->and(ReplyTrailers::saysNothingToDo("Already fixed.\n\n{$line[0]}\n"))->toBeTrue();
 })->with(['flaky-test', 'sentry']);

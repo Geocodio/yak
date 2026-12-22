@@ -35,10 +35,20 @@ class NothingToDo
         }
 
         if ($this->isVerdict($task, $run)
-            && (ThreadDiffData::totals($thread)['pullRequestFilesCount'] ?? 0) === 0
+            && $this->hasEmptyDiffOf($thread, $run)
             && $this->familyWork->reasonToStayOpen($thread) === null) {
             $this->closer->close($thread, ThreadCloseReason::NothingToDo->value);
         }
+    }
+
+    /**
+     * Whether the diff after this turn has nothing for a pull request. A capture that failed leaves no diff or an older one,
+     * and says nothing about the work in the sandbox that a close removes.
+     */
+    private function hasEmptyDiffOf(Thread $thread, TaskRun $run): bool
+    {
+        return $thread->diff()->where('task_run_id', $run->id)->exists()
+            && (ThreadDiffData::totals($thread)['pullRequestFilesCount'] ?? null) === 0;
     }
 
     private function isVerdict(YakTask $task, TaskRun $run): bool

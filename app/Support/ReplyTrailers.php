@@ -15,10 +15,11 @@ final class ReplyTrailers
 
     /**
      * Whether the agent ended its work with the verdict that nothing needs doing, as `prompts.partials.nothing-to-do` asks.
+     * Only the last line counts and never a quoted one: a reply can repeat an alert or a log that somebody else wrote.
      */
     public static function saysNothingToDo(string $text): bool
     {
-        return preg_match('/^[\s>*_#-]*Yak-Outcome:[\s*_]*nothing_to_do[\s*_]*$/imu', $text) === 1;
+        return preg_match('/(?:^|\R)[*_]*Yak-Outcome:[ \t*_]*nothing_to_do[ \t*_]*\s*\z/iu', $text) === 1;
     }
 
     public static function strip(string $text): string

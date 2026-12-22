@@ -622,8 +622,8 @@ test('a claim whose task failed is claimable again', function () {
 
 test('a commit where Yak found nothing to do is not worked on again, a newer one is', function () {
     Repository::factory()->create(['slug' => 'settled-repo', 'ci_system' => 'github_actions']);
-    $failureAt = fn (string $commitSha): CIBuildFailure => new CIBuildFailure(
-        testName: 'Tests\Feature\LoginTest > it logs in',
+    $failureAt = fn (string $commitSha, string $test = 'LoginTest'): CIBuildFailure => new CIBuildFailure(
+        testName: "Tests\\Feature\\{$test} > it works",
         output: 'boom',
         buildUrl: 'https://github.com/org/repo/actions/runs/78',
         buildId: '78',
@@ -639,9 +639,16 @@ test('a commit where Yak found nothing to do is not worked on again, a newer one
     $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
     expect(YakTask::where('repo', 'settled-repo')->count())->toBe(1);
 
+    // Another test that fails at the same commit is new work, and only that test is in it.
+    fakeScannerWith($failureAt('sha-old'), $failureAt('sha-old', 'BillingTest'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    $second = YakTask::where('repo', 'settled-repo')->latest('id')->first();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(2)
+        ->and(FlakyTestClaim::where('yak_task_id', $second->id)->pluck('test_class')->all())->toBe(['Tests\Feature\BillingTest']);
+
     fakeScannerWith($failureAt('sha-new'));
     $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
-    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(2);
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(3);
 });
 
 test('a claim whose pull request closed unmerged is claimable again', function () {
