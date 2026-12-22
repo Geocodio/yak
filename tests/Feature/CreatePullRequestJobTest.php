@@ -863,6 +863,30 @@ test('PR text keeps the answer when no turn reported the work since the last pul
         && ! str_contains($request['body'], 'merged pull request'));
 });
 
+test('PR text leaves out what a follow-up wrote for the pull request that was merged', function (?string $newReport, string $expected) {
+    fakePrOpening();
+    $followUp = "## What changed in this run\n\n- Renamed it\n\n## PR description\n\n## Summary\n\nThe work of the merged pull request.";
+    $task = taskAfterTurns("## Summary\n\nThe first report.", $followUp, ...array_filter([$newReport]), ...['Renamed the button.']);
+    $runs = TaskRun::query()->where('thread_id', $task->thread_id)->orderBy('id')->get();
+    $url = 'https://github.com/org/my-repo/pull/7';
+    $row = ThreadRepository::factory()->create(['thread_id' => $task->thread_id, 'repo' => 'org/my-repo', 'role' => 'primary', 'branch' => 'yak/tooltip', 'pull_request_url' => $url, 'pull_request_number' => 7, 'pull_request_state' => 'open', 'pull_request_head_sha' => 'aaa', 'last_pushed_sha' => 'aaa']);
+    YakTask::query()->whereKey($runs[0]->yak_task_id)->update(['pr_opened_at' => $runs[0]->finished_at->addSeconds(10), 'pr_url' => $url]);
+
+    // The pull request is merged after the follow-up, and the next push leaves it.
+    app(ThreadPullRequestSync::class)->recordOutcome($row, merged: true, at: $runs[1]->finished_at->addSeconds(10));
+    $row->refresh()->recordPush($row->thread, 'bbb');
+
+    app()->call([new CreatePullRequestJob($task->refresh()), 'handle']);
+
+    expect($row->refresh()->previous_pull_request_ended_at?->equalTo($runs[1]->finished_at->addSeconds(10)))->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], $expected)
+        && ! str_contains($request['body'], 'merged pull request'));
+})->with([
+    'no report since' => [null, 'Renamed the button.'],
+    'a report since' => ["## Summary\n\nThe work after the merge.", 'The work after the merge.'],
+]);
+
 test('PR body omits the Files changed section and Yak warning footer', function () {
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response([

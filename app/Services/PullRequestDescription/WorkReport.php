@@ -2,9 +2,11 @@
 
 namespace App\Services\PullRequestDescription;
 
+use App\Enums\RepositoryRole;
 use App\Enums\TurnState;
 use App\Models\Scopes\VisibleTaskRunScope;
 use App\Models\TaskRun;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\FollowUpSummaryParser;
 use App\Services\Threads\TurnResult;
@@ -17,7 +19,7 @@ final class WorkReport
 {
     /**
      * The task's own summary when it is a report, else the newest report a turn of its thread gave since the thread's last
-     * pull request opened. Without any report the task's own summary stays.
+     * pull request. Without any report the task's own summary stays.
      */
     public static function forTask(YakTask $task): ?string
     {
@@ -25,14 +27,18 @@ final class WorkReport
             return $task->result_summary;
         }
 
-        $lastOpenedAt = YakTask::query()->withoutGlobalScopes()->where('thread_id', $task->thread_id)->max('pr_opened_at');
+        // A follow-up can describe an open pull request again until that one ends, so the reports before its end are its own.
+        $lastPullRequestAt = max(
+            YakTask::query()->withoutGlobalScopes()->where('thread_id', $task->thread_id)->max('pr_opened_at'),
+            ThreadRepository::query()->where('thread_id', $task->thread_id)->where('role', RepositoryRole::Primary)->max('previous_pull_request_ended_at'),
+        );
 
         // The turn itself is read, not its task: the task gets its summary only once the work after the turn has run.
         $runs = TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)
             ->where('thread_id', $task->thread_id)
             ->where('turn_state', TurnState::Completed)
             ->whereNotNull('last_result_event')
-            ->when($lastOpenedAt !== null, fn ($query) => $query->where('finished_at', '>', $lastOpenedAt))
+            ->when($lastPullRequestAt !== null, fn ($query) => $query->where('finished_at', '>', $lastPullRequestAt))
             ->lazyByIdDesc(20);
 
         foreach ($runs as $run) {
