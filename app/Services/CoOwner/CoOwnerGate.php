@@ -7,7 +7,6 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\SendCoOwnerMessagesJob;
-use App\Models\AutomationRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -31,15 +30,13 @@ class CoOwnerGate
 
     public const int EXPIRY_DAYS = 7;
 
-    /** Work that Yak starts by itself: no person asked, so there is nobody whose access could be too low. */
-    private const EXEMPT_SOURCES = ['sentry', 'flaky-test', 'ci-failure', 'preview-repair'];
-
     public function __construct(
         private AppService $github,
         private TaskRequester $requesters,
         private GitHubWriteAccess $writeAccess,
         private CoOwnerResolver $resolver,
         private ConcernCheck $concernCheck,
+        private OutsideText $outsideText,
     ) {}
 
     /**
@@ -170,18 +167,15 @@ class CoOwnerGate
         return $thread === null ? [] : array_values(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->map(fn (array $requester): ?User => $requester['user'])->all());
     }
 
-    /**
-     * An alert, a failed check, or the run of an automation that a call or an event started with a text of its own.
-     */
     private function startedFromOutsideText(YakTask $task): bool
     {
-        if (in_array($task->source, self::EXEMPT_SOURCES, true)) {
+        if (in_array($task->source, OutsideText::ALERT_SOURCES, true)) {
             return true;
         }
 
-        $runId = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id)?->rootThread()->automation_run_id;
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
 
-        return $runId !== null && AutomationRun::query()->whereKey($runId)->whereNotNull('payload')->exists();
+        return $thread !== null && $this->outsideText->started($thread);
     }
 
     /**
@@ -203,7 +197,7 @@ class CoOwnerGate
     public function isExempt(YakTask $task): bool
     {
         return $this->isSetupOrReview($task)
-            || in_array($task->source, self::EXEMPT_SOURCES, true);
+            || in_array($task->source, OutsideText::ALERT_SOURCES, true);
     }
 
     /**

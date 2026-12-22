@@ -13,7 +13,7 @@ use App\Services\Threads\ThreadRequesters;
 
 /**
  * Whether Claude must leave every push and pull request of a thread to Yak. The co-owner gate looks at a change before
- * its pull request opens, so while somebody without write access asked in the thread, or an alert alone started it, the
+ * its pull request opens, so while somebody without write access asked in the thread, or an outside text alone directs it, the
  * sandbox gets no token that could go around the gate. It reads stored data only: it answers in requests and on every turn.
  */
 class PushHold
@@ -21,6 +21,7 @@ class PushHold
     public function __construct(
         private readonly ThreadRequesters $requesters,
         private readonly RepositoryPeople $people,
+        private readonly OutsideText $outsideText,
     ) {}
 
     public function applies(Thread $thread): bool
@@ -31,12 +32,12 @@ class PushHold
             return false;
         }
 
-        $asked = $this->requesters->everyoneWhoAskedIn($thread, countsAlerts: false);
-
-        // Until a person takes part, an alert counts as somebody without access: outsiders can shape its text.
-        if ($asked->isEmpty()) {
-            $asked = $this->requesters->everyoneWhoAskedIn($thread);
+        // Until a person of Yak writes in the thread, nobody but the outside text directs the work.
+        if ($this->outsideText->started($thread) && ! $this->outsideText->wasTakenUpByPerson($thread)) {
+            return true;
         }
+
+        $asked = $this->requesters->everyoneWhoAskedIn($thread, countsAlerts: false);
 
         // Other work that nobody asked for has no person whose access could be too low.
         return array_any($repositories, fn (Repository $repository): bool => $asked->contains(

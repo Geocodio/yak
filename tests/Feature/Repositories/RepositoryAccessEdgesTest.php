@@ -19,12 +19,14 @@ use App\Models\RepositoryPerson;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationVersions;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\CoOwner\OutsideText;
 use App\Services\CoOwner\PushHold;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -60,6 +62,14 @@ function threadIn(string $repo, array $attributes = []): Thread
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $repo]);
 
     return $thread;
+}
+
+/** The person writes a message on the thread page. */
+function writeIn(Thread $thread, User $person): void
+{
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'source' => 'thread', 'author_user_id' => $person->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $person->id]);
 }
 
 test('Claude reads another thread only when everybody who sees its own can open that repository', function () {
@@ -101,11 +111,29 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
 
-    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->priya->id]);
+    writeIn($thread, $this->priya);
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task->fresh(), $this->api)?->hold_reasons)->toBe(['no_profile']);
 });
+
+test('an automation that an outside text started leaves pushes to Yak until a writer takes part', function (string $link) {
+    $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
+    $thread = threadIn('acme/api');
+    match ($link) {
+        'run of the thread' => $thread->forceFill(['automation_run_id' => $run->id])->save(),
+        'run that started it' => $thread->forceFill(['started_by_run_id' => $run->id])->save(),
+        // The thread points at a newer run that has no text of its own.
+        'earlier run' => [$run->forceFill(['thread_id' => $thread->id])->save(), $thread->forceFill(['automation_run_id' => AutomationRun::factory()->create(['payload' => null])->id])->save()],
+    };
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'automation', 'author_user_id' => null, 'started_by_user_id' => $this->jane->id]);
+
+    expect(app(PushHold::class)->applies($thread))->toBeTrue();
+
+    writeIn($thread, $this->jane);
+
+    expect(app(PushHold::class)->applies($thread))->toBeFalse()->and(app(OutsideText::class)->started($thread))->toBeTrue();
+})->with(['run of the thread', 'run that started it', 'earlier run']);
 
 test('config files are held when an outside text started the work, also for people who can write', function (string $source) {
     $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
@@ -195,6 +223,22 @@ test('the members of an internal repository are asked about once an hour, and at
     app(RepositoryPeople::class)->readFor($sam);
 
     expect(app(RepositoryPeople::class)->canSee($sam, $this->api))->toBeTrue();
+});
+
+test('somebody who is no longer a collaborator of an internal repository keeps no right to write', function () {
+    config(['yak.channels.github.installation_id' => 42]);
+    $this->api->update(['github_visibility' => GitHubVisibility::Internal]);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('repositoryCollaborators')->andReturn([101 => RepositoryPermission::Write, 102 => RepositoryPermission::Write], [101 => RepositoryPermission::Write]);
+    $github->shouldReceive('collaboratorPermission')->andReturnUsing(fn (int $installation, string $repository, string $login): array => ['user' => ['id' => $login === 'jane' ? 101 : 102, 'permissions' => ['pull' => true, 'push' => true]]]);
+    askGitHubWhoOpensRepositories();
+
+    app(RepositoryPeople::class)->sync($this->api->fresh());
+    expect(app(RepositoryPeople::class)->permission($this->priya, $this->api))->toBe(RepositoryPermission::Write);
+
+    app(RepositoryPeople::class)->sync($this->api->fresh());
+    expect(app(RepositoryPeople::class)->permission($this->priya, $this->api))->toBe(RepositoryPermission::Read)
+        ->and(app(RepositoryPeople::class)->permission($this->jane, $this->api))->toBe(RepositoryPermission::Write);
 });
 
 test('a failed read of the members of an internal repository changes nothing, and is tried again', function () {

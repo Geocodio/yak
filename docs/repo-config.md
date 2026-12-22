@@ -194,7 +194,7 @@ Without a concerns file, the warning says that every change needs a co-owner. Th
 
 **Outside texts.** An alert, or an automation that a call or an event started with a text of its own, can carry words that an outsider wrote. A change to Yak's own config files from such work waits for a co-owner, whoever asked in the thread.
 
-**Claude cannot go around the gate.** While somebody with only read access asked in a thread, or an alert alone started it, the GitHub tokens in its sandbox only read. Yak pushes the branch and opens the pull request itself. Each push gets a token of its own that ends right after it.
+**Claude cannot go around the gate.** While somebody with only read access asked in a thread, or a text from outside started the work and no person of Yak has written in the thread yet, the GitHub tokens in its sandbox only read. Yak pushes the branch and opens the pull request itself. Each push gets a token of its own that ends right after it.
 
 **Timing.** Yak reminds the asked people after 2 days. After 7 days the request expires and the task stops; the branch is kept.
 

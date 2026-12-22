@@ -350,8 +350,8 @@ class RepositoryPeople
         }
 
         foreach (Repository::selectable()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Internal)->get() as $repository) {
-            foreach ($this->membersOfInternal($installationId, $repository, [$user]) as $githubId => $permission) {
-                RepositoryPerson::query()->firstOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => $permission]);
+            foreach (array_keys($this->membersOfInternal($installationId, $repository, [$user])) as $githubId) {
+                RepositoryPerson::query()->firstOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => RepositoryPermission::Read]);
                 // The next read builds the list again, and must know this person too.
                 Cache::forget(self::membersKey($repository));
             }
@@ -377,18 +377,19 @@ class RepositoryPeople
     }
 
     /**
-     * The members of an internal repository, asked about again once an hour. Only a complete answer is kept, apart from the
-     * listed collaborators, so a failed read fails the whole read and a collaborator who left is not carried over.
+     * The members of an internal repository, asked about again once an hour. They may read it: GitHub lists whoever may do
+     * more as a collaborator, so what somebody could do as a collaborator never outlives the list. Only a complete answer
+     * is kept, so a failed read fails the whole read.
      *
      * @param  Closure(): array<int, RepositoryPermission>  $read
      * @return array<int, RepositoryPermission>
      */
     private function rememberedMembers(Repository $repository, Closure $read): array
     {
-        /** @var array<int, string> $members */
-        $members = Cache::remember(self::membersKey($repository), now()->addMinutes(self::INTERNAL_MINUTES), fn (): array => array_map(fn (RepositoryPermission $permission): string => $permission->value, $read()));
+        /** @var list<int> $memberIds */
+        $memberIds = Cache::remember(self::membersKey($repository), now()->addMinutes(self::INTERNAL_MINUTES), fn (): array => array_keys($read()));
 
-        return array_map(fn (string $permission): RepositoryPermission => RepositoryPermission::from($permission), $members);
+        return array_fill_keys($memberIds, RepositoryPermission::Read);
     }
 
     private static function membersKey(Repository $repository): string

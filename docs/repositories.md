@@ -16,7 +16,7 @@ Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, 
 - **Connect GitHub first.** Yak asks for it on your first visit. Until then you see no repositories, and you can only start threads without one.
 - **Public repositories** are open to everyone who connected a GitHub account.
 - **A thread with several repositories** shows only to people who can open all of them, its sub-threads included. Sharing a thread does not give access to its repositories.
-- **Changes on GitHub arrive within ten minutes.** Yak reads who can open each repository every ten minutes. **Check again** on the card that says you have no repositories asks at once.
+- **Changes on GitHub arrive within ten minutes.** Yak reads who can open each repository every ten minutes. For an internal repository it asks about the members of the enterprise once an hour. **Check again** on the card that says you have no repositories asks at once.
 - **When GitHub does not answer**, the last answer stays valid for 24 hours, and the repository list says how old it is. After that Yak shows nothing until GitHub answers again.
 - **A repository that was removed from Yak** leaves its threads to their owners.
 - **A repository that is gone from GitHub**, or that the GitHub App can no longer reach, closes for everyone after 24 hours. Somebody with access to the server removes it with `yak:remove-repository <slug>`, which switches it off when it has tasks.
