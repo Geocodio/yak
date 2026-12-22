@@ -34,7 +34,6 @@ class UnpushedCommits
         $thread->refresh();
 
         $isHeld = ThreadPublishGuard::holdsBack($thread);
-        $retriesFailedPush = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
 
         // Held commits were never tried, so their first push counts as the first attempt.
         if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
@@ -58,7 +57,7 @@ class UnpushedCommits
 
         // A turn on a task that had already ended publishes nothing itself, so its commits in the changes repositories go out
         // here. Its loose files stay: the turn may have failed or stopped for a question halfway.
-        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld || $retriesFailedPush);
+        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld);
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
             $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
