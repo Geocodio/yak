@@ -8,17 +8,22 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\StartChildThreadJob;
-use App\Listeners\PublishTurnLifecycle;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\YakTask;
+use App\Services\Automations\Events\ThreadEventSource;
+use App\Services\Stacks\ChildCardPublisher;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadDeleter;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -153,16 +158,30 @@ dataset('ways a thread goes away', [
     }],
 ]);
 
-it('tells open pages that the turn ended, but does not announce it as a failed turn', function (Closure $goesAway) {
+it('announces the turn it ends as a removal, on which no work starts', function (Closure $goesAway) {
     [$thread, $run] = threadWaitingInItsTurn();
-    Event::fake([TurnFailed::class]);
-    $pages = $this->spy(PublishTurnLifecycle::class);
+    $announced = [];
+    Event::listen(TurnFailed::class, function (TurnFailed $event) use (&$announced): void {
+        $announced[] = [$event->run->id, $event->isRemoval];
+    });
+    $this->mock(ThreadEventSource::class)->shouldReceive('closed')->shouldNotReceive('failed');
+    $this->mock(QueuedMessageRunner::class)->shouldNotReceive('afterTurn');
 
     $goesAway($thread);
 
-    Event::assertNotDispatched(TurnFailed::class);
-    $pages->shouldHaveReceived('handle')->withArgs(fn (object $event): bool => $event instanceof TurnFailed && $event->run->is($run))->once();
-    expect(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed);
+    expect($announced)->toBe([[$run->id, true]])
+        ->and(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed);
+})->with('ways a thread goes away');
+
+it('updates the card of a removed sub-thread and tells its parent nothing else', function (Closure $goesAway) {
+    $root = openThreadWithSandbox();
+    [$child] = threadWaitingInItsTurn(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $this->mock(ChildOutcomeRecorder::class)->shouldNotReceive('recordFailed');
+    $cards = $this->spy(ChildCardPublisher::class);
+
+    $goesAway($child);
+
+    $cards->shouldHaveReceived('publish')->withArgs(fn (Thread $published): bool => $published->is($child));
 })->with('ways a thread goes away');
 
 it('starts no sub-thread that waits for a place when its main thread goes away', function (Closure $goesAway) {
@@ -180,6 +199,16 @@ it('starts no sub-thread that waits for a place when its main thread goes away',
     'close' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
     'delete' => [fn (Thread $thread) => app(ThreadDeleter::class)->delete($thread)],
 ]);
+
+it('a delete that fails leaves its sub-threads waiting for a place', function () {
+    $root = openThreadWithSandbox();
+    $queued = Thread::factory()->child($root)->create(['queued_for_slot_at' => '2026-12-01 10:00:00', 'sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null]);
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy');
+
+    expect(fn () => app(ThreadDeleter::class)->delete($root))->toThrow(ThreadSandboxNotDestroyed::class);
+
+    expect($queued->refresh()->queued_for_slot_at?->toDateTimeString())->toBe('2026-12-01 10:00:00');
+});
 
 it('the sweep leaves a thread alone that a person opened again meanwhile', function () {
     [$first] = threadWaitingInItsTurn(['status' => ThreadStatus::Closed, 'closed_at' => now()]);

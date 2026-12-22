@@ -3,6 +3,7 @@
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
@@ -144,15 +145,32 @@ it('a run whose thread goes away during its turn is skipped, not failed, and pau
     'working' => [false, 'Closed before it finished.'],
 ]);
 
-it('a close that fails at the sandbox leaves the run going', function () {
-    [$run, $thread] = ($this->start)();
-    ($this->ask)($thread);
+it('a close that fails at the sandbox leaves a run waiting for its answer, and settles one whose turn it cut short', function (bool $isWaiting, AutomationRunState $state) {
+    [$run, $thread, $turn] = ($this->start)();
+    if ($isWaiting) {
+        ($this->ask)($thread);
+        ($this->end)($turn);
+    }
     $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')->andThrow(new RuntimeException('Incus is away'));
 
     expect(fn () => app(ThreadCloser::class)->close($thread->refresh(), 'manual'))->toThrow(RuntimeException::class);
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Open)
-        ->and($run->refresh()->state)->toBe(AutomationRunState::Running)->and($run->finished_at)->toBeNull();
+        ->and($run->refresh()->state)->toBe($state);
+})->with([
+    'waiting for an answer' => [true, AutomationRunState::Running],
+    'working' => [false, AutomationRunState::Skipped],
+]);
+
+it('the sweep settles the run also when the sandbox cannot be destroyed', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    $turn->update(['turn_state' => TurnState::Running, 'finished_at' => null]);
+    $thread->forceFill(['status' => ThreadStatus::Closed, 'closed_at' => now(), 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box'])->save();
+    $this->partialMock(ThreadSandbox::class)->shouldReceive('destroy')->andThrow(new RuntimeException('Incus is away'));
+
+    $this->artisan('yak:thread-sandboxes');
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped);
 });
 
 it('finished records the result, then pauses the automation with the headline as the reason', function () {

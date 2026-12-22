@@ -91,8 +91,9 @@ class ThreadSandboxesCommand extends Command
                 }
 
                 app(ThreadTurns::class)->endForRemoval($thread);
-                $sandboxes->destroy($thread);
+                // Before the sandbox: once nothing works in it, the next sweep does not come back here.
                 app(AutomationOutcomes::class)->threadGoesAway($thread);
+                $sandboxes->destroy($thread);
                 // Ending the work opened the channel again.
                 $streams = app(BrokerStreams::class);
                 $streams->unregister("threads:{$thread->id}");

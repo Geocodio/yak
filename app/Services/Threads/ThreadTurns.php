@@ -18,9 +18,7 @@ use App\Enums\TurnState;
 use App\Events\TurnFailed;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
-use App\Jobs\RetirePersonGhTokensJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
-use App\Listeners\PublishTurnLifecycle;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
@@ -960,8 +958,8 @@ class ThreadTurns
      * Interrupts a running turn or cancels a waiting one. Does nothing when
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
-     * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) is not
-     * announced as failed: nothing may start because of it, only open pages are told.
+     * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) says so
+     * in its event, so nothing starts because of it.
      */
     public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false): void
     {
@@ -1014,7 +1012,7 @@ class ThreadTurns
         }
 
         if ($isRemoval) {
-            $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? fn () => app(PublishTurnLifecycle::class)->handle($event) : $event, $events);
+            $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? new TurnFailed($event->run, isRemoval: true) : $event, $events);
         }
 
         $finisher->dispatch($events);
@@ -1039,10 +1037,6 @@ class ThreadTurns
         // A reply held back for running agents would be announced when they end, and its finisher would build the sandbox again.
         TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('quiet_unannounced_at')->update(['quiet_unannounced_at' => null]);
         app(ThreadAgents::class)->failAll($thread);
-
-        // A research sub-thread uses the tokens of its parent.
-        $holderId = ($thread->sharesParentSandbox() ? $thread->parent_thread_id : null) ?? $thread->id;
-        rescue(fn () => RetirePersonGhTokensJob::dispatch($holderId));
         $thread->refresh();
     }
 
