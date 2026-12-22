@@ -16,3 +16,10 @@ export function shownRepository(thread: Pick<ThreadData, 'repo' | 'repositories'
 export function isWithoutRepository(thread: Pick<ThreadData, 'repo' | 'repositories'>): boolean {
     return thread.repo === WORKSPACE_SLUG && shownRepository(thread) === null;
 }
+
+/** The repositories of a thread that has none to change: it started without one, and every one that joined is only read. Empty for any other thread. */
+export function readOnlyRepositories(thread: Pick<ThreadData, 'repo' | 'repositories'>): string[] {
+    const joined = thread.repo === WORKSPACE_SLUG ? thread.repositories.filter((repository) => repository.role !== 'primary') : [];
+
+    return joined.every((repository) => repository.role === 'context') ? joined.map((repository) => repository.repo) : [];
+}

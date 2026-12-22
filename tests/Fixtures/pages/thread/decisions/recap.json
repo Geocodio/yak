@@ -636,7 +636,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:31:33+00:00",
-            "errorLog": "Repository 'sint-aut-iure' not found or not configured in Yak.",
+            "errorLog": null,
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,

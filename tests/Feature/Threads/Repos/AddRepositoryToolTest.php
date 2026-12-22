@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,63 @@ it('returns the existing path for a duplicate without recloning', function () {
         ->and($this->thread->repositories()->count())->toBe(2);
     Http::assertNothingSent();
     expect(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty();
+});
+
+it('gives a context repository that nobody chose as context the role changes when Claude asks for it', function (?string $addedBy) {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    $row = ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs', 'added_by' => $addedBy]);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'changes']));
+
+    expect($result->isError)->toBeFalse()
+        ->and($result->content)->toContain('/home/yak/extras/docs now has the role changes')
+        ->and($row->refresh()->role)->toBe(RepositoryRole::Changes)
+        ->and($row->branch)->toBe('yak/thread-branch')
+        ->and($this->thread->repositories()->count())->toBe(2);
+})->with(['added by Claude' => ['claude'], 'from a teleport' => [null], 'from a research thread' => ['start']]);
+
+it('leaves a repository that a person chose as context alone', function (array $attributes) {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    $row = ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', ...$attributes]);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'changes']));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toContain('A person chose acme/docs as context')
+        ->and($row->refresh()->role)->toBe(RepositoryRole::Context);
+})->with([
+    'picked at the start' => [['added_by' => 'start', 'is_context_by_person' => true]],
+    'switched to context later' => [['added_by' => 'claude', 'is_context_by_person' => true]],
+]);
+
+it('does not send Claude to a context repository whose setup failed', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    $row = ThreadRepository::factory()->context()->failed()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'added_by' => 'claude']);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'changes']));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toContain('its setup failed')
+        ->and($row->refresh()->role)->toBe(RepositoryRole::Context);
+});
+
+it('refuses the role changes for a public repository that is in the thread as context', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    $row = ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/open', 'sandbox_path' => '/home/yak/extras/open']);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/open', 'role' => 'changes']));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toBe(RepositoryMix::publicChanges('acme/open'))
+        ->and($row->refresh()->role)->toBe(RepositoryRole::Context);
+});
+
+it('keeps a changes repository as it is when Claude asks for it as context', function () {
+    $row = ThreadRepository::factory()->changes()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
+
+    $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'context']));
+
+    expect($result->isError)->toBeFalse()->and($row->refresh()->role)->toBe(RepositoryRole::Changes);
 });
 
 it('passes other tools to the inner router', function () {

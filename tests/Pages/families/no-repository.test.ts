@@ -38,3 +38,14 @@ test('opens a shared page in a thread without a repository, with no target picke
     await expect(page.getByTestId('preview-target-picker')).toHaveCount(0);
     expect(asksForPreview(yak)).toBe(false);
 });
+
+test('a thread that only reads a repository says so, and offers no pull request', async ({ yak, page }) => {
+    await yak.open('thread/families/read-only-repository');
+
+    await expect(page.getByTestId('thread-header-meta')).toContainText('acme/docsRead only');
+    await expect(page.getByTestId('thread-header-diff')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open PR' })).toHaveCount(0);
+    await expect(page.getByTestId('pull-requests-none')).toHaveText('No pull requestsacme/docs is read only in this thread.');
+    await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('Read only');
+    await expect(page.getByTestId('environment-repository-workspace')).toHaveCount(0);
+});
