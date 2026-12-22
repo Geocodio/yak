@@ -27,6 +27,8 @@
       - "2. Fill in the form:"
       - "   - GitHub App name: Yak ({{ github_org }})"
       - "   - Homepage URL: https://{{ yak_domain }}"
+      - "   - Callback URL: https://{{ yak_domain }}/settings/github/callback"
+      - "   - Leave 'Request user authorization (OAuth) during installation' off"
       - "   - Webhook URL: https://{{ yak_domain }}/webhooks/ci/github"
       - "   - Webhook secret: {{ github_webhook_secret }}"
       - ""

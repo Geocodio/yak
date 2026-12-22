@@ -58,6 +58,10 @@ it('stops the playbook when a GitHub App is set up without the sign-in that lets
         ->and($check['tags'])->toBe('always');
 });
 
+it('tells how to set the address that GitHub sends people back to after the sign-in', function () {
+    expect(file_get_contents(base_path('ansible/roles/github-app/tasks/main.yml')))->toContain('Callback URL: https://{{ yak_domain }}' . route('settings.github.callback', absolute: false));
+});
+
 it('keeps redis data in a 0700 directory outside the yak home', function () use ($roleTask, $ansibleYaml) {
     $directory = $roleTask('redis', 'Ensure Redis data directory exists')['ansible.builtin.file'];
 
