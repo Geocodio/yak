@@ -146,9 +146,10 @@ class HandleIssueSummonJob implements ShouldQueue
     }
 
     /**
-     * The work on this issue that the person may take part in. A private thread they cannot see, and work that moved to
-     * a repository where they may not start Yak, is not continued, and nothing says that it exists. What the person
-     * writes to any task of a conversation reaches its newest work, so that has to be open to them as well.
+     * The work on this issue that the person may take part in. A thread they cannot see, also because it uses a
+     * repository that is closed to them, and work that moved to a repository where they may not start Yak, is not
+     * continued, and nothing says that it exists. What the person writes to any task of a conversation reaches its newest
+     * work, so that has to be open to them as well.
      *
      * @return Builder<YakTask>
      */
@@ -156,7 +157,7 @@ class HandleIssueSummonJob implements ShouldQueue
     {
         $threadIds = GitHubIssue::tasks($repository->slug, $this->issue['number'])->whereNotNull('thread_id')->distinct()->pluck('thread_id');
         $hidden = Thread::query()->withoutGlobalScopes()->whereKey($threadIds)->get()
-            ->filter(fn (Thread $thread): bool => $thread->isPrivate() && ! app(ThreadAccess::class)->canSee($user, $thread))
+            ->filter(fn (Thread $thread): bool => $user === null ? $thread->isPrivate() || ! $this->mayUseAll($thread) : ! app(ThreadAccess::class)->canSee($user, $thread))
             ->modelKeys();
         $repositories = Repository::query()->where('is_active', true)
             ->whereIn('slug', GitHubIssue::tasks($repository->slug, $this->issue['number'])->distinct()->pluck('repo'))->get()
@@ -168,6 +169,15 @@ class HandleIssueSummonJob implements ShouldQueue
             ->filter(fn (YakTask $task): bool => $isOpen($task) && $isOpen($this->head($task)));
 
         return GitHubIssue::tasks($repository->slug, $this->issue['number'])->whereKey($open->modelKeys());
+    }
+
+    /** Whether somebody whom Yak does not know may start it in every repository that the thread uses. */
+    private function mayUseAll(Thread $thread): bool
+    {
+        $slugs = array_unique([$thread->repo, ...$thread->repositories()->pluck('repo')->all()]);
+
+        return Repository::query()->whereIn('slug', $slugs)->get()
+            ->every(fn (Repository $used): bool => strcasecmp($used->github_full_name, $this->repoFullName) === 0 || app(AllowedPeople::class)->permits($used->github_full_name, $this->person));
     }
 
     /** The task whose branch, session and thread a follow-up continues; an answer has a thread of its own beside it. */
