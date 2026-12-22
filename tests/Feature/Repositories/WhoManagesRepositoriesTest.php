@@ -1,12 +1,20 @@
 <?php
 
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\RepositoryPermission;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
+use App\Mail\DatasetProblemMail;
+use App\Models\Dataset;
 use App\Models\Repository;
+use App\Models\ReviewTuningSuggestion;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Datasets\DatasetNotifier;
+use App\Services\Threads\Repos\RepositoryCardPublisher;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -177,4 +185,67 @@ it('lets the GitHub admin of a repository change its deep review, and not the va
     $this->actingAs($this->member)->put(route('settings.pr-review.update'), ['large_change_lines' => 900])->assertForbidden();
 
     expect($repository->refresh()->pr_review_deep_overrides)->toMatchArray(['large_change_lines' => 900]);
+});
+
+describe('what an admin of Yak reads and gets about a repository', function () {
+    beforeEach(function () {
+        Queue::fake();
+        Http::fake();
+        askGitHubWhoOpensRepositories();
+        $this->outside = User::factory()->withGitHub(501, 'outside')->create(['is_admin' => true]);
+        $this->repository = Repository::factory()->create(['slug' => 'acme/mine', 'github_full_name' => 'acme/mine']);
+        letOpen($this->repository, RepositoryPermission::Admin, $this->admin, $this->member);
+    });
+
+    it('sends the names of all Sentry projects to an admin of Yak only', function () {
+        config(['yak.channels.sentry.auth_token' => 'token', 'yak.channels.sentry.org_slug' => 'acme']);
+        $state = fn (User $viewer): array => $this->actingAs($viewer)->get('/repos/acme/mine/edit')->assertOk()->inertiaProps('sentryProjects');
+
+        expect($state($this->member))->toBe(['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null])
+            ->and($state($this->admin)['state'])->toBe('loading');
+    });
+
+    it('refuses Sentry projects in a bulk add from somebody who is not an admin of Yak', function () {
+        offerRepositories($this->member, 'acme/one', 'acme/two');
+        $item = fn (string $name): array => ['selected_github_repo' => "acme/{$name}", 'name' => $name, 'default_branch' => 'main', 'ci_system' => 'none'];
+
+        $this->actingAs($this->member)->post('/repos/bulk', ['repositories' => [[...$item('one'), 'sentry_projects' => ['payroll']], $item('two')]])
+            ->assertSessionHasErrors(['repositories.0.sentry_projects'])
+            ->assertSessionHas('added', ['acme/two']);
+
+        expect(Repository::query()->withoutVisibilityScope()->where('slug', 'acme/one')->exists())->toBeFalse();
+    });
+
+    it('does not delete a repository because its tasks are hidden from the admin', function () {
+        YakTask::factory()->create(['repo' => 'acme/mine', 'thread_id' => Thread::factory()->private($this->outside)->create(['repo' => 'acme/mine'])->id]);
+
+        $this->actingAs($this->admin)->delete('/repos/acme/mine')->assertSessionHas('error', 'Cannot delete a repository with tasks.');
+
+        expect($this->repository->fresh())->not->toBeNull();
+    });
+
+    it('counts only the tuning suggestions that the admin can open', function () {
+        ReviewTuningSuggestion::factory()->create();
+        ReviewTuningSuggestion::factory()->create(['scope' => 'acme/mine']);
+        $count = fn (User $viewer): int => $this->actingAs($viewer)->get(route('pr-reviews'))->inertiaProps('operationsPanel.tuningSuggestions');
+
+        expect($count($this->admin))->toBe(2)->and($count($this->outside))->toBe(1);
+    });
+
+    it('tells only the admins who can open the repository about its data', function () {
+        Mail::fake();
+        $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id]);
+
+        app(DatasetNotifier::class)->problem($dataset, 'It stopped.');
+
+        Mail::assertSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->admin->email));
+        Mail::assertNotSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->outside->email));
+    });
+
+    it('asks only the admins who can open it to turn a repository back on, and all of them to connect a new one', function () {
+        $admins = fn (RepositoryAccessResult $result): array => app(RepositoryCardPublisher::class)->adminsFor($result)->modelKeys();
+
+        expect($admins(new RepositoryAccessResult(false, 'x', RepositoryAccessResult::INACTIVE, repositorySlug: 'acme/mine')))->toBe([$this->admin->id])
+            ->and($admins(new RepositoryAccessResult(false, 'x', RepositoryAccessResult::NOT_IN_YAK)))->toHaveCount(2);
+    });
 });

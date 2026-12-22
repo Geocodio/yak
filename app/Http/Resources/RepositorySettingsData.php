@@ -130,7 +130,7 @@ final class RepositorySettingsData
                 'docsLinks' => self::docsLinks(),
                 'shadowDays' => fn () => self::shadowDays($repository),
                 'concernsPullRequest' => fn (): array => RepositoryRemoteReads::concernsPullRequest($repository),
-                'sentryProjects' => fn (): array => self::withLinkedTo(RepositoryRemoteReads::sentryProjects($user), $repository),
+                'sentryProjects' => fn (): array => self::sentryProjects($user, $repository),
             ],
             'review' => [
                 'repository' => fn () => self::repositoryData($repository, [
@@ -347,7 +347,7 @@ final class RepositorySettingsData
 
     public static function canDelete(Repository $repository): bool
     {
-        return $repository->tasks()->count() === 0;
+        return $repository->tasks()->withoutVisibilityScope()->doesntExist();
     }
 
     private static function formatDuration(?int $durationMs): string
@@ -370,6 +370,18 @@ final class RepositorySettingsData
         }
 
         return "{$minutes}m";
+    }
+
+    /**
+     * The projects of the whole Sentry organization, so only an admin reads their names. Nobody else can link one.
+     *
+     * @return array{state: string, data: mixed, updatedAt: string|null, error: string|null}
+     */
+    public static function sentryProjects(?User $user, ?Repository $current = null): array
+    {
+        return $user?->isAdmin() === true
+            ? self::withLinkedTo(RepositoryRemoteReads::sentryProjects($user), $current)
+            : ['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null];
     }
 
     /**

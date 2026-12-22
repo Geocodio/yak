@@ -23,7 +23,6 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
 use App\Services\Repositories\RepositoryPeople;
-use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -46,7 +45,7 @@ class RepositoryController extends Controller
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
             // Only a Yak admin links Sentry projects, so nobody else is told their names.
-            'sentryProjects' => fn (): array => $request->user()?->isAdmin() === true ? RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects($request->user())) : ['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null],
+            'sentryProjects' => fn (): array => RepositorySettingsData::sentryProjects($request->user()),
             'docsLinks' => RepositorySettingsData::docsLinks(),
             'prefill' => $link->prefill($request),
             'currentUserId' => (string) $request->user()?->id,

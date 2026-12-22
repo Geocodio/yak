@@ -7,9 +7,10 @@ use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\User;
 use App\Services\PersonMessages;
+use App\Services\Repositories\RepositoryPeople;
 
 /**
- * Tells every admin once when a dataset does not download: at the first download, or after 7 days without
+ * Tells every admin who can open the repository once when a dataset does not download: at the first download, or after 7 days without
  * a successful check. The mark `admins_notified_at` stays until an update succeeds.
  */
 class DatasetNotifier
@@ -39,7 +40,10 @@ class DatasetNotifier
         // The text is built first; the mark is set before sending, so a delivery that fails halfway never repeats the notice.
         $dataset->update(['admins_notified_at' => now()]);
 
-        $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
+        $admins = User::query()->admins();
+        app(RepositoryPeople::class)->scopePeople($admins, $repository);
+
+        $this->messages->send(array_values($admins->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
     }
 
     private function lastLine(Dataset $dataset): string

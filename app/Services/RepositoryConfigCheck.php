@@ -220,7 +220,7 @@ class RepositoryConfigCheck
 
     private function modeText(?string $mode): string
     {
-        return $mode === null ? '**not set** (keeps its current value)' : "**{$mode}**";
+        return $mode === null ? '**not set**, so it is **' . config('yak.co_owner_gate.default_mode') . '**' : "**{$mode}**";
     }
 
     private function link(): string
