@@ -30,11 +30,15 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\CoOwner\OutsideText;
 use App\Services\CoOwner\PushHold;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadSharing;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -105,10 +109,12 @@ test('an answer of somebody with only read access goes to the next turn, which t
     $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
-    $ask = fn () => $task->recordClarificationRound([sampleQuestion('colour', ['Blue', 'Red'])], '', ['live' => true, 'runner_question_id' => 'rq-1']);
+    $questions = [sampleQuestion('colour', ['Blue', 'Red']), ...($how === 'whatever you like' ? [sampleQuestion('size')] : [])];
+    $ask = fn () => $task->recordClarificationRound($questions, '', ['live' => true, 'runner_question_id' => 'rq-1']);
     $commands = $this->mock(ThreadCommands::class);
+    $commands->shouldReceive('answerQuestion');
+    $commands->shouldReceive('declineQuestion')->withArgs(fn (Thread $of, string $id, string $message): bool => str_contains($message, 'replied instead of picking options'));
     $commands->shouldReceive('declineQuestion')->once()->withArgs(fn (Thread $of, string $id, string $message): bool => $id === 'rq-1' && $message === ThreadLiveQuestions::TIMEOUT_MESSAGE);
-    $commands->shouldReceive('answerQuestion')->once();
     $ask();
 
     expect($how === 'decide'
@@ -121,7 +127,7 @@ test('an answer of somebody with only read access goes to the next turn, which t
 
     expect(app(ThreadLiveQuestions::class)->reply($task, 'Blue', 'Jane Cooper', $this->jane))->toBeTrue()
         ->and($task->fresh()->clarificationAnswersAwaitingResume())->toBeNull();
-})->with(['Blue', 'decide']);
+})->with(['Blue', 'decide', 'whatever you like']);
 
 test('work that Yak started is exempt from the gate only while nobody asked in its thread', function () {
     Http::fake();
@@ -185,6 +191,43 @@ test('an outside text that reaches Claude after the message of a person directs 
     expect(app(OutsideText::class)->directs($thread))->toBeTrue();
 });
 
+test('a text that Claude has read in the running turn does not wait any more', function () {
+    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $this->travel(1)->minutes();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+    // The queue keeps a steered message until the turn ends.
+    $steered = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'source' => 'stack', 'text' => 'A report']);
+    $sent = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $steered->uuid, 'kind' => 'steer', 'state' => 'sent', 'text' => 'A report', 'source' => 'stack', 'pending_steering_message_id' => $steered->id]);
+    writeIn($thread, $this->jane);
+    expect(app(OutsideText::class)->directs($thread))->toBeTrue();
+
+    $sent->update(['state' => 'started']);
+
+    expect(app(OutsideText::class)->directs($thread))->toBeFalse();
+});
+
+test('a report that can carry an outside text waits until the tokens are taken back', function () {
+    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, 'automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $this->travel(1)->minutes();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'started', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $this->mock(ThreadCommands::class)->shouldReceive('steer')->andReturnNull();
+    $credentials = $this->mock(ThreadGitHubCredentials::class);
+    $credentials->shouldReceive('isCurrent')->andReturn(false, true);
+    $report = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'source' => 'stack', 'text' => 'A report']);
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $report))->toBeFalse()
+        ->and(app(SteeringDelivery::class)->deliver($thread, $report))->toBeTrue();
+});
+
+test('a run that another automation caused carries what that one read, and one that nobody caused does not', function () {
+    $directs = fn (int $depth): bool => app(OutsideText::class)->directs(threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => null, 'trigger_depth' => $depth])->id]));
+
+    expect($directs(1))->toBeTrue()->and($directs(0))->toBeFalse();
+});
+
 test('a text that another thread passes on, or an alert that Yak wrote down, directs the work again', function (string $source, ?string $runSource) {
     $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
@@ -230,6 +273,17 @@ test('a note of Yak itself leaves the work with the person who took it up', func
     $this->travel(1)->minutes();
     writeIn($thread, $this->jane);
     writeIn($thread, null, 'system', 'thread');
+
+    expect(app(OutsideText::class)->directs($thread))->toBeFalse();
+});
+
+test('a turn that goes on after its runner restarted leaves the work with the person who took it up', function () {
+    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $this->travel(1)->minutes();
+    writeIn($thread, $this->jane);
+    $this->mock(ThreadCommands::class)->shouldReceive('turn');
+
+    app(RunnerRecovery::class)->sendContinuation($thread, TaskRun::query()->where('thread_id', $thread->id)->sole());
 
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
 });
@@ -394,6 +448,17 @@ test('moving a thread answers a hidden repository like an unknown one', function
 
     foreach (['acme/secret', 'acme/nothing'] as $repo) {
         $this->actingAs($this->priya)->post(route('threads.move', $thread), ['repo' => $repo])->assertSessionHas('error', 'Repository not found or inactive.');
+    }
+});
+
+test('a move that cannot happen leaves the running turn alone', function () {
+    $thread = threadIn('acme/api', ['owner_user_id' => $this->priya->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'status' => TaskStatus::Running, 'started_by_user_id' => $this->priya->id]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    $this->mock(ThreadTurns::class)->shouldNotReceive('stop');
+
+    foreach (['acme/secret', 'acme/nothing'] as $repo) {
+        expect(fn () => app(TaskActions::class)->reroute($task, $repo, $this->priya))->toThrow(ValidationException::class, 'Repository not found or inactive.');
     }
 });
 

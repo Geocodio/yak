@@ -55,7 +55,9 @@ class SteeringDelivery
             // takes them back first.
             $isYaksOwn = $message->author_user_id === null && in_array($message->source, [...PendingSteeringMessage::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE], true);
 
-            if ($boundUuid === null && ! $isYaksOwn && app(PushHold::class)->startsWith($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id))) {
+            $hold = app(PushHold::class);
+
+            if ($boundUuid === null && ($isYaksOwn ? $hold->waitsForTokens($locked) : $hold->startsWith($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id)))) {
                 return false;
             }
 

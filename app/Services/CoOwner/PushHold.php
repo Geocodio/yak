@@ -50,7 +50,21 @@ class PushHold
     public function startsWith(Thread $thread, ?User $author): bool
     {
         return array_any($this->gatedRepositories($thread), fn (Repository $repository): bool => ! $this->mayWrite($author, $repository))
-            && (! $this->applies($thread) || ! app(ThreadGitHubCredentials::class)->isCurrent($thread));
+            && (! $this->applies($thread) || ! $this->areTokensCurrent($thread));
+    }
+
+    /**
+     * Whether Claude may not push any more while the sandbox still has a token that does. A text that no person wrote and
+     * that waits for this thread counts already: it can pass on what an outsider wrote.
+     */
+    public function waitsForTokens(Thread $thread): bool
+    {
+        return $this->applies($thread) && ! $this->areTokensCurrent($thread);
+    }
+
+    private function areTokensCurrent(Thread $thread): bool
+    {
+        return app(ThreadGitHubCredentials::class)->isCurrent($thread);
     }
 
     private function mayWrite(?User $user, Repository $repository): bool

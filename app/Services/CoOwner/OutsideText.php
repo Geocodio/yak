@@ -9,6 +9,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadRequesters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -59,7 +60,9 @@ class OutsideText
 
         // Whatever no person wrote can carry the outside text on: a run, an alert, the output of a check, or a message
         // between threads. Only Yak's own notes do not, unless they are the first text of an alert, which Yak writes as its own.
+        // Nor does the prompt that has Claude carry on after its runner restarted.
         $newestOther = (int) $messages($familyIds)
+            ->where(fn (Builder $written) => $written->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))
             ->where(fn (Builder $other) => $other
                 ->where(fn (Builder $written) => $written
                     ->where(fn (Builder $source) => $source->whereNull('source')->orWhere('source', '!=', self::OWN_NOTE))
@@ -91,6 +94,7 @@ class OutsideText
         return PendingSteeringMessage::query()
             ->whereIn('source', array_diff(self::NOT_WRITTEN_HERE, [self::OWN_NOTE]))
             ->whereIn('root_task_id', $tasks()->select('id'))
+            ->unread()
             ->exists()
             || $tasks()->whereIn('source', self::ALERT_SOURCES)->whereIn('status', [TaskStatus::Pending, TaskStatus::Retrying])->exists();
     }
