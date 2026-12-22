@@ -148,9 +148,10 @@ test('a claimed thread moves to the lists of its owner and leaves the group for 
 
 test('a sub-thread that a teammate asked for stays theirs in the thread of its owner', function () {
     $thread = alertThread(thread: ['owner_user_id' => $this->jane->id]);
-    Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->priya->id]);
+    $child = Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->priya->id]);
 
     expect(ThreadList::for($this->jane, withSidebarExtras: true)['threads'][0]['children'][0]['viewerState'])->toBe('waiting_on_others')
+        ->and(ThreadList::rowFor($this->jane, $child)['viewerState'])->toBe('waiting_on_others')
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['threads'][0]['children'][0]['viewerState'])->toBe('your_turn');
 });
 
