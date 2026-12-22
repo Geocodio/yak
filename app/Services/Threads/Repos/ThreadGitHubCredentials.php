@@ -593,26 +593,30 @@ class ThreadGitHubCredentials
      * Gives the sandbox a token that pushes for a push of Yak itself, when Claude may not push there. The caller ends it
      * with {@see endPush()}, also when the push fails.
      *
-     * @return bool False when Claude may push, or when a push of Yak runs already: nothing is to be ended.
+     * @return bool False when Claude may push itself: nothing is to be ended.
      */
     public function startPush(Thread $thread): bool
     {
         $holder = $this->holder($thread);
 
-        if (! $this->leavesPushesToYak($holder)) {
+        if (! app(PushHold::class)->applies($holder)) {
             return false;
         }
 
-        Cache::put($this->pushingKey($holder), true, self::PUSHING_SECONDS);
+        $this->countPushes($holder, 1);
         $this->ensureFresh($thread);
 
         return true;
     }
 
-    /** Takes the tokens of {@see startPush()} back and ends them at GitHub. */
+    /**
+     * Takes the tokens of {@see startPush()} back and ends them at GitHub, once no other push of Yak uses them.
+     */
     public function endPush(Thread $thread): void
     {
-        Cache::forget($this->pushingKey($this->holder($thread)));
+        if ($this->countPushes($this->holder($thread), -1) > 0) {
+            return;
+        }
 
         if (! $this->sandboxes instanceof IncusThreadSandboxManager) {
             return;
@@ -625,6 +629,19 @@ class ThreadGitHubCredentials
             // Whatever GitHub answered, no token that writes stays in the sandbox.
             $this->ensureFresh($thread);
         }
+    }
+
+    /** How many pushes of Yak run in the sandbox after one starts or ends. */
+    private function countPushes(Thread $holder, int $change): int
+    {
+        $key = $this->pushingKey($holder);
+
+        return Cache::lock("{$key}:count", 10)->block(5, function () use ($key, $change): int {
+            $count = max(0, (int) Cache::get($key, 0) + $change);
+            $count === 0 ? Cache::forget($key) : Cache::put($key, $count, self::PUSHING_SECONDS);
+
+            return $count;
+        });
     }
 
     private function pushingKey(Thread $holder): string

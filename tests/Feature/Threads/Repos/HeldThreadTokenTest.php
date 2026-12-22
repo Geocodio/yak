@@ -316,3 +316,18 @@ test('a context repository that somebody cannot write to counts, because the tok
 
     expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
 });
+
+test('a push that ends leaves the token to the push that still runs', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    $between = null;
+
+    ThreadPublishGuard::publish($this->thread, function () use (&$between): void {
+        // Another repository of the thread is pushed meanwhile, and is done first.
+        ThreadPublishGuard::publish($this->thread, fn (): bool => true);
+        $between = $this->world->files['box'];
+    });
+
+    expect($between)->toStartWith('write-')
+        ->and($this->world->files['box'])->toStartWith('read-')
+        ->and($this->world->revoked)->toContain($between);
+});
