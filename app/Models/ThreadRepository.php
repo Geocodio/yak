@@ -185,6 +185,12 @@ class ThreadRepository extends Model
         return $this->role === RepositoryRole::Primary;
     }
 
+    /** The primary comes with the sandbox's template and has no setup of its own, so its stored status never moves. */
+    public function shownSetupStatus(): RepositorySetupStatus
+    {
+        return $this->isPrimary() ? RepositorySetupStatus::Ready : $this->setup_status;
+    }
+
     public function isExtra(): bool
     {
         return ! $this->isPrimary();

@@ -24,13 +24,6 @@ export const CONTOUR = {
     waveWidth: 20,
     waveIntensity: 0.7,
     waveBands: 1,
-    force: 11,
-    eruptTime: 1.4,
-    spring: 0.45,
-    peakSize: 150,
-    peakRings: 5,
-    peakX: 18,
-    peakY: 90,
     typeEvery: 14,
 } as const;
 
@@ -103,18 +96,6 @@ export function buildContour(radius: number): Contour {
     return { even, odd, all };
 }
 
-/** The concentric rings of the "Thread started" peak, as path data inside a `size` square. */
-export function buildPeakRings(): string[] {
-    const size = CONTOUR.peakSize;
-    const rings: string[] = [];
-
-    for (let index = 0; index < CONTOUR.peakRings; index++) {
-        rings.push(ringPath(size * (0.1 + (0.36 * index) / (CONTOUR.peakRings - 1)), 1.1, 0.95, size / 2));
-    }
-
-    return rings;
-}
-
 /** A radial mask that lets one band of the wave layer show as it grows. */
 export function waveMask(): string {
     const width = CONTOUR.waveWidth;
@@ -132,27 +113,6 @@ export function waveMask(): string {
     }
 
     return `radial-gradient(circle closest-side,${stops.join(',')})`;
-}
-
-/**
- * A damped spring sampled into scale keyframes: `force` sets the first kick,
- * `spring` the number of rebounds. Normalised so the highest sample is exactly
- * `1 + force`.
- */
-export function springScales(samples: number = 48): number[] {
-    const decay = 6 - CONTOUR.spring * 4.5;
-    const turns = Math.PI * 2 * (0.6 + CONTOUR.spring * 2.4);
-    const values: number[] = [];
-    let highest = 0;
-
-    for (let index = 0; index <= samples; index++) {
-        const t = index / samples;
-        const value = Math.exp(-decay * t) * Math.sin(turns * t) * (1 - t);
-        values.push(value);
-        highest = Math.max(highest, value);
-    }
-
-    return values.map((value) => Number((1 + ((CONTOUR.force / 100) * value) / (highest || 1)).toFixed(4)));
 }
 
 /** Round a measured radius up to a coarse step, so small layout shifts reuse the same rings. */
