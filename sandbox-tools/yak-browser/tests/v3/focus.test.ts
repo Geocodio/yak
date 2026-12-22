@@ -220,3 +220,31 @@ test('a focus wider and taller than its panel keeps the sideways scroll the shot
     await browser.close();
   }
 });
+
+for (const [name, pageStyle] of [
+  ['the window', ''],
+  ['a full-height app layout', 'height:100vh;overflow:auto'],
+] as const) {
+  test(`a tall focus out of view in a panel that already shows does not scroll ${name}`, { skip: skipWithoutChromium }, async () => {
+    const browser = await launchChromium();
+    try {
+      const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+      await page.setContent(`<!doctype html><body style="margin:0"><div id="page" style="${pageStyle}"><div style="height:100px"></div>
+        <div id="panel" style="height:400px;overflow:auto"><div style="height:900px"></div><div id="tall" style="height:600px;background:red"></div></div>
+        <div style="height:1200px"></div></div></body>`);
+      await page.evaluate(() => {
+        document.addEventListener('scroll', (event) => {
+          const area = (event.target as Element).id === 'panel' ? 'panel' : 'page';
+          document.body.dataset[area] = String(Number(document.body.dataset[area] ?? 0) + 1);
+        }, true);
+      });
+      const rect = await bringOnScreen(page, '#tall');
+      assert.deepStrictEqual([rect.y, rect.h].map(Math.round), [100, 400]);
+      const steps = await page.evaluate(() => ({ ...document.body.dataset }));
+      assert.ok(Number(steps.panel) > 5, `the panel glides there, in ${steps.panel} steps`);
+      assert.ok(Number(steps.page ?? 0) <= 1, `the page moves in ${steps.page} steps`);
+    } finally {
+      await browser.close();
+    }
+  });
+}

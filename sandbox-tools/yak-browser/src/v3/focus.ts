@@ -74,7 +74,9 @@ export async function bringOnScreen(page: Page, selector: string, ctx?: ActionCo
       // Something too tall for the middle shows its top, or moves only as far as it must.
       const block = isOffScreen ? 'start' : 'nearest';
       if (target !== element) element.scrollIntoView({ behavior: 'smooth', block });
-      // The middle of the window is clear of sticky headers and footers. This replaces where the call above sent the window.
+      // Stop the window here: the call below does not cancel its scroll when the window is already in place.
+      window.scrollTo({ left: window.scrollX, top: window.scrollY, behavior: 'instant' });
+      // The middle of the window is clear of sticky headers and footers.
       const fits = target.getBoundingClientRect().height <= window.innerHeight;
       target.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : block });
     },
