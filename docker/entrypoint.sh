@@ -12,6 +12,10 @@
 # NGINX_*/PHP_FPM_* environment and then becomes cbox-init.
 set -e
 
+# This script is PID 1, which ignores a SIGTERM it has no trap for: a container stopped while it starts would start its
+# workers anyway. Bash runs the trap once the current command has ended, and the exec at the end drops it.
+trap 'exit 143' TERM
+
 case "${1:-all}" in
     all | supervisord) role=all ;;
     web | worker | migrate) role="$1" ;;

@@ -35,6 +35,14 @@ it('runs every process when the container gets no command or the old supervisord
         ->and($dockerfile)->toContain('CMD ["all"]');
 });
 
+it('stops a container that is told to stop while it still starts', function () {
+    $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
+
+    // PID 1 ignores a SIGTERM without a trap, so the trap comes before the first command that takes time.
+    expect($entrypoint)->toContain("\ntrap 'exit 143' TERM\n")
+        ->and(strpos($entrypoint, "trap 'exit 143' TERM"))->toBeLessThan((int) strpos($entrypoint, 'chown'));
+});
+
 it('migrates only in the all-in-one container and the one-off migrate command', function () {
     $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
 
