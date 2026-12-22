@@ -58,7 +58,7 @@ beforeEach(function () {
         }
 
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write']]);
         }
 
         if (! isset($request['repositories'])) {
@@ -330,4 +330,20 @@ test('a push that ends leaves the token to the push that still runs', function (
     expect($between)->toStartWith('write-')
         ->and($this->world->files['box'])->toStartWith('read-')
         ->and($this->world->revoked)->toContain($between);
+});
+
+test('the gh token of Yak opens no pull request while a text from outside directs the thread', function () {
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    $ghToken = function (): string {
+        app(ThreadGitHubCredentials::class)->refresh($this->thread);
+
+        return (string) collect(Http::recorded())->map(fn (array $pair): mixed => $pair[0]->data()['permissions']['pull_requests'] ?? null)->filter()->last();
+    };
+    expect($ghToken())->toBe('write');
+
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null]);
+
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue()
+        ->and($ghToken())->toBe('read');
 });

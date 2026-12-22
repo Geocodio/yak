@@ -2,16 +2,22 @@
 
 use App\Enums\RepositoryPermission;
 use App\Jobs\SyncSentryAlertsJob;
+use App\Models\DailyCost;
 use App\Models\Observation;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
+use App\Models\Thread;
 use App\Models\ThreadListView;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ObservationQuery;
+use App\Services\PaletteSearch;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ExistingWork\ExistingWorkThreads;
+use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -85,7 +91,45 @@ it('shows a shared saved view only to people who can open every repository it fi
 });
 
 it('tells nothing about the work in a repository that the person cannot open', function () {
-    expect(app(ExistingWorkThreads::class)->find($this->priya, 'acme/secret', [1], ['main']))->toBe(['pullRequests' => [], 'branches' => []]);
+    $thread = Thread::factory()->create(['repo' => 'acme/secret', 'title' => 'Rebuild payroll']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/secret', 'pull_request_number' => 1, 'branch' => 'payroll']);
+    $find = fn (User $person): array => app(ExistingWorkThreads::class)->find($person, 'acme/secret', [1], ['payroll']);
+
+    expect($find($this->jane)['pullRequests'][1]['title'])->toBe('Rebuild payroll')
+        ->and($find($this->jane)['branches'])->toHaveKey('payroll')
+        ->and($find($this->priya))->toBe(['pullRequests' => [], 'branches' => []]);
+});
+
+it('leaves the GitHub pull requests of a hidden repository out of the palette', function () {
+    RemoteRead::put('open-pull-requests-numbered:7', array_map(fn (string $repo): array => ['number' => 7, 'title' => "Change in {$repo}", 'repo' => $repo, 'url' => "https://github.com/{$repo}/pull/7", 'isDraft' => false], ['acme/open', 'acme/secret']));
+    $found = fn (User $person): array => array_column(app(PaletteSearch::class)->pullRequestsOnGitHub($person, '#7', [])['pullRequests'], 'repo');
+
+    expect($found($this->priya))->toBe(['acme/open'])
+        ->and($found($this->jane))->toBe(['acme/open', 'acme/secret']);
+});
+
+it('draws the costs of somebody who cannot open every repository from the tasks they can see', function () {
+    YakTask::factory()->create(['repo' => 'acme/open', 'cost_usd' => 1.5]);
+    YakTask::factory()->create(['repo' => 'acme/secret', 'cost_usd' => 40]);
+    DailyCost::factory()->create(['date' => now()->toDateString(), 'total_usd' => 41.5]);
+    $claudeCode = fn (User $person): float => (float) collect($this->actingAs($person)->get(route('costs'))->assertOk()->inertiaProps('chart.buckets'))->sum('claudeCode');
+
+    expect($claudeCode($this->priya))->toBe(1.5)
+        ->and($claudeCode($this->jane))->toBe(41.5);
+});
+
+it('tells Claude only about other repositories that everyone who asked in the thread can open', function () {
+    Repository::factory()->create(['slug' => 'acme/other', 'github_full_name' => 'acme/other']);
+    letOpen(Repository::query()->where('slug', 'acme/other')->sole(), RepositoryPermission::Read, $this->jane, $this->priya);
+    $prompt = function (User $person): string {
+        $thread = Thread::factory()->create(['repo' => 'acme/open']);
+        $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open', 'source' => 'dashboard', 'author_user_id' => $person->id, 'started_by_user_id' => $person->id]);
+
+        return YakPromptBuilder::retryPrompt($task, null);
+    };
+
+    expect($prompt($this->jane))->toContain('- acme/other')->toContain('- acme/secret')
+        ->and($prompt($this->priya))->toContain('- acme/other')->not->toContain('acme/secret');
 });
 
 it('lists the follow-ups of an opened thread for somebody whose repositories are checked', function () {

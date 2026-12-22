@@ -1,15 +1,25 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\AutomationRunState;
+use App\Enums\RepositoryMode;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ToolSource;
 use App\Exceptions\StackRuleViolation;
+use App\Jobs\Repositories\RerunPullRequestReviewJob;
 use App\Mcp\ToolCaller;
+use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CreateThread;
+use App\Mcp\Tools\ListAutomations;
+use App\Mcp\Tools\RequestAccess;
+use App\Mcp\Tools\RequestReview;
+use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadAccessRequest;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -117,4 +127,44 @@ it('does not start a sub-thread in a repository that somebody who asked cannot o
     expect(fn () => app(StackRules::class)->resolveChildRepo($thread, ThreadKind::Implement, 'acme/secret'))
         ->toThrow(StackRuleViolation::class, 'Not everyone who asked in this thread can open acme/secret on GitHub');
     expect(DB::table('thread_events')->where('thread_id', $thread->id)->where('type', 'repository')->exists())->toBeFalse();
+});
+
+describe('the tools that a person uses from outside a thread', function () {
+    beforeEach(function (): void {
+        $this->call = fn (string $tool, array $arguments, User $person): string => (string) app($tool)->handle(new Request($arguments), new ToolCaller($person, null, ToolSource::Device))->content();
+    });
+
+    it('starts no review in a repository that the person cannot open, and answers as if it were unknown', function () {
+        $answer = fn (string $repo, User $person): string => ($this->call)(RequestReview::class, ['repo' => $repo, 'pr' => 42], $person);
+
+        expect($answer('acme/secret', $this->priya))->toBe(str_replace('acme/nothing', 'acme/secret', $answer('acme/nothing', $this->priya)));
+        Queue::assertNotPushed(RerunPullRequestReviewJob::class);
+
+        expect($answer('acme/secret', $this->jane))->toStartWith('Queued.');
+    });
+
+    it('sends no request for access that the owner cannot grant', function () {
+        $hidden = fn (string $repo): Thread => Thread::factory()->private($this->jane)->create(['repo' => $repo]);
+        $secret = $hidden('acme/secret');
+        $open = $hidden('acme/app');
+
+        expect(($this->call)(RequestAccess::class, ['thread' => $secret->public_id], $this->priya))
+            ->toBe(($this->call)(RequestAccess::class, ['thread' => $open->public_id], $this->priya))
+            ->and(ThreadAccessRequest::query()->pluck('thread_id')->all())->toBe([$open->id]);
+    });
+
+    it('lists automations and their runs without the repositories that the person cannot open', function () {
+        $automation = fn (string $name, array $more): Automation => Automation::factory()->active()->create(['name' => $name, 'created_by_user_id' => $this->jane->id, ...$more]);
+        $closed = $automation('Watch payroll', ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);
+        $all = $automation('Weekly report', ['repository_mode' => RepositoryMode::All]);
+        $ran = fn (string $repo, string $headline) => AutomationRun::factory()->create(['automation_id' => $all->id, 'repository' => $repo, 'state' => AutomationRunState::Failed, 'headline' => $headline]);
+        $ran('acme/app', 'Open run');
+        $ran('acme/secret', 'Closed run');
+
+        expect(($this->call)(ListAutomations::class, [], $this->priya))->toContain('Weekly report')->toContain('Open run')->not->toContain('Watch payroll')->not->toContain('Closed run')
+            ->and(($this->call)(ListAutomations::class, [], $this->jane))->toContain('Watch payroll')->toContain('Closed run')
+            ->and(($this->call)(AutomationRuns::class, ['automation' => $all->public_id], $this->priya))->toContain('Open run')->not->toContain('Closed run')
+            ->and(($this->call)(AutomationRuns::class, ['automation' => $closed->public_id], $this->priya))->toContain('No automation with that id')
+            ->and(($this->call)(AutomationRuns::class, ['automation' => $all->public_id], $this->jane))->toContain('Closed run');
+    });
 });

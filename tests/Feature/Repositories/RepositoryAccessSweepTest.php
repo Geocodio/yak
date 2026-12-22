@@ -138,7 +138,7 @@ it('finds nothing of the repository in the palette', function (string $stranger)
 it('starts no thread there', function (string $stranger) {
     $before = Thread::withoutGlobalScopes()->count();
 
-    $this->actingAs(stranger($this, $stranger))->post(route('threads.store'), ['repo' => VisibilityWorld::REPO, 'mode' => 'research', 'description' => 'List the salaries'])->assertSessionHasErrors();
+    $this->actingAs(stranger($this, $stranger))->post(route('threads.store'), ['repo' => VisibilityWorld::REPO, 'mode' => 'research', 'description' => 'List the salaries'])->assertSessionHasErrors(['repo' => 'The selected repo is invalid.']);
 
     expect(Thread::withoutGlobalScopes()->count())->toBe($before);
 })->with(['other', 'admin', 'unlinked']);
