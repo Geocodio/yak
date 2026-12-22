@@ -82,3 +82,30 @@ test('an ended session does not make two open tabs pass a message back and forth
     expect(tab.sentTo('POST', messages)).toHaveLength(0);
     expect(await keptIn(page)).toEqual(['Hello']);
 });
+
+test('log out in one tab makes the other tabs forget their messages', async ({ yak, page, context, live }) => {
+    await yak.open('thread/composer/waiting');
+    let refuse = (): void => {};
+    const held = new Promise<void>((resolve) => {
+        refuse = resolve;
+    });
+    yak.answer('POST', messages, async () => {
+        await held;
+
+        return refusal;
+    });
+    await send(page);
+    await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+
+    const tab = await connect(context, live);
+    await tab.open('home/start');
+    await tab.page.getByTestId('rail-user').click();
+    await tab.page.getByRole('menuitem', { name: 'Log out' }).click();
+    await tab.waitForSent('POST', '/logout');
+
+    await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+    refuse();
+    await send(page, 'After the log out');
+    await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+    expect(await keptIn(page)).toEqual([]);
+});

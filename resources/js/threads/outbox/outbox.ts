@@ -127,6 +127,12 @@ export function createOutbox(options: OutboxOptions) {
             queues.delete(threadId);
             listeners.forEach((listener) => listener());
         },
+        /** Stops every send and forgets all messages, for when the person logs out. */
+        clear(): void {
+            inFlight.forEach((controller) => controller.abort());
+            queues.clear();
+            listeners.forEach((listener) => listener());
+        },
         /** Retries every message that waits for a connection, for when the browser reports the link is back. */
         retryWaiting(): void {
             queues.forEach((messages, threadId) => messages.filter((message) => message.status === 'waiting').forEach((message) => retry(threadId, message.key)));

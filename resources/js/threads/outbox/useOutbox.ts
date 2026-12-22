@@ -95,7 +95,10 @@ function onDelivered(threadId: string, outcome: { redirect?: string }): Promise<
     });
 }
 
-type PagesMessage = { type: 'left' };
+type PagesMessage = { type: 'left' | 'loggedOut' };
+
+/** Log out does not wait longer than this for the browser to remove the kept messages. */
+const FORGET_WITHIN_MS = 1000;
 
 let store: OutboxStore | null = null;
 /** The threads whose conversation this page draws, where a person can see and retry an unsent message. */
@@ -123,16 +126,31 @@ function adoptForPerson(): void {
     void store?.adopt(outbox.restore, ({ threadId, messages }) => shownThreads.has(threadId) && needsPerson(messages[0]));
 }
 
+/** The store goes first, so nothing that still ends in this page writes a message back. */
+async function forgetAll(): Promise<void> {
+    const kept = store;
+    store = null;
+    outbox.clear();
+    await kept?.clear();
+}
+
+/** Logs the person out once no page of this browser holds or keeps their unsent messages. */
+export async function logOut(): Promise<void> {
+    pages?.postMessage({ type: 'loggedOut' } satisfies PagesMessage);
+    await Promise.race([forgetAll(), new Promise((resolve) => setTimeout(resolve, FORGET_WITHIN_MS))]);
+    router.post(logout.url());
+}
+
 /** Keeps this person's unsent messages in the browser from now on, and sends what a page that iOS or the person closed left behind. */
 export function keepOutbox(userId: number): void {
     store = openOutboxStore(userId);
     // Only a page that just loaded sends what others left: its session is known to be this person's.
     void store?.adopt(outbox.restore, ({ messages }) => !needsPerson(messages[0]));
-    pages?.addEventListener('message', () => adoptForPerson());
-    router.on('start', (event) => {
-        if (event.detail.visit.url.pathname === logout.url()) {
-            void store?.clear();
-            store = null;
+    pages?.addEventListener('message', (event: MessageEvent<PagesMessage>) => {
+        if (event.data.type === 'loggedOut') {
+            void forgetAll();
+        } else {
+            adoptForPerson();
         }
     });
     // Somebody else signed in from another tab: a fresh page holds none of the first person's messages.

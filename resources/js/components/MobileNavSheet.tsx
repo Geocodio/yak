@@ -1,5 +1,5 @@
 import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { LogOut, Smartphone, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
@@ -10,7 +10,8 @@ import { VersionLine } from '@/components/shell/VersionLine';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { phoneApp } from '@/lib/phoneApp';
-import { changelog, logout } from '@/routes';
+import { changelog } from '@/routes';
+import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
 /**
@@ -105,7 +106,7 @@ export function MobileNavSheet() {
                     {props.isDesktopSession ? null : (
                         <button
                             type="button"
-                            onClick={() => router.post(logout.url())}
+                            onClick={() => void logOut()}
                             className="flex h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-muted hover:bg-panel-2"
                         >
                             <LogOut size={15} />
