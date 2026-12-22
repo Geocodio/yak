@@ -88,6 +88,8 @@ beforeEach(function (): void {
 });
 
 it('saves the usage limits of a shared account near its limit, an own account and a weekly-only account', function (): void {
+    // The built-in list names only the newest models; the reviews below also ran on an older one.
+    config()->push('claude-accounts.seed_models', ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5']);
     $shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak', 'icon' => 'bot', 'color' => 'slate']);
     $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'icon' => 'briefcase', 'color' => 'amber']);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Personal', 'icon' => 'home', 'color' => 'teal']);
