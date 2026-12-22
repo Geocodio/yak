@@ -33,7 +33,8 @@ function scrollToElement(id: string, onMiss: () => void): () => void {
         const element = document.getElementById(id);
         attempts += 1;
 
-        if (element !== null) {
+        // The conversation is in the page but hidden while its history loads, and a hidden element takes no focus.
+        if (element !== null && element.getClientRects().length > 0) {
             if (foundAt === null) {
                 foundAt = attempts;
                 markTarget(element);

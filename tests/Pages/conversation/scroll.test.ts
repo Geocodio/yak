@@ -53,6 +53,27 @@ test('lets a reader scroll up a little from the bottom without snapping back', a
     expect(await gapToBottom(page)).toBeGreaterThanOrEqual(28);
 });
 
+test('marks and focuses the message a link points at only once the loading history shows it', async ({ yak, page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/threads\/thread01\/events/, async (route) => {
+        await held;
+        await route.fallback();
+    });
+    await yak.open('thread/conversation/long', undefined, '/threads/thread01#turn-task0002');
+    const message = page.locator(`[id="${yak.props.turnAnchors.task0002 as string}"]`);
+    await expect(message).toBeAttached();
+    await expect(message).toBeHidden();
+    await page.clock.runFor(500);
+    await expect(message).not.toHaveAttribute('data-fragment-target');
+
+    release();
+
+    await expect(message).toBeVisible();
+    await expect(message).toHaveAttribute('data-fragment-target', '');
+    await expect(message).toBeFocused();
+});
+
 test.describe('an area that takes the focus only to scroll or to be read shows no outline', () => {
     for (const { name, saved, area } of [
         { name: 'the conversation', saved: 'thread/conversation/long', area: scrollerSelector },
