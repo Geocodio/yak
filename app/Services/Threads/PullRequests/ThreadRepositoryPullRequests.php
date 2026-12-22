@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Enums\TaskMode;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -64,12 +65,35 @@ class ThreadRepositoryPullRequests
         }
     }
 
+    /**
+     * Opens the pull requests a person asked for, without waiting for CI, on a thread that changed only its extra repositories.
+     *
+     * @return bool Whether there was one to open.
+     */
+    public function openRequested(Thread $thread): bool
+    {
+        $rows = ThreadRepository::query()
+            ->where('thread_id', $thread->id)
+            ->where('role', RepositoryRole::Changes->value)
+            ->whereNotNull('last_pushed_sha')
+            ->whereNull('pull_request_url')
+            ->orderBy('id')
+            ->get();
+
+        $rows->each(fn (ThreadRepository $row) => OpenRepositoryPullRequestJob::dispatch($row->id));
+
+        return $rows->isNotEmpty();
+    }
+
     private function publish(Thread $thread, ThreadRepository $row, bool $isRetry): void
     {
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
 
-        $this->commitStrayWork($thread, $row);
+        // The loose files of a research thread are notes; only what it committed is meant for a pull request.
+        if ($thread->pullRequestTask()?->mode !== TaskMode::Research) {
+            $this->commitStrayWork($thread, $row);
+        }
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 

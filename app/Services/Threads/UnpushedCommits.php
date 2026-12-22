@@ -32,7 +32,6 @@ class UnpushedCommits
     {
         // A publish after the turn may have flagged a changes repository on another copy of the thread.
         $thread->refresh();
-        $retriesChangesRepositories = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
 
         // Held commits were never tried, so their first push counts as the first attempt.
         if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
@@ -54,11 +53,8 @@ class UnpushedCommits
             ])->save();
         }
 
-        if (ThreadPublishGuard::holdsBack($thread)) {
-            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
-        } elseif ($retriesChangesRepositories) {
-            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: true);
-        }
+        // A turn on a task that had already ended publishes nothing itself, so the changes repositories go out here too.
+        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! ThreadPublishGuard::holdsBack($thread));
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
             $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
