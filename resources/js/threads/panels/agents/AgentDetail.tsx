@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { ThreadAgentMessage } from '@/types/thread-agents';
 import { useMemo } from 'react';
 import { AgentConversation } from './AgentConversation';
-import { agentFeedStatus, entriesOfAgent } from './buildAgentConversation';
+import { agentFeedStatus, entriesOfAgent, NO_AGENT_FEED } from './buildAgentConversation';
 import { AgentMessageBox, sentMessages } from './AgentMessages';
 import { useAgents } from './AgentsContext';
 import { agentTitle, detailLine, isRunning, type AgentRowData } from './agentsState';
@@ -13,14 +13,16 @@ import { StopAgentButton } from './StopControls';
 /** The selected agent: how it is going, its work as a conversation, and a box to message it. */
 export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent, onBack, onOpenChanges }: { agent: AgentRowData; parent: AgentRowData | null; modelLabels: Record<string, string>; localMessages: ThreadAgentMessage[]; onSent: (message: ThreadAgentMessage) => void; onBack: () => void; onOpenChanges?: (path?: string) => void }) {
     const agents = useAgents();
-    const entries = useMemo(() => (agents === null ? [] : entriesOfAgent(agents.feed, agent)), [agents, agent]);
+    // The context changes every second with its clock; the feed only when an agent writes.
+    const feed = agents?.feed ?? NO_AGENT_FEED;
+    const entries = useMemo(() => entriesOfAgent(feed, agent), [feed, agent]);
     const messages = useMemo(() => sentMessages(agent, localMessages), [agent, localMessages]);
 
     if (agents === null) {
         return null;
     }
 
-    const status = agentFeedStatus(agents.feed, entries);
+    const status = agentFeedStatus(feed, entries);
 
     return (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="agent-detail" data-agent-id={agent.id}>

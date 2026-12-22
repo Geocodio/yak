@@ -12,6 +12,9 @@ import { SubagentOrSubThread, SubagentOrSubThreadLink } from './SubagentOrSubThr
 
 const INDENT_PX = 22;
 
+/** One array for an agent nobody wrote to, so its conversation is not built again on every tick of the clock. */
+const NO_MESSAGES: ThreadAgentMessage[] = [];
+
 const rowClass = 'flex w-full min-w-0 items-start gap-2.5 rounded-card py-2 pr-2 text-left focus-visible:outline-2 focus-visible:outline-accent';
 
 function MainRow({ main }: { main: ThreadAgentsData['main'] }) {
@@ -111,7 +114,7 @@ export function AgentsPanel({ modelLabels = {}, onOpenChanges }: PanelProps) {
                             agent={selected.agent}
                             parent={selected.parent}
                             modelLabels={modelLabels}
-                            localMessages={sentMessages[selected.agent.id] ?? []}
+                            localMessages={sentMessages[selected.agent.id] ?? NO_MESSAGES}
                             onSent={(message) => setSentMessages((previous) => ({ ...previous, [selected.agent.id]: [...(previous[selected.agent.id] ?? []), message] }))}
                             onBack={() => agents.select(null)}
                             onOpenChanges={onOpenChanges}
