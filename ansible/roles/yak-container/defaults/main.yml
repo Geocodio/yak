@@ -7,6 +7,9 @@ yak_drain_before_deploy: false
 yak_release_short: "{{ (yak_image_tag | default('latest'))[:12] }}"
 yak_worker_container_name: "yak-workers-{{ yak_release_short }}"
 
+# How long a deploy waits for one of the two worker addresses to come free before it fails.
+yak_worker_address_wait_seconds: 1200
+
 yak_container_base_volumes:
   - "{{ yak_data_path }}:/data"
   - "{{ yak_claude_path }}:/home/yak/.claude"

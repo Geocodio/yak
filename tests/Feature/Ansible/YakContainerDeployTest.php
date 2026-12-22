@@ -65,7 +65,7 @@ it('runs the web container with the port and a short stop timeout', function () 
         ->and($container['stop_timeout'])->toBe(60);
 });
 
-it('stops the restart policy of a retiring worker before it sends SIGTERM, without waiting', function () use ($tasks, $indexOf) {
+it('stops the workers of a previous release only after the new workers run, restart policy first', function () use ($tasks, $indexOf) {
     $all = $tasks();
     $update = $indexOf($all, 'Stop restarting the retiring worker containers');
     $kill = $indexOf($all, 'Ask the retiring worker containers to stop after their current job');
@@ -74,18 +74,40 @@ it('stops the restart policy of a retiring worker before it sends SIGTERM, witho
         ->and($all[$kill]['ansible.builtin.command']['cmd'])->toContain('docker kill --signal=TERM')
         ->and($update)->toBeLessThan($kill)
         ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($update)
-        ->and($kill)->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
+        ->and($update)->toBeGreaterThan($indexOf($all, 'Start the worker container of this release'))
+        ->and($kill)->toBeLessThan($indexOf($all, 'Run Yak container'))
+        ->and($all[$kill]['failed_when'])->toContain('is not running')
         ->and(json_encode($all[$indexOf($all, 'Collect the worker containers to retire')]))->toContain('yak_worker_container_name');
 });
 
-it('picks the worker address no retiring worker holds and fails when both are taken', function () use ($tasks, $indexOf) {
+it('waits for a free worker address, and fails without one, before it changes anything', function () use ($tasks, $indexOf) {
     $all = $tasks();
     $choose = $all[$indexOf($all, 'Choose the address of this release\'s worker container')];
-    $fail = $all[$indexOf($all, 'Fail when both worker addresses are held by retiring worker containers')];
+    $wait = $all[$indexOf($all, 'Wait for a free worker address')];
+    $failIndex = $indexOf($all, 'Fail when no worker address came free');
+    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
 
     expect(json_encode($choose))->toContain('difference')->toContain('yak_worker_addresses')
         ->toContain('yak_current_worker_info')
-        ->and($fail['when'])->toContain('yak_worker_address | length == 0');
+        ->and($all[$failIndex]['when'])->toContain('yak_worker_address | length == 0')
+        ->and($wait['until'])->toContain('yak_worker_addresses')->toContain('yak_worker_container_name')
+        ->and($wait['retries'])->toContain('yak_worker_address_wait_seconds')
+        ->and($defaults['yak_worker_address_wait_seconds'])->toBe(1200)
+        ->and($indexOf($all, 'Wait for a free worker address'))->toBeLessThan($failIndex)
+        ->and($failIndex)->toBeLessThan($indexOf($all, 'Drain running tasks before the Yak container is replaced'))
+        ->and($failIndex)->toBeLessThan($indexOf($all, 'Migrate the database from the new image'));
+});
+
+it('checks that the new queue workers run, and takes their container out of service when they do not', function () use ($workerTasks) {
+    $check = $workerTasks()[1];
+    $workersRun = collect($check['block'])->firstWhere('name', 'Wait until the queue workers of this release run');
+    [$retire, $fail] = $check['rescue'];
+
+    expect($workersRun['until'])->toContain('queue:work')
+        ->and($workersRun['ansible.builtin.command']['cmd'])->toContain('docker top {{ yak_worker_container_name }}')
+        ->and($retire['loop'])->toBe(['docker update --restart=no', 'docker kill --signal=TERM'])
+        ->and($retire['when'])->toBe('yak_retiring_workers | length > 0')
+        ->and($fail)->toHaveKey('ansible.builtin.fail');
 });
 
 it('starts the worker container before the web container, except when moving off the all-in-one container', function () use ($tasks, $indexOf) {
@@ -117,7 +139,7 @@ it('sends live updates from the workers through nginx in the web container, wher
 });
 
 it('asserts the worker container reaches the auth proxy from its own address', function () use ($workerTasks) {
-    $check = collect($workerTasks())->firstWhere('name', 'Assert the Yak worker container reaches the auth proxy from its yak-app address');
+    $check = collect($workerTasks()[1]['block'])->firstWhere('name', 'Assert the Yak worker container reaches the auth proxy from its yak-app address');
 
     expect(json_encode($check))->toContain('ip -4 route get')->toContain('yak_worker_address');
 });

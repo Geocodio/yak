@@ -32,18 +32,47 @@
         ipv4_address: "{{ yak_worker_address }}"
         gw_priority: 10
 
-- name: Wait for the Yak worker container
-  community.docker.docker_container_info:
-    name: "{{ yak_worker_container_name }}"
-  register: yak_worker_post_start
-  retries: 12
-  delay: 5
-  until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
+- name: Check the workers of this release before any other worker stops
+  block:
+    - name: Wait for the Yak worker container
+      community.docker.docker_container_info:
+        name: "{{ yak_worker_container_name }}"
+      register: yak_worker_post_start
+      retries: 12
+      delay: 5
+      until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
 
-- name: Assert the Yak worker container reaches the auth proxy from its yak-app address
-  community.docker.docker_container_exec:
-    container: "{{ yak_worker_container_name }}"
-    command: "ip -4 route get {{ yak_auth_proxy_address.split(':')[0] }}"
-  register: yak_worker_proxy_route
-  changed_when: false
-  failed_when: "('src ' ~ yak_worker_address) not in yak_worker_proxy_route.stdout"
+    # A running container says nothing about the workers in it: one that cannot boot the app exits at once and is started again.
+    # A worker that has lived for ten seconds has booted.
+    - name: Wait until the queue workers of this release run
+      ansible.builtin.command:
+        cmd: docker top {{ yak_worker_container_name }} -eo pid,etimes,args
+      register: yak_worker_processes
+      retries: 24
+      delay: 5
+      until: yak_worker_processes.stdout is search('(?m)^\\s*\\d+\\s+\\d{2,}\\s+php /app/artisan queue:work')
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the Yak worker container reaches the auth proxy from its yak-app address
+      community.docker.docker_container_exec:
+        container: "{{ yak_worker_container_name }}"
+        command: "ip -4 route get {{ yak_auth_proxy_address.split(':')[0] }}"
+      register: yak_worker_proxy_route
+      changed_when: false
+      failed_when: "('src ' ~ yak_worker_address) not in yak_worker_proxy_route.stdout"
+  rescue:
+    # A failed container would keep its address and take jobs, and the next deploy would find both addresses held.
+    - name: Take the failed worker container out of service while other workers run
+      ansible.builtin.command:
+        cmd: "{{ item }} {{ yak_worker_container_name }}"
+      loop:
+        - docker update --restart=no
+        - docker kill --signal=TERM
+      when: yak_retiring_workers | length > 0
+      changed_when: true
+      failed_when: false
+
+    - name: Fail the deploy without stopping the workers that run
+      ansible.builtin.fail:
+        msg: "The workers of this release did not start ({{ ansible_failed_task.name }}). No other worker container was stopped. See docker logs {{ yak_worker_container_name }}."

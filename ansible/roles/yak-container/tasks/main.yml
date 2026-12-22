@@ -107,6 +107,64 @@
   ansible.builtin.set_fact:
     yak_is_transition: "{{ yak_container_info.exists and ((yak_container_info.container.Config.Cmd | default([], true)) + ['all']) | first in ['all', 'supervisord'] }}"
 
+- name: Ensure the Yak app network exists
+  community.docker.docker_network:
+    name: "{{ yak_app_network_name }}"
+    ipam_config:
+      - subnet: "{{ yak_app_network_subnet }}"
+
+# There are two worker addresses, and a stopped worker keeps its address until its last job ends. The wait comes before
+# anything changes, so the workers of the running release keep taking jobs meanwhile, also when no address comes free.
+- name: Wait for a free worker address
+  ansible.builtin.command:
+    cmd: docker network inspect {{ yak_app_network_name }} --format {% raw %}'{{range .Containers}}{{println .Name .IPv4Address}}{{end}}'{% endraw %}
+  register: yak_app_network_members
+  until: >-
+    yak_app_network_members.rc == 0 and
+    ((yak_worker_container_name ~ ' ') in yak_app_network_members.stdout
+    or yak_worker_addresses | reject('in', yak_app_network_members.stdout | regex_findall('[0-9.]+(?=/)')) | list | length > 0)
+  retries: "{{ (yak_worker_address_wait_seconds | int / 10) | int }}"
+  delay: 10
+  changed_when: false
+  # The task that fails the deploy below says which containers hold the addresses.
+  ignore_errors: true
+  check_mode: false
+
+- name: Find running worker containers of other releases
+  ansible.builtin.command:
+    cmd: docker ps --filter name=^yak-workers- --format {% raw %}'{{.Names}}'{% endraw %}
+  register: yak_running_workers
+  changed_when: false
+  check_mode: false
+
+- name: Collect the worker containers to retire
+  ansible.builtin.set_fact:
+    yak_retiring_workers: "{{ yak_running_workers.stdout_lines | reject('equalto', yak_worker_container_name) | list }}"
+
+# A worker keeps its address until it exits, so the new worker takes the other one.
+- name: Read the addresses the other worker containers hold
+  ansible.builtin.command:
+    cmd: docker inspect --format {% raw %}'{{json .NetworkSettings.Networks}}'{% endraw %} {{ item }}
+  loop: "{{ yak_retiring_workers }}"
+  register: yak_retiring_worker_networks
+  changed_when: false
+  check_mode: false
+
+- name: Read the address of this release's worker container, when it already runs
+  community.docker.docker_container_info:
+    name: "{{ yak_worker_container_name }}"
+  register: yak_current_worker_info
+
+# A deploy of the same release keeps its worker's address, so Docker does not recreate the worker.
+- name: Choose the address of this release's worker container
+  ansible.builtin.set_fact:
+    yak_worker_address: "{{ (yak_current_worker_info.container.NetworkSettings.Networks[yak_app_network_name].IPAddress | default('')) if (yak_current_worker_info.exists and yak_current_worker_info.container.State.Running | default(false)) else (yak_worker_addresses | difference(yak_retiring_worker_networks.results | map(attribute='stdout') | map('from_json') | map(attribute=yak_app_network_name) | map(attribute='IPAddress') | list) | first | default('')) }}"
+
+- name: Fail when no worker address came free
+  ansible.builtin.fail:
+    msg: "Both worker addresses {{ yak_worker_addresses | join(', ') }} are held by {{ yak_retiring_workers | join(' and ') }}. Nothing was stopped, so the current workers keep working. Deploy again once one of the two has exited."
+  when: yak_worker_address | length == 0
+
 # Only the move to split containers and a full run (yak_drain_before_deploy) drain: a normal
 # deploy leaves running reviews on the worker container of the previous release.
 - name: Drain running tasks before the Yak container is replaced
@@ -121,12 +179,6 @@
   # want the deploy to proceed rather than leave the instance stuck on
   # a broken image.
   failed_when: false
-
-- name: Ensure the Yak app network exists
-  community.docker.docker_network:
-    name: "{{ yak_app_network_name }}"
-    ipam_config:
-      - subnet: "{{ yak_app_network_subnet }}"
 
 # Runs before any container of this release starts, so the previous release's containers keep
 # serving against a schema that works for both releases. The one-off container needs only the database network.
@@ -146,19 +198,14 @@
   register: yak_migrate_result
   failed_when: yak_migrate_result.status | default(1) != 0
 
-# Workers of a previous release finish the job they hold and exit; nothing waits for them here.
-# Their restart policy goes first so the stop does not bring them back.
-- name: Find running worker containers of other releases
-  ansible.builtin.command:
-    cmd: docker ps --filter name=^yak-workers- --format {% raw %}'{{.Names}}'{% endraw %}
-  register: yak_running_workers
-  changed_when: false
-  check_mode: false
+# A normal deploy starts the new worker before the new web container. Moving off the all-in-one
+# container starts it after, because the worker's requeue must not run while that container's workers are alive.
+- name: Start the worker container of this release
+  ansible.builtin.import_tasks: worker.yml
+  when: not yak_is_transition
 
-- name: Collect the worker containers to retire
-  ansible.builtin.set_fact:
-    yak_retiring_workers: "{{ yak_running_workers.stdout_lines | reject('equalto', yak_worker_container_name) | list }}"
-
+# Only now, with the new workers taking jobs, do those of a previous release stop. They finish the job they hold and exit;
+# nothing waits for them here. Their restart policy goes first so the stop does not bring them back.
 - name: Stop restarting the retiring worker containers
   ansible.builtin.command:
     cmd: docker update --restart=no {{ item }}
@@ -169,37 +216,10 @@
   ansible.builtin.command:
     cmd: docker kill --signal=TERM {{ item }}
   loop: "{{ yak_retiring_workers }}"
+  register: yak_retired_worker
+  # A worker that an earlier deploy already stopped may have exited since it was listed.
+  failed_when: yak_retired_worker.rc != 0 and 'is not running' not in yak_retired_worker.stderr
   changed_when: true
-
-# A retiring worker keeps its address until it exits, so the new worker takes the other one.
-- name: Read the addresses the retiring worker containers hold
-  ansible.builtin.command:
-    cmd: docker inspect --format {% raw %}'{{json .NetworkSettings.Networks}}'{% endraw %} {{ item }}
-  loop: "{{ yak_retiring_workers }}"
-  register: yak_retiring_worker_networks
-  changed_when: false
-  check_mode: false
-
-- name: Read the address of this release's worker container, when it already runs
-  community.docker.docker_container_info:
-    name: "{{ yak_worker_container_name }}"
-  register: yak_current_worker_info
-
-# A deploy of the same release keeps its worker's address, so Docker does not recreate the worker.
-- name: Choose the address of this release's worker container
-  ansible.builtin.set_fact:
-    yak_worker_address: "{{ (yak_current_worker_info.container.NetworkSettings.Networks[yak_app_network_name].IPAddress | default('')) if (yak_current_worker_info.exists and yak_current_worker_info.container.State.Running | default(false)) else (yak_worker_addresses | difference(yak_retiring_worker_networks.results | map(attribute='stdout') | map('from_json') | map(attribute=yak_app_network_name) | map(attribute='IPAddress') | list) | first | default('')) }}"
-
-- name: Fail when both worker addresses are held by retiring worker containers
-  ansible.builtin.fail:
-    msg: "Both worker addresses {{ yak_worker_addresses | join(', ') }} are held by retiring worker containers ({{ yak_retiring_workers | join(', ') }}). Wait for one to exit, then deploy again."
-  when: yak_worker_address | length == 0
-
-# A normal deploy starts the new worker before the new web container. Moving off the all-in-one
-# container starts it after, because the worker's requeue must not run while that container's workers are alive.
-- name: Start the worker container of this release
-  ansible.builtin.import_tasks: worker.yml
-  when: not yak_is_transition
 
 - name: Run Yak container
   community.docker.docker_container:
