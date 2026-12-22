@@ -26,9 +26,10 @@ class ThreadRequesters
 {
     /**
      * Task sources written by Yak itself or for a signed-in Yak user (whose id is the task's starter): a task under
-     * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it.
+     * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it. The run
+     * of an automation asks in the name of its maker, who is the starter, whatever the event that set it off says.
      */
-    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair'];
+    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'automation'];
 
     /**
      * Sources `TurnSpeaker` treats as written by Yak that the gate still judges without an author: a Sentry alert
@@ -59,9 +60,12 @@ class ThreadRequesters
      * prompt row says; and so does everyone who saved a file, teleported a
      * thread, or wrote a queued message a retry folded into a description.
      *
+     * An alert that nobody sent counts as a requester without access, because outsiders can shape its text. A caller that
+     * asks which people are behind the work leaves it out with `$countsAlerts`.
+     *
      * @return Collection<int, array{user: ?User, name: string}>
      */
-    public function everyoneWhoAskedIn(Thread $thread): Collection
+    public function everyoneWhoAskedIn(Thread $thread, bool $countsAlerts = true): Collection
     {
         $family = $this->family($thread);
         $threadIds = $family->pluck('id')->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->values()->all();
@@ -89,12 +93,12 @@ class ThreadRequesters
             return $message;
         };
 
-        $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person): array {
+        $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person, $countsAlerts): array {
             $people = [];
 
             if ($task->author_user_id !== null) {
                 $people[] = $person($task->author_user_id, (string) $task->source);
-            } elseif (! $this->addsNobodyWithoutAuthor($task)) {
+            } elseif (! $this->addsNobodyWithoutAuthor($task) && ($countsAlerts || $task->source !== TurnSpeaker::SENTRY_SOURCE)) {
                 $people[] = new ThreadTurnMessage([
                     'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
                     'source' => (string) $task->source,

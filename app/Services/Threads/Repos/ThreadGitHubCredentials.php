@@ -107,7 +107,7 @@ class ThreadGitHubCredentials
             }
 
             // A gh token written for an earlier identity must not outlive a failed rewrite; only Yak's own work keeps a file it may rely on.
-            if ($holder->lostPrivateAccess() || ThreadGhIdentity::for($holder)->kind !== 'bot') {
+            if ($holder->lostPrivateAccess() || ThreadGhIdentity::for($holder)->kind !== 'bot' || $this->leavesPushesToYak($holder)) {
                 $this->removeGhToken($holder);
             }
 
@@ -593,11 +593,22 @@ class ThreadGitHubCredentials
         return true;
     }
 
-    /** Takes the token of {@see startPush()} back and ends it at GitHub. */
+    /** Takes the tokens of {@see startPush()} back and ends them at GitHub. */
     public function endPush(Thread $thread): void
     {
         Cache::forget($this->pushingKey($this->holder($thread)));
-        $this->ensureFresh($thread);
+
+        if (! $this->sandboxes instanceof IncusThreadSandboxManager) {
+            return;
+        }
+
+        try {
+            $this->takeTokensBack($thread);
+        } catch (Throwable $exception) {
+            report($exception);
+            // Whatever GitHub answered, no token that writes stays in the sandbox.
+            $this->ensureFresh($thread);
+        }
     }
 
     private function pushingKey(Thread $holder): string

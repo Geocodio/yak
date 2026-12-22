@@ -93,6 +93,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:cleanup` | hourly | Expire unanswered clarifications and remind about open ones. |
 | `yak:cleanup-sandboxes` | hourly | Delete leftover sandbox containers from aborted runs. |
 | `yak:reconcile-pr-state` | hourly | Record merged and closed state of Yak's PRs. |
+| `repositories:sync-people` | every 10 minutes | Read from GitHub who can open each repository. |
 | `yak:co-owner:sweep` | hourly | Expire and remind co-owner requests. |
 | `yak:preview-repair:sweep` | hourly | Remind people about open preview repair PRs. |
 | `yak:dataset-updates` | every minute | Queue the next step for each dataset that is due, has an update running, or has a data sandbox left to delete. |

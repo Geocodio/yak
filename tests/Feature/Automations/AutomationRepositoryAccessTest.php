@@ -86,7 +86,8 @@ it('runs with the access of the person it acts for', function () {
 
     $runs = app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Time);
 
-    expect(array_map(fn (AutomationRun $run): ?string => $run->repository, $runs))->toBe(['acme/open']);
+    // A repository that the card names is not left out silently: its run says why it did not start.
+    expect(array_map(fn (AutomationRun $run): array => [$run->repository, $run->state === AutomationRunState::Skipped], $runs))->toBe([['acme/secret', true], ['acme/open', false]]);
 
     $skipped = app(AutomationRunner::class)->start($automation, AutomationRunReason::Time, repository: 'acme/secret');
 

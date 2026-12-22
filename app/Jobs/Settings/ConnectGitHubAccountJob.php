@@ -107,6 +107,7 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         $keyDirectory->refresh($user, true);
 
         $people = app(RepositoryPeople::class);
+        rescue(fn () => $people->readFor($user));
         $run->succeed(['login' => $user->github_login, 'repositories' => Repository::selectable()->where('is_active', true)->get()->filter(fn (Repository $repository): bool => $people->canSee($user, $repository))->count()]);
     }
 

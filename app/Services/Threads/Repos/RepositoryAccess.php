@@ -39,7 +39,7 @@ class RepositoryAccess
             return null;
         }
 
-        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('user')->all();
+        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
 
         return match (app(RepositoryPeople::class)->entryForAll($people, $known)) {
             RepositoryEntry::Open => null,
@@ -57,7 +57,7 @@ class RepositoryAccess
      */
     public function openToEveryoneIn(Thread $thread, Collection $repositories): Collection
     {
-        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('user')->all();
+        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
 
         return $repositories->filter(fn (Repository $repository): bool => app(RepositoryPeople::class)->entryForAll($people, $repository->slug) === RepositoryEntry::Open)->values();
     }

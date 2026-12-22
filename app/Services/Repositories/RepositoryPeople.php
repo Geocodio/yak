@@ -36,6 +36,11 @@ class RepositoryPeople
     /** Pages say that the list may be out of date after this long, which is several missed reads. */
     public const int LATE_MINUTES = 60;
 
+    private const int REMEMBER_SECONDS = 20;
+
+    /** GitHub is asked about each member of the enterprise one by one, so an internal repository is read less often. */
+    private const int INTERNAL_MINUTES = 60;
+
     /** Set while the last read of any repository failed, so a page can say that GitHub does not answer. */
     public const string FAILED_KEY = 'repository-people:failed';
 
@@ -48,6 +53,8 @@ class RepositoryPeople
     /** @var list<string>|null */
     private ?array $known = null;
 
+    private ?CarbonImmutable $rememberedSince = null;
+
     public function __construct(private readonly AppService $github) {}
 
     /** Drops what this request or job remembers, after a change to a repository or its people. */
@@ -55,6 +62,16 @@ class RepositoryPeople
     {
         $this->visible = [];
         $this->known = null;
+        $this->rememberedSince = null;
+    }
+
+    /** One page reads the table once, and a process that runs for days still hears of a change within seconds. */
+    private function forgetWhenOld(): void
+    {
+        if ($this->rememberedSince === null || $this->rememberedSince->lt(now()->subSeconds(self::REMEMBER_SECONDS))) {
+            $this->forget();
+            $this->rememberedSince = CarbonImmutable::now();
+        }
     }
 
     public function canSee(?User $user, Repository $repository): bool
@@ -196,7 +213,8 @@ class RepositoryPeople
                 ->orWhereNull('repository_root.owner_user_id')
                 ->orWhere('repository_root.owner_user_id', '!=', $user->id));
 
-        $closedRoots = $families('repository_thread.repo')->union($families('family_repository.repo'));
+        // MariaDB runs a UNION inside IN again for every row; from a derived table it runs once.
+        $closedRoots = DB::query()->fromSub($families('repository_thread.repo')->union($families('family_repository.repo')), 'closed_roots')->select('id');
 
         $query
             ->whereNotIn("{$threads}.id", $closedRoots)
@@ -211,6 +229,12 @@ class RepositoryPeople
 
         return array_all($slugs, fn (string $slug): bool => $this->canSeeSlug($user, $slug)
             || ($isOwner && ! in_array($slug, $this->knownSlugs(), true)));
+    }
+
+    /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
+    public function coversRepositories(Thread $thread, Thread $other): bool
+    {
+        return array_diff($this->familySlugs($other), $this->familySlugs($thread), self::NO_REPOSITORY) === [];
     }
 
     /**
@@ -279,7 +303,9 @@ class RepositoryPeople
         }
 
         if ($repository->github_visibility === GitHubVisibility::Internal) {
-            $people += $this->membersOfInternal($installationId, $repository, $people);
+            $people += Cache::add("repository-people:internal:{$repository->id}", true, now()->addMinutes(self::INTERNAL_MINUTES))
+                ? $this->membersOfInternal($installationId, $repository, $people, User::query()->whereNotNull('github_id')->get())
+                : $repository->people()->pluck('permission', 'github_id')->all();
         }
 
         $before = $repository->people()->pluck('permission', 'github_id')->map(fn (RepositoryPermission $permission): string => $permission->value)->all();
@@ -299,6 +325,25 @@ class RepositoryPeople
         $repository->syncOriginalAttribute('people_read_at');
         $this->forget();
         $this->tellPeople(array_keys(array_diff_assoc($before, $after) + array_diff_assoc($after, $before)));
+    }
+
+    /**
+     * Reads what somebody who just connected GitHub can open, where the stored lists cannot tell: internal repositories,
+     * whose members nobody lists.
+     */
+    public function readFor(User $user): void
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        if ($installationId === 0 || ! $user->hasLinkedGitHub()) {
+            return;
+        }
+
+        foreach (Repository::selectable()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Internal)->get() as $repository) {
+            foreach ($this->membersOfInternal($installationId, $repository, [], [$user]) as $githubId => $permission) {
+                RepositoryPerson::query()->updateOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => $permission]);
+            }
+        }
     }
 
     /**
@@ -323,13 +368,18 @@ class RepositoryPeople
      * An internal repository is open to every member of the enterprise, whom GitHub does not list as its collaborators.
      *
      * @param  array<int, RepositoryPermission>  $listed
+     * @param  iterable<User>  $users
      * @return array<int, RepositoryPermission>
      */
-    private function membersOfInternal(int $installationId, Repository $repository, array $listed): array
+    private function membersOfInternal(int $installationId, Repository $repository, array $listed, iterable $users): array
     {
         $members = [];
 
-        foreach (User::query()->whereNotNull('github_id')->whereNotIn('github_id', array_keys($listed))->get() as $user) {
+        foreach ($users as $user) {
+            if (isset($listed[(int) $user->github_id])) {
+                continue;
+            }
+
             $answer = $this->github->collaboratorPermission($installationId, $repository->github_full_name, (string) $user->github_login);
             $permission = RepositoryPermission::fromGitHub((array) data_get($answer, 'user.permissions', []));
 
@@ -367,6 +417,8 @@ class RepositoryPeople
             return [];
         }
 
+        $this->forgetWhenOld();
+
         return $this->visible["{$user->id}:{$user->github_id}"] ??= Repository::query()
             ->withoutVisibilityScope()
             ->toBase()
@@ -389,6 +441,8 @@ class RepositoryPeople
     /** @return list<string> */
     private function knownSlugs(): array
     {
+        $this->forgetWhenOld();
+
         return $this->known ??= array_values(Repository::query()->withoutVisibilityScope()->pluck('slug')->map(strval(...))->all());
     }
 

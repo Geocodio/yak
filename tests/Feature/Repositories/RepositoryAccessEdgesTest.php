@@ -1,0 +1,194 @@
+<?php
+
+use App\Channels\GitHub\AppService;
+use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
+use App\Enums\GitHubVisibility;
+use App\Enums\RepositoryMode;
+use App\Enums\RepositoryPermission;
+use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadShareMode;
+use App\Enums\ThreadSource;
+use App\Mcp\ThreadReadAccess;
+use App\Models\Automation;
+use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\RepositoryPerson;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\AutomationVersions;
+use App\Services\CoOwner\CoOwnerGate;
+use App\Services\CoOwner\PushHold;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\SteeringDelivery;
+use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadSharing;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/*
+ * The places where the rule meets something that is not a page: other threads that Claude reads, a turn that runs already,
+ * work that Yak started by itself, and processes that run for days.
+ */
+beforeEach(function (): void {
+    Queue::fake();
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    $this->jane = User::factory()->withGitHub(101, 'jane')->create(['name' => 'Jane Cooper']);
+    $this->priya = User::factory()->withGitHub(102, 'priya')->create(['name' => 'Priya Shah']);
+    $this->api = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    $this->secret = Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    letOpen($this->api, RepositoryPermission::Write, $this->jane);
+    letOpen($this->api, RepositoryPermission::Read, $this->priya);
+    letOpen($this->secret, RepositoryPermission::Write, $this->jane);
+});
+
+function threadIn(string $repo, array $attributes = []): Thread
+{
+    $thread = Thread::factory()->create(['repo' => $repo, ...$attributes]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $repo]);
+
+    return $thread;
+}
+
+test('Claude reads another thread only when everybody who sees its own can open that repository', function () {
+    $secret = threadIn('acme/secret');
+    $api = threadIn('acme/api');
+    $calling = threadIn('acme/api');
+    $callingSecret = threadIn('acme/secret');
+
+    expect(ThreadReadAccess::mayRead($this->priya, null, $secret))->toBeFalse()
+        ->and(ThreadReadAccess::mayRead($this->jane, null, $secret))->toBeTrue()
+        ->and(ThreadReadAccess::mayRead($this->jane, $calling, $secret))->toBeFalse()
+        ->and(ThreadReadAccess::mayRead($this->jane, $callingSecret, $secret))->toBeTrue()
+        ->and(ThreadReadAccess::mayRead($this->jane, $calling, $api))->toBeTrue()
+        ->and(ThreadReadAccess::mayRead(null, $calling, $api))->toBeTrue()
+        ->and(ThreadReadAccess::mayRead(null, $calling, $secret))->toBeFalse()
+        ->and(ThreadReadAccess::mayRead(null, null, $api))->toBeFalse();
+});
+
+test('a message of somebody with only read access waits until the tokens are taken back', function () {
+    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    $this->mock(ThreadCommands::class)->shouldReceive('steer')->andReturnNull();
+    $message = fn (User $author): PendingSteeringMessage => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'author_user_id' => $author->id, 'source' => 'thread', 'text' => 'Push this.']);
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message($this->priya)))->toBeFalse()
+        ->and(app(SteeringDelivery::class)->deliver($thread, $message($this->jane)))->toBeTrue();
+});
+
+test('work that Yak started is exempt from the gate only while nobody asked in its thread', function () {
+    Http::fake();
+    $thread = threadIn('acme/api');
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null, 'branch_name' => 'yak/fix']);
+    $this->mock(AppService::class)->shouldReceive('compareFilesOrFail')->andReturn([['filename' => 'src/a.php', 'status' => 'modified']]);
+    app()->forgetInstance(CoOwnerGate::class);
+    askGitHubWhoOpensRepositories();
+
+    expect(app(PushHold::class)->applies($thread))->toBeFalse()
+        ->and(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
+
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->priya->id]);
+
+    expect(app(PushHold::class)->applies($thread))->toBeTrue()
+        ->and(app(CoOwnerGate::class)->hold($task->fresh(), $this->api)?->hold_reasons)->toBe(['no_profile']);
+});
+
+test('the thread of an automation works with the access of its maker', function () {
+    $thread = threadIn('acme/api', ['source' => ThreadSource::Automation]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'automation', 'author_user_id' => null, 'started_by_user_id' => $this->jane->id]);
+
+    expect(app(PushHold::class)->applies($thread))->toBeFalse()
+        ->and(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
+});
+
+test('the thread of an alert that nobody touched may bring in another repository', function () {
+    $thread = threadIn('acme/api', ['source' => ThreadSource::Sentry]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null]);
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Secret'))->toBeNull();
+
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->priya->id]);
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Secret'))->toContain('Not everyone who asked');
+});
+
+test('a process that runs for days hears that somebody lost access', function () {
+    $people = app(RepositoryPeople::class);
+    expect($people->canSee($this->priya, $this->api))->toBeTrue();
+
+    // Another process stored this, so nothing here was told.
+    DB::table('repository_people')->where('github_id', 102)->delete();
+    $this->travel(1)->minutes();
+
+    expect($people->canSee($this->priya, $this->api))->toBeFalse();
+});
+
+test('an automation says that its maker cannot open the repository it names', function () {
+    $automation = Automation::factory()->create(['created_by_user_id' => $this->priya->id, 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret'], 'is_active' => true]);
+
+    $runs = app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Time);
+
+    expect($runs)->toHaveCount(1)
+        ->and($runs[0]->state)->toBe(AutomationRunState::Skipped)
+        ->and($runs[0]->headline)->toBe('The person it acts for cannot open acme/secret on GitHub.');
+});
+
+test('a change of an automation keeps what it has for repositories that the editor cannot open', function () {
+    $automation = Automation::factory()->create(['created_by_user_id' => $this->jane->id, 'repository_mode' => RepositoryMode::All, 'repository_notes' => ['acme/api' => 'Old', 'acme/secret' => 'Hidden note']]);
+
+    app(AutomationVersions::class)->save($automation, ['repository_notes' => ['acme/api' => 'New']], $this->priya);
+
+    expect($automation->fresh()->repository_notes)->toBe(['acme/api' => 'New', 'acme/secret' => 'Hidden note']);
+});
+
+test('the members of an internal repository are asked about once an hour, and at once for somebody new', function () {
+    config(['yak.channels.github.installation_id' => 42]);
+    $this->api->update(['github_visibility' => GitHubVisibility::Internal]);
+    $answer = fn (int $id): array => ['user' => ['id' => $id, 'permissions' => ['pull' => true]]];
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('repositoryCollaborators')->andReturn([101 => RepositoryPermission::Write]);
+    $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'priya')->once()->andReturn($answer(102));
+    $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'sam')->once()->andReturn($answer(103));
+    askGitHubWhoOpensRepositories();
+
+    app(RepositoryPeople::class)->sync($this->api->fresh());
+    app(RepositoryPeople::class)->sync($this->api->fresh());
+    expect(RepositoryPerson::query()->where('repository_id', $this->api->id)->pluck('github_id')->sort()->values()->all())->toBe([101, 102]);
+
+    $sam = User::factory()->withGitHub(103, 'sam')->create();
+    app(RepositoryPeople::class)->readFor($sam);
+
+    expect(app(RepositoryPeople::class)->canSee($sam, $this->api))->toBeTrue();
+});
+
+test('a repository that nobody can open any more is removed on the server', function () {
+    YakTask::factory()->create(['repo' => 'acme/secret']);
+
+    $this->artisan('yak:remove-repository', ['slug' => 'acme/api'])->assertSuccessful();
+    $this->artisan('yak:remove-repository', ['slug' => 'acme/secret'])->assertSuccessful();
+    $this->artisan('yak:remove-repository', ['slug' => 'acme/nothing'])->assertFailed();
+
+    expect(Repository::query()->where('slug', 'acme/api')->exists())->toBeFalse()
+        ->and($this->secret->refresh()->is_active)->toBeFalse();
+});
+
+test('sharing with somebody who cannot open the repository says so', function () {
+    $thread = threadIn('acme/secret', ['owner_user_id' => $this->jane->id]);
+
+    expect(fn () => app(ThreadSharing::class)->apply($thread, $this->jane, ThreadShareMode::People, [$this->priya->id]))
+        ->toThrow(ValidationException::class, 'Priya Shah cannot open the repository of this thread on GitHub');
+
+    $people = $this->actingAs($this->jane)->getJson("/threads/{$thread->public_id}/share")->assertOk()->json('people');
+    expect(array_column($people, 'name'))->toBe(['Jane Cooper']);
+});

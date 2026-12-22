@@ -248,8 +248,9 @@ class AutomationRunner
     {
         $runs = [];
 
-        // A repository that the person it acts for cannot open is left out, as an inactive one is.
-        $slugs = array_filter($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
+        // "All" means what the person it acts for can open. A repository that the card names gets a run that says why it was skipped.
+        $isEach = $automation->repository_mode === RepositoryMode::All && $repository === null;
+        $slugs = array_filter($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => ! $isEach || $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
 
         foreach ($slugs as $slug) {
             try {

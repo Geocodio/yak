@@ -13,9 +13,11 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Changes who may see a thread. Only the root thread's owner may share (or
@@ -43,6 +45,7 @@ class ThreadSharing
                 ? array_values(User::query()->whereKey($userIds)->whereKeyNot($actor->id)->pluck('id')->all())
                 : [];
 
+            $this->assertCanOpenRepositories($root, $wanted);
             app(ConnectionSensitivity::class)->assertMayShare($root, $mode === ThreadShareMode::Everyone ? null : [$actor->id, ...$wanted]);
 
             $root->owner_user_id = $actor->id;
@@ -77,6 +80,7 @@ class ThreadSharing
                 throw new AuthorizationException('Only the owner can share a thread.');
             }
 
+            $this->assertCanOpenRepositories($root, [$person->id]);
             app(ConnectionSensitivity::class)->assertMayShare($root, [$person->id]);
 
             if (! app(ThreadAccess::class)->canSee($person, $root)) {
@@ -88,6 +92,24 @@ class ThreadSharing
 
         $this->syncSandboxKeys($root);
         $this->settleAccessRequests($root, $actor);
+    }
+
+    /**
+     * Sharing does not open a repository. A share that shows the person nothing would look like it worked.
+     *
+     * @param  list<int>  $userIds
+     *
+     * @throws ValidationException
+     */
+    private function assertCanOpenRepositories(Thread $root, array $userIds): void
+    {
+        $able = User::query()->whereKey($userIds);
+        app(RepositoryPeople::class)->scopePeopleOfThread($able, $root);
+        $names = User::query()->whereKey(array_diff($userIds, $able->pluck('id')->all()))->orderBy('name')->pluck('name');
+
+        if ($names->isNotEmpty()) {
+            throw ValidationException::withMessages(['user_ids' => $names->join(', ', ' and ') . ' cannot open the repository of this thread on GitHub, so you cannot share it with them.']);
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadRequesters;
 
 /**
@@ -30,12 +31,22 @@ class PushHold
             return false;
         }
 
-        $asked = $this->requesters->everyoneWhoAskedIn($thread);
+        $asked = $this->requesters->everyoneWhoAskedIn($thread, countsAlerts: false);
 
         // Work that nobody asked for has no person whose access could be too low.
         return array_any($repositories, fn (Repository $repository): bool => $asked->contains(
             fn (array $requester): bool => ! $this->mayWrite($requester['user'], $repository),
         ));
+    }
+
+    /**
+     * Whether a request of this person ends the right of Claude to push, which the tokens in the sandbox do not know yet.
+     * `$author` is null for somebody whom Yak cannot match to a person.
+     */
+    public function startsWith(Thread $thread, ?User $author): bool
+    {
+        return array_any($this->gatedRepositories($thread), fn (Repository $repository): bool => ! $this->mayWrite($author, $repository))
+            && (! $this->applies($thread) || ! app(ThreadGitHubCredentials::class)->isCurrent($thread));
     }
 
     private function mayWrite(?User $user, Repository $repository): bool

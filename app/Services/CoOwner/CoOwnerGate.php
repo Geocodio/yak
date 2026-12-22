@@ -60,6 +60,8 @@ class CoOwnerGate
 
         // A repository that joined a thread is judged on its own branch, so the task's mode and source never exempt it.
         $isExempt = ($isTaskExemptionApplied ?? $branch === null) && $this->isExempt($judged);
+        $people = $isExempt && ! $this->isSetupOrReview($judged) ? $this->peopleBehind($judged) : [];
+        $isExempt = $isExempt && $people === [];
 
         try {
             if ($repository->settings()->coOwnerGateMode() !== 'enforce') {
@@ -80,7 +82,7 @@ class CoOwnerGate
                 return $this->createRequest($task, $repository, $outcome, $threadRepositoryId);
             }
 
-            if ($this->requestersHaveWriteAccess($judged, $repository)) {
+            if ($people !== [] ? $this->allHaveWriteAccess($people, $repository) : $this->requestersHaveWriteAccess($judged, $repository)) {
                 return $this->passed($task);
             }
 
@@ -152,11 +154,37 @@ class CoOwnerGate
     }
 
     /**
+     * The people who asked in a thread that Yak started by itself: from then on the change is theirs too. Null stands for
+     * somebody whom Yak cannot match to a person.
+     *
+     * @return list<User|null>
+     */
+    private function peopleBehind(YakTask $task): array
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return $thread === null ? [] : array_values(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->map(fn (array $requester): ?User => $requester['user'])->all());
+    }
+
+    /**
+     * @param  list<User|null>  $people
+     */
+    private function allHaveWriteAccess(array $people, Repository $repository): bool
+    {
+        return array_all($people, fn (?User $person): bool => $person !== null && $this->writeAccess->hasWriteAccess($repository, $person));
+    }
+
+    private function isSetupOrReview(YakTask $task): bool
+    {
+        return in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true);
+    }
+
+    /**
      * Research is not exempt: it reaches the gate only once its thread has commits to publish.
      */
     public function isExempt(YakTask $task): bool
     {
-        return in_array($task->mode, [TaskMode::Setup, TaskMode::Review], true)
+        return $this->isSetupOrReview($task)
             || in_array($task->source, self::EXEMPT_SOURCES, true);
     }
 

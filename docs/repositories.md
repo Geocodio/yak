@@ -19,6 +19,7 @@ Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, 
 - **Changes on GitHub arrive within ten minutes.** Yak reads who can open each repository every ten minutes. **Check again** on the card that says you have no repositories asks at once.
 - **When GitHub does not answer**, the last answer stays valid for 24 hours, and the repository list says how old it is. After that Yak shows nothing until GitHub answers again.
 - **A repository that was removed from Yak** leaves its threads to their owners.
+- **A repository that is gone from GitHub**, or that the GitHub App can no longer reach, closes for everyone after 24 hours. Somebody with access to the server removes it with `yak:remove-repository <slug>`, which switches it off when it has tasks.
 - **Automations** work with the access of the person who made them. "All repositories" means every repository that person can open.
 - **Slack, Linear, email and pull request comments**: Yak checks the person who asks. Everyone in a Slack channel can read what Yak answers there, so ask about a private repository in a private channel or in Yak.
 

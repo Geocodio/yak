@@ -338,7 +338,7 @@ GitHub tells Yak about every comment, review, push and check result, and Yak loo
 
 ## Sharing and private threads
 
-A thread started on Yak is visible to the team by default: to everyone who can open its repositories on GitHub. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent.
+A thread started on Yak is visible to the team by default: to everyone who can open its repositories on GitHub. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent. The list of people holds only who can open the thread's repositories on GitHub.
 
 | Share mode | Who can read | Who can send messages |
 | --- | --- | --- |

@@ -11,6 +11,7 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\CoOwner\PushHold;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\Holds\HoldAnswerers;
 
@@ -47,6 +48,14 @@ class SteeringDelivery
             $boundUuid = StepHold::isBoundTo($uuid) && HoldAnswerers::keepsAnswer($locked, $uuid, $message->author_user_id) ? $uuid : null;
 
             if (StepHold::gateClosedFor($locked->id, $boundUuid) && ! HoldAnswerers::narrowsPermission($locked, $message->intent, $message->author_user_id)) {
+                return false;
+            }
+
+            // The tokens in the sandbox still push for the people who asked so far. This message waits for the next turn, which
+            // takes them back first.
+            $isYaksOwn = $message->author_user_id === null && in_array($message->source, [...PendingSteeringMessage::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE], true);
+
+            if ($boundUuid === null && ! $isYaksOwn && app(PushHold::class)->startsWith($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id))) {
                 return false;
             }
 
