@@ -14,7 +14,6 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
@@ -55,6 +54,9 @@ class RepositoryPeople
     /** @var list<string>|null */
     private ?array $known = null;
 
+    /** @var array<int, list<string>> the repositories of the thread families that a list read at once, by root id */
+    private array $families = [];
+
     private ?CarbonImmutable $rememberedSince = null;
 
     public function __construct(private readonly AppService $github) {}
@@ -64,6 +66,7 @@ class RepositoryPeople
     {
         $this->visible = [];
         $this->known = null;
+        $this->families = [];
         $this->rememberedSince = null;
     }
 
@@ -321,6 +324,9 @@ class RepositoryPeople
             return;
         }
 
+        // Without this, an internal repository with a new address reads as a private one and loses its members.
+        app(RepositoryVisibility::class)->ensureKnown($repository);
+        $before = $repository->people()->pluck('permission', 'github_id')->map(fn (RepositoryPermission $permission): string => $permission->value)->all();
         $people = $this->github->repositoryCollaborators($installationId, $repository->github_full_name);
 
         // Someone always administers a repository, so an empty list is a wrong answer and must not close it for everyone.
@@ -328,15 +334,23 @@ class RepositoryPeople
             throw new RuntimeException("GitHub named nobody who can open {$repository->github_full_name}.");
         }
 
-        if ($repository->github_visibility === GitHubVisibility::Internal) {
-            $people += $this->rememberedMembers($repository, fn (): array => $this->membersOfInternal($installationId, $repository, User::query()->whereNotNull('github_id')->get()));
+        $isInternal = $repository->github_visibility === GitHubVisibility::Internal;
+        $isMembersReadDue = $isInternal && ! Cache::has(self::membersKey($repository));
+
+        // Between two reads of the members everybody known stays. They may read: GitHub lists whoever may do more as a
+        // collaborator, so what somebody could do as a collaborator never outlives the list.
+        if ($isInternal) {
+            $members = $isMembersReadDue ? $this->membersOfInternal($installationId, $repository, User::query()->whereNotNull('github_id')->get()) : $before;
+            $people += array_fill_keys(array_keys($members), RepositoryPermission::Read);
         }
 
-        $before = $repository->people()->pluck('permission', 'github_id')->map(fn (RepositoryPermission $permission): string => $permission->value)->all();
         $after = array_map(fn (RepositoryPermission $permission): string => $permission->value, $people);
 
-        DB::transaction(function () use ($repository, $after): void {
-            $repository->people()->whereNotIn('github_id', array_keys($after))->delete();
+        DB::transaction(function () use ($repository, $before, $after): void {
+            // Only people who were there before the read, so somebody who connected GitHub in the meantime stays.
+            foreach (array_chunk(array_keys(array_diff_key($before, $after)), 500) as $githubIds) {
+                $repository->people()->whereIn('github_id', $githubIds)->delete();
+            }
 
             foreach (array_chunk($after, 500, true) as $chunk) {
                 RepositoryPerson::query()->upsert(array_map(fn (int $githubId, string $permission): array => ['repository_id' => $repository->id, 'github_id' => $githubId, 'permission' => $permission], array_keys($chunk), array_values($chunk)), ['repository_id', 'github_id'], ['permission']);
@@ -345,6 +359,13 @@ class RepositoryPeople
             Repository::query()->withoutVisibilityScope()->whereKey($repository->id)->toBase()->update(['people_read_at' => now()]);
         });
 
+        // Marked after a complete read only, so a failed one is tried again. Another visibility than internal keeps no members.
+        if ($isMembersReadDue) {
+            Cache::put(self::membersKey($repository), true, now()->addMinutes(self::INTERNAL_MINUTES));
+        } elseif (! $isInternal) {
+            Cache::forget(self::membersKey($repository));
+        }
+
         $repository->people_read_at = now();
         $repository->syncOriginalAttribute('people_read_at');
         $this->forget();
@@ -352,8 +373,8 @@ class RepositoryPeople
     }
 
     /**
-     * Reads what somebody who just connected GitHub can open, where the stored lists cannot tell: internal repositories,
-     * whose members nobody lists.
+     * Reads what somebody who just connected GitHub, or asks Yak to look again, can open, where the stored lists cannot
+     * tell: internal repositories, whose members nobody lists.
      */
     public function readFor(User $user): void
     {
@@ -366,8 +387,6 @@ class RepositoryPeople
         foreach (Repository::selectable()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Internal)->get() as $repository) {
             foreach (array_keys($this->membersOfInternal($installationId, $repository, [$user])) as $githubId) {
                 RepositoryPerson::query()->firstOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => RepositoryPermission::Read]);
-                // The next read builds the list again, and must know this person too.
-                Cache::forget(self::membersKey($repository));
             }
         }
     }
@@ -390,22 +409,7 @@ class RepositoryPeople
         return $repository->people_read_at !== null && $repository->people_read_at->greaterThanOrEqualTo(now()->subHours(self::VALID_HOURS));
     }
 
-    /**
-     * The members of an internal repository, asked about again once an hour. They may read it: GitHub lists whoever may do
-     * more as a collaborator, so what somebody could do as a collaborator never outlives the list. Only a complete answer
-     * is kept, so a failed read fails the whole read.
-     *
-     * @param  Closure(): array<int, RepositoryPermission>  $read
-     * @return array<int, RepositoryPermission>
-     */
-    private function rememberedMembers(Repository $repository, Closure $read): array
-    {
-        /** @var list<int> $memberIds */
-        $memberIds = Cache::remember(self::membersKey($repository), now()->addMinutes(self::INTERNAL_MINUTES), fn (): array => array_keys($read()));
-
-        return array_fill_keys($memberIds, RepositoryPermission::Read);
-    }
-
+    /** Set while the members of an internal repository were read less than an hour ago. */
     private static function membersKey(Repository $repository): string
     {
         return "repository-people:internal:{$repository->id}";
@@ -488,13 +492,50 @@ class RepositoryPeople
         return $this->known ??= array_values(Repository::query()->withoutVisibilityScope()->pluck('slug')->map(strval(...))->all());
     }
 
+    /**
+     * Reads the repositories of these threads in one query, for a list that asks {@see canSeeThread()} about each of them.
+     *
+     * @param  iterable<Thread|null>  $threads
+     */
+    public function readFamilies(iterable $threads): void
+    {
+        $this->forgetWhenOld();
+        $this->families = $this->slugsOfFamilies(array_values(collect($threads)->filter()->map(self::rootId(...))->unique()->all())) + $this->families;
+    }
+
     /** @return list<string> */
     private function familySlugs(Thread $thread): array
     {
-        $rootId = $thread->root_thread_id ?? $thread->id;
-        $family = DB::table('threads')->where('id', $rootId)->orWhere('root_thread_id', $rootId);
-        $extras = DB::table('thread_repositories')->whereIn('thread_id', (clone $family)->select('id'))->select('repo');
+        $rootId = self::rootId($thread);
+        $slugs = $this->families[$rootId] ?? $this->slugsOfFamilies([$rootId])[$rootId] ?? [];
 
-        return array_values(array_unique([(string) $thread->repo, ...$family->select('repo')->union($extras)->pluck('repo')->map(strval(...))->all()]));
+        return array_values(array_unique([(string) $thread->repo, ...$slugs]));
+    }
+
+    private static function rootId(Thread $thread): int
+    {
+        return $thread->root_thread_id ?? $thread->id;
+    }
+
+    /**
+     * @param  list<int>  $rootIds
+     * @return array<int, list<string>>
+     */
+    private function slugsOfFamilies(array $rootIds): array
+    {
+        if ($rootIds === []) {
+            return [];
+        }
+
+        $family = DB::table('threads')->where(fn (QueryBuilder $members) => $members->whereIn('threads.id', $rootIds)->orWhereIn('threads.root_thread_id', $rootIds));
+        $root = 'coalesce(threads.root_thread_id, threads.id) as root_id';
+        $extras = (clone $family)->join('thread_repositories', 'thread_repositories.thread_id', '=', 'threads.id')->selectRaw("{$root}, thread_repositories.repo as slug");
+        $slugs = [];
+
+        foreach ($family->selectRaw("{$root}, threads.repo as slug")->union($extras)->get() as $row) {
+            $slugs[(int) $row->root_id][] = (string) $row->slug;
+        }
+
+        return $slugs;
     }
 }

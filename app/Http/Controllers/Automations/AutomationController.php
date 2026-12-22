@@ -21,6 +21,7 @@ use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -141,8 +142,11 @@ class AutomationController extends Controller
         abort_unless($this->access->visibleTo(Automation::query()->whereKey($automation->id), $this->user($request))->exists(), 404);
         abort_unless($this->access->mayReadDetails($automation, $this->user($request)), 403);
 
+        $runs = $this->access->openRuns($automation, $this->user($request))->with('thread')->latest('id')->limit(100)->get();
+        app(RepositoryPeople::class)->readFamilies($runs->pluck('thread'));
+
         return response()->json([
-            'runs' => $this->access->openRuns($automation, $this->user($request))->with('thread')->latest('id')->limit(100)->get()->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
+            'runs' => $runs->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
         ]);
     }
 

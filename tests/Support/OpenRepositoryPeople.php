@@ -60,6 +60,8 @@ class OpenRepositoryPeople extends RepositoryPeople
 
     public function scopeThreadFamilies(Builder|\Illuminate\Database\Query\Builder $query, string $threads, User $user): void {}
 
+    public function readFamilies(iterable $threads): void {}
+
     public function canSeeThread(User $user, Thread $thread): bool
     {
         return true;

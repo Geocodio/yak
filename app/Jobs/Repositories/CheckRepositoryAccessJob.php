@@ -4,6 +4,7 @@ namespace App\Jobs\Repositories;
 
 use App\Jobs\Concerns\ReportsToActionRun;
 use App\Models\Repository;
+use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -36,8 +37,17 @@ class CheckRepositoryAccessJob implements ShouldQueue
             return;
         }
 
+        // The members of an internal repository are read once an hour, so the person who asks is looked up by name.
+        try {
+            if ($run->subject instanceof User) {
+                $people->readFor($run->subject);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
         $readCount = 0;
-        $repositories = Repository::selectable()->orderBy('id')->get();
+        $repositories = Repository::selectable()->withoutVisibilityScope()->orderBy('id')->get();
 
         foreach ($repositories as $repository) {
             try {

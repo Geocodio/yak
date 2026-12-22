@@ -14,6 +14,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
 
@@ -56,6 +57,7 @@ final class BoardRunsData
         $changed = $runs->filter(fn (AutomationRun $run): bool => $run->memory_version_saved_id !== null && $run->memory_version_saved_id !== $run->memory_version_seen_id)->take(self::MEMORY_DIFFS);
         $versions = AutomationMemoryVersion::query()->whereIn('id', $changed->flatMap(fn (AutomationRun $run): array => array_filter([$run->memory_version_seen_id, $run->memory_version_saved_id]))->all())->get()->keyBy('id');
         $threadAccess = app(ThreadAccess::class);
+        app(RepositoryPeople::class)->readFamilies([...$runs->pluck('thread'), ...$threads->flatten()]);
         $withOutput = $runs->whereNotNull('script_exit_code')->take(self::SCRIPT_OUTPUTS)->pluck('id')->all();
 
         return array_values($runs->map(fn (AutomationRun $run): array => [
