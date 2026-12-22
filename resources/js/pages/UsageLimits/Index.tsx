@@ -51,7 +51,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                 </div>
             )} />
 
-            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Usage">
+            <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={0} role="region" aria-label="Usage">
                 <div className="mx-auto flex max-w-[1120px] flex-col gap-9 px-4 pb-14 pt-6 sm:px-8">
                     {accounts.length === 0 ? (
                         <div className="rounded-card border border-hair bg-panel p-4 shadow-card" data-testid="no-accounts">
