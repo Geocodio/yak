@@ -78,14 +78,17 @@ it('stops the restart policy of a retiring worker before it sends SIGTERM, witho
         ->and(json_encode($all[$indexOf($all, 'Collect the worker containers to retire')]))->toContain('yak_worker_container_name');
 });
 
-it('picks the worker address no retiring worker holds and fails when both are taken', function () use ($tasks, $indexOf) {
+it('waits for a free worker address before any worker is told to stop', function () use ($tasks, $indexOf) {
     $all = $tasks();
-    $choose = $all[$indexOf($all, 'Choose the address of this release\'s worker container')];
-    $fail = $all[$indexOf($all, 'Fail when both worker addresses are held by retiring worker containers')];
+    $wait = $indexOf($all, 'Wait for a free worker address');
+    $choose = $indexOf($all, 'Choose the address of this release\'s worker container');
 
-    expect(json_encode($choose))->toContain('difference')->toContain('yak_worker_addresses')
-        ->toContain('yak_current_worker_info')
-        ->and($fail['when'])->toContain('yak_worker_address | length == 0');
+    expect($all[$wait]['until'])->toContain('yak_worker_addresses | difference(yak_held_addresses)')
+        ->and($all[$wait])->not->toHaveKeys(['failed_when', 'ignore_errors'])
+        ->and($wait)->toBeLessThan($choose)
+        ->and($choose)->toBeLessThan($indexOf($all, 'Migrate the database from the new image'))
+        ->and($choose)->toBeLessThan($indexOf($all, 'Stop restarting the retiring worker containers'))
+        ->and(json_encode($all[$choose]))->toContain('yak_current_worker_info')->toContain('difference');
 });
 
 it('starts the worker container before the web container, except when moving off the all-in-one container', function () use ($tasks, $indexOf) {

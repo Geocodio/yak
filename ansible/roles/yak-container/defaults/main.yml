@@ -50,3 +50,7 @@ yak_container_healthcheck:
   timeout: 10s
   retries: 3
   start_period: 30s
+
+# How often a deploy looks for a free worker address, every 10 seconds. A retiring worker may finish a job of up to an
+# hour; 55 minutes stays below the time limit of a deploy job of about an hour.
+yak_worker_address_wait_retries: 330
