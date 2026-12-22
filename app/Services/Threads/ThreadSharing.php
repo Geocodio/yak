@@ -53,7 +53,10 @@ class ThreadSharing
             $root->visibility = $mode === ThreadShareMode::Everyone ? ThreadVisibility::Team : ThreadVisibility::Private;
             $root->save();
 
-            ThreadShare::query()->where('thread_id', $root->id)->whereNotIn('user_id', $wanted)->get()->each->delete();
+            // The list a person saves leaves out who cannot open the repository now. Their share stays, for when they can again.
+            $shares = ThreadShare::query()->where('thread_id', $root->id)->whereNotIn('user_id', $wanted)->get();
+            $unlisted = $mode === ThreadShareMode::People ? $this->withoutAccess($root, $shares->map(fn (ThreadShare $share): int => $share->user_id)->all()) : [];
+            $shares->whereNotIn('user_id', $unlisted)->each->delete();
 
             foreach ($wanted as $userId) {
                 ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $userId]);
@@ -103,13 +106,23 @@ class ThreadSharing
      */
     private function assertCanOpenRepositories(Thread $root, array $userIds): void
     {
-        $able = User::query()->whereKey($userIds);
-        app(RepositoryPeople::class)->scopePeopleOfThread($able, $root);
-        $names = User::query()->whereKey(array_diff($userIds, $able->pluck('id')->all()))->orderBy('name')->pluck('name');
+        $names = User::query()->whereKey($this->withoutAccess($root, $userIds))->orderBy('name')->pluck('name');
 
         if ($names->isNotEmpty()) {
             throw ValidationException::withMessages(['user_ids' => $names->join(', ', ' and ') . ' cannot open the repository of this thread on GitHub, so you cannot share it with them.']);
         }
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     * @return list<int> who of them cannot open the repositories of the thread
+     */
+    private function withoutAccess(Thread $root, array $userIds): array
+    {
+        $able = User::query()->whereKey($userIds);
+        app(RepositoryPeople::class)->scopePeopleOfThread($able, $root);
+
+        return array_values(array_diff($userIds, $able->pluck('id')->all()));
     }
 
     /**

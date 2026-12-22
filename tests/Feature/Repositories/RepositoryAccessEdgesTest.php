@@ -19,6 +19,7 @@ use App\Models\RepositoryPerson;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -371,4 +372,18 @@ test('moving a thread answers a hidden repository like an unknown one', function
     foreach (['acme/secret', 'acme/nothing'] as $repo) {
         $this->actingAs($this->priya)->post(route('threads.move', $thread), ['repo' => $repo])->assertSessionHas('error', 'Repository not found or inactive.');
     }
+});
+
+test('saving the people of a thread keeps the share of somebody who cannot open the repository now', function () {
+    $sam = User::factory()->withGitHub(103, 'sam')->create();
+    letOpen($this->secret, RepositoryPermission::Read, $sam);
+    $thread = threadIn('acme/secret', ['owner_user_id' => $this->jane->id, 'visibility' => 'private']);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->priya->id]);
+    $sharedWith = fn (): array => ThreadShare::query()->where('thread_id', $thread->id)->pluck('user_id')->all();
+
+    app(ThreadSharing::class)->apply($thread, $this->jane, ThreadShareMode::People, [$sam->id]);
+    expect($sharedWith())->toEqualCanonicalizing([$this->priya->id, $sam->id]);
+
+    app(ThreadSharing::class)->apply($thread, $this->jane, ThreadShareMode::OnlyMe);
+    expect($sharedWith())->toBe([]);
 });
