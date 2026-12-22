@@ -98,6 +98,16 @@ it('waits for a free worker address, and fails without one, before it changes an
         ->and($failIndex)->toBeLessThan($indexOf($all, 'Migrate the database from the new image'));
 });
 
+it('stops the workers a cut-off deploy left beside the current ones before it waits for an address', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $stop = $indexOf($all, 'Ask every other worker container to stop after its current job');
+
+    expect(json_encode($all[$indexOf($all, 'Choose the worker container that keeps working during this deploy')]))->toContain('unless-stopped')->toContain('last')
+        ->and($all[$stop]['loop'])->toContain("reject('equalto', yak_kept_worker)")->toContain('docker update --restart=no')->toContain('docker kill --signal=TERM')
+        ->and($all[$stop]['when'])->toBe(['yak_kept_worker | length > 0', 'yak_worker_container_name not in yak_workers_before_deploy.stdout_lines'])
+        ->and($stop)->toBeLessThan($indexOf($all, 'Wait for a free worker address'));
+});
+
 it('checks that the new queue workers run, and takes their container out of service when they do not', function () use ($workerTasks) {
     $check = $workerTasks()[1];
     $workersRun = collect($check['block'])->firstWhere('name', 'Wait until the queue workers of this release run');

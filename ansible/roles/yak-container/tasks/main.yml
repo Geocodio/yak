@@ -113,6 +113,42 @@
     ipam_config:
       - subnet: "{{ yak_app_network_subnet }}"
 
+# A deploy that was cut off between the start of its workers and the stop of the earlier ones leaves both running, so no
+# address would ever come free. A worker container that no deploy has stopped yet still restarts by itself.
+- name: List the running worker containers, newest first
+  ansible.builtin.command:
+    cmd: docker ps --filter name=^yak-workers- --format {% raw %}'{{.Names}}'{% endraw %}
+  register: yak_workers_before_deploy
+  changed_when: false
+  check_mode: false
+
+- name: Read whether they still restart by themselves
+  ansible.builtin.command:
+    cmd: docker inspect --format {% raw %}'{{.HostConfig.RestartPolicy.Name}}'{% endraw %} {{ item }}
+  loop: "{{ yak_workers_before_deploy.stdout_lines }}"
+  register: yak_worker_restart_policies
+  changed_when: false
+  # One that was finishing its last job may be gone by now.
+  failed_when: false
+  check_mode: false
+
+# The oldest one is known to work; the check of a newer one may never have finished.
+- name: Choose the worker container that keeps working during this deploy
+  ansible.builtin.set_fact:
+    yak_kept_worker: "{{ yak_worker_restart_policies.results | selectattr('stdout', 'equalto', 'unless-stopped') | map(attribute='item') | list | last | default('') }}"
+
+# A container that already stops gets the signal again, which changes nothing for it.
+- name: Ask every other worker container to stop after its current job
+  ansible.builtin.command:
+    cmd: "{{ item[1] }} {{ item[0] }}"
+  loop: "{{ yak_workers_before_deploy.stdout_lines | reject('equalto', yak_kept_worker) | product(['docker update --restart=no', 'docker kill --signal=TERM']) | list }}"
+  # A deploy of a release that already runs needs no address, and stops the others once its workers are checked.
+  when:
+    - yak_kept_worker | length > 0
+    - yak_worker_container_name not in yak_workers_before_deploy.stdout_lines
+  changed_when: true
+  failed_when: false
+
 # There are two worker addresses, and a stopped worker keeps its address until its last job ends. The wait comes before
 # anything changes, so the workers of the running release keep taking jobs meanwhile, also when no address comes free.
 - name: Wait for a free worker address
@@ -162,7 +198,7 @@
 
 - name: Fail when no worker address came free
   ansible.builtin.fail:
-    msg: "Both worker addresses {{ yak_worker_addresses | join(', ') }} are held by {{ yak_retiring_workers | join(' and ') }}. Nothing was stopped, so the current workers keep working. Deploy again once one of the two has exited."
+    msg: "Both worker addresses {{ yak_worker_addresses | join(', ') }} are held by {{ yak_retiring_workers | join(' and ') }}. The current workers keep working. Deploy again once one of the two has exited."
   when: yak_worker_address | length == 0
 
 # Only the move to split containers and a full run (yak_drain_before_deploy) drain: a normal
