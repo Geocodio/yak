@@ -181,6 +181,17 @@ test.describe('a message that is refused while the person is on another page', (
         await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
     });
 
+    test('stays with its page when only the session had ended', async ({ yak, page }) => {
+        const release = await leaveWhileSending(yak, page, { status: 401, json: { message: 'Unauthenticated.' } });
+        const answered = page.waitForResponse((response) => response.url().endsWith(messages));
+        release();
+        await answered;
+        await keptIn(page);
+        await page.goBack();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Your session expired.');
+        expect(yak.sentTo('POST', messages)).toHaveLength(1);
+    });
+
     test('shows once when the person comes back to the thread', async ({ yak, page }) => {
         const release = await leaveWhileSending(yak, page, refusal);
         release();
