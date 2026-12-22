@@ -48,7 +48,7 @@ class ThreadBlockClearer
     public function clearUsageLimit(ClaudeAccount $account): int
     {
         $cleared = $this->clearThreads($account, [ThreadBlockReason::UsageLimit], 'resumed after the usage limit reset');
-        $account->forceFill(['usage_limit_resets_at' => null])->save();
+        $account->forceFill(['usage_limit_resets_at' => null, 'usage_limit_model' => null])->save();
 
         return $cleared;
     }

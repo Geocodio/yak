@@ -69,7 +69,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +101,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",

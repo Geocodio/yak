@@ -12,7 +12,8 @@ export type UsageMeter = {
 export type UsageWeek = {
     startsAt: string;
     endsAt: string;
-    peak: number;
+    /** Percent of the weekly limit used, over 100 when an early reset gave more. */
+    used: number;
     isCurrent: boolean;
     limitReached: boolean;
     waitMinutes: number;
