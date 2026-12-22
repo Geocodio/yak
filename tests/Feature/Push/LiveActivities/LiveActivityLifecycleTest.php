@@ -40,6 +40,7 @@ use App\Services\Stacks\ChildSpawner;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadSandbox;
 use Carbon\CarbonImmutable;
@@ -367,6 +368,23 @@ it('ends and deletes the channel when the thread closes', function () {
         ->and(array_map(fn ($pair) => $pair[0]->method(), $requests))->toBe(['POST', 'DELETE'])
         ->and($this->thread->fresh()->live_activity_channel)->toBeNull()
         ->and(DeviceLiveActivity::query()->count())->toBe(0);
+});
+
+it('ends the activity and deletes the channel of a thread deleted during its turn, also when the jobs run after its row is gone', function () {
+    $this->thread->update(['live_activity_channel' => 'dGVzdC1jaGFubmVs', 'sandbox_state' => ThreadSandboxState::Destroyed]);
+    $this->run->update(['turn_state' => TurnState::Running]);
+    Queue::fake();
+
+    app(ThreadDeleter::class)->delete($this->thread->fresh());
+
+    expect(Thread::query()->withoutGlobalScopes()->whereKey($this->thread->id)->exists())->toBeFalse();
+    $end = Queue::pushed(BroadcastLiveActivityJob::class, fn ($job) => count($job->chained) === 1)->sole();
+    app()->call([$end, 'handle']);
+    app()->call([unserialize($end->chained[0]), 'handle']);
+
+    expect(channelBroadcasts())->toHaveCount(1)
+        ->and(channelBroadcasts()[0]['aps']['event'])->toBe('end')
+        ->and(apnsRequests('/1/apps/'))->toHaveCount(1);
 });
 
 it('chains the channel delete behind the end so a retried end still has its channel', function () {

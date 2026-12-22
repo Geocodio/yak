@@ -14,7 +14,10 @@ import { useOpenPreviewPage } from '@/threads/panels/preview/OpenPreviewPageCont
 import { PreviewPageCards } from '@/threads/panels/preview/PreviewPageCards';
 import { previewPaths } from '@/threads/panels/preview/previewLinks';
 
-type MessageProps = { item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null; showsModel?: boolean };
+/** Who wrote the words when it is not Yak itself, such as a subagent; `note` follows the name. */
+export type MessageAuthor = { name: string; avatar?: ReactNode; note?: string };
+
+type MessageProps = { author?: MessageAuthor; item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null; showsModel?: boolean };
 
 const WORDS_PER_MINUTE = 220;
 
@@ -62,7 +65,7 @@ export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?
 }
 
 /** The message itself: who, when, and the words. `html` replaces the words while a reply shows only its conclusion. */
-function Message({ item, modelLabels = {}, requester = null, showsModel = true, html: shownHtml, box, headerEnd, children }: MessageProps & { html?: string; box: RefObject<HTMLDivElement | null>; headerEnd?: ReactNode; children?: ReactNode }) {
+function Message({ author, item, modelLabels = {}, requester = null, showsModel = true, html: shownHtml, box, headerEnd, children }: MessageProps & { html?: string; box: RefObject<HTMLDivElement | null>; headerEnd?: ReactNode; children?: ReactNode }) {
     // A row that mounts as streaming slides in once; the final item keeps its key, so the row stays mounted.
     const [entersStreaming] = useState(() => item.streaming === true);
     const lastStreamedHtml = useRef<string | null>(null);
@@ -87,11 +90,12 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
 
     return (
         <div ref={box} id={`message-${item.key}`} className={cn('flex gap-3 rounded-[10px]', entersStreaming && 'row-enter')} data-testid="thread-claude-message" aria-busy={item.streaming === true ? true : undefined}>
-            <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />
+            {author?.avatar ?? <img src="/mascot-avatar.png" alt="" className="mt-0.5 h-6 w-6 shrink-0 rounded-pill" />}
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-body">
                     <a href={`#message-${item.key}`} className="flex items-center gap-2 hover:underline" data-testid="thread-message-link">
-                        Yak
+                        {author?.name ?? 'Yak'}
+                        {author?.note !== undefined && <span className="font-normal text-faint">{author.note}</span>}
                         {item.at && <Timestamp at={item.at} className="cursor-pointer font-normal text-faint" />}
                     </a>
                     {requester && <PersonChip person={requester} label="for" />}

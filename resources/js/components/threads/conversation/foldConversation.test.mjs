@@ -32,7 +32,7 @@ test('steps of one turn become one item with count and duration', () => {
     assert.equal(folded[1].item.stepCount, 7);
     assert.equal(folded[1].item.durationSeconds, 300);
     assert.equal(folded[1].item.sequence, 1);
-    assert.equal(folded[1].item.text, 'Edited 2 files, ran 2 commands, read 1 file, asked 1 helper');
+    assert.equal(folded[1].item.text, 'Edited 2 files, ran 2 commands, read 1 file, asked 1 subagent');
 });
 
 test('steps on both sides of a person, a comment or a long reply are separate lines, each with its own time', () => {
@@ -127,7 +127,7 @@ test('a running turn is live only until a person or a long reply follows its ste
     assert.equal(isLive([tools('a', 1, [step(1)]), text('t', 2, long)]), false);
 });
 
-test('a helper that still runs keeps its card', () => {
+test('a subagent that still runs keeps its card', () => {
     const entries = [tools('a', 1, [step(1)]), event('agent', 'agent:x', 2, { toolUseId: 'x' }), tools('b', 3, [step(2)]), text('t', 4)];
 
     assert.deepEqual(shape(fold(entries, { keepShown: new Set(['agent:x']) })), ['steps(a)', 'agent:x', 'steps(b)', 't']);

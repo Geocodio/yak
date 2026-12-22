@@ -1,5 +1,6 @@
 import { launchChromium } from './playwright.ts';
 import { runAction } from './actions.ts';
+import { bringOnScreen, holdFocus } from './focus.ts';
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Action, type Script } from './types.ts';
 import { readWalkthroughData } from './walkthroughData.ts';
@@ -84,8 +85,12 @@ export async function dryRunSelectors(script: Script, base: string | undefined, 
           }
         }
         if (shot.focus !== undefined) {
-          const count = await page.locator(shot.focus).count().catch(() => 0);
-          if (count === 0) errors.push(`shots[${shot.id}].focus: selector did not resolve: ${shot.focus}`);
+          try {
+            await bringOnScreen(page, shot.focus);
+            await holdFocus(page, shot.focus);
+          } catch (error) {
+            errors.push(`shots[${shot.id}].focus: ${(error as Error).message}`);
+          }
         }
       }
 

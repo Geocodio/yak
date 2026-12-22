@@ -1,6 +1,6 @@
 # Sub-threads
 
-A sub-thread is a smaller thread that a thread hands a piece of work to. The parent and its sub-threads together are a stack. Use sub-threads to split a large job into parts that run side by side, or to send Claude off to research something without losing the main thread's context.
+A sub-thread is a smaller thread that a thread hands a piece of work to. The parent and its sub-threads together are a stack. Use sub-threads to split a large job into parts that run side by side, or to send Claude off to research something without losing the main thread's context. A sub-thread is not a [subagent](concepts.md#subagent-or-sub-thread), which works inside one thread on the same branch.
 
 ![The Stack panel of a thread with three sub-threads in different states](screenshot-stack-panel.png)
 

@@ -34,6 +34,19 @@ A sandbox is the isolated machine one thread runs in. It is awake while Claude o
 
 Some jobs need more than one pull request. Then the thread you wrote in becomes the main thread: it plans and answers you, and each part gets a sub-thread with its own pull request. The plan is a card in the main thread, with one row per part. A job that needs one pull request stays in one thread. See [Sub-threads](sub-threads.md#one-job-with-several-pull-requests).
 
+## Subagent or sub-thread
+
+Both do part of the work of a thread. The difference is where they work.
+
+| | Subagent | Sub-thread |
+| --- | --- | --- |
+| What it is | An extra pair of hands inside this thread | A thread of its own under this one |
+| Branch and files | The same as the thread, so the same pull request | Usually its own branch, often its own pull request |
+| Who starts it | Yak, which also uses its result | Yak or you, and you can talk to it |
+| Where you see it | The **Subagents** panel of the thread | The thread list, under the main thread |
+
+See [Subagents](threads.md#subagents) and [Sub-threads](sub-threads.md).
+
 ## Workspace
 
 A thread without a repository works in a workspace: an empty folder in its sandbox, with no remote, branch or pull request. It is hidden from every repository list. Files that Yak hands over from it are shared files. When a repository joins the thread, that repository gets its own branch and pull request. See [Threads without a repository](threads.md#threads-without-a-repository).
@@ -58,6 +71,7 @@ Yak opens pull requests for human review. It never merges or deploys on its own.
 | Turn | One stretch of Claude working on a message | [Threads](threads.md#the-composer) |
 | Multi-repo thread | A thread with a primary repository plus extra repositories that Yak changes or only reads | [Multi-repo threads](multi-repo.md) |
 | Plan, board | The parts of a job with several pull requests, and the card that shows them | [Sub-threads](sub-threads.md#the-board) |
+| Subagent | An extra pair of hands Yak starts inside a thread, on the same branch | [Threads](threads.md#subagents) |
 | Sub-thread, stack | A thread Claude or you spawn from a main thread, and the group they form | [Sub-threads](sub-threads.md) |
 | Preview | The branch's app, served from the thread sandbox or as a branch deployment | [Previews](previews.md) |
 | Teleport | Move a thread between Yak and your own computer | [Teleport](teleport.md) |

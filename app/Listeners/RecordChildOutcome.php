@@ -34,6 +34,13 @@ class RecordChildOutcome
     {
         $child = $this->childOf($event->run->thread_id);
 
+        // The parent did not lose this work: a person removed it. Only its card changes.
+        if ($child !== null && $event->isRemoval) {
+            $this->cards->publish($child);
+
+            return;
+        }
+
         if ($child !== null && $this->claimOutcome($event->run)) {
             $this->record($event->run, fn () => $this->recorder->recordFailed($child, $event->run));
             $this->cards->publish($child);

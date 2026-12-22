@@ -62,10 +62,11 @@ public struct ConversationProjection: Equatable, Sendable {
                 if let systemModel, !systemModel.isEmpty { model = systemModel }
             case .result(_, let isError, let text, let html):
                 // The result repeats the final assistant text; it is shown only when the turn had no such text.
+                // One without text, as of a session that failed to start, says nothing.
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                let isRepeat = !trimmed.isEmpty && lastAssistantText.contains(trimmed)
+                let isRepeat = lastAssistantText.contains(trimmed)
                 lastAssistantText = ""
-                if !isRepeat {
+                if !trimmed.isEmpty, !isRepeat {
                     var item = ConversationItem(
                         kind: .result, key: "result:\(sequence)", sequence: sequence, text: text)
                     if let html, !html.isEmpty { item.html = html }

@@ -8,26 +8,17 @@ import { AgentStatusDot } from './AgentStatusDot';
 import { useAgents } from './AgentsContext';
 import { agentTitle, buildTree, flattenTree, rowSubtitle, runningSummary, type AgentListRow } from './agentsState';
 import { StopAllControl } from './StopControls';
-import { AGENT_DEFINITION } from './words';
+import { SubagentOrSubThread, SubagentOrSubThreadLink } from './SubagentOrSubThread';
 
 const INDENT_PX = 22;
 
-function SectionHeader({ title, definition, action }: { title: string; definition: string; action?: React.ReactNode }) {
-    return (
-        <div className="flex items-start justify-between gap-2.5 px-3.5 pb-1.5 pt-3.5">
-            <div className="flex min-w-0 flex-col gap-0.5">
-                <h2 className="text-[13px] font-semibold text-body">{title}</h2>
-                <p className="text-[12px] text-muted">{definition}</p>
-            </div>
-            {action}
-        </div>
-    );
-}
+/** One array for an agent nobody wrote to, so its conversation is not built again on every tick of the clock. */
+const NO_MESSAGES: ThreadAgentMessage[] = [];
 
 const rowClass = 'flex w-full min-w-0 items-start gap-2.5 rounded-card py-2 pr-2 text-left focus-visible:outline-2 focus-visible:outline-accent';
 
 function MainRow({ main }: { main: ThreadAgentsData['main'] }) {
-    const state = { working: 'Working', waiting: `Waiting for ${main.runningAgents === 1 ? '1 helper' : `${main.runningAgents} helpers`}`, idle: 'Idle' }[main.state];
+    const state = { working: 'Working', waiting: `Waiting for ${main.runningAgents === 1 ? '1 subagent' : `${main.runningAgents} subagents`}`, idle: 'Idle' }[main.state];
     const steps = main.state === 'working' && main.stepsThisTurn !== null ? ` · ${main.stepsThisTurn} ${main.stepsThisTurn === 1 ? 'step' : 'steps'} this turn` : '';
 
     return (
@@ -36,7 +27,7 @@ function MainRow({ main }: { main: ThreadAgentsData['main'] }) {
             <img src="/mascot-avatar.png" alt="" className="mt-0.5 size-[18px] shrink-0 rounded-pill" />
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-[14px] font-medium text-body">Yak (this thread)</span>
-                <span className="text-[12px] text-muted">{`Main thread · ${state}${steps}`}</span>
+                <span className="text-[12px] text-muted">{`${state}${steps}`}</span>
             </span>
         </li>
     );
@@ -59,17 +50,17 @@ function AgentTreeRow({ row, isSelected, now, onSelect }: { row: AgentListRow; i
             >
                 <AgentStatusDot status={row.agent.status} className="mt-[7px]" />
                 <Icon size={16} aria-hidden className="mt-0.5 shrink-0 text-muted" />
-                <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className={cn('break-words font-medium text-body', row.depth === 0 ? 'text-[14px]' : 'text-[13px]')}>{agentTitle(row.agent)}</span>
-                    <span className="break-words text-[12px] text-muted">{rowSubtitle(row.agent, row.parent, now)}</span>
+                    <span className="truncate text-[12px] text-muted">{rowSubtitle(row.agent, now)}</span>
                 </span>
             </button>
         </li>
     );
 }
 
-/** Yak and its helpers on this thread, as a tree, with the log of the selected one beside it. The sub-threads stand on the board. */
-export function AgentsPanel({ modelLabels = {} }: PanelProps) {
+/** Yak and its subagents on this thread, as a tree, with the conversation of the selected one beside it. The sub-threads stand on the board. */
+export function AgentsPanel({ modelLabels = {}, onOpenChanges }: PanelProps) {
     const agents = useAgents();
     const [sentMessages, setSentMessages] = useState<Record<string, ThreadAgentMessage[]>>({});
     const rows = useMemo(() => flattenTree(buildTree(agents?.rows ?? [])), [agents?.rows]);
@@ -86,12 +77,14 @@ export function AgentsPanel({ modelLabels = {} }: PanelProps) {
     return (
         <div className="@container flex min-h-0 flex-1 flex-col" data-testid="agents-panel">
             <div className="flex min-h-0 flex-1 flex-col @2xl:flex-row">
-                <div className={cn('min-h-0 flex-col overflow-y-auto border-hair pb-4 @2xl:flex', !isEmpty && '@2xl:w-[360px] @2xl:flex-none @2xl:border-r', selected === null ? 'flex flex-1' : 'hidden')} data-testid="agents-list">
-                    <SectionHeader
-                        title="Helpers"
-                        definition={AGENT_DEFINITION}
-                        action={agents.canDrive && runningCount > 0 ? <StopAllControl threadId={agents.threadId} runningCount={runningCount} /> : undefined}
-                    />
+                <div className={cn('min-h-0 flex-col overflow-y-auto border-hair pb-4 @2xl:flex @2xl:w-[290px] @2xl:flex-none @2xl:border-r', isEmpty ? 'flex flex-none' : selected === null ? 'flex flex-1' : 'hidden')} data-testid="agents-list">
+                    <div className="flex items-start justify-between gap-2.5 px-3.5 pt-3.5 pb-1.5">
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                            <h2 className="text-[13px] font-semibold text-body">Subagents</h2>
+                            <SubagentOrSubThreadLink />
+                        </div>
+                        {agents.canDrive && runningCount > 0 && <StopAllControl threadId={agents.threadId} runningCount={runningCount} />}
+                    </div>
                     <p className="sr-only" role="status" data-testid="agents-running-summary">
                         {summary ?? 'Nothing is running.'}
                     </p>
@@ -101,16 +94,19 @@ export function AgentsPanel({ modelLabels = {} }: PanelProps) {
                             <AgentTreeRow key={row.agent.id} row={row} isSelected={row.agent.id === agents.selectedId} now={agents.now} onSelect={() => agents.select(row.agent.id)} />
                         ))}
                     </ul>
-                    {isEmpty && (
-                        <p className="px-3.5 pt-3 text-[13px] text-muted" data-testid="agents-empty">
-                            No helpers yet. When Yak starts helpers, they show here.
-                        </p>
-                    )}
                 </div>
-                <div className={cn('min-h-0 min-w-0 flex-1 flex-col', isEmpty ? 'hidden' : selected === null ? 'hidden @2xl:flex' : 'flex')} data-testid="agents-detail-pane">
-                    {selected === null ? (
+                <div className={cn('min-h-0 min-w-0 flex-1 flex-col', selected === null && !isEmpty ? 'hidden @2xl:flex' : 'flex')} data-testid="agents-detail-pane">
+                    {isEmpty ? (
+                        <div className="flex w-full max-w-[600px] flex-col gap-3 overflow-y-auto p-6 @2xl:m-auto" data-testid="agents-empty">
+                            <div>
+                                <h2 className="text-[15px] font-semibold text-body">No subagents yet</h2>
+                                <p className="mt-1 text-[13px] text-muted">When Yak hands part of the work to a subagent, you can follow it here, step by step.</p>
+                            </div>
+                            <SubagentOrSubThread />
+                        </div>
+                    ) : selected === null ? (
                         <p className="m-auto px-6 text-center text-[13px] text-muted" data-testid="agents-detail-empty">
-                            Pick a helper to see what it is doing.
+                            Pick a subagent to see what it is doing.
                         </p>
                     ) : (
                         <AgentDetail
@@ -118,9 +114,10 @@ export function AgentsPanel({ modelLabels = {} }: PanelProps) {
                             agent={selected.agent}
                             parent={selected.parent}
                             modelLabels={modelLabels}
-                            localMessages={sentMessages[selected.agent.id] ?? []}
+                            localMessages={sentMessages[selected.agent.id] ?? NO_MESSAGES}
                             onSent={(message) => setSentMessages((previous) => ({ ...previous, [selected.agent.id]: [...(previous[selected.agent.id] ?? []), message] }))}
                             onBack={() => agents.select(null)}
+                            onOpenChanges={onOpenChanges}
                         />
                     )}
                 </div>

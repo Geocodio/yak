@@ -3,8 +3,9 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
-use App\Models\AutomationRun;
+use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
@@ -49,24 +50,20 @@ class ThreadCloser
             report($exception);
         }
 
+        app(ThreadTurns::class)->endForRemoval($thread);
         $this->sandbox->destroy($thread);
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
 
         $thread->forceFill([
             'status' => ThreadStatus::Closed,
             'closed_at' => now(),
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
+        // Only now: a closed thread sends no notice that its review cannot go on.
+        ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('review_fix_run_id')->distinct()->pluck('review_fix_run_id')
+            ->each(fn (int $runId) => rescue(fn () => FinishFixTurnJob::dispatch($runId)));
         app(PublicTextChecks::class)->closeWaitingFor($thread);
         app(ThreadEventSource::class)->closed($thread, $reason);
-
-        // A run that waits for an answer ends when a person closes its thread instead of answering; a move took the run along.
-        $askingRun = $thread->isRoot() && $thread->automation_run_id !== null
-            ? AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
-            : null;
-
-        if ($askingRun !== null) {
-            app(AutomationOutcomes::class)->closedWithoutAnswer($askingRun);
-        }
 
         try {
             app(LiveActivities::class)->threadClosed($thread);
