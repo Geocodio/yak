@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { LinearAnswer } from '@/types/threads';
 
 const MAX_TRIES = 10;
@@ -10,6 +10,8 @@ const MAX_TRIES = 10;
 export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs = 1500 }: { delayMs?: number; pollMs?: number } = {}): { answer: LinearAnswer<Data> | null; retry: () => void } {
     const [answer, setAnswer] = useState<LinearAnswer<Data> | null>(null);
     const [attempt, setAttempt] = useState(0);
+    /** The URL a person pressed Try again for, until it is asked: that one question skips the wait that follows a failed read. */
+    const retriedUrl = useRef<string | null>(null);
 
     useEffect(() => {
         if (url === null) {
@@ -24,8 +26,8 @@ export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs 
         const controller = new AbortController();
         const ask = () => {
             tries += 1;
-            // Only the first question after Try again skips the wait that follows a failed read.
-            const isRetry = attempt > 0 && tries === 1;
+            const isRetry = retriedUrl.current === url;
+            retriedUrl.current = null;
             fetch(isRetry ? `${url}${url.includes('?') ? '&' : '?'}retry=1` : url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
                 .then((response) => (response.ok ? (response.json() as Promise<LinearAnswer<Data>>) : Promise.reject(new Error(`HTTP ${response.status}`))))
                 .then((next) => {
@@ -56,5 +58,10 @@ export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs 
         };
     }, [url, attempt, delayMs, pollMs]);
 
-    return { answer, retry: () => setAttempt((value) => value + 1) };
+    const retry = () => {
+        retriedUrl.current = url;
+        setAttempt((value) => value + 1);
+    };
+
+    return { answer, retry };
 }
