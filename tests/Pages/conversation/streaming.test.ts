@@ -163,7 +163,8 @@ test('opens a thread caught mid-reply at the newest message, without easing down
                 requestAnimationFrame(check);
             }
         };
-        check();
+        // Started in a frame: a check between the change of the page and its first paint would measure what nobody sees.
+        requestAnimationFrame(check);
     }), scrollerSelector);
     release();
 
