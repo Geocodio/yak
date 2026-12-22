@@ -162,6 +162,26 @@ test.describe('sending', () => {
         await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
     });
 
+    test('never sends a waiting message as somebody else who signed in meanwhile', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting', as(jane));
+        yak.answer('POST', messages, { status: 503 });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Waiting for a connection.');
+
+        // Priya signed in from another tab, so the next visit of this page brings her data.
+        const reloaded = page.waitForEvent('load');
+        as(priya)(yak.serve('home/start').props as Parameters<ReturnType<typeof as>>[0]);
+        as(priya)(yak.serve('thread/composer/waiting').props as Parameters<ReturnType<typeof as>>[0]);
+        await page.getByTestId('app-brand').click();
+        await reloaded;
+        await expect.poll(() => keptIn(page)).toEqual([]);
+
+        const sentBefore = yak.sentTo('POST', messages).length;
+        await page.clock.runFor(30_000);
+        expect(yak.sentTo('POST', messages)).toHaveLength(sentBefore);
+    });
+
     test('keeps the composer open on a thread that waits, and a sent message waits in the queued list', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting');
         const input = page.getByTestId('thread-composer-input');
