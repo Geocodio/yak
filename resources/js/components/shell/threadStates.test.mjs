@@ -18,6 +18,24 @@ test('state groups follow the priority order and leave empty ones out', () => {
     assert.deepEqual(listGroups(data, 'state').filter((group) => group.isLoud).map((group) => group.slug), ['needs-you', 'review-for-you']);
 });
 
+test('threads without an owner sit below what needs the person, quiet and claimable, in both groupings', () => {
+    const data = list({ needsYou: [row('a', 'needs_you')], threads: [row('b', 'ready_to_merge')], needsOwner: [row('free', 'needs_you')] });
+    const [, unowned] = listGroups(data, 'state');
+
+    assert.deepEqual(titles(listGroups(data, 'state')), ['state:needs_you', 'state:needs_owner', 'state:ready_to_merge']);
+    assert.deepEqual(titles(listGroups(data, 'date')), ['date:needs_owner', 'date:today']);
+    assert.equal(unowned.isLoud, false);
+    assert.equal(unowned.isClaimable, true);
+});
+
+test('a claimed thread moves to another group instead of arriving as a new row', () => {
+    const before = list({ needsOwner: [row('free', 'needs_you')] });
+    const after = list({ needsYou: [row('free', 'needs_you')] });
+
+    assert.equal(movesRows(before, after, 'state'), true);
+    assert.deepEqual(arrivedRows(before, after), []);
+});
+
 test('date groups keep the day groups, with the pull requests last', () => {
     const data = list({ threads: [row('a', 'working'), row('b', 'working', { group: 'older' })], unthreadedPullRequests: { state: 'fresh', items: [{ repo: 'r', number: 1, title: 't', url: 'u', isDraft: true, updatedAt: null }] } });
 

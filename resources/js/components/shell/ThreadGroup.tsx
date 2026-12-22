@@ -28,7 +28,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = nul
             {isCollapsed ? null : (
                 <>
                     {group.rows.map((row) => (
-                        <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} />
+                        <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} />
                     ))}
                     {group.pullRequests.map((pullRequest) => (
                         <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} />

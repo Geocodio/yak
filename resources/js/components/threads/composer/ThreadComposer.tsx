@@ -92,7 +92,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     useEffect(() => {
         setMode('ask');
     }, [thread.id]);
-    const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
+    const isOwnerless = thread.canClaim === true && thread.parentThreadId === null && request?.starter.key === 'yak';
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
     const hint = isWaitingForReview ? '' : DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;

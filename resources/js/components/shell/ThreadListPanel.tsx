@@ -46,6 +46,8 @@ export function ThreadListPanel({
 }) {
     const { props, url } = usePage<SharedProps>();
     const activeThreadId = threadIdOfUrl(url);
+    // Mine shows the threads that need an owner to everybody, so opening one does not leave Mine.
+    const isInNeedsOwner = props.threadList?.needsOwner?.some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId)) ?? false;
     const {
         data: latest,
         filter,
@@ -61,7 +63,7 @@ export function ThreadListPanel({
         applyView,
         isLoading,
         listGeneration,
-    } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: (props as { listTab?: unknown }).listTab ?? null });
+    } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
     const { hasStates, grouping, collapsed, pickGrouping, showGrouping, toggleGroup } = useListPreferences(latest ?? props.threadList);
     const data = useListMotion(latest, grouping, listGeneration);
     const groups = data === null ? [] : hasStates ? listGroups(data, grouping) : legacyGroups(data);
