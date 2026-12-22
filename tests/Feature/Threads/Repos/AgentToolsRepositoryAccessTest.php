@@ -71,8 +71,12 @@ it('says that a person must connect GitHub, or that Yak could not check yet', fu
         ->toBe('Yak could not check yet who can open acme/unread on GitHub. Say so to the person, and try again in a few minutes. Do not try another way.');
 });
 
-it('allows Yak work that nobody asked for', function () {
+it('lets work that nobody asked for bring in what everyone who sees the thread can open', function () {
     $thread = ($this->threadAskedBy)();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toContain('Not everyone');
+
+    letOpen($this->secret, RepositoryPermission::Read, $this->priya);
 
     expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
 });

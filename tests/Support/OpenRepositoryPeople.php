@@ -69,5 +69,10 @@ class OpenRepositoryPeople extends RepositoryPeople
 
     public function scopePeople(Builder $people, Repository $repository): void {}
 
+    public function isOpenToReadersOf(Thread $thread, Repository $repository): bool
+    {
+        return true;
+    }
+
     public function sync(Repository $repository): void {}
 }

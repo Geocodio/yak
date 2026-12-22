@@ -27,7 +27,8 @@ class ThreadRequesters
     /**
      * Task sources written by Yak itself or for a signed-in Yak user (whose id is the task's starter): a task under
      * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it. The run
-     * of an automation asks in the name of its maker, who is the starter, whatever the event that set it off says.
+     * of an automation asks in the name of its maker, who is the starter. When an
+     * outside text set it off, the co-owner gate still holds a change of Yak's own config files.
      */
     public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'automation'];
 

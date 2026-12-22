@@ -28,7 +28,7 @@ class RepositoryAccess
 
     /**
      * Why Yak may not bring the repository into the thread, as the agent reads it, or null when everyone who asked there can
-     * open it on GitHub. Work that nobody asked for is Yak's own and is allowed. A repository that is not on Yak has
+     * open it on GitHub. Work that nobody asked for may bring in only what everyone who sees the thread can open. A repository that is not on Yak has
      * nobody to check: {@see check()} then offers the card that connects it, which gives nothing private away.
      */
     public function refusalForThread(Thread $thread, string $slug): ?string
@@ -39,9 +39,7 @@ class RepositoryAccess
             return null;
         }
 
-        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
-
-        return match (app(RepositoryPeople::class)->entryForAll($people, $known)) {
+        return match ($this->entryOf($thread, $known)) {
             RepositoryEntry::Open => null,
             RepositoryEntry::GitHubNotConnected, RepositoryEntry::NoAccount => 'A person in this thread has not connected GitHub, so Yak does not know which repositories they can open. They must connect GitHub first. Say so to the person and do not try another way.',
             RepositoryEntry::NotReadYet => "Yak could not check yet who can open {$slug} on GitHub. Say so to the person, and try again in a few minutes. Do not try another way.",
@@ -57,9 +55,7 @@ class RepositoryAccess
      */
     public function openToEveryoneIn(Thread $thread, Collection $repositories): Collection
     {
-        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
-
-        return $repositories->filter(fn (Repository $repository): bool => app(RepositoryPeople::class)->entryForAll($people, $repository->slug) === RepositoryEntry::Open)->values();
+        return $repositories->filter(fn (Repository $repository): bool => $this->entryOf($thread, $repository->slug) === RepositoryEntry::Open)->values();
     }
 
     public function check(string $slug): RepositoryAccessResult
@@ -128,6 +124,24 @@ class RepositoryAccess
             $fetched['state'] === 'loading' => ['result' => new RepositoryAccessResult(false, "Yak is still checking whether it can reach {$slug}. Try again in a moment."), 'state' => 'loading'],
             default => ['result' => $denied, 'state' => $fetched['state']],
         };
+    }
+
+    /**
+     * Whether everyone who asked in the thread can open the repository. Work that nobody asked for, such as an alert, has no
+     * such person: everyone who sees the thread stands in for them, so it never reads a repository that is only somebody's own.
+     */
+    private function entryOf(Thread $thread, string $slug): RepositoryEntry
+    {
+        $repositoryPeople = app(RepositoryPeople::class);
+        $asked = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all();
+
+        if ($asked !== []) {
+            return $repositoryPeople->entryForAll($asked, $slug);
+        }
+
+        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first();
+
+        return $repository !== null && $repositoryPeople->isOpenToReadersOf($thread, $repository) ? RepositoryEntry::Open : RepositoryEntry::Closed;
     }
 
     /** The repository of this slug or GitHub name, whatever its case; an active one first. */

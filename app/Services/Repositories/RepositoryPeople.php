@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Cache;
@@ -231,6 +232,17 @@ class RepositoryPeople
             || ($isOwner && ! in_array($slug, $this->knownSlugs(), true)));
     }
 
+    /** Whether everyone who can open the repositories of the thread can open this one too, and somebody can. */
+    public function isOpenToReadersOf(Thread $thread, Repository $repository): bool
+    {
+        $readers = User::query();
+        $this->scopePeopleOfThread($readers, $thread);
+        $able = User::query();
+        $this->scopePeople($able, $repository);
+
+        return (clone $readers)->exists() && $readers->whereNotIn('users.id', $able->select('users.id'))->doesntExist();
+    }
+
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
     public function coversRepositories(Thread $thread, Thread $other): bool
     {
@@ -303,9 +315,7 @@ class RepositoryPeople
         }
 
         if ($repository->github_visibility === GitHubVisibility::Internal) {
-            $people += Cache::add("repository-people:internal:{$repository->id}", true, now()->addMinutes(self::INTERNAL_MINUTES))
-                ? $this->membersOfInternal($installationId, $repository, $people, User::query()->whereNotNull('github_id')->get())
-                : $repository->people()->pluck('permission', 'github_id')->all();
+            $people += $this->rememberedMembers($repository, fn (): array => $this->membersOfInternal($installationId, $repository, User::query()->whereNotNull('github_id')->get()));
         }
 
         $before = $repository->people()->pluck('permission', 'github_id')->map(fn (RepositoryPermission $permission): string => $permission->value)->all();
@@ -340,8 +350,10 @@ class RepositoryPeople
         }
 
         foreach (Repository::selectable()->withoutVisibilityScope()->where('github_visibility', GitHubVisibility::Internal)->get() as $repository) {
-            foreach ($this->membersOfInternal($installationId, $repository, [], [$user]) as $githubId => $permission) {
-                RepositoryPerson::query()->updateOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => $permission]);
+            foreach ($this->membersOfInternal($installationId, $repository, [$user]) as $githubId => $permission) {
+                RepositoryPerson::query()->firstOrCreate(['repository_id' => $repository->id, 'github_id' => $githubId], ['permission' => $permission]);
+                // The next read builds the list again, and must know this person too.
+                Cache::forget(self::membersKey($repository));
             }
         }
     }
@@ -365,21 +377,36 @@ class RepositoryPeople
     }
 
     /**
+     * The members of an internal repository, asked about again once an hour. Only a complete answer is kept, apart from the
+     * listed collaborators, so a failed read fails the whole read and a collaborator who left is not carried over.
+     *
+     * @param  Closure(): array<int, RepositoryPermission>  $read
+     * @return array<int, RepositoryPermission>
+     */
+    private function rememberedMembers(Repository $repository, Closure $read): array
+    {
+        /** @var array<int, string> $members */
+        $members = Cache::remember(self::membersKey($repository), now()->addMinutes(self::INTERNAL_MINUTES), fn (): array => array_map(fn (RepositoryPermission $permission): string => $permission->value, $read()));
+
+        return array_map(fn (string $permission): RepositoryPermission => RepositoryPermission::from($permission), $members);
+    }
+
+    private static function membersKey(Repository $repository): string
+    {
+        return "repository-people:internal:{$repository->id}";
+    }
+
+    /**
      * An internal repository is open to every member of the enterprise, whom GitHub does not list as its collaborators.
      *
-     * @param  array<int, RepositoryPermission>  $listed
      * @param  iterable<User>  $users
      * @return array<int, RepositoryPermission>
      */
-    private function membersOfInternal(int $installationId, Repository $repository, array $listed, iterable $users): array
+    private function membersOfInternal(int $installationId, Repository $repository, iterable $users): array
     {
         $members = [];
 
         foreach ($users as $user) {
-            if (isset($listed[(int) $user->github_id])) {
-                continue;
-            }
-
             $answer = $this->github->collaboratorPermission($installationId, $repository->github_full_name, (string) $user->github_login);
             $permission = RepositoryPermission::fromGitHub((array) data_get($answer, 'user.permissions', []));
 

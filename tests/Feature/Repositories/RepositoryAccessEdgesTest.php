@@ -12,6 +12,7 @@ use App\Enums\ThreadShareMode;
 use App\Enums\ThreadSource;
 use App\Mcp\ThreadReadAccess;
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\RepositoryPerson;
@@ -23,6 +24,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationVersions;
 use App\Services\CoOwner\CoOwnerGate;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\CoOwner\PushHold;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -95,7 +97,8 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
     app()->forgetInstance(CoOwnerGate::class);
     askGitHubWhoOpensRepositories();
 
-    expect(app(PushHold::class)->applies($thread))->toBeFalse()
+    // An alert leaves the push to Yak, and then its pull request opens.
+    expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
 
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->priya->id]);
@@ -103,6 +106,24 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task->fresh(), $this->api)?->hold_reasons)->toBe(['no_profile']);
 });
+
+test('config files are held when an outside text started the work, also for people who can write', function (string $source) {
+    $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
+    $thread = threadIn('acme/api', $source === 'automation' ? ['automation_run_id' => $run->id] : []);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => $source, 'author_user_id' => null, 'started_by_user_id' => $source === 'automation' ? $this->jane->id : null, 'branch_name' => 'yak/fix']);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $this->mock(GitHubWriteAccess::class)->shouldReceive('hasWriteAccess')->andReturnTrue()->shouldReceive('check')->andReturn('write');
+    $files = [['filename' => 'src/a.php', 'status' => 'modified']];
+    $this->mock(AppService::class)->shouldReceive('compareFilesOrFail')->andReturnUsing(function () use (&$files): array {
+        return $files;
+    });
+
+    expect(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
+
+    $files = [['filename' => 'CLAUDE.md', 'status' => 'modified']];
+
+    expect(app(CoOwnerGate::class)->hold($task->fresh(), $this->api)?->hold_reasons)->toBe(['floor']);
+})->with(['sentry', 'automation']);
 
 test('the thread of an automation works with the access of its maker', function () {
     $thread = threadIn('acme/api', ['source' => ThreadSource::Automation]);
@@ -112,11 +133,14 @@ test('the thread of an automation works with the access of its maker', function 
         ->and(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
 });
 
-test('the thread of an alert that nobody touched may bring in another repository', function () {
+test('the thread of an alert may bring in only what everyone who sees it can open', function () {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs']), RepositoryPermission::Read, $this->jane, $this->priya);
     $thread = threadIn('acme/api', ['source' => ThreadSource::Sentry]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null]);
 
-    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Secret'))->toBeNull();
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Docs'))->toBeNull()
+        ->and(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Secret'))->toContain('Not everyone')
+        ->and(app(RepositoryAccess::class)->openToEveryoneIn($thread, Repository::selectable()->get())->pluck('slug')->all())->toEqualCanonicalizing(['acme/api', 'acme/docs']);
 
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->priya->id]);
 
@@ -158,6 +182,7 @@ test('the members of an internal repository are asked about once an hour, and at
     $answer = fn (int $id): array => ['user' => ['id' => $id, 'permissions' => ['pull' => true]]];
     $github = $this->mock(AppService::class);
     $github->shouldReceive('repositoryCollaborators')->andReturn([101 => RepositoryPermission::Write]);
+    $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'jane')->andReturn($answer(101));
     $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'priya')->once()->andReturn($answer(102));
     $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'sam')->once()->andReturn($answer(103));
     askGitHubWhoOpensRepositories();
@@ -170,6 +195,21 @@ test('the members of an internal repository are asked about once an hour, and at
     app(RepositoryPeople::class)->readFor($sam);
 
     expect(app(RepositoryPeople::class)->canSee($sam, $this->api))->toBeTrue();
+});
+
+test('a failed read of the members of an internal repository changes nothing, and is tried again', function () {
+    config(['yak.channels.github.installation_id' => 42]);
+    $this->api->update(['github_visibility' => GitHubVisibility::Internal, 'people_read_at' => $readAt = now()->subHours(2)->startOfSecond()]);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('repositoryCollaborators')->andReturn([101 => RepositoryPermission::Write]);
+    $github->shouldReceive('collaboratorPermission')->andThrow(new RuntimeException('GitHub is away'));
+    askGitHubWhoOpensRepositories();
+
+    foreach ([1, 2] as $attempt) {
+        expect(fn () => app(RepositoryPeople::class)->sync($this->api->fresh()))->toThrow(RuntimeException::class);
+    }
+
+    expect($this->api->fresh()->people_read_at->equalTo($readAt))->toBeTrue();
 });
 
 test('a repository that nobody can open any more is removed on the server', function () {

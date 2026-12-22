@@ -7,6 +7,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\SendCoOwnerMessagesJob;
+use App\Models\AutomationRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -83,7 +84,10 @@ class CoOwnerGate
             }
 
             if ($people !== [] ? $this->allHaveWriteAccess($people, $repository) : $this->requestersHaveWriteAccess($judged, $repository)) {
-                return $this->passed($task);
+                // Outsiders can shape the text that started this work, so Yak's own config files are held whoever asked.
+                $outcome = $this->startedFromOutsideText($judged) ? $this->judgeExempt($judged, $repository) : null;
+
+                return $outcome === null ? $this->passed($task) : $this->createRequest($task, $repository, $outcome, $threadRepositoryId);
             }
 
             $outcome = $this->judge($judged, $repository);
@@ -164,6 +168,20 @@ class CoOwnerGate
         $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
 
         return $thread === null ? [] : array_values(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->map(fn (array $requester): ?User => $requester['user'])->all());
+    }
+
+    /**
+     * An alert, a failed check, or the run of an automation that a call or an event started with a text of its own.
+     */
+    private function startedFromOutsideText(YakTask $task): bool
+    {
+        if (in_array($task->source, self::EXEMPT_SOURCES, true)) {
+            return true;
+        }
+
+        $runId = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id)?->rootThread()->automation_run_id;
+
+        return $runId !== null && AutomationRun::query()->whereKey($runId)->whereNotNull('payload')->exists();
     }
 
     /**
