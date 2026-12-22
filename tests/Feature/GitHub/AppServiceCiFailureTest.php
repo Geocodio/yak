@@ -99,3 +99,13 @@ it('reads up to 100 workflow runs of the branch head', function () {
 
     expect(app(AppService::class)->hasUnfinishedWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBeTrue();
 });
+
+it('reads what Yak needs of a workflow run', function () {
+    $run = ['id' => 11, 'check_suite_id' => 71, 'workflow_id' => 5, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'cancelled', 'run_started_at' => '2026-05-04T10:00:00Z'];
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/acme/app/actions/runs*' => Http::response(['workflow_runs' => [$run + ['name' => 'CI', 'created_at' => '2026-05-03T10:00:00Z']]]),
+    ]);
+
+    expect(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBe([$run]);
+});
