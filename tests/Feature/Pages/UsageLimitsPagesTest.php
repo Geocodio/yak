@@ -9,7 +9,9 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Tests\Support\SavedPage;
 
 /*
@@ -83,6 +85,13 @@ function saveUsageHistory(ClaudeAccount $account, array $shape): void
 
 beforeEach(function (): void {
     SavedPage::start();
+    // The runs below name these models, so a newer seed list never leaves one without a label.
+    Cache::forever(ClaudeModelCatalog::CACHE_KEY, [
+        ['id' => 'claude-fable-5-2', 'family' => 'fable', 'label' => 'Fable 5.2', 'createdAt' => '2026-05-01T00:00:00Z'],
+        ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5', 'createdAt' => '2026-05-01T00:00:00Z'],
+        ['id' => 'claude-sonnet-5-5', 'family' => 'sonnet', 'label' => 'Sonnet 5.5', 'createdAt' => '2026-05-01T00:00:00Z'],
+        ['id' => 'claude-haiku-5-5', 'family' => 'haiku', 'label' => 'Haiku 5.5', 'createdAt' => '2026-05-01T00:00:00Z'],
+    ]);
     $this->jane = User::factory()->admin()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->actingAs($this->jane);
 });
