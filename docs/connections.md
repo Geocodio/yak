@@ -1,6 +1,6 @@
 # Connections
 
-A connection lets Yak read tools and data from another system in your threads: an analytics database, an error tracker, a chat tool. Each one is a remote MCP server that Yak calls from Yak itself. Open **Settings > Connections** to see them.
+A connection lets Yak read tools and data from another system in your threads: an analytics database, an error tracker, a chat tool. Each one is a remote MCP server that Yak calls from Yak itself, except [Yak telemetry](#yaks-own-telemetry), which Yak reads inside its own process. Open **Settings > Connections** to see them.
 
 ![The Connections page with a connection that works, one that each person signs in to and one that needs attention](screenshot-connections.png)
 
@@ -82,6 +82,18 @@ The prompt of such a thread, and the instructions for pull request descriptions,
 ## Yak's own tools
 
 Yak always offers two read-only tools for other threads: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) or by its issue key, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
+
+## Yak's own telemetry
+
+**Yak telemetry** reads the traces, logs and metrics of this Yak, so you can ask in a thread "which routes of Yak are slow, and why?". The row appears by itself when the server has `TELEMETRY_UI_METRICS_URL`, `TELEMETRY_UI_TEMPO_URL` and `TELEMETRY_UI_LOKI_URL`, which the Ansible setup writes. It is the same data as the **System** page.
+
+It starts turned off, with **Sensitive data** on, because a trace can hold the address of a private thread. An admin turns it on. Yak then checks the three stores and allows the tools. All of them only read, and the tool that places a monitor is never offered, also when `TELEMETRY_UI_MCP_WRITE` is on.
+
+Yak reads it inside its own process, with no MCP address and no token of its own. The other rules of a connection hold: who may use it, sensitive data, the log of calls, and the limits on calls, time and answer size.
+
+- You cannot edit or remove the row. Turn it off instead. When the server loses the three settings, the row goes, and it comes back as it was.
+- When a store does not answer, the call gets one sentence, such as "Yak could not reach Yak telemetry.", and **Check connection** names the store.
+- telemetryd supports part of TraceQL and PromQL. It refuses the rest and says what it does not support. See [COMPATIBILITY.md](https://github.com/cboxdk/telemetryd/blob/main/COMPATIBILITY.md).
 
 ## Servers outside connections
 

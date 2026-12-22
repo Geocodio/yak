@@ -89,6 +89,8 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
     const [token, setToken] = useState('');
     const isAdmin = connection.canManage;
     const isLinear = connection.kind === 'linear';
+    // Yak adds the telemetry row itself, so it has no address to edit and stays in the list.
+    const isBuiltInTelemetry = connection.kind === 'telemetry';
     const isPersonalToken = connection.auth === 'token' && connection.accountMode === 'personal';
     const hasWriteTools = connection.tools.some((tool) => !tool.isReadOnly);
     const areAllAllowed = connection.tools.length > 0 && connection.tools.every((tool) => tool.isAllowed);
@@ -186,10 +188,10 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
                         )}
                         <div className="flex flex-wrap items-center gap-2 border-t border-hair pt-3">
                             {isAdmin && !isLinear && <Button variant="secondary" pending={action.isPending('check') || isChecking} pendingLabel="Checking…" disabled={action.busy} onClick={retryCheck}>Check connection</Button>}
-                            {isAdmin && !isLinear && <Button variant="secondary" onClick={onEdit}>Edit</Button>}
+                            {isAdmin && !isLinear && !isBuiltInTelemetry && <Button variant="secondary" onClick={onEdit}>Edit</Button>}
                             {isAdmin && <Button variant="secondary" disabled={action.busy} onClick={() => save('active', { is_active: !connection.isActive })}>{connection.isActive ? 'Turn off' : 'Turn on'}</Button>}
                             {connection.canSignOut && connection.auth === 'oauth' && <Button variant="secondary" pending={action.isPending('sign-out')} pendingLabel="Signing out…" disabled={action.busy} onClick={() => action.run('sign-out', 'delete', signOut.url(connection.id), {}, { only: RELOAD })}>Sign out</Button>}
-                            {isAdmin && !isLinear && <Button variant="tertiary" className="text-fail" onClick={onRemove}>Remove</Button>}
+                            {isAdmin && !isLinear && !isBuiltInTelemetry && <Button variant="tertiary" className="text-fail" onClick={onRemove}>Remove</Button>}
                             {connection.toolsCheckedAt !== null && !isLinear && <span className="text-[12px] text-faint sm:ml-auto">Checked {formatAgo(connection.toolsCheckedAt)}</span>}
                         </div>
                         {(isAdmin || connection.accountMode === 'personal') && !isLinear && (

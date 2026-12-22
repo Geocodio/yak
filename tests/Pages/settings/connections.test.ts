@@ -19,6 +19,24 @@ test.describe('the connections of a team', () => {
         await expect(page.getByText('Could not reach the Claude command line tool.')).toBeVisible();
     });
 
+    test('keeps the telemetry row in the list, with no address to edit', async ({ yak, page }) => {
+        const telemetry = (status: string, lastError: string | null) => (props: Record<string, any>) => {
+            Object.assign(props.connections.find((each: Connection) => each.slug === 'analytics') as Connection, { name: 'Yak telemetry', kind: 'telemetry', url: null, auth: 'none', accountMode: 'shared', canSignIn: false, canSignOut: false, canManage: true, isActive: status !== 'off', status, lastError });
+        };
+
+        await yak.open('settings/connections', telemetry('off', null));
+        const row = page.getByTestId('connection-analytics');
+        await row.getByTestId('connection-toggle-analytics').click();
+        await expect(row.getByRole('button', { name: 'Turn on' })).toBeVisible();
+        await expect(row.getByRole('button', { name: 'Check connection' })).toBeVisible();
+        await expect(row.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+        await expect(row.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+
+        await yak.open('settings/connections', telemetry('broken', 'Yak telemetry: the metrics store did not answer.'));
+        await row.getByTestId('connection-toggle-analytics').click();
+        await expect(row.getByText('Yak telemetry: the metrics store did not answer.')).toBeVisible();
+    });
+
     test('asks who may use a connection when the access changes to chosen people', async ({ yak, page }) => {
         await yak.open('settings/connections');
         const connection = yak.props.connections.find((each: Connection) => each.slug === 'analytics') as Connection;

@@ -33,6 +33,7 @@ class ThreadConnections
         }
 
         app(LinearConnectionRow::class)->ensure();
+        app(TelemetryConnectionRow::class)->ensure();
 
         // A shared connection whose tools were never read, or not for a day, is read in the background for the next thread.
         Connection::query()->where('is_active', true)->where('account_mode', 'shared')
