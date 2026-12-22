@@ -15,6 +15,9 @@ export const STATE_LABELS: Record<ViewerState, string> = {
     closed: 'Closed',
 };
 
+/** What a thread that nobody owns says in place of its state: that state is the one its owner would see. */
+export const NEEDS_OWNER_LABEL = 'Needs an owner';
+
 /** The colour of the words about a state; the other states stay quiet. */
 export const STATE_LINE_TONE: Partial<Record<ViewerState, string>> = { needs_you: 'text-accent-text', review_for_you: 'text-accent-text', ready_to_merge: 'text-ok', working: 'text-info' };
 
@@ -70,7 +73,7 @@ function pullRequestGroup(data: ThreadListData, grouping: ThreadListGrouping): L
 
 /** Threads that nobody owns, for everybody on the team. Its count stays quiet, as the badge leaves them out. */
 function needsOwnerGroup(data: ThreadListData, grouping: ThreadListGrouping): ListGroup {
-    return { ...group(grouping, 'needs_owner', 'Needs an owner', data.needsOwner ?? []), isClaimable: true };
+    return { ...group(grouping, 'needs_owner', NEEDS_OWNER_LABEL, data.needsOwner ?? []), isClaimable: true };
 }
 
 /** Every row once, outside Starred: the server's order, which is the newest thread first. */

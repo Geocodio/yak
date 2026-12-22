@@ -178,7 +178,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
         // The name lets a row that changes group slide there; see `useListMotion`.
         <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
-                <ThreadTip row={row} here={namesSentence(others)}>
+                <ThreadTip row={row} here={namesSentence(others)} isClaimable={isClaimable}>
                     <Link
                         href={show.url(row.id)}
                         aria-current={active ? 'page' : undefined}
@@ -198,7 +198,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                         data-dusty={isDusty || undefined}
                     >
                         <span className="flex items-center gap-2">
-                            {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} /> : <ThreadStatusDot row={row} />}
+                            {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} isClaimable={isClaimable} /> : <ThreadStatusDot row={row} />}
                             <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                                 {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
                                 <span className="truncate">{row.title}</span>
