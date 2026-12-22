@@ -209,8 +209,9 @@ it('holds and asks first when a check fails, changes are requested or the branch
     'conflicts' => [['mergeStateStatus' => 'DIRTY'], [armedMergeCheck('tests')], 'conflicts'],
 ]);
 
-it('sends a stop to the person who armed it by Slack direct message', function () {
+it('sends a stop to the person who armed it by Slack direct message', function (string $visibility) {
     $world = armedMergeWorld();
+    $world['thread']->forceFill(['visibility' => $visibility])->save();
     $world['user']->forceFill(['direct_messages_enabled' => true])->save();
     config(['yak.channels.slack.bot_token' => 'xoxb-test']);
     $lookup = Mockery::mock(UserLookup::class);
@@ -225,6 +226,17 @@ it('sends a stop to the person who armed it by Slack direct message', function (
     runArmedCheck($armed);
 
     Http::assertSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'chat.postMessage') && $request['channel'] === 'U123' && str_contains($request['text'], 'Holding the merge of #598: tests failed. Address it first?'));
+})->with(['team', 'private']);
+
+it('names nothing from a private thread in the email about a stop', function () {
+    $world = armedMergeWorld();
+    $world['thread']->forceFill(['visibility' => 'private'])->save();
+    $world['user']->forceFill(['direct_messages_enabled' => false])->save();
+    $armed = armIt($world);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests', 'COMPLETED', 'FAILURE')]))]);
+    Mail::shouldReceive('raw')->once()->withArgs(fn (string $text): bool => $text === 'A merge you asked Yak for needs you. ' . route('threads.show', $world['thread']));
+
+    runArmedCheck($armed);
 });
 
 it('waits for the next push, pins to it, and ignores what was said before it', function () {

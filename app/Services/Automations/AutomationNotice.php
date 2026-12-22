@@ -20,7 +20,7 @@ use Throwable;
 
 /**
  * Tells people about an automation: push when there is a thread to open, then Slack when the person
- * takes direct messages and Yak can find them there, else email. A private thread's notice carries no text.
+ * takes direct messages and Yak can find them there, else email. A private thread's email carries no text.
  */
 class AutomationNotice
 {
@@ -119,7 +119,7 @@ class AutomationNotice
         }
 
         if ($channel !== 'yak') {
-            $this->sendByChat($person, $summary, $channel === 'email');
+            $this->sendByChat($person, $summary, $summary, $channel === 'email');
         }
     }
 
@@ -155,29 +155,27 @@ class AutomationNotice
                 continue;
             }
 
-            $notice = $thread?->isPrivate() ? 'An automation has something for you. Open Yak to read it.' : $text;
-
             if ($thread !== null) {
                 $this->push->send(PushEvent::NeedsYou, $thread, [$person], $text);
             }
 
-            $this->sendByChat($person, $notice);
+            $this->sendByChat($person, $text, emailText: $thread?->isPrivate() ? 'An automation has something for you. Open Yak to read it.' : $text);
         }
     }
 
-    private function sendByChat(User $person, string $notice, bool $isEmailOnly = false): void
+    private function sendByChat(User $person, string $slackText, string $emailText, bool $isEmailOnly = false): void
     {
         try {
             $token = (string) config('yak.channels.slack.bot_token');
             $slackUserId = ! $isEmailOnly && $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
 
             if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $notice]);
+                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $slackText]);
 
                 return;
             }
 
-            Mail::raw($notice, fn ($message) => $message->to($person->email)->subject('Yak automation'));
+            Mail::raw($emailText, fn ($message) => $message->to($person->email)->subject('Yak automation'));
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Automation notice failed', ['error' => $exception->getMessage()]);
         }

@@ -31,7 +31,7 @@ test.describe('new thread on a phone', () => {
 
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
-    await page.keyboard.press('c');
+    await page.keyboard.press('Meta+Shift+o');
     const dialog = page.getByTestId('new-thread-dialog');
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('new-thread-close')).toHaveCount(0);

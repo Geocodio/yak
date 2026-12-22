@@ -76,7 +76,8 @@
                     "viewerState": "checks_running",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checking with GitHub"
+                    "stateLine": "Checking with GitHub",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "revq0003",
@@ -129,7 +130,8 @@
                     "viewerState": "working",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "revq0002",
@@ -182,7 +184,8 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review"
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "id": "revq0001",
@@ -235,7 +238,8 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review"
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,
@@ -563,7 +567,8 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        }
+                        },
+                        "startedAt": "2026-03-02T09:30:00+00:00"
                     }
                 ],
                 "notReviewed": [
@@ -636,7 +641,8 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        }
+                        },
+                        "startedAt": "2026-03-02T09:30:00+00:00"
                     }
                 ],
                 "withYak": [
@@ -709,7 +715,8 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        }
+                        },
+                        "startedAt": "2026-03-02T09:30:00+00:00"
                     }
                 ],
                 "approved": [
@@ -782,7 +789,8 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        }
+                        },
+                        "startedAt": "2026-03-02T09:30:00+00:00"
                     }
                 ]
             },

@@ -57,7 +57,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['uid'])->toBe(1001)
         ->and($command['cwd'])->toBe('/workspace')
         ->and($command['start']['type'])->toBe('start_auto')
-        ->and($command['start']['model'])->toBe('claude-opus-5-5')
+        ->and($command['start']['model'])->toBe('claude-opus-5-6')
         ->and($command['start']['appendSystemPrompt'])->toBe('Be brief.')
         ->and($command['start']['permissionMode'])->toBe('auto')
         ->and($command['start']['trustedSkills'])->toBe(['3f9c2ab'])
@@ -176,7 +176,7 @@ it('sends each command type', function (Closure $send, array $expected) {
     'turn with priority' => [fn ($commands, $thread) => $commands->turn($thread, 'u1', 'hello', 'now'), ['type' => 'turn', 'uuid' => 'u1', 'text' => 'hello', 'priority' => 'now']],
     'steer' => [fn ($commands, $thread) => $commands->steer($thread, 'u2', 'psst', 'next'), ['type' => 'steer', 'uuid' => 'u2', 'text' => 'psst', 'priority' => 'next']],
     'interrupt' => [fn ($commands, $thread) => $commands->interrupt($thread), ['type' => 'interrupt']],
-    'set_model' => [fn ($commands, $thread) => $commands->setModel($thread, 'sonnet'), ['type' => 'set_model', 'model' => 'claude-sonnet-5-5']],
+    'set_model' => [fn ($commands, $thread) => $commands->setModel($thread, 'sonnet'), ['type' => 'set_model', 'model' => 'claude-sonnet-5-6']],
     'set_effort' => [fn ($commands, $thread) => $commands->setEffort($thread, 'high'), ['type' => 'set_effort', 'effort' => 'high']],
     'set_effort to the default' => [fn ($commands, $thread) => $commands->setEffort($thread, null), ['type' => 'set_effort', 'effort' => null]],
     'end' => [fn ($commands, $thread) => $commands->end($thread), ['type' => 'end']],

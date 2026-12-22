@@ -6,7 +6,7 @@ A thread is where you work with Claude on a change or a piece of research. Start
 
 ## Start a thread
 
-Select **New thread** at the top of the thread list, or press `C`. A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
+Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ctrl+Shift+O` outside a Mac). A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
 
 ![The new thread form with the mode switch, the Runs on strip and the repository picker](screenshot-new-thread.png)
 
@@ -49,7 +49,7 @@ Choose **None, added when needed** under Repositories to start a thread that has
 
 ## The thread list
 
-The sidebar lists open threads (hide it with the panel button at the top of the list or the `[` key, and bring it back with **Show threads** on the icon rail), newest activity first, grouped as **Needs you**, **Today**, **This week** and **Older**. The search icon button beside **New thread** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list shows only "Your threads show up here" and hides the filters. A filter with no result says "No threads here".
+The sidebar lists open threads (hide it with the panel button at the top of the list or the `[` key, and bring it back with **Show threads** on the icon rail), grouped by state, such as **Needs you**, **Your turn** and **Working**, or by date. In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, in the date view, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New thread** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list shows only "Your threads show up here" and hides the filters. A filter with no result says "No threads here".
 
 | Filter | Shows |
 | --- | --- |
@@ -330,7 +330,7 @@ Nothing starts a paused or held merge again by itself. Only a person's choice do
 
 #### Notifications
 
-Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. A private thread's message names nothing from the thread.
+Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. For a private thread, the push and the email name nothing from the thread.
 
 #### How Yak notices
 

@@ -15,6 +15,16 @@ it('projects a tool result over 4000 characters as truncated', function () {
         ->and($events[0]['data']['truncated'])->toBeTrue();
 });
 
+it('keeps 20000 characters of a query result', function (string $firstKey) {
+    $answer = "<data boundary=\"abc\">\n{{$firstKey},\"rows\":[" . str_repeat('[1],', 6000);
+    $line = ['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 't1', 'content' => [['type' => 'text', 'text' => $answer]]]]]];
+
+    $data = (new ThreadEventProjector)->project($line)[0]['data'];
+
+    expect(strlen($data['text']))->toBe(20000)
+        ->and($data['truncated'])->toBeTrue();
+})->with(['a query' => '"query_handle":"h1"', 'a saved question' => '"returned":6000']);
+
 it('projects assistant blocks, init and result lines', function () {
     $projector = new ThreadEventProjector;
 

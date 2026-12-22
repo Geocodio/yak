@@ -71,7 +71,7 @@ it('lists one row per family in order with older versions under it', function ()
 it('falls back to the seed list before any fetch has succeeded', function () {
     $catalog = app(ClaudeModelCatalog::class);
 
-    expect(array_column($catalog->entries(), 'id'))->toEqualCanonicalizing(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
+    expect(array_column($catalog->entries(), 'id'))->toEqualCanonicalizing(['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'])
         ->and(array_column($catalog->families(), 'family'))->toBe(['opus', 'fable', 'sonnet', 'haiku']);
 });
 
@@ -130,7 +130,7 @@ it('sends the resolved id to the runner', function () {
     (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, app(ClaudeModelCatalog::class), app(RunnerDelivery::class)))
         ->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Go.');
 
-    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['model'])->toBe('claude-sonnet-5-5');
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['model'])->toBe('claude-sonnet-5-6');
 });
 
 it('reads the supported effort levels from the model capabilities', function () {

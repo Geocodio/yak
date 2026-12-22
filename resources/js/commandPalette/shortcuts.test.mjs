@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { createSequenceMatcher, isTypingTarget, keycapsFor, SHORTCUTS } from './shortcuts.ts';
+import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, SHORTCUTS } from './shortcuts.ts';
 
 test('no two entries share the same keys', () => {
     const joined = Object.values(SHORTCUTS).map((shortcut) => shortcut.keys.join('+'));
@@ -20,7 +20,7 @@ test('a single key never equals the first key of a sequence', () => {
 
 test('sequence matcher', () => {
     const matcher = createSequenceMatcher(1000);
-    assert.equal(matcher('c', 0), 'newThread');
+    assert.equal(matcher('[', 0), 'toggleSidebar');
     assert.equal(matcher('g', 0), null);
     assert.equal(matcher('p', 500), 'openPreview');
     assert.equal(matcher('g', 0), null);
@@ -43,6 +43,18 @@ test('isTypingTarget', () => {
 test('keycapsFor swaps mod per platform', () => {
     assert.deepEqual(keycapsFor('openPalette', true), ['⌘', 'K']);
     assert.deepEqual(keycapsFor('openPalette', false), ['Ctrl', 'K']);
+    assert.deepEqual(keycapsFor('newThread', true), ['⌘', '⇧', 'O']);
+    assert.deepEqual(keycapsFor('newThread', false), ['Ctrl', 'Shift', 'O']);
+});
+
+test('modifierShortcut', () => {
+    const press = (key, held) => modifierShortcut({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+    assert.equal(press('k', { metaKey: true }), 'openPalette');
+    assert.equal(press('O', { ctrlKey: true, shiftKey: true }), 'newThread');
+    assert.equal(press('o', { metaKey: true, shiftKey: true }), 'newThread');
+    assert.equal(press('o', { metaKey: true }), null);
+    assert.equal(press('O', { shiftKey: true }), null);
+    assert.equal(press('O', { ctrlKey: true, altKey: true, shiftKey: true }), null);
 });
 
 test('a second key that is itself a first key restarts the sequence', () => {

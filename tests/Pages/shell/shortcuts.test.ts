@@ -10,10 +10,10 @@ function dialogData(props: Record<string, unknown>): void {
 
 const keyAtBody = (key: string, repeat: boolean) => `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, shiftKey: ${key === '?'}, repeat: ${repeat}, bubbles: true }))`;
 
-test('C opens the new thread dialog', async ({ yak, page }) => {
+test('Cmd+Shift+O opens the new thread dialog', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
 
-    await page.keyboard.press('c');
+    await page.keyboard.press('Meta+Shift+o');
 
     await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
 });
@@ -65,17 +65,16 @@ test('G then P on a thread page opens the preview, and away from a thread it doe
     expect(new URL(page.url()).pathname).toBe('/');
 });
 
-test('a hotkey letter typed in an input types the letter and runs nothing', async ({ yak, page }) => {
-    await yak.open('thread/shell-stack', dialogData);
+test('a hotkey typed in an input types the character and runs nothing', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
     yak.answer('GET', '/threads/thread01/files', () => ({ json: yak.answers['/threads/thread01/files?scope=repo&path='] }));
     yak.answer('GET', '/threads/thread01/files/content', () => ({ json: { state: 'ready', canEdit: true, path: 'alpha.txt', sha256: 'a', size: 6, isBinary: false, isTooLarge: false, content: 'alpha\n', headContent: null, language: 'text' } }));
 
     const composer = page.getByTestId('thread-composer-input');
     await composer.click();
-    await page.keyboard.type('c?');
+    await page.keyboard.type('?');
 
-    await expect(composer).toHaveValue('c?');
-    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(composer).toHaveValue('?');
     await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
 
     // The same in the code editor, which a person reaches through the palette.
@@ -90,10 +89,9 @@ test('a hotkey letter typed in an input types the letter and runs nothing', asyn
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('files-open-path')).toContainText('alpha.txt');
     await page.locator('.cm-content').click();
-    await page.keyboard.type('c?');
+    await page.keyboard.type('?');
 
-    await expect(page.locator('.cm-content')).toContainText('c?');
-    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(page.locator('.cm-content')).toContainText('?');
     await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
 });
 
@@ -104,6 +102,46 @@ test('Cmd+K opens the palette while focus is in the composer', async ({ yak, pag
     await page.keyboard.press('Meta+k');
 
     await expect(page.getByTestId('app-palette')).toBeVisible();
+});
+
+test('Cmd+Shift+O opens the new thread dialog while focus is in the composer, and keeps the text in it', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack', dialogData);
+    const composer = page.getByTestId('thread-composer-input');
+    await composer.click();
+    await page.keyboard.type('half a reply');
+
+    await page.keyboard.press('Meta+Shift+o');
+    const description = page.getByTestId('new-thread-dialog').getByTestId('start-thread-description');
+    await expect(description).toBeFocused();
+    await page.keyboard.type('fix the login page');
+
+    // Pressed again, it leaves the open dialog and its text alone.
+    await page.keyboard.press('Meta+Shift+o');
+    await expect(description).toHaveValue('fix the login page');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(composer).toHaveValue('half a reply');
+});
+
+test('Cmd+Shift+O works while the card with the newest feature shows in the corner', async ({ yak, page }) => {
+    await yak.open('home/start', (props) => {
+        dialogData(props);
+        props.changelogPopout = { title: 'Example feature gamma', lineHtml: '<p>One point.</p>', imageUrl: null, link: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
+    });
+    await page.clock.fastForward(2100);
+    await expect(page.getByTestId('whats-new')).toBeVisible();
+
+    await page.keyboard.press('Meta+Shift+o');
+
+    await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+});
+
+test('the New thread button names its shortcut', async ({ yak, page }) => {
+    await yak.open('home/start');
+
+    await page.getByTestId('new-thread').first().hover();
+
+    await expect(page.getByText(/^New thread (⌘⇧|Ctrl\+Shift\+)O$/)).toBeVisible();
 });
 
 test('a hotkey does nothing while a menu is open, or on a repeated keydown', async ({ yak, page }) => {

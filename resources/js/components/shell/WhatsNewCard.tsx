@@ -64,7 +64,7 @@ export function WhatsNewCard() {
 
     return (
         <div
-            role="dialog"
+            role="region"
             aria-label="New in Yak"
             data-testid="whats-new"
             className={cn(

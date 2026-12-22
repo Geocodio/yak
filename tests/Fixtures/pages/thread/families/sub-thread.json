@@ -205,7 +205,8 @@
                     "viewerState": "needs_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Widget page asks you"
+                    "stateLine": "Widget page asks you",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "threads": [],
@@ -1345,7 +1346,8 @@
                     "viewerState": "needs_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Widget page asks you"
+                    "stateLine": "Widget page asks you",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "threads": [],

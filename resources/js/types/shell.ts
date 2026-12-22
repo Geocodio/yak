@@ -59,6 +59,8 @@ export type ThreadListRow = {
     canDelete: boolean;
     ownerInitials: string | null;
     lastActivityAt: string | null;
+    /** When the thread started, which holds its place in the list. Open main rows only; absent from an older server. */
+    startedAt?: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */

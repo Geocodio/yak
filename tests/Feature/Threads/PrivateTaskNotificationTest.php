@@ -54,7 +54,7 @@ test('a task of a private thread sends no channel message', function () {
     expect(recordedPrivateTaskSlackPosts())->toBe([]);
 });
 
-test('the owner gets a direct message without the task title', function () {
+test('the owner gets the same direct message as for a team task', function () {
     $owner = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create();
     $task = YakTask::factory()->success()->create([
@@ -69,8 +69,8 @@ test('the owner gets a direct message without the task title', function () {
     notifyAbout($task);
 
     expect(recordedPrivateTaskSlackPosts())->toHaveCount(1)
-        ->and(recordedPrivateTaskSlackPosts()[0]['text'])->toBe('Private thread')
-        ->and(json_encode(recordedPrivateTaskSlackPosts()[0]->data()))->not->toContain('Stripe');
+        ->and(recordedPrivateTaskSlackPosts()[0]['text'])->toBe('PR ready: Rotate the Stripe key')
+        ->and(json_encode(recordedPrivateTaskSlackPosts()[0]->data()))->not->toContain('Private thread');
 });
 
 test('a direct message to someone who may not see the thread is dropped', function () {
