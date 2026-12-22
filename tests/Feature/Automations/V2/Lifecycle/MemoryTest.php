@@ -20,6 +20,8 @@ use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\Prompt\MemorySection;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FilesystemSandboxManager;
 
@@ -264,3 +266,18 @@ it('keeps what a private thread of a team automation learned out of the memory t
 
     expect($this->memory->current($this->automation, 'acme/app'))->toBeNull();
 });
+
+it('keeps what the agent wrote when its thread goes away during the turn', function (Closure $goesAway) {
+    [$run, $thread, $turn] = ($this->start)();
+    app(AutomationOutcomes::class)->turnStarting($thread, $turn);
+    $turn->update(['turn_state' => TurnState::Running]);
+    $this->sandbox->disks[$thread->id][$this->path] = "- learned before the close\n";
+
+    $goesAway($thread->refresh());
+
+    expect($this->memory->current($this->automation, 'acme/app')?->content)->toContain('- learned before the close')
+        ->and($run->refresh()->state)->toBe(AutomationRunState::Skipped);
+})->with([
+    'close' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
+    'delete' => [fn (Thread $thread) => app(ThreadDeleter::class)->delete($thread)],
+]);

@@ -30,7 +30,7 @@ class ReviewLoopNotices
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        if ($thread === null || $row->pull_request_url === null) {
+        if ($thread === null || ! $thread->isOpen() || $row->pull_request_url === null) {
             return;
         }
 
