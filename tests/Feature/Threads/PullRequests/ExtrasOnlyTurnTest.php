@@ -2,9 +2,11 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishRetryTurnJob;
@@ -130,6 +132,23 @@ it('leaves the loose files of a turn that failed or asked a question alone', fun
     expect($commands->filter(fn (string $command): bool => str_contains($command, ' push ')))->toHaveCount(1)
         ->and($commands->filter(fn (string $command): bool => str_contains($command, 'ls-files') || str_contains($command, ' commit ')))->toBeEmpty();
 });
+
+it('never commits the loose files of a research thread', function (?string $error, bool $isPrivate) {
+    Queue::fake();
+    [$task] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $task->update(['mode' => TaskMode::Research]);
+    $task->thread->forceFill(['unpushed_commits_error' => $error, ...($isPrivate ? ['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id] : [])])->save();
+
+    app(UnpushedCommits::class)->push($task->thread);
+
+    $commands = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']));
+    expect($commands->filter(fn (string $command): bool => str_contains($command, 'rev-list')))->not->toBeEmpty()
+        ->and($commands->filter(fn (string $command): bool => str_contains($command, 'ls-files')))->toBeEmpty();
+})->with([
+    'after a failed push' => ['Could not push acme/web: nope', false],
+    'held for its owner' => [null, true],
+]);
 
 /** @return array{0: YakTask, 1: Thread, 2: ThreadRepository} */
 function unchangedPrimaryWithPushedExtra(int $primaryFiles = 0): array

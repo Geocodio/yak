@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Enums\TaskMode;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -104,7 +105,8 @@ class ThreadRepositoryPullRequests
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
 
-        if ($commitsLooseFiles) {
+        // The loose files of a research thread are notes, so only what it committed is published, whichever way it gets here.
+        if ($commitsLooseFiles && $thread->pullRequestTask()?->mode !== TaskMode::Research) {
             $this->commitStrayWork($thread, $row);
         }
 
