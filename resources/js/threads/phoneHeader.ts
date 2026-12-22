@@ -1,3 +1,4 @@
+import { hasFindingsOpen, reviewWorkOf } from '../components/threads/board/boardWords.ts';
 import type { BoardRow, BoardRowState, PullRequestLink } from '@/types/redesign';
 import type { ThreadProgress } from '@/types/threads';
 
@@ -88,11 +89,19 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
     if (!input.isWorking && count('failed') > 0) {
         return { label: `${count('failed')} failed`, tone: 'fail' };
     }
+    if (!input.isWorking && rows.some(hasFindingsOpen)) {
+        return { label: 'Review findings open', tone: 'accent' };
+    }
     if (input.isWorking || count('starting', 'working') > 0) {
         return { label: 'Working', tone: 'info' };
     }
-    if (count('checks') > 0) {
+    const reviewWork = rows.map(reviewWorkOf).filter((words) => words !== null);
+
+    if (count('checks') > reviewWork.length) {
         return { label: 'Checks running', tone: 'info' };
+    }
+    if (reviewWork.length > 0) {
+        return { label: reviewWork.includes('Fixing review feedback') ? 'Fixing review feedback' : 'Yak reviewing', tone: 'info' };
     }
     if (input.asksPerson != null) {
         return { label: `Asks ${input.asksPerson}`, tone: 'neutral' };

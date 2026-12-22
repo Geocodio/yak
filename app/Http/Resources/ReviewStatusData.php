@@ -290,7 +290,7 @@ final class ReviewStatusData
      *
      * @param  ReviewRow  $review
      */
-    private static function hasUnsettledFindings(ThreadRepository $row, array $review): bool
+    public static function hasUnsettledFindings(ThreadRepository $row, array $review): bool
     {
         if ($review['findings']['open'] === 0) {
             return false;

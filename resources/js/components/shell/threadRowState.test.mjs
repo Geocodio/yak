@@ -19,6 +19,23 @@ test('the main row says what its family does now', () => {
     assert.equal(sentence({ pullRequests: [pullRequest()] }), null);
 });
 
+test('a sub-thread whose checks passed does not read as checks that run while Yak works on its review', () => {
+    const fixing = { state: 'checks', stateText: 'Fixing review feedback' };
+    const reviewed = { state: 'checks', stateText: 'Yak reviewing' };
+    const checking = { state: 'checks', stateText: 'Checks are running' };
+
+    assert.equal(sentence({ children: [fixing, reviewed, { state: 'ready' }] }), 'Fixing feedback on 1 sub-thread');
+    assert.equal(sentence({ children: [reviewed, reviewed] }), 'Reviewing 2 sub-threads');
+    assert.equal(sentence({ children: [fixing, checking] }), 'Checks run on 1 sub-thread');
+});
+
+test('findings that Yak left open ask for a person, before the work of other sub-threads', () => {
+    const left = { state: 'waiting', stateText: 'Review findings open' };
+
+    assert.deepEqual(familyState({ status: 'stopped', children: [left, { state: 'working' }], pullRequests: [] }), { text: 'Findings open on 1 sub-thread', tone: 'accent' });
+    assert.equal(sentence({ status: 'running', children: [left, { state: 'working' }] }), '1 sub-thread working');
+});
+
 test('a failure comes before what is ready, and only a pull request whose checks passed is to review', () => {
     const pullRequests = [pullRequest(), pullRequest('open', 'failing'), pullRequest('open', 'pending'), pullRequest('merged')];
 
@@ -61,4 +78,7 @@ test('the tooltip counts the sub-threads by state', () => {
     assert.equal(subThreadSummary([]), null);
     assert.equal(subThreadSummary(children('done', 'done')), '2 done');
     assert.equal(subThreadSummary(children('done', 'working', 'done', undefined)), '4: 2 done, 1 working, 1 waiting');
+    assert.equal(subThreadSummary([{ state: 'checks', stateText: 'Fixing review feedback' }, { state: 'checks', stateText: 'Checks are running' }, { state: 'waiting', stateText: 'Review findings open' }, { state: 'checks', stateText: 'Yak reviewing' }]), '4: 1 fixing review feedback, 1 checks running, 1 findings open, 1 reviewing');
+    // Whom a sub-thread asks is not a state of its own.
+    assert.equal(subThreadSummary([{ state: 'waiting', stateText: 'Asks Jane' }, { state: 'waiting', stateText: 'Waits for a free place' }]), '2 waiting');
 });
