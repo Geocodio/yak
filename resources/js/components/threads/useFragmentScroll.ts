@@ -25,15 +25,27 @@ function isTyping(active: Element | null): boolean {
     return active instanceof HTMLElement && (active.matches('input, textarea, select') || active.isContentEditable);
 }
 
-/** Scrolls to the element once it renders, repeating briefly because the conversation pins itself to the newest entry while it settles, and marks it once. Calls `onMiss` when it never renders. Returns the stop function. */
+/** Whether the conversation still loads its history, which can take any time and can bring the target with it. */
+function isHistoryLoading(): boolean {
+    return document.querySelector('[data-testid="thread-conversation-scroller"][aria-busy="true"]') !== null;
+}
+
+/** Scrolls to the element once it renders, repeating briefly because the conversation pins itself to the newest entry while it settles, and marks it once. Calls `onMiss` when it does not render within 3 seconds, not counting the time the history loads. Returns the stop function. */
 function scrollToElement(id: string, onMiss: () => void): () => void {
     let attempts = 0;
     let foundAt: number | null = null;
     const timer = window.setInterval(() => {
         const element = document.getElementById(id);
+        // The conversation is in the page but hidden while its history loads, and a hidden element takes no focus.
+        const isShown = element !== null && element.getClientRects().length > 0;
+
+        if (!isShown && isHistoryLoading()) {
+            return;
+        }
+
         attempts += 1;
 
-        if (element !== null) {
+        if (isShown) {
             if (foundAt === null) {
                 foundAt = attempts;
                 markTarget(element);

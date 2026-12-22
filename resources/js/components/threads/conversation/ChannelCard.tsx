@@ -1,3 +1,4 @@
+import { IconBrandGithub } from '@tabler/icons-react';
 import { ExternalLink, Mail, MessageSquare, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ThreadChannelCard } from '@/types/threads';
@@ -6,6 +7,7 @@ const CHANNELS = {
     slack: { mark: MessageSquare, open: 'Open in Slack' },
     linear: { mark: Zap, open: 'Open in Linear' },
     email: { mark: Mail, open: null },
+    github: { mark: IconBrandGithub, open: 'Open on GitHub' },
 } as const;
 
 function Context({ card }: { card: ThreadChannelCard }) {
@@ -19,7 +21,7 @@ function Context({ card }: { card: ThreadChannelCard }) {
         );
     }
 
-    if (card.channel === 'linear') {
+    if (card.channel === 'linear' || card.channel === 'github') {
         return (
             <>
                 {card.reference && <strong className="font-medium text-body">{card.reference}</strong>} {card.title}
@@ -36,7 +38,7 @@ function Context({ card }: { card: ThreadChannelCard }) {
     );
 }
 
-/** A message from Slack, Linear or email in a card: where it came from and a link back, then the message itself. */
+/** A message from Slack, Linear, email or a GitHub issue in a card: where it came from and a link back, then the message itself. */
 export function ChannelCard({ card, children }: { card: ThreadChannelCard; children: ReactNode }) {
     const channel = CHANNELS[card.channel];
     const Mark = channel.mark;

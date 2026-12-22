@@ -327,6 +327,14 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
 
     private function handleGreenPath(): void
     {
+        // An answer opens no pull request: the change it is about still waits, for a co-owner for example.
+        if ($this->task->answer_only && $this->task->pr_url === null) {
+            $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+            $this->notifyUnlessGitHubStarted(NotificationType::Result, $this->task->result_summary ?? 'Nothing needed to change.');
+
+            return;
+        }
+
         $repository = Repository::where('slug', $this->task->repo)->firstOrFail();
 
         // Artifacts are persisted upstream in RunYakJob/RetryYakJob/

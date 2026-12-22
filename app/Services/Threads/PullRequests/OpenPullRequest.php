@@ -324,18 +324,25 @@ final class OpenPullRequest
      */
     private function startExtras(Thread $thread): string
     {
-        if (app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
-            app(UnpushedCommits::class)->push($thread);
-        }
-
         $claimedAt = now()->startOfSecond();
 
         if (! $this->opening->claim($thread, $claimedAt)) {
             return 'opening';
         }
 
-        if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
-            return 'opening';
+        try {
+            if (app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                app(UnpushedCommits::class)->push($thread);
+            }
+
+            if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
+                return 'opening';
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->opening->release($thread, $claimedAt);
+
+            throw new HttpException(503, 'Yak could not start the pull request. Try again in a moment.');
         }
 
         $this->opening->release($thread, $claimedAt);

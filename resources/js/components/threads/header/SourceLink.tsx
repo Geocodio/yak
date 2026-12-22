@@ -1,4 +1,5 @@
-import { CalendarClock, GitPullRequest, Mail, MessageSquare, ShieldAlert, Terminal, Zap } from 'lucide-react';
+import { IconBrandGithub } from '@tabler/icons-react';
+import { CalendarClock, Mail, MessageSquare, ShieldAlert, Terminal, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { ThreadMessageVia } from '@/types/threads';
 
@@ -6,7 +7,7 @@ const SOURCE_MARK: Record<string, ComponentType<{ className?: string; 'aria-hidd
     slack: MessageSquare,
     linear: Zap,
     sentry: ShieldAlert,
-    github: GitPullRequest,
+    github: IconBrandGithub,
     email: Mail,
     automation: CalendarClock,
 };

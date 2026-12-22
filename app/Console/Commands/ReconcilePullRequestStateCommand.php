@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\Enums\TaskMode;
 use App\Models\PrReview;
 use App\Models\Repository;
@@ -62,7 +63,6 @@ class ReconcilePullRequestStateCommand extends Command
 
         $repos = Repository::query()->whereIn('slug', $tasks->pluck('repo')->unique())->get()->keyBy('slug');
         $botLogin = $github->appBotLogin();
-        $yakEmail = (string) config('yak.git_user_email');
 
         $checked = 0;
         $closed = 0;
@@ -93,7 +93,7 @@ class ReconcilePullRequestStateCommand extends Command
             $checked++;
 
             try {
-                $closed += $this->reconcileTask($task, $repository, $pr, $commits, $outcome, $facts, $botLogin, $yakEmail);
+                $closed += $this->reconcileTask($task, $repository, $pr, $commits, $outcome, $facts, $botLogin);
             } catch (Throwable $e) {
                 $this->reportFailure($e, ['task_id' => $task->id, 'pr_url' => $task->pr_url]);
 
@@ -117,14 +117,9 @@ class ReconcilePullRequestStateCommand extends Command
      * @param  array<int, array<string, mixed>>  $commits
      * @return int 1 when the pull request was newly recorded as merged or closed, else 0
      */
-    private function reconcileTask(YakTask $task, Repository $repository, array $pr, array $commits, RecordPullRequestOutcome $outcome, PullRequestFacts $facts, string $botLogin, string $yakEmail): int
+    private function reconcileTask(YakTask $task, Repository $repository, array $pr, array $commits, RecordPullRequestOutcome $outcome, PullRequestFacts $facts, string $botLogin): int
     {
-        $humanCommits = collect($commits)->filter(function (array $commit) use ($botLogin, $yakEmail): bool {
-            $login = (string) ($commit['author']['login'] ?? '');
-            $email = (string) ($commit['commit']['author']['email'] ?? '');
-
-            return $login !== $botLogin && $email !== $yakEmail;
-        })->count();
+        $humanCommits = collect($commits)->reject(fn (array $commit): bool => YakPullRequests::isYakCommit($commit, $botLogin))->count();
 
         if (($pr['state'] ?? 'open') === 'closed') {
             $facts->recordPullRequest($pr, $repository->github_full_name);

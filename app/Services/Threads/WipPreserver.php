@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -122,7 +123,7 @@ class WipPreserver
 
         if ($isDirty) {
             $this->mustGit($thread, ['add', '-A'], 'add');
-            $this->mustGit($thread, [...$this->identityArguments($thread), 'commit', '-m', $message], 'commit');
+            $this->mustGit($thread, [...CommitAuthor::gitArguments($thread), 'commit', '-m', $message], 'commit');
         }
 
         if (! $this->push($thread)) {
@@ -165,7 +166,7 @@ class WipPreserver
             (string) $thread->branch,
             fn (array $arguments): ProcessResult => $this->git($thread, $arguments),
             fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $operation, $result),
-            $this->identityArguments($thread),
+            CommitAuthor::gitArguments($thread),
         );
     }
 
@@ -206,20 +207,9 @@ class WipPreserver
         return new SandboxCommandFailed("WIP {$operation} failed (exit {$result->exitCode()}): {$stderr}", (int) $result->exitCode());
     }
 
-    /**
-     * @return list<string>
-     */
-    private function identityArguments(Thread $thread): array
-    {
-        $name = $thread->git_author_name ?: config('yak.git_user_name');
-        $email = $thread->git_author_email ?: config('yak.git_user_email');
-
-        return ['-c', "user.name={$name}", '-c', "user.email={$email}"];
-    }
-
     private function message(Thread $thread): string
     {
-        return filled($thread->git_author_name)
+        return CommitAuthor::for($thread) !== null
             ? self::SUBJECT . "\n\n" . $this->trailer()
             : self::SUBJECT;
     }

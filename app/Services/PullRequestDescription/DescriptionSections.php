@@ -2,6 +2,7 @@
 
 namespace App\Services\PullRequestDescription;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
@@ -72,7 +73,7 @@ final class DescriptionSections
         $root = $task->rootTask();
 
         if (Repository::isPublicByName($row === null ? (string) $task->repo : $row->repo)) {
-            return self::publicHeader($root);
+            return self::publicHeader($root, $row);
         }
 
         $threadUrl = TaskPageUrl::for($task);
@@ -95,7 +96,7 @@ final class DescriptionSections
             $sentence .= " {$responsible} is responsible.";
         }
 
-        $sentence .= self::requestedBySentence($task, $root);
+        $sentence .= self::requestedBySentence($task, $root) . self::fixesSentence($root, $row);
 
         $content = $sentence . ($row === null ? self::previewSentence($task->repo, $task->branch_name) : self::previewSentence($row->repo, $row->branch));
 
@@ -110,11 +111,23 @@ final class DescriptionSections
      * The header of a public pull request: only the GitHub login of the person who started the run. It has no
      * thread link, channel, ticket, name, image or preview.
      */
-    private static function publicHeader(YakTask $root): string
+    private static function publicHeader(YakTask $root, ?ThreadRepository $row): string
     {
         $login = trim((string) $root->author?->github_login);
 
-        return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $login === '' ? 'Opened by Yak.' : "Opened by Yak for @{$login}.");
+        return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, ($login === '' ? 'Opened by Yak.' : "Opened by Yak for @{$login}.") . self::fixesSentence($root, $row));
+    }
+
+    /**
+     * GitHub closes the issue when a pull request that says this merges, so only the one in the issue's own repository
+     * does: the pull request of an extra repository is one part of the work, and in another repository the number is
+     * somebody else's issue.
+     */
+    private static function fixesSentence(YakTask $root, ?ThreadRepository $row): string
+    {
+        $issue = $row === null ? GitHubIssue::of($root) : null;
+
+        return $issue === null || ! $issue->isInRepositoryOf($root) ? '' : " Fixes #{$issue->number}.";
     }
 
     /**
