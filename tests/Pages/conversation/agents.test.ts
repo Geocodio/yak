@@ -250,6 +250,23 @@ test.describe('the Subagents panel', () => {
         await expect(page.getByTestId('agent-message-input')).toHaveValue('');
     });
 
+    test('brings your own message into view when you had scrolled up', async ({ yak, page }) => {
+        await yak.open('thread/conversation/agents', (props) => {
+            props.agents.agents[0].prompt = 'Build the page.\n\n' + 'Every row shows the name of the company.\n\n'.repeat(60);
+        });
+        yak.answer('POST', '/threads/thread01/agents/aone/messages', { json: { id: 7, text: 'Use the compact table style', sentAt: '2026-03-02T09:31:00+00:00', forwardedAt: null } });
+        await openPanel(page);
+        await row(page, 'aone').click();
+        await page.getByTestId('agent-detail-task').getByTestId('thread-reply-more').click();
+        await page.getByTestId('agent-conversation').hover();
+        await page.mouse.wheel(0, -200);
+        await page.getByTestId('agent-message-input').fill('Use the compact table style');
+        await page.getByTestId('agent-message-send').click();
+
+        await expect(page.getByTestId('agent-message')).toBeInViewport();
+        await expect(page.getByTestId('agent-jump-to-newest')).toHaveCount(0);
+    });
+
     test('shows why a message to an agent was not sent and keeps what was typed', async ({ yak, page }) => {
         await yak.open('thread/conversation/agents');
         yak.answer('POST', '/threads/thread01/agents/aone/messages', { status: 422, json: { message: 'This thread is closed.' } });

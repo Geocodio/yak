@@ -43,7 +43,7 @@ export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent,
                 </p>
             )}
             {/* The view opens again once the steps have loaded, so it starts at the right place and never calls them new. */}
-            <AgentConversation key={status} agents={agents} agent={agent} parent={parent} entries={entries} status={status} messages={messages} onOpenChanges={onOpenChanges} />
+            <AgentConversation key={status} agents={agents} agent={agent} parent={parent} entries={entries} status={status} messages={messages} sentCount={localMessages.length} onOpenChanges={onOpenChanges} />
             {agents.canDrive && <AgentMessageBox threadId={agents.threadId} agent={agent} onSent={onSent} />}
         </div>
     );

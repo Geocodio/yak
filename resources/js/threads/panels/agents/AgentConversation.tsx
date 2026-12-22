@@ -1,6 +1,6 @@
 import { Button } from '@geocodio/console-ui';
 import { ArrowDown, Bot } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PendingStep } from '@/components/activity/CurrentStep';
 import { AgentItemCard, PhaseTiles } from '@/components/threads/conversation/AgentCard';
 import { ClaudeMessage, type MessageAuthor } from '@/components/threads/conversation/ClaudeMessage';
@@ -64,11 +64,19 @@ function Ending({ agent, author, hasReport, hasSteps }: { agent: AgentRowData; a
  * One agent's work as a conversation, drawn with the rows of the thread: the task it got, its steps as they happen, its
  * words, and what people told it. A running agent opens at its newest step, a finished one at its task.
  */
-export function AgentConversation({ agents, agent, parent, entries, status, messages, onOpenChanges }: { agents: AgentsContextValue; agent: AgentRowData; parent: AgentRowData | null; entries: AgentEntry[]; status: 'loading' | 'ready' | 'error'; messages: ThreadAgentMessage[]; onOpenChanges?: (path?: string) => void }) {
+export function AgentConversation({ agents, agent, parent, entries, status, messages, sentCount, onOpenChanges }: { agents: AgentsContextValue; agent: AgentRowData; parent: AgentRowData | null; entries: AgentEntry[]; status: 'loading' | 'ready' | 'error'; messages: ThreadAgentMessage[]; /** How many messages this person sent from here. */ sentCount: number; onOpenChanges?: (path?: string) => void }) {
     const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set());
     const isWorking = isRunning(agent);
     const rows = useMemo(() => (status === 'ready' ? buildAgentConversation(entries, messages, { isWorking, openKeys }) : []), [entries, messages, isWorking, openKeys, status]);
     const { scroller, content, hasNew, jumpToNewest } = useStickToBottom(agent.id, isWorking, latestEntryKey(rows));
+    const seenSentCount = useRef(sentCount);
+    // The person's own message always comes into view, also after they scrolled up.
+    useEffect(() => {
+        if (sentCount > seenSentCount.current) {
+            jumpToNewest();
+        }
+        seenSentCount.current = sentCount;
+    }, [sentCount, jumpToNewest]);
     const toggle = (key: string) => setOpenKeys((keys) => (keys.has(key) ? new Set([...keys].filter((each) => each !== key)) : new Set([...keys, key])));
 
     const author: MessageAuthor = { name: agent.kind === 'workflow' ? 'Workflow' : 'Subagent', avatar: botAvatar };
