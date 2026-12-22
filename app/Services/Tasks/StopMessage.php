@@ -2,6 +2,7 @@
 
 namespace App\Services\Tasks;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Models\YakTask;
@@ -17,19 +18,20 @@ class StopMessage
 
     public static function acceptsReplies(YakTask $task): bool
     {
-        return in_array($task->source, self::REPLY_SOURCES, true);
+        return in_array($task->source, self::REPLY_SOURCES, true) || GitHubIssue::answeredOn($task) !== null;
     }
 
     public static function forSourceChannel(YakTask $task, TaskStop $stop): string
     {
         $url = TaskPageUrl::forRoad($task);
         $place = TaskPageUrl::label($task);
+        $reply = GitHubIssue::answeredOn($task) === null ? 'Reply here' : 'Comment `/yak` here';
 
         $nextStep = match (true) {
             $stop->kind === StopKind::YakRetrying => self::retryingStep(),
-            self::acceptsReplies($task) && $stop->kind === StopKind::YakStopped => 'Reply here and Yak will try again.' . ($url === null ? '' : " Details: {$url}"),
-            self::acceptsReplies($task) && $stop->canContinueAsIs => 'Reply here to let Yak continue from where it stopped, or with a narrower scope.',
-            self::acceptsReplies($task) => "Reply here with {$stop->ask} and Yak will try again.",
+            self::acceptsReplies($task) && $stop->kind === StopKind::YakStopped => "{$reply} and Yak will try again." . ($url === null ? '' : " Details: {$url}"),
+            self::acceptsReplies($task) && $stop->canContinueAsIs => "{$reply} to let Yak continue from where it stopped, or with a narrower scope.",
+            self::acceptsReplies($task) => "{$reply} with {$stop->ask} and Yak will try again.",
             default => self::pageStep($task, $stop, $place, $url),
         };
 
