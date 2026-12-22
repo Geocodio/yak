@@ -48,7 +48,7 @@ export function QuestionPictures({ attachments, className, testId = 'question-co
                 </div>
             )}
             <MediaLightbox
-                media={isOpen ? [{ id: 0, kind: current.kind === 'report' ? 'report' : 'image', url: current.kind === 'report' ? current.rawUrl : current.url, thumbUrl: null, caption: current.alt, downloadUrl: current.url, fileName: current.name }] : null}
+                media={isOpen ? [{ id: 0, kind: current.kind === 'report' ? 'report' : 'image', url: current.kind === 'report' ? current.rawUrl : current.url, thumbUrl: null, caption: current.alt, downloadUrl: current.kind === 'report' ? `${current.rawUrl}?download=1` : current.url, fileName: current.name }] : null}
                 index={0}
                 onOpenChange={setIsOpen}
                 onIndexChange={() => undefined}
