@@ -74,11 +74,14 @@ export function buildAgentConversation(entries: AgentEntry[], messages: ThreadAg
     });
     // Each block of an agent's message arrives as an entry of its own under the same message id, so the sequence keeps their keys apart.
     const source = [...entries.map((each) => (each.entry.role === 'assistant' ? { ...each, entry: { ...each.entry, messageId: `${each.entry.messageId}:${each.sequence}` } satisfies TranscriptEntry } : each)), ...passedOn].sort((a, b) => a.sequence - b.sequence);
-    const { items, readSequences } = projectConversation(
+    const { items: projected, readSequences } = projectConversation(
         { entries: source.map((each) => each.entry), streamingBlocks: {}, lastSequence: source.at(-1)?.sequence ?? 0 },
         source.map((each) => each.sequence),
         source.map((each) => each.at),
     );
+
+    // A step without a result ended with its agent, such as when the runner stopped in the middle of it.
+    const items = isWorking ? projected : projected.map((item) => (item.steps === undefined ? item : { ...item, running: false, steps: item.steps.map((step) => ({ ...step, running: false })) }));
 
     return foldConversation(mergeConversation(messages.map(asThreadMessage), Object.keys(readSequences), items, readSequences), {
         lastReadSequence: null,

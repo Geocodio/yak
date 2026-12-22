@@ -21,6 +21,14 @@ test('the steps of a working agent are the live line, below its newest words', (
     assert.deepEqual(shape(build([runs(1, 'a'), says(2, 'Halfway.')], [], { isWorking: true })), ['text:Halfway.', 'steps:live:Ran 1 command']);
 });
 
+test('a step without a result runs only while the agent does', () => {
+    const steps = (isWorking) => build([runs(1, 'a'), answers(2, 'a'), runs(3, 'b')], [], { isWorking })[0].item.members[0];
+
+    assert.deepEqual(steps(true).steps.map((step) => step.running), [false, true]);
+    assert.deepEqual(steps(false).steps.map((step) => step.running), [false, false]);
+    assert.equal(steps(false).running, false);
+});
+
 test('blocks of one message keep keys of their own', () => {
     const keys = build([runs(1, 'a'), runs(2, 'b', 'Write', { file_path: '/a', content: 'x' }), runs(3, 'c'), says(4, 'One.'), says(5, 'Two.')])
         .flatMap((entry) => [entry.item.key, ...(entry.item.members ?? []).map((member) => member.key)]);
