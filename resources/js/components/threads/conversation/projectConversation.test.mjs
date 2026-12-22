@@ -442,6 +442,20 @@ test("Yak's own tools draw no step, and a connected service reads as words", () 
     assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'Sent an API request', 'linear: get issue']]);
 });
 
+test('a query of a connected service names its SQL on the row and carries it into the detail', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [
+        use('a', 'mcp__metabase-acme__execute_sql', { database_id: 1, sql: 'SELECT 1\n  FROM users', prompt: null }),
+        use('b', 'mcp__metabase-acme__execute_query', { query: { database: 1 }, cursor: null, prompt: 'How many users?' }),
+        use('c', 'mcp__linear__get_issue', { id: 'A-1' }),
+    ])));
+
+    assert.deepEqual(items[0].steps.map(({ tool, label, content }) => [tool, label, content.query]), [
+        ['metabase-acme', 'SELECT 1 FROM users', { language: 'sql', text: 'SELECT 1\n  FROM users' }],
+        ['', 'metabase-acme: execute query', { language: 'json', text: JSON.stringify({ query: { database: 1 } }, null, 2) }],
+        ['', 'linear: get issue', undefined],
+    ]);
+});
+
 test('only the newest public_limit card is the latest, and a person, CI or stack prompt after it changes nothing', () => {
     const first = { sequence: 2, type: 'public_limit', createdAt: at, data: { source: 'Tracker', needed: 'ENG-1' } };
     const second = { sequence: 3, type: 'public_limit', createdAt: at, data: { source: 'Logs', needed: 'the last line' } };

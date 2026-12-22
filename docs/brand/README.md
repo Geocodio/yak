@@ -165,3 +165,15 @@ for clip in review_stamp review_gate review_only; do blender -b -P mascot_clips.
 ```
 
 The word LGTM is not in the video: the page draws it flat on the card, at the spot that `review_stamp` prints. If the timing changes, change `MARKS` in `resources/js/components/threads/conversation/review/clips.ts` too.
+
+## Herd clips
+
+The Automations page shows one yak for each kind of work: `health` (hard hat), `campaigns` (hiker with a pack and a flag), `user` (VR goggles), `reliability` (lifebuoy), `team` (megaphone) and `yak` (half shaved). `plain` waves for an automation that fits none of them, and `sleep` is a paused one. Each clip in `source/clips/herd_*.py` starts and ends in the same rest pose, so the first frame is the still picture and hovering plays one move. The encoded files are in `resources/media/herd/`.
+
+```
+cd docs/brand/source
+for yak in health campaigns user reliability team yak plain sleep; do blender -b -P mascot_clips.py -- /tmp/herd herd_$yak --size 300x340 --samples 32; done
+python3 encode_herd_clips.py /tmp/herd ../../../resources/media/herd
+```
+
+Without Blender, `pip install bpy` in a Python that `bpy` supports runs the same script: `python mascot_clips.py -- /tmp/herd herd_team --size 300x340 --samples 32`.

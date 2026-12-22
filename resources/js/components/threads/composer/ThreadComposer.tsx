@@ -32,7 +32,7 @@ import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
 import { WorkingBar } from './WorkingBar';
 import { composerBar } from './composerBar';
-import { ConnectionsOffLine } from '../conversation/ConnectionsOffLine';
+import { ConnectionsLine } from '../conversation/ConnectionsLine';
 import { ConflictBar } from './ConflictBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
@@ -420,9 +420,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
-                    <ConnectionsOffLine />
-                    {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
-                    {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
+                    {/* Only the top row follows the round corners of the message box. */}
+                    <div className="min-w-0 rounded-t-[inherit] empty:hidden max-lg:basis-full *:first:rounded-t-[inherit]">
+                        <ConnectionsLine threadId={thread.id} />
+                        {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
+                        {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
+                    </div>
                     <AgentsBar />
                     <QueuedMessages
                         messages={queued}

@@ -36,6 +36,10 @@ class TurnRequester
             return TurnSpeaker::person($user, $prompt->source);
         }
 
+        if ($prompt->source === TurnSpeaker::SENTRY_SOURCE) {
+            return TurnSpeaker::nobody();
+        }
+
         return filled($prompt->source) || filled($prompt->author_name)
             ? TurnSpeaker::outside($prompt->author_name, filled($prompt->source) ? (string) $prompt->source : 'thread')
             : TurnSpeaker::nobody();

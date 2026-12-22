@@ -7,13 +7,15 @@ use App\Enums\ConnectionsOffReason;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Services\Automations\ConnectionToolKind;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while {@see PublicRepoConnectionGate} says off.
+ * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while
+ * {@see PublicRepoConnectionGate} says off, except the tools of Sentry that read in the thread of a Sentry alert.
  */
 class ThreadConnections
 {
@@ -26,7 +28,7 @@ class ThreadConnections
      */
     public function startLine(Thread $thread): array
     {
-        if ($this->isOff($thread)) {
+        if ($this->isOff($thread) && app(PublicRepoConnectionGate::class)->sentryKeptOn($thread)->isEmpty()) {
             return [];
         }
 
@@ -38,6 +40,15 @@ class ThreadConnections
             ->pluck('id')->each(fn (int $id) => DB::afterCommit(fn () => rescue(fn () => CheckConnectionJob::dispatch($id))));
 
         return $this->offered($thread);
+    }
+
+    /**
+     * Whether the thread is offered Sentry while its other connections are off. The page and the prompt say so from the
+     * list that the runner gets, so they never promise a Sentry without a tool that Yak may use.
+     */
+    public function isOnlySentryOn(Thread $thread): bool
+    {
+        return $this->isOff($thread) && $this->offered($thread) !== [];
     }
 
     /**
@@ -81,7 +92,9 @@ class ThreadConnections
      */
     private function offered(Thread $thread): array
     {
-        if ($this->isOff($thread)) {
+        $keptOn = $this->isOff($thread) ? app(PublicRepoConnectionGate::class)->sentryKeptOn($thread)->modelKeys() : null;
+
+        if ($keptOn === []) {
             return [];
         }
 
@@ -89,6 +102,7 @@ class ThreadConnections
 
         $entries = Connection::query()
             ->where('is_active', true)
+            ->when($keptOn !== null, fn ($query) => $query->whereKey($keptOn))
             ->where(fn ($query) => $query->where('access', Access::Everyone->value)
                 ->orWhereHas('users', fn ($users) => $users->whereIn('users.id', $peopleIds)))
             ->orderBy('id')
@@ -96,7 +110,7 @@ class ThreadConnections
             ->map(fn (Connection $connection): array => [
                 'slug' => $connection->slug,
                 'name' => $connection->name,
-                'tools' => $this->toolsOf($connection),
+                'tools' => $this->toolsOf($connection, isReadOnly: $keptOn !== null),
             ])
             ->filter(fn (array $entry): bool => $entry['tools'] !== [])
             ->all();
@@ -107,12 +121,16 @@ class ThreadConnections
     /**
      * @return list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>
      */
-    private function toolsOf(Connection $connection): array
+    private function toolsOf(Connection $connection, bool $isReadOnly): array
     {
         $tools = [];
 
         foreach ($connection->tools ?? [] as $tool) {
             if ($connection->allowed_tools !== null && ! Str::is($connection->allowed_tools, $tool['name'])) {
+                continue;
+            }
+
+            if ($isReadOnly && ! app(ConnectionToolKind::class)->isRead($connection, $tool['name'])) {
                 continue;
             }
 

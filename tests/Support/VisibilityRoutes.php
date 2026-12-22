@@ -74,6 +74,8 @@ class VisibilityRoutes
         'threads.decisions.choose' => ['POST', '/threads/{thread}/decisions/5/choice', ['choice' => 'first'], 404],
         'threads.decisions.prefer' => ['PUT', '/threads/{thread}/decisions/5/preference', ['variant' => 'a'], 404],
         'threads.decisions.withdraw' => ['POST', '/threads/{thread}/decisions/5/withdrawal', [], 404],
+        'threads.connections.store' => ['POST', '/threads/{thread}/connections', [], 404],
+        'threads.connections.destroy' => ['DELETE', '/threads/{thread}/connections', [], 404],
         'threads.connection-requests.decide' => ['POST', '/threads/{thread}/connection-requests/5', ['allow' => true], 404],
         'threads.decisions.pick' => ['POST', '/threads/{thread}/decisions/5/pick', ['pick' => 'a'], 404],
         'threads.notes.update' => ['PATCH', '/threads/{thread}/notes/5', ['body' => 'Edited'], 404],

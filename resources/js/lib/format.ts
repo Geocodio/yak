@@ -48,6 +48,11 @@ export function formatCount(n: number | null): string {
     return n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 }
 
+/** Any measured number: like a count, but a small one such as a rate of 0.0042 keeps its digits. */
+export function formatNumber(n: number | null): string {
+    return n !== null && Math.abs(n) < 100 ? n.toLocaleString('en-US', { maximumSignificantDigits: 3 }) : formatCount(n);
+}
+
 export function formatUsd(n: number | null, digits = 2): string {
     if (n === null || !Number.isFinite(n)) {
         return EMPTY;

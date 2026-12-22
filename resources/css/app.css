@@ -49,7 +49,15 @@
     --brand-github-ink: light-dark(#ffffff, #181717);
 }
 
+/* The warm ground the herd stands on: the paper of the brand kit, and a step deeper at the feet. */
+:root {
+    --paper: light-dark(#f6f2ea, #1f1d1a);
+    --paper-deep: light-dark(#ebe4d5, #282520);
+}
+
 @theme inline {
+    --color-paper: var(--paper);
+    --color-paper-deep: var(--paper-deep);
     --color-brand-sentry: var(--brand-sentry);
     --color-brand-sentry-ink: var(--brand-sentry-ink);
     --color-brand-github: var(--brand-github);

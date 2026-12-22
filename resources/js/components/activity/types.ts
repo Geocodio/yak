@@ -2,11 +2,15 @@ import type { ActivityCategory } from '@/types/tasks';
 
 export type StepCategory = Extract<ActivityCategory, 'command' | 'read' | 'edit' | 'search' | 'fetch' | 'thinking'>;
 
+/** The query a connected service ran for a step: its SQL, or the request that names it. */
+export type StepQuery = { language: 'sql' | 'json'; text: string };
+
 /** The text an opened step shows. A task's steps leave it out and fetch it by `logId`; a thread's carry it. */
 export type StepContent = {
     input?: string | null;
     output?: string | null;
     thought?: string | null;
+    query?: StepQuery;
 };
 
 /** One step as the shared rows draw it, whether it came from a task's activity log or a thread's events. */
