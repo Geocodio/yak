@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSource;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffRepository;
@@ -40,9 +41,17 @@ it('lists what to expect from the repository roles and counts scratch files on c
     $panel = panelFor($thread);
 
     expect($panel['state'])->toBe('none')
-        ->and($panel['expectations'])->toBe(['acme/api opens first', 'acme/web waits for it', 'acme/docs gets none, it is context'])
+        ->and($panel['expectations'])->toBe(['acme/api opens first', 'acme/web waits for it', 'acme/docs is read only'])
         ->and(collect($panel['withoutPullRequest'])->firstWhere('repo', 'acme/docs')['note'])
         ->toBe('No pull request. Yak left 3 scratch files there, and they go away with the sandbox.');
+});
+
+it('expects nothing of the workspace', function () {
+    $thread = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->create(['repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web']);
+
+    expect(panelFor($thread)['expectations'])->toBe(['acme/web opens first']);
 });
 
 it('omits the scratch sentence when a context repo has no files', function () {
