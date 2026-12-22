@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
-import { outputTargets, targetFor } from '@/threads/output/outputTargets';
+import { outputTargets, pickerTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import { FileText } from 'lucide-react';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
@@ -140,13 +140,17 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- applies each preview request once, keyed on its id
     }, [previewRequest?.id]);
 
-    const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={(id) => {
+    const choiceFileIds = openChoice === undefined ? [] : Object.values(variantFiles(openChoice, sharedFiles ?? [])).flatMap((file) => (file === null ? [] : [file.id]));
+    const listed = pickerTargets(targets, choiceFileIds);
+    const choiceTarget = listed.find((entry) => entry.kind === 'choice');
+    const isChoiceSelected = selected.file !== null && choiceFileIds.includes(selected.file.id);
+    const picker = listed.length >= 2 ? <TargetSwitcher targets={listed} selectedId={isChoiceSelected && choiceTarget !== undefined ? choiceTarget.id : selected.id} onSelect={(id) => {
         onPersonNavigate?.();
         pathsByApp.current[`${target.threadId}:${app?.name}`] = path;
         const next = preview.targets.find((candidate) => candidate.threadId === (targets.find((entry) => entry.id === id)?.threadId ?? thread.id));
         setPath(next === undefined ? '/' : pathOn(next));
         setSelectedId(id);
-    }} openNoteCounts={openNoteCounts} /> : null;
+    }} openNoteCounts={choiceTarget === undefined ? openNoteCounts : { ...openNoteCounts, [choiceTarget.id]: choiceFileIds.reduce((sum, id) => sum + (openNoteCounts[`file:${id}`] ?? 0), 0) }} /> : null;
     // While a decision waits for a pick, the file it is about shows both variants instead of itself.
     const selectedFile = selected.kind === 'file' ? selected.file : null;
     const variantsDecision = selectedFile === null ? undefined : decisions?.find((decision) => showsVariantsFor(decision, selectedFile));

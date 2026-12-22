@@ -18,6 +18,18 @@ export function toggleOther(answer: QuestionAnswer, multiSelect: boolean): Quest
     return { ...answer, otherOpen, choices: multiSelect || !otherOpen ? answer.choices : [] };
 }
 
+/** Whether Yak attached something to look at, to a question or to one of its options. Such a card needs room beside the answers. */
+export function hasPictures(questions: { context: unknown[]; options: { attachments: unknown[] }[] }[]): boolean {
+    return questions.some((question) => question.context.length > 0 || question.options.some((option) => option.attachments.length > 0));
+}
+
+/** An option's label as the card shows it: Claude marks its own advice with "(Recommended)" at the end, which the card shows as a badge. */
+export function optionName(label: string): { name: string; isRecommended: boolean } {
+    const name = label.replace(/\s*\(recommended\)\s*$/i, '');
+
+    return name === '' ? { name: label, isRecommended: false } : { name, isRecommended: name !== label };
+}
+
 /** The option the note sits on: the one the person opened it on while it stays picked, else the last picked option. */
 export function noteAnchor(options: { label: string }[], answer: QuestionAnswer): string | null {
     if (answer.noteOn !== undefined && answer.choices.includes(answer.noteOn)) {

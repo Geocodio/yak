@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronDown, FileText, Globe, MapPin } from 'lucide-react';
+import { ChevronDown, Columns2, FileText, Globe, MapPin } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import type { OutputTarget } from '@/threads/output/outputTargets';
@@ -13,6 +13,10 @@ type Props = {
 };
 
 function iconFor(target: OutputTarget) {
+    if (target.kind === 'choice') {
+        return <Columns2 size={14} aria-hidden />;
+    }
+
     return target.kind === 'file' ? <FileText size={14} aria-hidden /> : <Globe size={14} aria-hidden />;
 }
 
@@ -39,18 +43,20 @@ function Row({ target, isActive, isSelected, count, onChoose }: { target: Output
                     {count}
                 </span>
             )}
+            {target.kind === 'choice' && <span className="shrink-0 text-[11.5px] font-normal text-muted">Waits for your pick</span>}
             {target.kind === 'file' && <span className="shrink-0 rounded-pill bg-panel-2 px-1.5 py-px text-[11px] font-normal text-muted">Version {target.version}</span>}
         </div>
     );
 }
 
-/** The picker of what Preview shows: the running app, a sub-thread's preview or a shared HTML file. */
+/** The picker of what Preview shows: the running app, a sub-thread's preview, a shared HTML file, or two pages that wait for a pick. */
 export function TargetSwitcher({ targets, selectedId, onSelect, openNoteCounts }: Props) {
     const [button, setButton] = useState<HTMLButtonElement | null>(null);
     const [isOpen, setIsOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const selected = targets.find((target) => target.id === selectedId) ?? targets[0];
-    const apps = targets.filter((target) => target.kind !== 'file');
+    const apps = targets.filter((target) => target.kind === 'app' || target.kind === 'thread');
+    const choices = targets.filter((target) => target.kind === 'choice');
     const files = targets.filter((target) => target.kind === 'file');
 
     const open = (): void => {
@@ -121,6 +127,7 @@ export function TargetSwitcher({ targets, selectedId, onSelect, openNoteCounts }
                         data-testid="preview-target-menu"
                     >
                         {group('Running app', apps)}
+                        {group('Your choice', choices)}
                         {group('Shared files', files)}
                     </div>
                 </FloatingBox>

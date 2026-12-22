@@ -24,10 +24,12 @@ type Props = {
     showsNames: boolean;
     /** Opens a view on the thread that did the work. */
     onOpenPanel: (panel: 'preview' | 'files', threadId: string) => void;
+    /** Unfolds the question card. */
+    onOpenQuestion: () => void;
 };
 
 /** What a person still has to look at before the merge: three things at most, each with a box and the way there. */
-export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPanel }: Props) {
+export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPanel, onOpenQuestion }: Props) {
     const [saving, setSaving] = useState<{ position: number; done: boolean } | null>(null);
 
     if (items.length === 0) {
@@ -42,13 +44,7 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
         router.patch(update.url({ thread: threadId, position }), { done }, { only: ['checklist', 'flash', 'errors'], preserveScroll: true, preserveState: true, onStart: () => setSaving({ position, done }), onFinish: () => setSaving(null) });
     };
 
-    const go = (item: ChecklistItem) => {
-        if (item.href === '#preview' || item.href === '#files') {
-            onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
-
-            return;
-        }
-
+    const show = (item: ChecklistItem) => {
         const target = document.querySelector<HTMLElement>(item.target === 'walkthrough' ? '#walkthrough-latest' : '[data-testid="open-questions"], [data-testid="questions-form"]');
 
         if (target !== null) {
@@ -57,6 +53,24 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
         } else if (item.href !== null && !item.href.startsWith('#')) {
             leavePage(item.href);
         }
+    };
+
+    const go = (item: ChecklistItem) => {
+        if (item.href === '#preview' || item.href === '#files') {
+            onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
+
+            return;
+        }
+
+        if (item.target === 'question') {
+            onOpenQuestion();
+            // A folded card is in the page only after the next render.
+            window.requestAnimationFrame(() => show(item));
+
+            return;
+        }
+
+        show(item);
     };
 
     return (

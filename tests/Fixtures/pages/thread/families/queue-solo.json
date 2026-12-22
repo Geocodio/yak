@@ -274,6 +274,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "ownerName": "Priya Nair",
             "hasRepository": true
         },
         "canDrive": true,
@@ -510,11 +511,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {

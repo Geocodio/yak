@@ -201,7 +201,7 @@ test('keeps reporting while the tab is hidden', async ({ yak, page }) => {
 
     await page.evaluate(() => window.scrollTo(0, 80));
 
-    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toEqual({ type: 'yak.notes.scroll', x: 0, y: 80, maxY: await scrollableHeight(page) });
+    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toMatchObject({ type: 'yak.notes.scroll', x: 0, y: 80, maxY: await scrollableHeight(page) });
     // The rects follow the scroll a moment later; they are not sent in the same step.
     await expect.poll(async () => (await messages(page, 'yak.notes.rects')).at(-1)?.items[0].rect.width).toBeGreaterThan(0);
 });
@@ -214,7 +214,7 @@ test('scrollTo moves the document and only the document\'s own scroll is sent', 
     await post(page, { type: 'yak.notes.scrollTo', x: 0, y: 120 });
 
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(120);
-    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toEqual({ type: 'yak.notes.scroll', x: 0, y: 120, maxY: await scrollableHeight(page) });
+    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toMatchObject({ type: 'yak.notes.scroll', x: 0, y: 120, maxY: await scrollableHeight(page) });
 });
 
 test('sends N and Escape, but not N typed into an input', async ({ yak, page }) => {
@@ -315,6 +315,7 @@ test('sends the scrollable height after ready and on scroll', async ({ yak, page
     await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)?.y).toBe(80);
     const last = (await messages(page, 'yak.notes.scroll')).at(-1)!;
     expect(last.maxY).toBe(await scrollableHeight(page));
+    expect(last.pageHeight).toBe(await page.evaluate(() => document.documentElement.scrollHeight));
     expect(last.maxY).toBeGreaterThan(1000);
 });
 
