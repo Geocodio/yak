@@ -86,6 +86,8 @@ it('waits for a free worker address before any worker is told to stop', function
     expect($all[$wait]['until'])->toContain('yak_worker_addresses | difference(yak_held_addresses)')
         ->and($all[$wait])->not->toHaveKeys(['failed_when', 'ignore_errors'])
         ->and($wait)->toBeLessThan($choose)
+        ->and($indexOf($all, 'Ensure the Yak app network exists'))->toBeLessThan($wait)
+        ->and($choose)->toBeLessThan($indexOf($all, 'Drain running tasks before the Yak container is replaced'))
         ->and($choose)->toBeLessThan($indexOf($all, 'Migrate the database from the new image'))
         ->and($choose)->toBeLessThan($indexOf($all, 'Stop restarting the retiring worker containers'))
         ->and(json_encode($all[$choose]))->toContain('yak_current_worker_info')->toContain('difference');

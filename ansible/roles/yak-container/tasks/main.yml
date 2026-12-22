@@ -107,21 +107,6 @@
   ansible.builtin.set_fact:
     yak_is_transition: "{{ yak_container_info.exists and ((yak_container_info.container.Config.Cmd | default([], true)) + ['all']) | first in ['all', 'supervisord'] }}"
 
-# Only the move to split containers and a full run (yak_drain_before_deploy) drain: a normal
-# deploy leaves running reviews on the worker container of the previous release.
-- name: Drain running tasks before the Yak container is replaced
-  community.docker.docker_container_exec:
-    container: "{{ yak_container_name }}"
-    user: www-data
-    command: "php /app/artisan yak:drain --wait={{ yak_drain_wait_seconds | default(300) }} --max-wait={{ yak_drain_max_wait_seconds | default(2100) }}"
-  when:
-    - yak_container_info.exists and yak_container_info.container.State.Running | default(false)
-    - yak_is_transition or yak_drain_before_deploy
-  # Drain is best-effort: if it fails (e.g. DB unreachable) we still
-  # want the deploy to proceed rather than leave the instance stuck on
-  # a broken image.
-  failed_when: false
-
 - name: Ensure the Yak app network exists
   community.docker.docker_network:
     name: "{{ yak_app_network_name }}"
@@ -134,7 +119,7 @@
   register: yak_current_worker_info
 
 # A retiring worker keeps its address until it exits. After two deploys close together both addresses can be
-# taken, so this waits before any worker is told to stop: a deploy that gives up leaves the current worker running.
+# taken, so this waits before the drain and before any worker is told to stop: a deploy that gives up leaves the current containers running.
 - name: Wait for a free worker address
   ansible.builtin.command:
     cmd: docker network inspect {{ yak_app_network_name }} --format {% raw %}'{{json .Containers}}'{% endraw %}
@@ -152,6 +137,21 @@
 - name: Choose the address of this release's worker container
   ansible.builtin.set_fact:
     yak_worker_address: "{{ yak_current_worker_info.container.NetworkSettings.Networks[yak_app_network_name].IPAddress if yak_app_network_containers is skipped else (yak_worker_addresses | difference(yak_app_network_containers.stdout | default('{}', true) | from_json | dict2items | map(attribute='value.IPv4Address') | map('regex_replace', '/.*$', '') | list) | first) }}"
+
+# Only the move to split containers and a full run (yak_drain_before_deploy) drain: a normal
+# deploy leaves running reviews on the worker container of the previous release.
+- name: Drain running tasks before the Yak container is replaced
+  community.docker.docker_container_exec:
+    container: "{{ yak_container_name }}"
+    user: www-data
+    command: "php /app/artisan yak:drain --wait={{ yak_drain_wait_seconds | default(300) }} --max-wait={{ yak_drain_max_wait_seconds | default(2100) }}"
+  when:
+    - yak_container_info.exists and yak_container_info.container.State.Running | default(false)
+    - yak_is_transition or yak_drain_before_deploy
+  # Drain is best-effort: if it fails (e.g. DB unreachable) we still
+  # want the deploy to proceed rather than leave the instance stuck on
+  # a broken image.
+  failed_when: false
 
 # Runs before any container of this release starts, so the previous release's containers keep
 # serving against a schema that works for both releases. The one-off container needs only the database network.
