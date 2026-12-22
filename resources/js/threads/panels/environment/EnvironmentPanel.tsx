@@ -1,5 +1,5 @@
 import { Skeleton } from '@geocodio/console-ui';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AllowedGroup } from '@/components/threads/holds/AllowedInThread';
 import type { PanelProps } from '@/threads/panels';
 import { SharedFilesGroup } from '../shared-files/SharedFilesGroup';
@@ -30,6 +30,17 @@ export function EnvironmentPanel(props: PanelProps) {
         const timer = window.setInterval(reload, 3000);
         return () => window.clearInterval(timer);
     }, [isSettingUp, reload]);
+
+    // The thread is live and the environment is not, so a change of what both of them show fetches it again.
+    const threadState = JSON.stringify([thread.id, thread.sandboxState, thread.runnerState, thread.branch, thread.repositories, thread.pullRequestCount]);
+    const shownThreadState = useRef(threadState);
+
+    useEffect(() => {
+        if (shownThreadState.current !== threadState) {
+            shownThreadState.current = threadState;
+            reload();
+        }
+    }, [threadState, reload]);
 
     if (environment === null) {
         return (

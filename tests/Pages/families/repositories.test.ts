@@ -38,15 +38,20 @@ test('shows the Environment rows, with the role of each repository', async ({ ya
     await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('dataset not attached');
 });
 
-test('shows the setup state of an extra repository, and none for the primary one', async ({ yak, page }) => {
-    await yak.open(repositories, undefined, undefined, (saved) => {
-        const environment = saved.answers!['/threads/thread01/environment'] as { repositories: { setupStatus: string }[] };
-        environment.repositories.forEach((repository) => (repository.setupStatus = 'pending'));
-    });
+test('fetches the environment again when the thread changes, and not on a timer', async ({ yak, page }) => {
+    await yak.open(repositories);
+    await expect(page.getByTestId('environment-repository-acme/web')).toBeVisible();
+    const fetches = () => yak.sentTo('GET', '/threads/thread01/environment').length;
+    const before = fetches();
 
-    await expect(page.getByTestId('environment-repository-acme/web')).toContainText('Queued');
-    await expect(page.getByTestId('environment-repository-acme/app')).toContainText('Primary');
-    await expect(page.getByTestId('environment-repository-acme/app')).not.toContainText('Queued');
+    await page.clock.runFor(10_000);
+    expect(fetches()).toBe(before);
+
+    yak.answers['/threads/thread01/environment'].repositories[1].setupStatus = 'cloning';
+    yak.props.thread.repositories[1].setupStatus = 'cloning';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'repository-cloning' });
+
+    await expect(page.getByTestId('environment-repository-acme/web')).toContainText('Cloning');
 });
 
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
