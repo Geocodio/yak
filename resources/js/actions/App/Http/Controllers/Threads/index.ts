@@ -65,7 +65,6 @@ import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
 import ThreadRepositoryAccessController from './ThreadRepositoryAccessController'
-import ThreadRepositoryProgressController from './ThreadRepositoryProgressController'
 import ThreadRepositoryController from './ThreadRepositoryController'
 import PullRequests from './PullRequests'
 
@@ -137,7 +136,6 @@ const Threads = {
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
     ThreadRepositoryAccessController: Object.assign(ThreadRepositoryAccessController, ThreadRepositoryAccessController),
-    ThreadRepositoryProgressController: Object.assign(ThreadRepositoryProgressController, ThreadRepositoryProgressController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),
     PullRequests: Object.assign(PullRequests, PullRequests),
 }

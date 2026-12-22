@@ -41,9 +41,6 @@ test.describe('home', () => {
 test.describe('the composer', () => {
     test('an example chip fills the composer and the thread starts with what is in it', async ({ yak, page }) => {
         await yak.open('home/start');
-        yak.answer('POST', '/threads', () => {
-            yak.props.flash.startedThreadId = 'thread01';
-        });
 
         await page.getByRole('button', { name: 'Find out why docs search feels slow' }).click();
         await expect(page.getByTestId('start-thread-description')).toHaveValue('Find out why docs search feels slow');
@@ -59,9 +56,6 @@ test.describe('the composer', () => {
     test('starts with the reduced motion preference on', async ({ yak, page }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await yak.open('home/start');
-        yak.answer('POST', '/threads', () => {
-            yak.props.flash.startedThreadId = 'thread01';
-        });
 
         await page.getByTestId('start-thread-description').fill('Fix the flaky checkout test');
         await page.getByTestId('start-thread-submit').click();

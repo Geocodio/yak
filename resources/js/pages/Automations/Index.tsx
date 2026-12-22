@@ -11,7 +11,7 @@ import { NeedsYou, OUTLINE_BUTTON } from '@/components/automations/NeedsYou';
 import { RunLegend } from '@/components/automations/RunStrip';
 import { homeZone } from '@/components/automations/schedule';
 import { SetupRunCard } from '@/components/automations/SetupRunCard';
-import { Templates } from '@/components/automations/Templates';
+import { Templates } from '@/components/automations/Templates.tsx';
 import { TEMPLATES, type Template } from '@/components/automations/templates';
 import { AppLayout } from '@/layouts/AppLayout';
 import { repos } from '@/routes';
