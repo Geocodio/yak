@@ -535,7 +535,10 @@ it('finishes a fix turn that was stopped at once', function (TurnState $state): 
 it('finishes a fix turn whose thread was closed, so the thread can ask for a review once it is open again', function (): void {
     fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
     $this->run->update(['turn_state' => TurnState::Running]);
-    app(ThreadSandbox::class)->shouldReceive('destroy');
+    // The job must not run while the thread still counts as open: the person who closes it would get a notice.
+    app(ThreadSandbox::class)->shouldReceive('destroy')->once()->andReturnUsing(function (): void {
+        Queue::assertNotPushed(FinishFixTurnJob::class);
+    });
     $this->mock(ThreadPush::class)->shouldNotReceive('send');
 
     app(ThreadCloser::class)->close($this->thread->refresh(), 'manual');

@@ -15,7 +15,6 @@ use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Jobs\PrepareShellUserJob;
 use App\Jobs\RetirePersonGhTokensJob;
-use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\StackProgress;
@@ -56,13 +55,8 @@ class DispatchAfterTurnWork
             rescue(fn () => PrepareShellUserJob::dispatch($run->thread_id));
         }
 
-        // No work follows in a thread that goes away. Its fix turn still ends, so the thread can ask for a review when it
-        // is opened again; the delay lets the close finish first, because a closed thread sends no notice about it.
+        // No work follows in a thread that goes away.
         if ($event instanceof TurnFailed && $event->isRemoval) {
-            if (ReviewLoop::isFixTurn($run)) {
-                rescue(fn () => FinishFixTurnJob::dispatch($run->id)->delay(now()->addMinute()));
-            }
-
             return;
         }
 

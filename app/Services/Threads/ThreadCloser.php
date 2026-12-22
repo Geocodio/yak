@@ -3,7 +3,9 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
+use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
@@ -57,6 +59,9 @@ class ThreadCloser
             'closed_at' => now(),
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
+        // Only now: a closed thread sends no notice that its review cannot go on.
+        ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('review_fix_run_id')->distinct()->pluck('review_fix_run_id')
+            ->each(fn (int $runId) => rescue(fn () => FinishFixTurnJob::dispatch($runId)));
         app(PublicTextChecks::class)->closeWaitingFor($thread);
         app(ThreadEventSource::class)->closed($thread, $reason);
 
