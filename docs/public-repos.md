@@ -19,13 +19,12 @@ A thread in a public repo:
 - reaches only that repo with its git and `gh` tokens
 - has no shared MCP config, no forwarded environment variables and no private registry login. Connections stay on for a turn only when a person started the thread or turned connections on in it, only people with write access to the repo take part, and the turn comes from a person's message. The thread of a Sentry alert can also use the Sentry tools that only read without a click, from its first turn. Otherwise the thread shows that connections are off, with the reason (see [Connections](connections.md)). That turn makes no new connection calls, but the thread keeps one Claude session, so what an earlier person turn read through a connection is still in it
 - cannot add a repo, start work in another repo, look up other threads or propose automations
-- cannot push or change files in `.github/workflows`, and its token cannot change workflows; when such a change is needed, it names it in its answer. Review and preview containers of a public repo only read
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 - answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes review feedback by itself there too, but what the agent writes about a fix stays in the thread
 
-Reviews, setup and previews of a public repo get the same limited sandbox. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
+Reviews, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
 
-Yak can still read the repo, push branches, open pull requests and reach the internet for docs and public packages.
+Yak can still read the repo, push branches, change files in `.github/workflows` when the GitHub App has the Workflows permission, open pull requests and reach the internet for docs and public packages.
 
 ## What you see
 
