@@ -66,7 +66,9 @@ test.describe('a large phone on its side', () => {
         test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
         const devtools = await page.context().newCDPSession(page);
         await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 62, right: 62, bottom: 20 } });
-        await yak.open('thread/phone/changes');
+        await yak.open('thread/phone/changes', (props) => {
+            props.changelogPopout = { title: 'Example feature gamma', lineHtml: '<p>One point.</p>', imageUrl: null, link: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
+        });
 
         expect((await boxOf(page.getByTestId('icon-rail'))).x).toBe(62);
         const [rail, person, menu, composer] = await Promise.all(['icon-rail', 'rail-user', 'thread-rail-toggle', 'thread-composer'].map((id) => boxOf(page.getByTestId(id))));
@@ -74,5 +76,11 @@ test.describe('a large phone on its side', () => {
         expect(person.y + person.height).toBeLessThanOrEqual(420);
         expect(menu.x + menu.width).toBeLessThanOrEqual(956 - 62);
         expect(composer.y + composer.height).toBeLessThanOrEqual(420.5);
+
+        // The What's new card comes after a moment, beside the rail and not over its buttons.
+        await page.clock.fastForward(2100);
+        const card = page.getByTestId('whats-new');
+        await expect.poll(async () => (await boxOf(card)).x).toBeGreaterThanOrEqual(rail.x + rail.width);
+        await expect.poll(async () => (await boxOf(card)).y + (await boxOf(card)).height).toBeLessThanOrEqual(420.5);
     });
 });
