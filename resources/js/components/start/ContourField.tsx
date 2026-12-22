@@ -1,24 +1,17 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { CONTOUR, buildContour, buildPeakRings, fieldGeometry, sameGeometry, springScales, waveMask, type FieldGeometry } from '@/lib/contour';
+import { CONTOUR, buildContour, fieldGeometry, sameGeometry, waveMask, type FieldGeometry } from '@/lib/contour';
 import type { StartFieldHandle } from './StartFieldContext';
-
-/** How long the finished eruption is left on screen before a visit may leave the page. */
-const ERUPTION_SETTLE_MS = CONTOUR.eruptTime * 1000 + 100;
-const REDUCED_MOTION_SETTLE_MS = 700;
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Contour rings behind the composer, centred on `anchorRef` and filling its
  * positioned parent. The rings are built once per field size, breathe and
- * drift in CSS, ripple outward on `wave()`, and `erupt()` kicks the whole
- * terrain and raises the "Thread started" peak. Under reduced motion the
- * rings stay still and the peak simply appears.
+ * drift in CSS, and ripple outward on `wave()`. Under reduced motion the
+ * rings stay still.
  */
 export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HTMLElement | null>; handleRef: RefObject<StartFieldHandle | null> }) {
     const fieldRef = useRef<HTMLDivElement>(null);
-    const burstRef = useRef<HTMLDivElement>(null);
-    const eruptedAt = useRef<number | null>(null);
     const [geometry, setGeometry] = useState<FieldGeometry | null>(null);
 
     useLayoutEffect(() => {
@@ -60,7 +53,6 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
     // The rings only depend on the field's radius, so a moved or resized composer reuses them.
     const radius = geometry?.radius ?? 0;
     const contour = useMemo(() => (radius > 0 ? buildContour(radius) : null), [radius]);
-    const peakRings = useMemo(() => buildPeakRings(), []);
     const mask = useMemo(() => waveMask(), []);
 
     useEffect(() => {
@@ -85,39 +77,10 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
 
         return {
             wave,
-            erupt: () => {
-                const field = fieldRef.current;
-                if (!field) {
-                    return;
-                }
-                eruptedAt.current = performance.now();
-                field.classList.remove('is-rising');
-                void field.offsetWidth;
-                field.classList.add('is-erupted');
-                if (prefersReducedMotion()) {
-                    return;
-                }
-                field.classList.add('is-rising');
-                wave();
-                burstRef.current?.animate(
-                    springScales().map((scale) => ({ transform: `scale(${scale})` })),
-                    { duration: CONTOUR.eruptTime * 1000, easing: 'linear' },
-                );
-            },
-            settleMs: () => {
-                if (eruptedAt.current === null) {
-                    return 0;
-                }
-                const total = prefersReducedMotion() ? REDUCED_MOTION_SETTLE_MS : ERUPTION_SETTLE_MS;
-
-                return Math.max(0, total - (performance.now() - eruptedAt.current));
-            },
         };
     }, []);
 
     const halo = Math.min(radius, CONTOUR.clearing + 150);
-    const peakLeft = geometry ? Math.round((CONTOUR.peakX / 100) * geometry.width - geometry.originX - CONTOUR.peakSize / 2) : 0;
-    const peakTop = geometry ? Math.round((CONTOUR.peakY / 100) * geometry.height - geometry.originY - CONTOUR.peakSize / 2) : 0;
 
     const style = {
         left: geometry?.originX,
@@ -131,7 +94,6 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
         '--contour-drift': `${(21600 / Math.abs(CONTOUR.drift)).toFixed(0)}s`,
         '--contour-wave-time': `${CONTOUR.waveTime}s`,
         '--contour-wave-intensity': CONTOUR.waveIntensity,
-        '--contour-label-delay': `${(CONTOUR.eruptTime * 0.3 + 0.6).toFixed(2)}s`,
     } as CSSProperties;
 
     const viewBox = `0 0 ${radius * 2} ${radius * 2}`;
@@ -141,7 +103,7 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
             {contour && (
                 <>
                     <div className="contour-layer contour-drift" style={{ animationDirection: CONTOUR.drift < 0 ? 'reverse' : undefined }}>
-                        <div ref={burstRef} className="contour-layer">
+                        <div className="contour-layer">
                             <svg className="contour-svg contour-even" viewBox={viewBox}>
                                 {contour.even.map((ring, index) => (
                                     <path key={index} d={ring.d} strokeOpacity={ring.opacity} strokeWidth={ring.width} />
@@ -158,14 +120,6 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
                         </svg>
                     </div>
                     <div className="contour-halo" style={{ left: radius - halo, top: radius - halo, width: halo * 2, height: halo * 2 }} />
-                    <div className="contour-peak" style={{ left: peakLeft, top: peakTop, width: CONTOUR.peakSize, height: CONTOUR.peakSize }}>
-                        <svg viewBox={`0 0 ${CONTOUR.peakSize} ${CONTOUR.peakSize}`}>
-                            {peakRings.map((d, index) => (
-                                <path key={index} d={d} style={{ animationDelay: `${(CONTOUR.eruptTime * 0.3 + index * 0.09).toFixed(2)}s` }} />
-                            ))}
-                        </svg>
-                        <span>Thread started</span>
-                    </div>
                 </>
             )}
         </div>

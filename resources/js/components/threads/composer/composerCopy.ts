@@ -52,14 +52,15 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
  * The line that says where replies to the request land, shown while the composer has nothing else to say:
  * the issue or thread it came from, or how the first message of a thread nobody owns yet makes its sender the owner.
  */
-export function channelHint(source: { key: string; label: string }, isOwnerless: boolean): string | null {
+export function channelHint(source: { key: string; reference: string | null }, isOwnerless: boolean): string | null {
     if (isOwnerless) {
         return 'Your first message makes you the owner.';
     }
     switch (source.key) {
         case 'linear':
+            return 'Replies here and in the Linear issue land in this thread.';
         case 'github':
-            return `Replies here and in the ${source.label} issue land in this thread.`;
+            return source.reference === null ? null : 'Replies here and /yak comments on the issue land in this thread.';
         case 'slack':
             return 'Replies here and in the Slack thread land in this thread.';
         case 'email':

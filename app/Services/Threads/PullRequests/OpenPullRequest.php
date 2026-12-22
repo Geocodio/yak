@@ -3,6 +3,7 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AppService;
+use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadDiffData;
@@ -18,6 +19,7 @@ use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -99,7 +101,9 @@ final class OpenPullRequest
         $task = $thread->pullRequestTask();
         $branch = $task->branch_name ?? $thread->branch;
 
-        if (blank($branch)) {
+        $changesOnlyExtras = $this->changesOnlyExtras($thread);
+
+        if (blank($branch) && ! $changesOnlyExtras) {
             $branch = $this->startBranchAfterGate($thread);
         }
 
@@ -110,14 +114,23 @@ final class OpenPullRequest
             return 'opening';
         }
 
-        if ($task === null || blank($branch)) {
+        if ($task === null || (blank($branch) && ! $changesOnlyExtras)) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
 
         // The agreement is for this work: a click that finds nothing to publish leaves the thread closed.
         ThreadPublishGuard::acknowledge($thread);
 
-        return $this->start($thread, $task, (string) $branch);
+        return $changesOnlyExtras ? $this->startExtras($thread) : $this->start($thread, $task, (string) $branch);
+    }
+
+    /**
+     * Whether the last diff has nothing for the primary repository, so GitHub has no branch to open its pull request from.
+     */
+    private function changesOnlyExtras(Thread $thread): bool
+    {
+        return $thread->diff()->value('files_count') === 0
+            && $thread->repositories()->where('role', RepositoryRole::Changes)->exists();
     }
 
     /**
@@ -164,7 +177,7 @@ final class OpenPullRequest
 
         $task = $thread->pullRequestTask();
 
-        if ($task === null || (blank($task->branch_name ?? $thread->branch) && ! $thread->hasRepository())) {
+        if ($task === null || (blank($task->branch_name ?? $thread->branch) && ! $thread->hasRepository() && ! $this->changesOnlyExtras($thread))) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
     }
@@ -300,6 +313,43 @@ final class OpenPullRequest
         }
 
         return $branch;
+    }
+
+    /**
+     * Pushes the changed extra repositories and opens their pull requests. The primary gets none.
+     *
+     * @return 'opening'
+     *
+     * @throws ThreadActionRefused
+     */
+    private function startExtras(Thread $thread): string
+    {
+        $claimedAt = now()->startOfSecond();
+
+        if (! $this->opening->claim($thread, $claimedAt)) {
+            return 'opening';
+        }
+
+        try {
+            if (app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                app(UnpushedCommits::class)->push($thread);
+            }
+
+            if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
+                return 'opening';
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->opening->release($thread, $claimedAt);
+
+            throw new HttpException(503, 'Yak could not start the pull request. Try again in a moment.');
+        }
+
+        $this->opening->release($thread, $claimedAt);
+
+        throw $thread->unpushed_commits_error === null
+            ? ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.')
+            : ThreadActionRefused::because(ThreadActionRefused::SANDBOX_UNAVAILABLE, 'Yak could not push the branch to GitHub. Try again in a moment.');
     }
 
     /**

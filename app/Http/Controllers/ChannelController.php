@@ -21,7 +21,7 @@ class ChannelController extends Controller
         [
             'slug' => 'github',
             'name' => 'GitHub',
-            'description' => 'Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries.',
+            'description' => 'Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries. Write /yak on an issue to start work.',
             'docs_anchor' => 'channels.github',
             'health_check_id' => 'github',
             'required' => true,

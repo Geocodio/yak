@@ -21,6 +21,16 @@ test.describe('a thread that came from a channel', () => {
         await expect(page.getByTestId('overview-run-details')).toContainText('1 run');
     });
 
+    test('shows the GitHub issue it came from', async ({ yak, page }) => {
+        await yak.open('thread/conversation/github-issue');
+
+        await expect(page.getByTestId('thread-source-link')).toContainText('GitHub #12');
+        await expect(page.getByTestId('thread-source-link')).toHaveAttribute('href', 'https://github.com/acme/app/issues/12');
+        await expect(page.getByTestId('channel-card-github')).toContainText('#12 CSV export stops');
+        await expect(page.getByTestId('channel-card-link')).toHaveAttribute('href', 'https://github.com/acme/app/issues/12#issuecomment-42');
+        await expect(page.getByTestId('thread-composer-hint')).toContainText('Replies here and /yak comments on the issue land in this thread.');
+    });
+
     test('opens the full log of the run, with no picker for a single run', async ({ yak, page }) => {
         await yak.open('thread/conversation/channel');
 

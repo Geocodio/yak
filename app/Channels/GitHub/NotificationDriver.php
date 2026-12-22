@@ -15,35 +15,64 @@ class NotificationDriver implements NotificationDriverContract
     public function send(YakTask $task, NotificationType $type, string $message): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
-        $repo = Repository::githubNameFor((string) $task->repo);
 
-        if ($installationId === 0 || $repo === '' || $task->pr_url === null) {
+        if ($installationId === 0 || (string) $task->repo === '') {
             return;
         }
 
-        $prNumber = $this->extractPrNumber($task->pr_url);
+        $issue = GitHubIssue::answeredOn($task);
+        $comment = $issue === null ? null : IssueComment::for($task, $type, $message);
 
-        if ($prNumber === null) {
+        if ($issue !== null && $comment !== null) {
+            // The readers of a public issue learn nothing about work that a person moved to another repository.
+            if (! $issue->isInRepositoryOf($task) && Repository::isPublicByName($issue->repo)) {
+                return;
+            }
+
+            $this->comment($installationId, $issue->repo, $issue->number, $this->withLink($comment, 'Open in Yak', TaskPageUrl::forGitHub($task, $type === NotificationType::Clarification ? 'questions' : null)));
+
             return;
         }
 
-        $dashboardLink = $this->taskDashboardLink($task);
-        $body = $this->formatComment($type, $message, $dashboardLink);
+        $prNumber = $task->pr_url === null ? null : $this->extractPrNumber($task->pr_url);
 
-        if (Repository::isPublicByName((string) $task->repo)) {
+        // Progress of work asked for on an issue is for nobody: not for the issue, and not for the pull request either.
+        if ($prNumber === null || ($issue !== null && $type !== NotificationType::Error)) {
+            return;
+        }
+
+        $this->comment($installationId, (string) $task->repo, $prNumber, $this->withLink($message, 'View on Dashboard', $this->taskDashboardLink($task)));
+    }
+
+    private function comment(int $installationId, string $repo, int $number, string $body): void
+    {
+        if (Repository::isPublicByName($repo)) {
             $body = $this->withoutPageLinks($body);
         }
 
-        $this->gitHubAppService
+        $response = $this->gitHubAppService
             ->installationClient($installationId)
-            ->post("https://api.github.com/repos/{$repo}/issues/{$prNumber}/comments", [
+            ->post('https://api.github.com/repos/' . Repository::githubNameFor($repo) . "/issues/{$number}/comments", [
                 'body' => $body,
             ]);
+
+        $exception = $response->toException();
+
+        if ($exception === null) {
+            return;
+        }
+
+        // A refusal, such as a locked issue, stays one. Anything else is worth the job's next try.
+        if (! $response->clientError()) {
+            throw $exception;
+        }
+
+        report($exception);
     }
 
-    private function formatComment(NotificationType $type, string $message, ?string $dashboardLink): string
+    private function withLink(string $message, string $label, ?string $url): string
     {
-        return $dashboardLink === null ? $message : "{$message}\n\n[View on Dashboard]({$dashboardLink})";
+        return $url === null ? $message : "{$message}\n\n[{$label}]({$url})";
     }
 
     /**

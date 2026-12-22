@@ -22,7 +22,7 @@ Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ct
 | Runs on (Claude account) | The Claude account the thread runs on for its whole life. The default is your default account. If you have no account yet, the form shows the shared account and a link to add your own. If no account works at all, you cannot start. See [Claude accounts](claude-accounts.md). |
 | Model | The Claude model for the first turn. You can change it for any later message in the composer. |
 
-After you start, a progress list shows each repository being prepared. The thread opens when the sandbox is ready. The first start takes longer with extra repositories, because Yak clones them and runs their setup.
+The thread opens as soon as you start it. The first start takes longer with extra repositories, because Yak clones them and runs their setup. The Environment panel shows how far each one is.
 
 ## Continue a pull request or branch
 

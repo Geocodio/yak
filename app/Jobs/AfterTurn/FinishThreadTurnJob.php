@@ -112,6 +112,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             $this->reopenTaskOfRerun($run, $thread);
 
+            $result = TurnResult::toAgentRunResult($run);
+            $recorder->recordOutcome($result);
+
             if ($this->taskIsTerminal($this->task) && ! $this->runsOnTerminalTask()) {
                 return;
             }
@@ -119,7 +122,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $repository = Repository::where('slug', $this->task->repo)->first();
 
             if ($repository === null) {
-                $this->reportFailure("Repository '{$this->task->repo}' not found or not configured in Yak.");
+                $failure = new \RuntimeException("Repository '{$this->task->repo}' not found or not configured in Yak.");
+                $recorder->failed($failure);
+                $this->reportFailure($failure->getMessage());
 
                 return;
             }
@@ -129,9 +134,6 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             if ($this->task->status === TaskStatus::Pending) {
                 $this->task->update(['status' => TaskStatus::Running]);
             }
-
-            $result = TurnResult::toAgentRunResult($run);
-            $recorder->recordOutcome($result);
 
             // A destroyed or paused sandbox is woken for the work; when it cannot be, the job waits instead of failing the task.
             if (! $threadSandbox->ensureAwake($thread)->ready) {

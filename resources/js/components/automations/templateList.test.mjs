@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canDraw, charactersLeft, findTemplates, MAX_LENGTH, TEMPLATE_GROUPS, TEMPLATES } from './templates.ts';
+import { canDraw, charactersLeft, findTemplates, MAX_LENGTH, TEMPLATE_GROUPS, TEMPLATES } from './templateList.ts';
 
 test('every template has a text that fits the box and no dash for a pause', () => {
     for (const template of TEMPLATES) {

@@ -85,7 +85,6 @@ class VisibilityRoutes
         'threads.stop' => ['POST', '/threads/{thread}/stop'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
-        'threads.repositories.progress' => ['GET', '/threads/{thread}/repositories'],
         'threads.repositories.update' => ['PATCH', '/threads/{thread}/repositories/{repository}', ['role' => 'context'], 302],
         'threads.repositories.retry' => ['POST', '/threads/{thread}/repositories/{repository}/retry', [], 302],
         'threads.repository-access.ask' => ['POST', '/threads/{thread}/repository-access/ask', ['repo' => 'acme/docs'], 302],

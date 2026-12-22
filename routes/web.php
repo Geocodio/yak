@@ -162,7 +162,6 @@ use App\Http\Controllers\Threads\ThreadReopenController;
 use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
-use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
 use App\Http\Controllers\Threads\ThreadReviewAddressController;
 use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
@@ -765,9 +764,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/repository-access/check', [ThreadRepositoryAccessController::class, 'check'])
         ->middleware('throttle:10,1')
         ->name('threads.repository-access.check');
-
-    Route::get('threads/{thread}/repositories', ThreadRepositoryProgressController::class)
-        ->name('threads.repositories.progress');
 
     Route::patch('threads/{thread}/repositories/{repository}', [ThreadRepositoryController::class, 'update'])
         ->name('threads.repositories.update')

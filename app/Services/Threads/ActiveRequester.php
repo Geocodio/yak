@@ -94,7 +94,7 @@ class ActiveRequester
      * Who wrote the text of the turn; Yak's own text is work for `$workFor`. A reply to background agents has no text
      * and goes on with the turns that started them: for their one person, or for nobody when they had different ones.
      */
-    private static function writerOf(TaskRun $turn, ?User $workFor): ?User
+    public static function writerOf(TaskRun $turn, ?User $workFor): ?User
     {
         $speaker = TurnRequester::of($turn);
 

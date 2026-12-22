@@ -1,5 +1,5 @@
 # The nightly end-to-end lane: the server's e2e tests, a real Yak started natively, and the UI journeys against it.
-# It is never part of ui_smoke or the pull request checks; ios-e2e.yml (nightly and on demand) and a developer call it.
+# It is never part of ui_smoke or the pull request checks; ios-e2e.yml (on demand) and a developer call it.
 # Decisions (selection, secrets, log copying) live in lib/e2e_lane.rb.
 require "base64"
 require "fileutils"

@@ -565,13 +565,13 @@ export type ThreadReview = {
     comments: { id: number | null; author: string | null; bodyHtml: string; file: string | null; line: number | null; diff: string[]; url: string | null }[];
 };
 
-/** Where a message from Slack, Linear or email came from, shown as a card around it. */
+/** Where a message from Slack, Linear, email or a GitHub issue came from, shown as a card around it. */
 export type ThreadChannelCard = {
-    channel: 'slack' | 'linear' | 'email';
+    channel: 'slack' | 'linear' | 'email' | 'github';
     url: string | null;
-    /** `#channel` for Slack, the issue identifier for Linear, the sender's address for email. */
+    /** `#channel` for Slack, the issue identifier for Linear, `#12` for a GitHub issue, the sender's address for email. */
     reference: string | null;
-    /** The Linear issue's title or the email's subject. */
+    /** The title of the Linear or GitHub issue, or the email's subject. */
     title: string | null;
     avatarUrl: string | null;
     /** Names the message mentions, highlighted in `bodyHtml`. */
@@ -757,12 +757,6 @@ export type StartRepositoryRole = 'changes' | 'context';
 
 /** An extra repository chosen in the start dialog; the primary is the form's `repo`. */
 export type StartRepository = { repo: string; role: StartRepositoryRole };
-
-/** Mirrors `App\Http\Controllers\Threads\ThreadRepositoryProgressController`. */
-export type RepositoryProgressData = {
-    repositories: { repo: string; role: 'primary' | StartRepositoryRole; status: 'queued' | 'cloning' | 'setup' | 'ready' | 'failed' }[];
-    isReady: boolean;
-};
 
 /** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
 export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };

@@ -1,5 +1,6 @@
 import { Skeleton } from '@geocodio/console-ui';
-import { useEffect } from 'react';
+import { usePage } from '@inertiajs/react';
+import { useEffect, useRef } from 'react';
 import { AllowedGroup } from '@/components/threads/holds/AllowedInThread';
 import type { PanelProps } from '@/threads/panels';
 import { SharedFilesGroup } from '../shared-files/SharedFilesGroup';
@@ -22,14 +23,28 @@ export function EnvironmentPanel(props: PanelProps) {
     const { thread } = props;
     const { environment, isLoading, error, reload } = useThreadEnvironment(thread);
     const isSettingUp = environment?.repositories.some((repository) => ['pending', 'cloning', 'setup'].includes(repository.setupStatus)) ?? false;
+    // No thread event tells that a deployment came up.
+    const isDeploying = ['pending', 'starting'].includes(environment?.deployment?.status ?? '');
+    const isWaiting = isSettingUp || isDeploying;
 
     useEffect(() => {
-        if (!isSettingUp) {
+        if (!isWaiting) {
             return;
         }
         const timer = window.setInterval(reload, 3000);
         return () => window.clearInterval(timer);
-    }, [isSettingUp, reload]);
+    }, [isWaiting, reload]);
+
+    // These props are live and the environment is not, so a change of either fetches it again. Inertia keeps an equal prop the same object.
+    const { pullRequest } = usePage<{ pullRequest?: unknown }>().props;
+    const shown = useRef({ thread, pullRequest });
+
+    useEffect(() => {
+        if (shown.current.thread !== thread || shown.current.pullRequest !== pullRequest) {
+            shown.current = { thread, pullRequest };
+            reload();
+        }
+    }, [thread, pullRequest, reload]);
 
     if (environment === null) {
         return (

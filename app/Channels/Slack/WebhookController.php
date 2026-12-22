@@ -27,11 +27,13 @@ use App\Services\RepoClarificationResolver;
 use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
+use App\Services\Tasks\OpenWork;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Support\ChannelCard;
 use App\Support\Docs;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -224,7 +226,7 @@ class WebhookController extends Controller
             }
 
             $gate->lift($mentionChannel, $mentionThreadTs);
-            $work = app(ThreadWork::class)->find($mentionChannel, $mentionThreadTs, isAddressed: true);
+            $work = $this->openWork($mentionChannel, $mentionThreadTs, isAddressed: true);
 
             if ($work !== null && ! $this->startsNewRequest($work, $description)) {
                 return $this->continueWork($work, $request, $event);
@@ -511,7 +513,7 @@ class WebhookController extends Controller
         return match ($gate->verdict($request, $event, $tasks)) {
             SlackReplyVerdict::Stop => $this->stopThread($channel, $threadTs, (string) ($event['ts'] ?? '')),
             SlackReplyVerdict::Silent => $this->keepAsComment($gate, $event, $tasks),
-            SlackReplyVerdict::Respond => $this->continueWork(app(ThreadWork::class)->find($channel, $threadTs, isAddressed: false), $request, $event),
+            SlackReplyVerdict::Respond => $this->continueWork($this->openWork($channel, $threadTs, isAddressed: false), $request, $event),
         };
     }
 
@@ -525,6 +527,18 @@ class WebhookController extends Controller
         }
 
         return YakTask::query()->where('slack_channel', $channel)->where('slack_thread_ts', $threadTs)->get();
+    }
+
+    /**
+     * @return array{kind: string, task: YakTask}|null
+     */
+    private function openWork(string $channel, string $threadTs, bool $isAddressed): ?array
+    {
+        if ($channel === '' || $threadTs === '') {
+            return null;
+        }
+
+        return app(OpenWork::class)->find(fn (): Builder => YakTask::query()->where('slack_channel', $channel)->where('slack_thread_ts', $threadTs), $isAddressed);
     }
 
     /**
@@ -558,8 +572,8 @@ class WebhookController extends Controller
      */
     private function startsNewRequest(array $work, TaskDescription $description): bool
     {
-        return ThreadWork::namesOtherRepository($work['task'], $description->repository)
-            || ($work['kind'] === ThreadWork::RESEARCH && ($description->metadata['mode'] ?? null) === TaskMode::Fix->value);
+        return OpenWork::namesOtherRepository($work['task'], $description->repository)
+            || ($work['kind'] === OpenWork::RESEARCH && ($description->metadata['mode'] ?? null) === TaskMode::Fix->value);
     }
 
     /**
@@ -581,7 +595,7 @@ class WebhookController extends Controller
         $replier = $this->slackUser($userId);
         ['text' => $text, 'card' => $card] = $this->slackReply($request, $event);
 
-        if ($work['kind'] === ThreadWork::CLARIFICATION) {
+        if ($work['kind'] === OpenWork::CLARIFICATION) {
             $replyText = app(ReplyGate::class)->withoutYakMention($request, (string) ($event['text'] ?? ''));
             TaskLogger::info($task, 'Clarification received');
 
@@ -602,7 +616,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'handled' => 'clarification_reply']);
         }
 
-        if ($work['kind'] === ThreadWork::OPEN_PULL_REQUEST && ! $task->prIsOpen()) {
+        if ($work['kind'] === OpenWork::OPEN_PULL_REQUEST && ! $task->prIsOpen()) {
             SendNotificationJob::dispatch($task, NotificationType::Error, "This PR is already merged or closed — start a new request and I'll pick it up.");
 
             Telemetry::feature('follow_up_declined', ['reason' => 'pr_closed'], task: $task, source: 'slack');
@@ -610,7 +624,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'pr_closed']);
         }
 
-        if ($work['kind'] === ThreadWork::ACTIVE) {
+        if ($work['kind'] === OpenWork::ACTIVE) {
             PendingSteeringMessage::queueFor($task, $text, 'slack', authorName: $authorName, authorUserId: $replier?->id, channelCard: $card);
             TaskLogger::info($task, 'Steering reply queued (mid-run)');
             $this->reactToReply((string) ($event['channel'] ?? ''), (string) ($event['ts'] ?? ''));
@@ -618,13 +632,13 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'handled' => 'steering']);
         }
 
-        if ($work['kind'] === ThreadWork::STOPPED) {
+        if ($work['kind'] === OpenWork::STOPPED) {
             return $this->replyToStoppedTask($task, $text, $userId, $card);
         }
 
         TaskLogger::info($task, match ($work['kind']) {
-            ThreadWork::HELD => 'Follow-up received via Slack thread while held for a co-owner',
-            ThreadWork::RESEARCH => 'Research follow-up received via Slack thread',
+            OpenWork::HELD => 'Follow-up received via Slack thread while held for a co-owner',
+            OpenWork::RESEARCH => 'Research follow-up received via Slack thread',
             default => 'Follow-up received via Slack thread',
         });
         app(FollowUpTaskFactory::class)->create($task, $text, 'slack', authorName: $authorName, slackFollowUpUserId: $userId, replier: $replier, channelCard: $card);

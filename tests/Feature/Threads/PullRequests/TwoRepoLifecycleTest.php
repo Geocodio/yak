@@ -140,7 +140,6 @@ it('retries the changes repos on every push of the thread and keeps their failur
     app()->instance(EnsurePushedBranch::class, $primary);
 
     $sandboxes = app(SandboxManager::class);
-    $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: unable to access GitHub', exitCode: 128));
 
@@ -169,7 +168,7 @@ it('counts one attempt for a turn whose changes repo push fails after the turn a
     $primary->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(false);
     app()->instance(EnsurePushedBranch::class, $primary);
     $sandboxes = app(SandboxManager::class);
-    foreach ([[], ['1'], ['', 'remote: Internal Server Error', 128], [], ['1'], ['', 'remote: Internal Server Error', 128]] as $answer) {
+    foreach ([[], ['1'], ['', 'remote: Internal Server Error', 128], ['1'], ['', 'remote: Internal Server Error', 128]] as $answer) {
         $sandboxes->queueExecResult(Process::result($answer[0] ?? '', $answer[1] ?? '', $answer[2] ?? 0));
     }
 
