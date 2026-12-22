@@ -97,7 +97,7 @@ co_owner_gate:
 | `destroy_after_hours` | Hours a stopped thread sandbox is kept before it is destroyed. At least 1. Without it, the host default applies (`YAK_THREADS_STOP_TO_DESTROY_HOURS`, 72). The host caps the value (`YAK_THREADS_MAX_DESTROY_AFTER_HOURS`, 168). |
 | `walkthrough.public_site_url` | The public origin shown in the mock URL bar of walkthrough videos. Up to 255 characters. |
 | `pull_requests.large_change_lines` | The number of changed lines above which a PR counts as large. At least 1. Without it, the host default applies (`YAK_LARGE_CHANGE_THRESHOLD`, 200). |
-| `co_owner_gate.mode` | `off` (default) or `enforce`. See [The co-owner gate](#the-co-owner-gate). |
+| `co_owner_gate.mode` | `enforce` (default) or `off`. See [The co-owner gate](#the-co-owner-gate). |
 | `data.name` | The dataset name: letters, digits, spaces, `_` and `-`, starting with a letter or digit, up to 40 characters. Required when `data` is set. |
 | `data.mount_path` | Where the dataset is mounted in the sandbox. A folder strictly inside `/workspace`, `/data`, `/mnt` or `/srv` (for example `/data/geo`), never one of them itself. Every folder name starts with a letter, digit, `_` or `-` and then holds letters, digits, `_`, `-` or `.` (so no `.git` or other dot folders), there is no trailing slash, and the path is at most 200 characters. Required when `data` is set. |
 | `data.command` | The command Yak runs from a checkout of the default branch to fill the data folder, up to 500 characters. Use it or `prefix`, not both. See [Datasets](#datasets). |

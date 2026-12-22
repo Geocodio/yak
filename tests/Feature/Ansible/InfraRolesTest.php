@@ -50,6 +50,14 @@ it('fails the playbook early without a 32 byte session store key', function () u
         ->toContain('reverb_app_id');
 });
 
+it('stops the playbook when a GitHub App is set up without the sign-in that lets people see repositories', function () use ($ansibleYaml) {
+    $check = collect($ansibleYaml('ansible/playbook.yml')[0]['pre_tasks'])->firstWhere('name', 'Validate the GitHub sign-in');
+
+    expect(implode("\n", $check['ansible.builtin.assert']['that']))->toContain('github_app_client_id')->toContain('github_app_client_secret')
+        ->and($check['when'])->toContain('github_app_id')
+        ->and($check['tags'])->toBe('always');
+});
+
 it('keeps redis data in a 0700 directory outside the yak home', function () use ($roleTask, $ansibleYaml) {
     $directory = $roleTask('redis', 'Ensure Redis data directory exists')['ansible.builtin.file'];
 

@@ -96,12 +96,12 @@ If the database itself is damaged, restore the dump from step 1.
 
 Yak now shows a person only the repositories that they can open on GitHub, and asks for a co-owner on every repository. Before you upgrade:
 
-1. Make sure that the GitHub sign-in works. `YAK_GITHUB_APP_CLIENT_ID` and `YAK_GITHUB_APP_CLIENT_SECRET` must be set. See [Channels](channels.md#user-sign-in-with-github).
+1. Make sure that the GitHub sign-in works. `YAK_GITHUB_APP_CLIENT_ID` and `YAK_GITHUB_APP_CLIENT_SECRET` must be set (`github_app_client_id` and `github_app_client_secret` in the vault), and the playbook stops without them. See [Channels](channels.md#user-sign-in-with-github).
 2. Ask everyone to connect GitHub in **Settings > Profile**. Whoever has not done so sees no repositories and no threads in them until they do, and Yak refuses their requests from Slack, Linear and email with a link to connect.
 3. Look at who has write access on GitHub. People with write access open pull requests through Yak without a second person. Give read access to those whose risky changes somebody should look at first.
 4. Decide where the co-owner gate must stay off, and add `co_owner_gate: {mode: off}` to `.yak/config.yml` there. A repository without `.yak/risk-profile.yml` holds every change of a person with read access.
 
-After the upgrade Yak reads who can open each repository, which takes a few minutes. To do it at once, run `php artisan schedule:run` in the container. Pages say "Looking up your repositories" until then.
+After the upgrade Yak reads who can open each repository, which takes a few minutes. The playbook starts this by itself. Outside Ansible, run `php artisan yak:resume` in the container after the upgrade, or wait up to ten minutes. Pages say "Looking up your repositories" until then.
 
 ### Yak sets up Sentry alerts itself
 

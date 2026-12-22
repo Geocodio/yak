@@ -142,7 +142,7 @@ The vault file holds every secret and setting. The playbook stops before it chan
 
 `yak_app_key` (Laravel's `APP_KEY`) is optional. Leave it blank and the playbook generates one, saves it to `/etc/yak/app_key` on the server and reuses it on later runs. It encrypts database values, so never rotate it.
 
-The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_installation_id`, `github_webhook_secret`) start blank. On the first run the `github-app` role prints the manifest steps for creating the App. Fill in the result and run the playbook again. `github_app_client_id` and `github_app_client_secret` let people connect GitHub. Yak shows a person only the repositories that they can open there, so without these two nobody sees a repository. See [Channels](channels.md#user-sign-in-with-github).
+The GitHub App variables (`github_app_id`, `github_app_private_key`, `github_installation_id`, `github_webhook_secret`) start blank. On the first run the `github-app` role prints the manifest steps for creating the App. Fill in the result and run the playbook again. `github_app_client_id` and `github_app_client_secret` let people connect GitHub. Yak shows a person only the repositories that they can open there, so without these two nobody sees a repository, and the playbook stops as soon as `github_app_id` is set without them. See [Channels](channels.md#user-sign-in-with-github).
 
 #### Optional variables
 
