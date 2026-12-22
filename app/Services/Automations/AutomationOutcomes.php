@@ -133,9 +133,32 @@ class AutomationOutcomes
         $this->notice->tellCreator($run->automation, 'is waiting for your answer. Open its thread to answer.', $thread);
     }
 
-    public function isAsking(Thread $thread): bool
+    private function isAsking(Thread $thread): bool
     {
         return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+    }
+
+    /**
+     * The thread of a run is closed or deleted before the run ended. It is settled before its turn is cut short, because
+     * that counts as a failed run, and failed runs in a row pause the automation. A move took the run along.
+     */
+    public function threadGoesAway(Thread $thread): void
+    {
+        $run = $thread->automation_run_id === null
+            ? null
+            : AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNull('finished_at')->first();
+
+        if ($run === null) {
+            return;
+        }
+
+        if ($run->asked_at !== null || $this->isAsking($thread)) {
+            $this->closedWithoutAnswer($run);
+
+            return;
+        }
+
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => 'Closed before it finished.', 'finished_at' => now()])->save();
     }
 
     /**

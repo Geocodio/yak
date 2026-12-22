@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -14,6 +16,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadDeleter;
+use Illuminate\Support\Facades\Queue;
 
 function openThreadWithSandbox(array $attributes = []): Thread
 {
@@ -89,6 +92,19 @@ it('ends agents that run on after the reply, so the sandbox is destroyed', funct
 
     expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(ThreadAgent::hasRunning($thread->id))->toBeFalse();
+});
+
+it('does not announce a reply that was held back for the agents it ends', function () {
+    Queue::fake();
+    $thread = openThreadWithSandbox();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'kind' => TaskRunKind::AgentFollowUp, 'turn_state' => TurnState::Completed, 'quiet_unannounced_at' => now()]);
+    ThreadAgent::factory()->create(['thread_id' => $thread->id]);
+
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    Queue::assertNotPushed(FinishFollowUpTurnJob::class);
+    expect($run->refresh()->completion_dispatched_at)->toBeNull();
 });
 
 it('deletes a thread whose turn is still running, open or closed', function (ThreadStatus $status) {

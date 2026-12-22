@@ -1018,6 +1018,8 @@ class ThreadTurns
      */
     public function endForRemoval(Thread $thread): void
     {
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
+
         if (self::activeTurn($thread) === null && ! ThreadAgent::hasRunning($thread->id)) {
             return;
         }
@@ -1028,6 +1030,8 @@ class ThreadTurns
             $this->commands->kill($thread);
         }
 
+        // A reply held back for running agents would be announced when they end, and its finisher would build the sandbox again.
+        TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('quiet_unannounced_at')->update(['quiet_unannounced_at' => null]);
         app(ThreadAgents::class)->failAll($thread);
         $thread->refresh();
     }

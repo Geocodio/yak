@@ -3,9 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
-use App\Models\AutomationRun;
 use App\Models\Thread;
-use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\PublicTextChecks;
@@ -47,16 +45,6 @@ class ThreadCloser
             app(ApiRequests::class)->failForClosedThread($thread);
         } catch (\Throwable $exception) {
             report($exception);
-        }
-
-        // A run that waits for an answer ends when a person closes its thread instead of answering; a move took the run along.
-        // It ends before its turn does, because a turn that is cut short counts as a failed run.
-        $run = $thread->isRoot() && $thread->automation_run_id !== null
-            ? AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNull('finished_at')->first()
-            : null;
-
-        if ($run !== null && ($run->asked_at !== null || app(AutomationOutcomes::class)->isAsking($thread))) {
-            app(AutomationOutcomes::class)->closedWithoutAnswer($run);
         }
 
         app(ThreadTurns::class)->endForRemoval($thread);

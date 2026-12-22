@@ -17,6 +17,7 @@ use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -125,15 +126,22 @@ it('closing the thread of a waiting run settles it as skipped, not failed', func
         ->and($run->asked_at)->toBeNull();
 });
 
-it('closing the thread while its turn still waits on the question settles the run as skipped, not failed', function () {
-    [$run, $thread, $turn] = ($this->start)();
-    ($this->ask)($thread);
+it('a run whose thread goes away during its turn is skipped, not failed, and pauses nothing', function (Closure $goesAway, bool $isAsking, string $headline) {
+    [$run, $thread] = ($this->start)();
+    $isAsking && ($this->ask)($thread);
 
-    app(ThreadCloser::class)->close($thread->refresh(), 'manual');
+    $goesAway($thread->refresh());
 
-    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped)->and($run->headline)->toBe('Closed without an answer.')
-        ->and($turn->refresh()->turn_state)->toBe(TurnState::Interrupted);
-});
+    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped)->and($run->headline)->toBe($headline)
+        ->and($run->finished_at)->not->toBeNull()
+        ->and($this->automation->refresh()->is_active)->toBeTrue();
+})->with([
+    'close' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
+    'delete' => [fn (Thread $thread) => app(ThreadDeleter::class)->delete($thread)],
+])->with([
+    'asking' => [true, 'Closed without an answer.'],
+    'working' => [false, 'Closed before it finished.'],
+]);
 
 it('finished records the result, then pauses the automation with the headline as the reason', function () {
     [$run, $thread, $turn] = ($this->start)();
