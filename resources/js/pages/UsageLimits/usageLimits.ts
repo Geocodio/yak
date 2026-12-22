@@ -184,7 +184,7 @@ export function summarise(account: UsageAccount, threshold: Threshold): AccountS
         windowsAbove,
         windowCount: windows.length,
         windowsPercent: windows.length === 0 ? 0 : Math.round((100 * windowsAbove) / windows.length),
-        weeksAbove: account.weeks.filter((week) => peakReaches(week.peak, threshold)).length,
+        weeksAbove: account.weeks.filter((week) => peakReaches(week.used, threshold)).length,
         weekCount: account.weeks.length,
         limitCount: windows.filter((window) => window.limitReached).length + account.weeks.filter((week) => week.limitReached).length,
         waitMinutes: windows.reduce((sum, window) => sum + window.waitMinutes, 0) + account.weeks.reduce((sum, week) => sum + week.waitMinutes, 0),
@@ -224,18 +224,18 @@ export function weekRows(account: UsageAccount, threshold: Threshold): WeekRow[]
 
 export type MiniPeaks = { thresholdY: number; bars: { x: number; y: number; height: number; isHigh: boolean; isCurrent: boolean }[]; label: string; top: number };
 
-/** The 56 x 24 column sketch of the weekly peaks in the comparison table. */
+/** The 56 x 24 column sketch of the weekly use in the comparison table. */
 export function miniPeaks(weeks: UsageWeek[], threshold: Threshold): MiniPeaks {
-    const top = Math.max(0, ...weeks.map((week) => week.peak));
+    const top = Math.max(0, ...weeks.map((week) => week.used));
 
     return {
         thresholdY: 22 - (threshold / 100) * 20,
         bars: weeks.map((week, index) => {
-            const height = Math.max(2, (Math.min(100, week.peak) / 100) * 20);
+            const height = Math.max(2, (Math.min(100, week.used) / 100) * 20);
 
-            return { x: index * 11 + 1, y: 22 - height, height, isHigh: peakReaches(week.peak, threshold), isCurrent: week.isCurrent };
+            return { x: index * 11 + 1, y: 22 - height, height, isHigh: peakReaches(week.used, threshold), isCurrent: week.isCurrent };
         }),
-        label: weeks.length === 0 ? 'No weekly peaks yet' : `Weekly peaks, oldest first: ${weeks.map((week) => `${week.peak}%`).join(', ')}${weeks.at(-1)?.isCurrent ? ' so far' : ''}`,
+        label: weeks.length === 0 ? 'No weekly use yet' : `Weekly use, oldest first: ${weeks.map((week) => `${week.used}%`).join(', ')}${weeks.at(-1)?.isCurrent ? ' so far' : ''}`,
         top,
     };
 }
@@ -373,7 +373,7 @@ export function chartModel(account: UsageAccount, threshold: Threshold, now: num
         const points = series.filter((point) => point.time >= parse(week.startsAt) && point.time <= parse(week.endsAt));
         const best = points.reduce<{ time: number; percent: number } | null>((top, point) => (top === null || point.percent >= top.percent ? point : top), null);
 
-        return best === null ? [] : [{ x: X(best.time), y: weeklyY(best.percent), labelY: weeklyY(best.percent) - 9, label: `${week.peak}%` }];
+        return best === null ? [] : [{ x: X(best.time), y: weeklyY(best.percent), labelY: weeklyY(best.percent) - 9, label: `${best.percent}%` }];
     });
 
     const columnWidth = Math.max(1.2, ((5 * HOUR) / (35 * DAY)) * plotWidth - layout.columnGap);
@@ -426,7 +426,7 @@ export function chartModel(account: UsageAccount, threshold: Threshold, now: num
         highColor: highColor(threshold),
         lowColor: LOW_COLOR,
         snaps,
-        ariaLabel: `${account.name}, last 5 weeks. Weekly peaks, oldest first: ${account.weeks.map((week) => `${week.peak}%`).join(', ')}. ${hasFiveHour ? `${windows.filter((window) => window.peak >= threshold).length} of ${windows.length} five-hour windows ${thresholdText(threshold)}. ` : 'This plan has no 5-hour limit. '}The table below lists every week.`,
+        ariaLabel: `${account.name}, last 5 weeks. Weekly use, oldest first: ${account.weeks.map((week) => `${week.used}%`).join(', ')}. ${hasFiveHour ? `${windows.filter((window) => window.peak >= threshold).length} of ${windows.length} five-hour windows ${thresholdText(threshold)}. ` : 'This plan has no 5-hour limit. '}The table below lists every week.`,
     };
 }
 

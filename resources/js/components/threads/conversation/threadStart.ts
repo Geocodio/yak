@@ -75,16 +75,17 @@ export function threadSetup({ events, requestSentAt, isRequestRead, isAnswered, 
     };
 }
 
-/** A wait shorter than this shows "Thinking…" without first naming the sandbox. */
-export const WAKING_ROW_DELAY_MS = 500;
+/** A message sent less than this ago shows no row yet, so a fast start never flashes one. */
+export const WAITING_ROW_AFTER_SENT_MS = 500;
 
-export type WaitingView = { kind: 'setup' } | { kind: 'queued' | 'waking' | 'thinking'; since: string | null } | null;
+export type WaitingView = { kind: 'setup' } | { kind: 'sent'; since: string | null } | { kind: 'queued' | 'waking' | 'thinking'; since: string | null } | null;
 
 /**
  * What says that Yak has the message before anything else shows:
  * - the setup band while the thread's first turn starts and Claude has said nothing yet;
  * - "Queued" only while a turn that began before the message still runs;
- * - "Waking the sandbox" when a reply waits on a sleeping sandbox for longer than a moment;
+ * - nothing in the first moment after a message was sent;
+ * - "Waking the sandbox" when a reply waits on a sleeping sandbox;
  * - "Thinking…" while the turn runs with no live step on screen.
  * Cards that explain a real wait (no account slot, no sandbox capacity) and sending rows speak for themselves.
  */
@@ -119,12 +120,12 @@ export function waitingView({ hasEntries, pending, hasAnswer, isOpeningRequest =
         if (runningSince !== null && Date.parse(runningSince) < sent) {
             return { kind: 'queued', since: pending.sentAt };
         }
-        // A message without a send time has waited for longer than a moment.
-        if (sandboxState !== null && sandboxState !== 'running' && !(now - sent < WAKING_ROW_DELAY_MS)) {
-            return { kind: 'waking', since: pending.sentAt };
+        // A send time ahead of this computer's clock says nothing about the wait, so only a real first moment is quiet.
+        if (now >= sent && now - sent < WAITING_ROW_AFTER_SENT_MS) {
+            return { kind: 'sent', since: pending.sentAt };
         }
 
-        return { kind: 'thinking', since: pending.sentAt };
+        return { kind: sandboxState !== null && sandboxState !== 'running' ? 'waking' : 'thinking', since: pending.sentAt };
     }
     if (isQueued && !working) {
         return { kind: 'thinking', since: null };

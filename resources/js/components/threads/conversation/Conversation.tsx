@@ -4,6 +4,7 @@ import { cn, Skeleton } from '@geocodio/console-ui';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
+import type { ActionRun } from '@/types/async';
 import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
 import { placeByTime } from '@/components/threads/reviews/reviewWords';
@@ -29,11 +30,12 @@ import { StepsLine } from './StepsLine';
 import { useFoldedEntries } from './useFoldedEntries';
 import { nextStreamingLatch } from './nextStreamingLatch';
 import { shouldShowWaitingRow, WAITING_ROW_DELAY_MS } from './shouldShowWaitingRow';
-import { threadSetup, WAKING_ROW_DELAY_MS, waitingView } from './threadStart';
+import { threadSetup, WAITING_ROW_AFTER_SENT_MS, waitingView } from './threadStart';
 import { ThreadSetupBand } from './ThreadSetupBand';
 import { ConnectionStrip } from './ConnectionStrip';
 import { LocalTurnsFold } from './LocalTurnsFold';
-import { SendProgress } from './SendProgress';
+import { SendFailure } from './SendFailure';
+import { CollapsingWaitingRow, type WaitingRowView } from './WaitingRow';
 import { UnsentMessage } from './UnsentMessage';
 import { useStickToBottom } from './useStickToBottom';
 import { ask as askRepositoryAccess, check as checkRepositoryAccess } from '@/routes/threads/repository-access';
@@ -43,7 +45,6 @@ import { RepositoryCard } from './RepositoryCard';
 import { ClaudeMessage } from './ClaudeMessage';
 import { ReviewCommentsContext } from './RunSummaryCard';
 import { SharedImagesContext } from '@/components/Prose';
-import { PendingStep } from '@/components/activity/CurrentStep';
 import { DayDivider } from './DayDivider';
 import { UnreadDivider } from './UnreadDivider';
 import { unreadPosition } from '@/threads/recap/unreadPosition';
@@ -213,15 +214,6 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 /** Items Claude writes: the first of them ends a thread's setup. */
 const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tools', 'edits', 'agent', 'steps']);
 
-type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking' | 'compacting'; since: string | null };
-
-const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: string }> = {
-    queued: { label: 'Queued. Yak picks this up next.', testId: 'thread-queued' },
-    waking: { label: 'Waking the sandbox', testId: 'thread-waking' },
-    thinking: { label: 'Thinking…', testId: 'thread-thinking' },
-    compacting: { label: 'Compacting conversation…', testId: 'thread-compacting' },
-};
-
 /**
  * Stands in for the conversation while its history loads. It fades in only after a moment, so a thread that loads fast never flashes it.
  */
@@ -238,52 +230,6 @@ export function ConversationSkeleton() {
                     </div>
                 </div>
             ))}
-        </div>
-    );
-}
-
-/**
- * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
- */
-function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView | null }) {
-    // While a send run exists, SendProgress speaks for the message: its steps, or "Not sent to Yak" with Retry.
-    const hasSendRun = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status !== undefined;
-    const waiting = hasSendRun ? null : waitingRow;
-    const [shown, setShown] = useState(waiting);
-    const lastWaiting = useRef(waiting);
-
-    if (waiting !== null) {
-        lastWaiting.current = waiting;
-    }
-
-    useEffect(() => {
-        if (waiting !== null) {
-            setShown(waiting);
-
-            return;
-        }
-
-        if (shown === null) {
-            return;
-        }
-
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const timer = window.setTimeout(() => setShown(null), reducedMotion ? 0 : 280);
-
-        return () => window.clearTimeout(timer);
-    }, [waiting, shown]);
-
-    const row = waiting ?? (shown === null ? null : lastWaiting.current);
-
-    if (row === null) {
-        return null;
-    }
-
-    return (
-        <div className="waiting-collapse" data-collapsed={waiting === null ? 'true' : undefined}>
-            <div className="ml-9 min-h-0 overflow-hidden">
-                <PendingStep since={row.since} label={waitingRowText[row.kind].label} quiet={row.kind === 'queued'} testId={waitingRowText[row.kind].testId} />
-            </div>
         </div>
     );
 }
@@ -446,6 +392,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const last = entries.at(-1);
     const pendingLast = last?.type === 'person' && last.pending ? last : null;
     const [, setWaitingTick] = useState(0);
+    const sendStatus = usePage<{ sendRun?: ActionRun | null }>().props.sendRun?.status ?? null;
     const now = Date.now();
     const wantedView = waitingView({
         hasEntries: last !== undefined,
@@ -456,21 +403,21 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
         isQueued,
         otherwiseShown: unsent.length > 0 || notice !== null || isWaitingForRepository,
         isLive: entries.some(isLiveLine) || (last?.type === 'event' && (last.item.streaming === true || (last.item.kind === 'tools' && last.item.running === true))),
-        runningSince: runs.find((run) => run.isActive)?.startedAt ?? null,
+        // While Yak prepares a message its turn is active but runs nothing yet, so no message waits behind it.
+        runningSince: sendStatus === 'pending' ? null : (runs.find((run) => run.isActive)?.startedAt ?? null),
         sandboxState: liveSandboxState ?? sandboxState,
         lastPersonSentAt: last?.type === 'person' ? last.message.sentAt : null,
         now,
     });
-    // A reply names the sleeping sandbox only once it has waited for a moment.
-    const wakingAt = pendingLast === null || wantedView?.kind !== 'thinking' ? null : Date.parse(pendingLast.message.sentAt ?? '') + WAKING_ROW_DELAY_MS;
+    const rowDueAt = wantedView?.kind === 'sent' ? Date.parse(wantedView.since ?? '') + WAITING_ROW_AFTER_SENT_MS : null;
     useEffect(() => {
-        if (wakingAt === null || Number.isNaN(wakingAt) || wakingAt <= Date.now()) {
+        if (rowDueAt === null) {
             return;
         }
-        const timer = window.setTimeout(() => setWaitingTick((tick) => tick + 1), wakingAt - Date.now() + 5);
+        const timer = window.setTimeout(() => setWaitingTick((tick) => tick + 1), Math.max(0, rowDueAt - Date.now()) + 5);
 
         return () => window.clearTimeout(timer);
-    }, [wakingAt]);
+    }, [rowDueAt]);
     // Until the feed has caught up, a thread that already answered would look like one that sets up.
     const isSettingUp = wantedView?.kind === 'setup' && isSettled;
     const wantedWaiting = wantedView === null || wantedView.kind === 'setup' ? null : wantedView;
@@ -485,7 +432,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     wasStreaming.current = isStreamingNow;
     const isDelayable = wantedWaiting !== null && wantedWaiting.kind === 'thinking' && entries.at(-1)?.type === 'event';
     const compactingRow: WaitingRowView | null = working && last?.type === 'event' && last.item.kind === 'compacting' ? { kind: 'compacting', since: last.item.at ?? null } : null;
-    const waiting = compactingRow ?? (wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
+    const waiting = compactingRow ?? (wantedWaiting !== null && wantedWaiting.kind !== 'sent' && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
     const isHeldBack = wantedWaiting !== null && waiting === null;
     useEffect(() => {
         if (!isHeldBack || streamEndedAt.current === null) {
@@ -731,7 +678,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                         onDiscard={embed === null ? undefined : () => embed.post({ type: 'unsentAction', key: message.key, action: 'discard' })}
                     />
                 ))}
-                <SendProgress threadId={threadId} onEdit={onEditUnsent} />
+                <SendFailure threadId={threadId} onEdit={onEditUnsent} />
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {stopCard !== null && !hasStopLine && stopCard}
@@ -740,7 +687,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
                 {trailingUpdates.map(renderUpdate)}
                 {work}
-                <CollapsingWaitingRow waiting={waiting} />
+                <CollapsingWaitingRow waiting={sendStatus === 'failed' ? null : waiting} />
                 {!entries.some(isLiveLine) && runningLog}
                 {switchBlocks.get(entries.length)}
                 {pullRequestCount > 1 && <PullRequestChips threadId={threadId} lastActivityAt={lastActivityAt} />}

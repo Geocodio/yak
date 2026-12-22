@@ -172,7 +172,8 @@ it('returns a failure for a usage limit and tells the owner of the account', fun
 
     expect($result->isError)->toBeTrue()
         ->and($result->resultSummary)->toContain('usage limit')
-        ->and($this->account->fresh()->usage_limit_resets_at)->not->toBeNull();
+        ->and($this->account->fresh()->usage_limit_resets_at)->not->toBeNull()
+        ->and($this->account->fresh()->usage_limit_model)->not->toBeNull();
 });
 
 it('keeps what a run used when it dies at a usage limit', function () {

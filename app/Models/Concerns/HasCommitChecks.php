@@ -78,6 +78,18 @@ trait HasCommitChecks
         ])->save();
     }
 
+    /**
+     * The commit on the branch has no final answer after all. No new commit came, so the start of the checks stays:
+     * `receivedCommitSince` reads it as the moment the commit came to the branch.
+     */
+    public function reopenChecks(): void
+    {
+        $startedAt = $this->ci_started_at;
+
+        $this->recordChecks('running');
+        $this->forceFill(['ci_started_at' => $startedAt])->saveQuietly();
+    }
+
     /** Whether the commit on the branch passed its checks, or never gets any. */
     public function hasGreenChecks(): bool
     {

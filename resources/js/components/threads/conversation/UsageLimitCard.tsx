@@ -1,11 +1,25 @@
-import { Link } from '@inertiajs/react';
-import { Gauge } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { Gauge, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { RUN_KIND, useThreadRun } from '@/components/threads/actions/threadActionRuns';
+import { useLiveProps } from '@/components/async/useLiveProps';
+import { check } from '@/routes/threads/usage-limit';
 import type { ThreadNotice } from '@/types/threads';
 import { useCountdown } from './useCountdown';
+import { resetLabel } from './usageReset';
 
-export function UsageLimitCard({ notice }: { notice: ThreadNotice }) {
+const BUTTON = 'inline-flex items-center gap-1.5 rounded-card border border-hair bg-panel px-3 py-1.5 text-[13px] font-medium text-body hover:bg-panel-2 disabled:text-muted';
+const OUTCOME_SHOWN_MS = 5 * 60_000;
+
+export function UsageLimitCard({ notice, threadId, readonly = false }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
     const countdown = useCountdown(notice.resetsAt);
-    const resetTime = notice.resetsAt === null ? null : new Date(notice.resetsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const run = useThreadRun(RUN_KIND.checkUsageLimit);
+    const [isSending, setIsSending] = useState(false);
+    const isChecking = isSending || run?.status === 'pending';
+    const isRecent = run !== null && run.finishedAt !== null && Date.now() - new Date(run.finishedAt).getTime() < OUTCOME_SHOWN_MS;
+    const outcome = isChecking || !isRecent ? null : run.status === 'failed' ? run.message : run.result?.isStillAtLimit === true ? 'Still at the limit, checked just now.' : null;
+
+    useLiveProps({ channel: null, props: ['actionRuns', 'notice', 'composer', 'thread'], isWaiting: run?.status === 'pending' });
 
     return (
         <div className="rounded-card bg-warn-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
@@ -14,21 +28,32 @@ export function UsageLimitCard({ notice }: { notice: ThreadNotice }) {
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium text-body">{notice.title}</p>
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>
-                    {resetTime !== null && (
+                    {notice.resetsAt !== null && (
                         <p className="mt-3 text-[13px] text-body" data-testid="usage-reset">
-                            Resets at {resetTime}
+                            {resetLabel(notice.resetsAt)}
                             {countdown !== null && <span className="ml-2 tabular-nums text-muted" data-testid="usage-countdown">in {countdown}</span>}
                         </p>
                     )}
-                    {notice.startOnOwnAccountUrl !== null && (
-                        <Link
-                            href={notice.startOnOwnAccountUrl}
-                            className="mt-3 inline-block rounded-card border border-hair bg-panel px-3 py-1.5 text-[13px] font-medium text-body hover:bg-panel-2"
-                            data-testid="usage-limit-new-thread"
-                        >
-                            Start a new thread on another account
-                        </Link>
-                    )}
+                    <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+                        {!readonly && (
+                            <button
+                                type="button"
+                                className={BUTTON}
+                                disabled={isChecking}
+                                onClick={() => router.post(check.url(threadId), {}, { preserveScroll: true, onStart: () => setIsSending(true), onFinish: () => setIsSending(false) })}
+                                data-testid="usage-limit-check"
+                            >
+                                {isChecking && <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+                                {isChecking ? 'Checking…' : 'Check again'}
+                            </button>
+                        )}
+                        {notice.startOnOwnAccountUrl !== null && (
+                            <Link href={notice.startOnOwnAccountUrl} className={BUTTON} data-testid="usage-limit-new-thread">
+                                Start a new thread on another account
+                            </Link>
+                        )}
+                    </div>
+                    <p className="mt-2 text-[13px] text-muted empty:hidden" role="status" data-testid="usage-limit-outcome">{outcome}</p>
                 </div>
             </div>
         </div>

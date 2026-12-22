@@ -139,7 +139,7 @@ it('matches a linked Yak user without calling the permission endpoint', function
 
 it('ignores a check result for a commit of a fork that reuses a Yak branch name', function () {
     YakTask::factory()->awaitingCi()->create(['repo' => 'acme/web', 'branch_name' => 'yak/x']);
-    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']])]);
+    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']]), 'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []])]);
 
     $payload = [
         'action' => 'completed',
@@ -157,7 +157,7 @@ it('ignores a check result for a commit of a fork that reuses a Yak branch name'
 
 it('counts a check result for the head of the branch on the repository', function () {
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'acme/web', 'branch_name' => 'yak/x']);
-    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']])]);
+    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']]), 'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []])]);
 
     $payload = [
         'action' => 'completed',

@@ -1,127 +1,112 @@
 import { cn } from '@geocodio/console-ui';
-import { CalendarClock, ChevronDown, FlaskConical, Gauge, LibraryBig, RotateCcw, Search, ShieldAlert, type LucideIcon } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
-import { FEATURED, findTemplates, TEMPLATE_GROUPS, TEMPLATES, type Template, type TemplateGroup } from './templates';
+import { Search } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { scrollToId } from './board/parts';
+import { HerdYak } from './HerdYak';
+import { findTemplates, TEMPLATE_GROUPS, type Template, type TemplateGroup } from './templates';
 
-const ICONS: Record<string, LucideIcon> = {
-    'ci-run-time': Gauge,
-    'flaky-tests': FlaskConical,
-    'security-advisories': ShieldAlert,
-    'weekly-digest': CalendarClock,
-    'thread-retro': RotateCcw,
-};
-
-const CHIP = cn(
-    'inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-control border border-hair bg-panel py-1.5 pl-2.5 pr-3 text-left text-[13px] font-medium text-body max-sm:min-h-10',
-    'shadow-[0_1px_0_rgba(26,26,31,0.04),0_1px_2px_rgba(26,26,31,0.06)] transition-[transform,box-shadow,border-color,background-color] duration-150',
-    'hover:-translate-y-px hover:border-[var(--accent-edge)] hover:bg-[var(--accent-tint)]',
-    'active:translate-y-px active:scale-[0.98] active:bg-[var(--accent-tint-strong)] active:shadow-none',
-    'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-edge)]',
-    'motion-reduce:transition-none motion-reduce:hover:translate-y-0',
-);
-
-/** Five starts for the describe box, and the whole library under them. A click writes the sentence into the box; nothing is sent. */
-export function Templates({ onPick, isCentered }: { onPick: (template: Template) => void; isCentered: boolean }) {
-    const [isOpen, setIsOpen] = useState(false);
-    const libraryId = useId();
-
-    return (
-        <div className={cn('mt-3.5', isCentered && 'text-center')} data-testid="automation-templates">
-            <div className={cn('mb-2 flex items-center gap-3 px-1', isCentered ? 'justify-center' : 'justify-between')}>
-                <p className="text-[12.5px] text-faint">Or start from an idea</p>
-                <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={libraryId}
-                    onClick={() => setIsOpen((open) => !open)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-chip text-[12.5px] font-medium text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-edge)]"
-                    data-testid="automation-library-toggle"
-                >
-                    {isOpen ? 'Hide the ideas' : `All ${TEMPLATES.length} ideas`}
-                    <ChevronDown size={13} className={cn('transition-transform duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} aria-hidden="true" />
-                </button>
-            </div>
-            <div className={cn('flex flex-wrap gap-2', isCentered && 'justify-center')} role="group" aria-label="Templates">
-                {FEATURED.map((template) => {
-                    const Icon = ICONS[template.key] ?? LibraryBig;
-
-                    return (
-                        <button key={template.key} type="button" title={template.hint} onClick={() => onPick(template)} className={CHIP} data-testid="automation-template">
-                            <Icon size={14} className="shrink-0 text-accent-text" aria-hidden="true" />
-                            {template.label}
-                        </button>
-                    );
-                })}
-            </div>
-            {isOpen && <Library id={libraryId} onPick={onPick} />}
-        </div>
-    );
-}
-
-function Library({ id, onPick }: { id: string; onPick: (template: Template) => void }) {
-    const [search, setSearch] = useState('');
+/** The herd: six yaks, one for each kind of work. A picked yak shows its ideas, and an idea writes its sentence into the box; nothing is sent. */
+export function Templates({ onPick }: { onPick: (template: Template) => void }) {
     const [group, setGroup] = useState<TemplateGroup | null>(null);
-    const found = useMemo(() => findTemplates(search, group), [search, group]);
-    const sections = TEMPLATE_GROUPS.map((one) => ({ ...one, ideas: found.filter((template) => template.group === one.key) })).filter((one) => one.ideas.length > 0);
-    const tab = (key: TemplateGroup | null, label: string, count: number) => (
-        <button
-            key={key ?? 'all'}
-            type="button"
-            aria-pressed={group === key}
-            onClick={() => setGroup(key)}
-            className="cursor-pointer rounded-chip px-2 py-1 text-[12.5px] font-medium text-muted transition-colors hover:bg-panel-2 hover:text-body aria-pressed:bg-panel-2 aria-pressed:text-body focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-edge)]"
-        >
-            {label} <span className="tabular-nums text-faint">{count}</span>
-        </button>
-    );
+    const [search, setSearch] = useState('');
+    const libraryId = useId();
+    const headingId = useId();
+    const ideasId = useId();
+    const isSearching = search.trim() !== '';
+    // A search looks through every yak's ideas, so nobody has to know who keeps the one they want.
+    const ideas = isSearching ? findTemplates(search) : group === null ? [] : findTemplates('', group);
+
+    // The ideas open below the yaks, which is often below the bottom of the screen.
+    useEffect(() => {
+        if (isSearching) {
+            // At once: the browser cancels a smooth scroll that starts during a keystroke.
+            document.getElementById(libraryId)?.scrollIntoView({ block: 'nearest' });
+        } else if (group !== null) {
+            scrollToId(libraryId, 'nearest');
+        }
+    }, [libraryId, isSearching, group]);
+
+    const pickGroup = (key: TemplateGroup) => {
+        setSearch('');
+        setGroup(group === key && !isSearching ? null : key);
+    };
 
     return (
-        <section id={id} aria-label="Ideas" className="mt-3 overflow-hidden rounded-card border border-hair bg-panel text-left shadow-card" data-testid="automation-library">
-            <div className="flex flex-wrap items-center gap-2.5 border-b border-hair px-3.5 py-2.5">
-                <h3 className="flex-1 text-[14px] font-semibold">Ideas</h3>
-                <label className="relative flex items-center">
-                    <Search size={13} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-faint" />
-                    <input
-                        type="search"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search ideas"
-                        aria-label="Search ideas"
-                        className="h-8 w-56 rounded-control border border-hair-strong bg-panel pl-8 pr-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft max-sm:w-full"
-                        data-testid="automation-library-search"
-                    />
-                </label>
-            </div>
-            <div className="flex flex-wrap gap-1 border-b border-hair px-3 py-2" role="group" aria-label="Groups">
-                {tab(null, 'All', TEMPLATES.length)}
-                {TEMPLATE_GROUPS.map((one) => tab(one.key, one.label, TEMPLATES.filter((template) => template.group === one.key).length))}
-            </div>
-            <div className="px-3.5 pb-4">
-                {sections.length === 0 && <p className="pt-4 text-[13px] text-muted" data-testid="automation-library-empty">No idea matches. Describe what you want in the box above instead.</p>}
-                {sections.map((section) => (
-                    <div key={section.key}>
-                        <h4 className="mb-2 mt-3.5 text-[12.5px] font-semibold text-muted">{section.label}</h4>
-                        <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-2">
-                            {section.ideas.map((template) => (
-                                <button
-                                    key={template.key}
-                                    type="button"
-                                    onClick={() => onPick(template)}
-                                    className="flex cursor-pointer flex-col gap-0.5 rounded-control border border-hair bg-panel px-3 py-2.5 text-left transition-colors hover:border-[var(--accent-edge)] hover:bg-[var(--accent-tint)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-edge)]"
-                                    data-testid="automation-idea"
-                                >
-                                    <span className="text-[13px] font-semibold text-body">{template.label}</span>
-                                    <span className="text-[12.5px] leading-snug text-muted">{template.hint}</span>
-                                    <span className="mt-auto flex flex-wrap gap-1 pt-1.5">
-                                        <span className="rounded-chip bg-panel-2 px-1.5 text-[11px] text-muted">{template.when}</span>
-                                        {template.needs !== null && <span className="rounded-chip bg-brand-soft px-1.5 text-[11px] text-brand">Needs {template.needs.toLowerCase()}</span>}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
+        <section id={libraryId} aria-labelledby={headingId} className="@container relative mt-6 scroll-my-4 max-lg:scroll-mb-28 overflow-hidden rounded-[20px] border border-hair bg-panel shadow-card" data-testid="automation-library">
+            <div className="bg-linear-to-b from-paper to-paper-deep px-3 pt-5 sm:px-5">
+                <div className="relative flex flex-col items-center gap-3 text-center">
+                    <div>
+                        <h2 id={headingId} className="text-[21px] font-semibold tracking-[-0.018em] text-body">Who do you want on the job?</h2>
+                        <p className="mt-0.5 text-[13px] text-muted">Pick a yak to see what it can take on. An idea fills in the box above.</p>
                     </div>
-                ))}
-                <p className="mt-4 text-[12px] text-faint">An idea is only a starting sentence. Yak reads your repositories and draws the rest, and you change anything before you turn it on.</p>
+                    <label className="relative flex w-full items-center @3xl:absolute @3xl:right-0 @3xl:top-0.5 @3xl:w-44">
+                        <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-muted" />
+                        <input
+                            type="search"
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder="Search ideas"
+                            aria-label="Search ideas"
+                            className="h-9 w-full rounded-[10px] border border-hair-strong bg-panel pl-8 pr-2.5 text-[13px] placeholder:text-muted focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft"
+                            data-testid="automation-library-search"
+                        />
+                    </label>
+                </div>
+                <div className="mt-2 grid grid-cols-3 @3xl:grid-cols-6" role="group" aria-label="Kinds of work">
+                    {TEMPLATE_GROUPS.map((one) => {
+                        const isPicked = !isSearching && group === one.key;
+
+                        return (
+                            <button
+                                key={one.key}
+                                type="button"
+                                aria-pressed={isPicked}
+                                aria-controls={ideasId}
+                                onClick={() => pickGroup(one.key)}
+                                className={cn(
+                                    'group flex cursor-pointer flex-col items-center rounded-t-2xl px-1 pb-3.5 text-center transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none',
+                                    isPicked && 'bg-panel @max-3xl:rounded-b-2xl',
+                                )}
+                                data-testid="automation-goal"
+                            >
+                                <HerdYak
+                                    kind={one.key}
+                                    className={cn(
+                                        'h-[112px] w-auto origin-bottom @lg:h-[150px] transition-[scale,opacity] duration-300 ease-out group-hover:scale-105 group-hover:opacity-100 motion-reduce:transition-none',
+                                        isPicked ? 'scale-105' : group !== null && !isSearching && 'opacity-65',
+                                    )}
+                                />
+                                <span className="text-[12.5px] font-semibold leading-tight text-body @lg:text-[13.5px]">{one.label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+            <p className="sr-only" role="status">
+                {isSearching || group !== null ? (ideas.length === 0 ? 'No idea matches' : `${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'}`) : ''}
+            </p>
+            <div id={ideasId}>
+                {isSearching && ideas.length === 0 && <p className="px-5 py-4 text-[13.5px] text-body" data-testid="automation-library-empty">No idea matches. Describe what you want in the box above instead.</p>}
+                {ideas.length > 0 && (
+                    <div key={isSearching ? 'search' : group} className="row-enter grid grid-cols-1 gap-1 p-3 @xl:grid-cols-2 @3xl:grid-cols-3" data-testid="automation-ideas">
+                        {ideas.map((template) => (
+                            <button
+                                key={template.key}
+                                type="button"
+                                onClick={() => onPick(template)}
+                                className="flex cursor-pointer gap-3 rounded-xl p-2.5 text-left transition-colors duration-150 hover:bg-paper focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none"
+                                data-testid="automation-idea"
+                            >
+                                <template.icon size={20} strokeWidth={1.75} className="mt-px shrink-0 text-accent-text" aria-hidden="true" />
+                                <span className="min-w-0">
+                                    <span className="block text-[14px] font-semibold leading-snug text-body">{template.label}</span>
+                                    <span className="block text-[12.5px] leading-snug text-muted">{template.hint}</span>
+                                    <span className="mt-1 block text-[12px] text-muted">{template.when}{template.needs !== null && `. Needs ${template.needs}`}</span>
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                )}
             </div>
         </section>
     );

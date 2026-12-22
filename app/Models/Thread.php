@@ -88,6 +88,7 @@ use Illuminate\Support\Str;
  * @property string|null $wip_commit_sha
  * @property array{repo: string, branch: string, rescue_branch: string, remote_commit: string, at: string}|null $wip_rescue
  * @property int|null $created_by_user_id
+ * @property int|null $connections_turned_on_by_user_id who turned connections on in a public-repo thread that was started from outside
  * @property string|null $local_repo_path
  * @property string|null $git_author_name
  * @property string|null $git_author_email
@@ -750,6 +751,14 @@ class Thread extends Model
     public function claudeAccount(): BelongsTo
     {
         return $this->belongsTo(ClaudeAccount::class);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function connectionsTurnedOnBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'connections_turned_on_by_user_id');
     }
 
     /**

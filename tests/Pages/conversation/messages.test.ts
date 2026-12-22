@@ -1,4 +1,4 @@
-import { expect, savedPage, test } from '../support/yak.ts';
+import { expect, savedPage, test, type PropsOf } from '../support/yak.ts';
 
 test.describe('the first setup of a thread', () => {
     test('names the step that runs instead of a queue', async ({ yak, page }) => {
@@ -95,19 +95,38 @@ test.describe('a reply that Claude has not read', () => {
         await expect(page.getByTestId('thread-message-pending')).toContainText('Not read yet');
     });
 
-    test('names the sleeping sandbox after a moment, then thinks', async ({ yak, page }) => {
-        await yak.open('thread/conversation/setup-ready', (props) => {
-            props.messages.push({ ...props.messages[0], id: 'turn-message-2', uuid: 'reply-1', text: 'Also keep the query string.', bodyHtml: '<p>Also keep the query string.</p>', state: 'pending', readAfterSequence: null, sentAt: '2026-03-02T09:31:00+00:00' });
-            props.runs = [];
-            props.composer.state = 'idle';
-            props.thread.sandboxState = 'paused';
-        });
+    const toSleepingSandbox = (props: PropsOf<'thread/conversation/setup-ready'>) => {
+        props.messages.push({ ...props.messages[0], id: 'turn-message-2', uuid: 'reply-1', text: 'Also keep the query string.', bodyHtml: '<p>Also keep the query string.</p>', state: 'pending', readAfterSequence: null, sentAt: savedPage('thread/conversation/setup-ready').savedAt });
+        props.composer.state = 'working';
+        props.thread.sandboxState = 'paused';
+        props.sendRun = { id: 7, kind: 'send_message:2', status: 'pending', message: 'Waking the sandbox', result: null, startedAt: savedPage('thread/conversation/setup-ready').savedAt, finishedAt: null };
+    };
 
-        await expect(page.getByTestId('thread-thinking')).toContainText('Thinking…');
-        // The reply was sent a minute after the page's clock; its moment passes once the clock reaches it.
-        await page.clock.fastForward(60_000);
-        await expect(page.getByTestId('thread-waking')).toContainText('Waking the sandbox');
+    test('names the sleeping sandbox, then thinks in the same row once it is awake', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready', toSleepingSandbox);
+
+        const waking = page.getByTestId('thread-waking');
+        await expect(waking).toContainText('Waking the sandbox');
         await expect(page.getByTestId('thread-queued')).toHaveCount(0);
+        await expect(page.getByTestId('waiting-ripple')).toHaveCount(0);
+        const place = await waking.boundingBox();
+
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'none', blockedReason: null });
+
+        const thinking = page.getByTestId('thread-thinking');
+        await expect(thinking).toContainText('Thinking…');
+        await expect(page.getByTestId('waiting-ripple')).toHaveCount(1);
+        await expect(waking).toHaveCount(0);
+        expect(await thinking.boundingBox()).toEqual(place);
+    });
+
+    test('says so when the sandbox is slow to wake', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready', toSleepingSandbox);
+        await expect(page.getByTestId('thread-waking')).toBeVisible();
+
+        await page.clock.fastForward(21_000);
+
+        await expect(page.getByTestId('thread-waking')).toContainText('Still waking the sandbox');
     });
 });
 

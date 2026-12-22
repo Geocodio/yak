@@ -19,11 +19,14 @@ final readonly class TurnSpeaker
     /** Sources whose text comes from a person outside Yak. */
     public const array OUTSIDE_SOURCES = ['slack', 'linear', 'github', 'github_review', 'email'];
 
+    /** Stored with the turn of a Sentry alert: it says where the text came from, and the turn still has nobody. */
+    public const string SENTRY_SOURCE = 'sentry';
+
     /** Sources whose text Yak writes itself and that carry no person at all. */
     private const array NOBODY_SOURCES = PendingSteeringMessage::YAK_SOURCES;
 
     /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
-    private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
+    private const array YAK_SOURCES = ['system', 'ci', self::SENTRY_SOURCE, 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
 
     /** Sources of text that a Yak user typed or clicked in Yak: stored as `thread`. */
     private const array TYPED_SOURCES = [...TurnOrigin::PERSON_SOURCES, 'manual'];
@@ -120,7 +123,7 @@ final readonly class TurnSpeaker
             return self::outside($task->author_name, (string) $task->source);
         }
 
-        return self::nobody();
+        return $task->source === self::SENTRY_SOURCE ? new self(null, null, null, self::SENTRY_SOURCE) : self::nobody();
     }
 
     /**

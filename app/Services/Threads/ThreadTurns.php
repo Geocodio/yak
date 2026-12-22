@@ -71,8 +71,6 @@ class ThreadTurns
 {
     public const STEP_SANDBOX = 'Waking the sandbox';
 
-    public const STEP_GITHUB = 'Preparing GitHub access';
-
     public const STEP_TURN = 'Starting the turn';
 
     public const WAITING_STATES = [TurnState::Pending, TurnState::WaitingForAccount, TurnState::WaitingForSandbox];
@@ -502,7 +500,9 @@ class ThreadTurns
 
         // This runs in a job, so the connection gate may ask GitHub: the checks of the turn below read its fresh answers.
         if ($thread->hasPublicRepoLimits()) {
-            app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true);
+            $gate = app(PublicRepoConnectionGate::class);
+            $gate->offReason($thread, mayAskGitHub: true);
+            $gate->sentryKeptOn($thread, mayAskGitHub: true);
         }
 
         // The runner judges the settings files against a baseline from GitHub. Until it is fetched the turn waits: a failed
@@ -563,13 +563,11 @@ class ThreadTurns
         }
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.
-        $this->reportStep(self::STEP_GITHUB);
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
         // The turn is recorded as running before the command goes out: the broker can answer no_runner within
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.
         $waitingState = $run->getAttribute('turn_state');
-        $this->reportStep(self::STEP_TURN);
         self::trackUuid($run, (string) $run->prompt_uuid);
 
         if (! $this->moveWaiting($run, TurnState::Running)) {
@@ -1127,6 +1125,8 @@ class ThreadTurns
 
             return;
         }
+
+        $this->reportStep(self::STEP_TURN);
 
         // A recording turn needs the recorder and the export of the thread's requests in the sandbox, which is awake
         // only from here: a late answer that carries a recording on finds it paused, and a rebuilt one lost both.

@@ -193,7 +193,7 @@ class OneShotRuns
             (float) $tracker->state()['cost_usd'],
         )->withStats($handler->getStats());
 
-        return $failure === null ? $result : $this->failed($failure, $account, $result);
+        return $failure === null ? $result : $this->failed($failure, $account, $result, $request);
     }
 
     /**
@@ -220,7 +220,7 @@ class OneShotRuns
         return json_decode(SecretRedactor::redact($json), true) ?? [];
     }
 
-    private function failed(AccountFailure $failure, ClaudeAccount $account, AgentRunResult $result): AgentRunResult
+    private function failed(AccountFailure $failure, ClaudeAccount $account, AgentRunResult $result, AgentRunRequest $request): AgentRunResult
     {
         if ($failure->kind === AccountFailureKind::ProxyRejected) {
             return $result->stoppedBy(new TaskStop(StopKind::YakStopped, 'Claude refused the credentials Yak gave this run.', RunnerRecovery::REFUSED_CREDENTIALS . ' (403).'), 'proxy_rejected');
@@ -233,7 +233,9 @@ class OneShotRuns
         }
 
         // The accounts page shows the stop and offers the stand-in from this time, also when Claude sent no usage reading.
-        $account->recordUsageLimit($failure->resetsAt);
+        // The limit does not say which agent hit it, and only Fable has a limit of its own.
+        $models = [$request->model, ...array_column($request->agents, 'model')];
+        $account->recordUsageLimit($failure->resetsAt, array_find($models, fn (string $model): bool => str_contains($model, 'fable')) ?? $request->model);
 
         app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at);
 
