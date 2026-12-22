@@ -859,7 +859,7 @@
             "expectations": [
                 "acme/app opens first",
                 "acme/web waits for it",
-                "acme/docs gets none, it is context"
+                "acme/docs is read only"
             ]
         }
     },

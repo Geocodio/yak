@@ -35,7 +35,8 @@ test('shows the Environment rows, with the role of each repository', async ({ ya
 
     await expect(page.getByTestId('environment-repository-acme/app')).toBeVisible();
     await expect(page.getByTestId('environment-repository-acme/web')).toBeVisible();
-    await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('dataset not attached');
+    await expect(page.getByTestId('environment-repository-acme/web')).toContainText('dataset not attached');
+    await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('Read only');
 });
 
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
@@ -150,7 +151,7 @@ test('says that there are no pull requests yet, and what to expect', async ({ ya
     await expect(page.getByTestId('pull-requests-none')).toBeVisible();
     await expect(page.getByText('No pull requests yet')).toBeVisible();
     await expect(page.getByTestId('pull-requests-expectations')).toContainText('What to expect here');
-    await expect(page.getByTestId('pull-requests-expectations')).toContainText('acme/docs gets none, it is context');
+    await expect(page.getByTestId('pull-requests-expectations')).toContainText('acme/docs is read only');
     await expect(page.getByText('How pull requests work with several repos')).toBeVisible();
 });
 
