@@ -593,8 +593,8 @@ it('keeps container env secrets out of the logs', function () {
     $tasks = collect(glob(base_path('ansible/roles/*/tasks/*.yml')))
         ->flatMap(fn (string $path): array => Yaml::parseFile($path) ?? [])
         ->flatMap($withNestedTasks)
-        // The worker container's inline variables are a plain flag and the address of Reverb; its secrets come from the env file.
-        ->filter(fn (mixed $task): bool => is_array($task) && array_diff(array_keys($task['community.docker.docker_container']['env'] ?? []), ['YAK_REQUEUE_ORPHANS', 'REVERB_HOST', 'REVERB_PORT']) !== []);
+        // The worker container's inline variables are plain flags and the address of Reverb; its secrets come from the env file.
+        ->filter(fn (mixed $task): bool => is_array($task) && array_diff(array_keys($task['community.docker.docker_container']['env'] ?? []), ['YAK_REQUEUE_ORPHANS', 'YAK_HOLD_JOBS', 'REVERB_HOST', 'REVERB_PORT']) !== []);
 
     expect($tasks)->not->toBeEmpty()
         ->and($tasks->reject(fn (array $task): bool => ($task['no_log'] ?? false) === true)->pluck('name')->all())->toBe([]);

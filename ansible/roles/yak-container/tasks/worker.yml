@@ -15,6 +15,8 @@
       # The requeue hands back every reserved job, so it runs only when no worker of another
       # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
       YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or (yak_retiring_workers | length == 0)) else 'false' }}"
+      # The new workers wait with their first job until those of the previous release are told to stop, at the end of this file.
+      YAK_HOLD_JOBS: "true"
       # Reverb listens on loopback in the web container, whose nginx forwards /apps/ to it, so workers
       # send live updates through that container's port 80.
       REVERB_HOST: "{{ yak_container_name }}"
@@ -89,3 +91,26 @@
     - name: Fail the deploy without stopping the workers that run
       ansible.builtin.fail:
         msg: "The workers of this release did not start ({{ ansible_failed_task.name }}). No other worker container was stopped. See docker logs {{ yak_worker_container_name }}."
+
+# Only now, with the new workers checked, do those of a previous release stop. They finish the job they hold and exit;
+# nothing waits for them here. Their restart policy goes first so the stop does not bring them back.
+- name: Stop restarting the retiring worker containers
+  ansible.builtin.command:
+    cmd: docker update --restart=no {{ item }}
+  loop: "{{ yak_retiring_workers }}"
+  changed_when: true
+
+- name: Ask the retiring worker containers to stop after their current job
+  ansible.builtin.command:
+    cmd: docker kill --signal=TERM {{ item }}
+  loop: "{{ yak_retiring_workers }}"
+  register: yak_retired_worker
+  # A worker that an earlier deploy already stopped may have exited since it was listed.
+  failed_when: yak_retired_worker.rc != 0 and 'is not running' not in yak_retired_worker.stderr
+  changed_when: true
+
+# The old workers take no new job any more, so none can meet a job class that only this release knows.
+- name: Let the workers of this release take jobs
+  ansible.builtin.command:
+    cmd: docker exec {{ yak_worker_container_name }} rm -f /etc/yak-holds-jobs
+  changed_when: true

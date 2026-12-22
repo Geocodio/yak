@@ -65,18 +65,20 @@ it('runs the web container with the port and a short stop timeout', function () 
         ->and($container['stop_timeout'])->toBe(60);
 });
 
-it('stops the workers of a previous release only after the new workers run, restart policy first', function () use ($tasks, $indexOf) {
+it('stops the workers of a previous release once the new ones are checked, and only then lets the new ones take jobs', function () use ($tasks, $workerTasks, $indexOf) {
     $all = $tasks();
-    $update = $indexOf($all, 'Stop restarting the retiring worker containers');
-    $kill = $indexOf($all, 'Ask the retiring worker containers to stop after their current job');
+    $worker = $workerTasks();
+    $update = $indexOf($worker, 'Stop restarting the retiring worker containers');
+    $kill = $indexOf($worker, 'Ask the retiring worker containers to stop after their current job');
+    $release = $indexOf($worker, 'Let the workers of this release take jobs');
 
-    expect($all[$update]['ansible.builtin.command']['cmd'])->toContain('docker update --restart=no')
-        ->and($all[$kill]['ansible.builtin.command']['cmd'])->toContain('docker kill --signal=TERM')
-        ->and($update)->toBeLessThan($kill)
-        ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($update)
-        ->and($update)->toBeGreaterThan($indexOf($all, 'Start the worker container of this release'))
-        ->and($kill)->toBeLessThan($indexOf($all, 'Run Yak container'))
-        ->and($all[$kill]['failed_when'])->toContain('is not running')
+    expect($worker[$update]['ansible.builtin.command']['cmd'])->toContain('docker update --restart=no')
+        ->and($worker[$kill]['ansible.builtin.command']['cmd'])->toContain('docker kill --signal=TERM')
+        ->and($worker[$kill]['failed_when'])->toContain('is not running')
+        ->and($worker[$release]['ansible.builtin.command']['cmd'])->toBe('docker exec {{ yak_worker_container_name }} rm -f ' . config('yak.hold_jobs_file'))
+        ->and($worker[0]['community.docker.docker_container']['env']['YAK_HOLD_JOBS'])->toBe('true')
+        ->and([$indexOf($worker, 'Check the workers of this release before any other worker stops'), $update, $kill, $release])->toBe([1, 2, 3, 4])
+        ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
         ->and(json_encode($all[$indexOf($all, 'Collect the worker containers to retire')]))->toContain('yak_worker_container_name');
 });
 

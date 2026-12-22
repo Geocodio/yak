@@ -22,6 +22,12 @@ case "${1:-all}" in
     *) role=command ;;
 esac
 
+# The deploy starts these workers beside those of the release before. They take no job while this file is there (App\Listeners\
+# HoldJobsUntilOldWorkersStop); the deploy removes it. Only a new container gets it: a restart finds the file below.
+if [ "$role" = worker ] && [ "${YAK_HOLD_JOBS:-false}" = true ] && [ ! -e /etc/yak-deployed-at ]; then
+    touch /etc/yak-holds-jobs
+fi
+
 # The time of the deploy, for the version in the sidebar. The file lives in the container's own layer:
 # a restart keeps it, and a new container writes a new one.
 [ -s /etc/yak-deployed-at ] || date -u +%Y-%m-%dT%H:%M:%SZ > /etc/yak-deployed-at

@@ -35,6 +35,14 @@ it('runs every process when the container gets no command or the old supervisord
         ->and($dockerfile)->toContain('CMD ["all"]');
 });
 
+it('holds the jobs of a new worker container only when the deploy asks for it, before it notes the time of the deploy', function () {
+    $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
+    $hold = '[ "$role" = worker ] && [ "${YAK_HOLD_JOBS:-false}" = true ] && [ ! -e /etc/yak-deployed-at ]';
+
+    expect($entrypoint)->toContain("if {$hold}; then\n    touch " . config('yak.hold_jobs_file') . "\nfi")
+        ->and(strpos($entrypoint, $hold))->toBeLessThan((int) strpos($entrypoint, '> /etc/yak-deployed-at'));
+});
+
 it('stops a container that is told to stop while it still starts', function () {
     $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
 
