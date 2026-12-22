@@ -140,6 +140,8 @@ function desktopCoverageAllowed(): array
             'threads.co-owner.withdraw',
             'threads.comments.store',
             'threads.connection-requests.decide',
+            'threads.connections.destroy',
+            'threads.connections.store',
             'threads.continue',
             'threads.continue-work.retry',
             'threads.continue-work.skip',

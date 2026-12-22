@@ -317,8 +317,10 @@
             ],
             "hasHiddenConnections": false,
             "connectionsOff": {
-                "text": "Turn started by Yak"
-            }
+                "text": "Turn started by Yak",
+                "isSentryOn": false
+            },
+            "connectionsSwitch": null
         },
         "isLegacy": false,
         "legacyAnswers": [],
@@ -576,7 +578,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "16j5szdx": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
+            "051af5nr": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -632,7 +634,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "f60407f3a0225a481247e1418b8e29c4",
     "sharedProps": [
         "errors",
         "userActionRuns",

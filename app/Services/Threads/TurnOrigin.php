@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -23,7 +24,7 @@ final class TurnOrigin
     private const array REVIEW_SOURCES = ['github', 'github_review', 'repository_research', 'preview_repair'];
 
     /** @param list<int> $authorIds the Yak users who wrote the messages of the turn */
-    private function __construct(private readonly bool $isPerson, private readonly string $source, private readonly array $authorIds) {}
+    private function __construct(private readonly bool $isPerson, private readonly bool $isSentryAlert, private readonly string $source, private readonly array $authorIds) {}
 
     public static function for(Thread $thread): self
     {
@@ -32,9 +33,9 @@ final class TurnOrigin
         $visited = $runId === null ? [] : [$runId];
         $deciding = self::decidingMessages($thread, $messages, $visited);
         $existing = User::query()->whereIn('id', $messages->concat($deciding)->pluck('author_user_id')->filter())->pluck('id')->all();
-        $offender = $deciding->first(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
+        $offenders = $deciding->filter(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
 
-        return new self($deciding->isNotEmpty() && $offender === null, (string) ($offender->source ?? ''), array_values($existing));
+        return new self($deciding->isNotEmpty() && $offenders->isEmpty(), $offenders->isNotEmpty() && $offenders->every(fn (ThreadTurnMessage $message): bool => $message->source === TurnSpeaker::SENTRY_SOURCE), (string) ($offenders->first()->source ?? ''), array_values($existing));
     }
 
     /**
@@ -83,6 +84,12 @@ final class TurnOrigin
         return $this->isPerson;
     }
 
+    /** Whether a Sentry alert wrote everything in the turn that a person did not. */
+    public function isSentryAlert(): bool
+    {
+        return $this->isSentryAlert;
+    }
+
     /** @return list<int> */
     public function authorIds(): array
     {
@@ -92,7 +99,7 @@ final class TurnOrigin
     public function label(): string
     {
         return match (true) {
-            $this->source === 'sentry' => 'a Sentry alert',
+            $this->source === TurnSpeaker::SENTRY_SOURCE => 'a Sentry alert',
             $this->source === 'automation' => 'an automation',
             in_array($this->source, self::REVIEW_SOURCES, true) => 'a review request',
             default => 'Yak',
