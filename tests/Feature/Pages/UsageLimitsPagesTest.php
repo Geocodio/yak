@@ -9,7 +9,9 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Tests\Support\SavedPage;
 
 /*
@@ -88,6 +90,13 @@ beforeEach(function (): void {
 });
 
 it('saves the usage limits of a shared account near its limit, an own account and a weekly-only account', function (): void {
+    // Its own model list, so the saved names do not change with the models Yak offers.
+    Cache::forever(ClaudeModelCatalog::CACHE_KEY, [
+        ['id' => 'claude-fable-5-2', 'family' => 'fable', 'label' => 'Fable 5.2', 'createdAt' => null],
+        ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5', 'createdAt' => null],
+        ['id' => 'claude-sonnet-5-5', 'family' => 'sonnet', 'label' => 'Sonnet 5.5', 'createdAt' => null],
+        ['id' => 'claude-haiku-5-5', 'family' => 'haiku', 'label' => 'Haiku 5.5', 'createdAt' => null],
+    ]);
     $shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak', 'icon' => 'bot', 'color' => 'slate']);
     $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'icon' => 'briefcase', 'color' => 'amber']);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Personal', 'icon' => 'home', 'color' => 'teal']);

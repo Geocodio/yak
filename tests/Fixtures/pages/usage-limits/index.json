@@ -69,7 +69,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.6",
+                        "label": "Opus 5.5",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +101,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -2542,7 +2542,7 @@
             ],
             "byModel": [
                 {
-                    "name": "claude-opus-5-5",
+                    "name": "Opus 5.5",
                     "costUsd": 30.6
                 },
                 {
