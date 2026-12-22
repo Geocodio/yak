@@ -11,13 +11,17 @@ use App\Jobs\SendNotificationJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
+use App\Services\Linear\LinearIssueSync;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestFinisher;
 use App\Services\Tasks\StopMessage;
 use App\Support\ChannelCard;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
@@ -104,6 +108,18 @@ it('tries again when GitHub is down, and reports a refusal', function (int $stat
         Exceptions::assertReported(RequestException::class);
     }
 })->with(['down' => [502, true], 'a locked issue' => [403, false]]);
+
+it('tells a linked Linear ticket once when the comment on GitHub has to be tried again', function () {
+    $task = issueAnswerTask(['result_summary' => 'Done.']);
+    $this->mock(ThreadLinearIssues::class)->shouldReceive('forTask')->andReturn(new Collection([new ThreadLinearIssue]));
+    $this->mock(LinearIssueSync::class)->shouldReceive('notify')->once();
+    Http::swap(new Factory);
+    Http::fake(['api.github.com/*' => Http::sequence()->push([], 502)->push(['id' => 1], 201)]);
+    $send = fn () => app()->call([new SendNotificationJob($task, NotificationType::Result, 'x', personalize: false), 'handle']);
+
+    expect($send)->toThrow(RequestException::class);
+    $send();
+});
 
 it('names the pull request that a follow-up on held work opened', function () {
     $held = issueAnswerTask();

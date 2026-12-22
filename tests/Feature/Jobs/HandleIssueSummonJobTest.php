@@ -20,8 +20,10 @@ use App\Models\GitHubInstallationToken;
 use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Tasks\OpenWork;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\YakPromptBuilder;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -311,6 +313,68 @@ it('continues work that moved to another repository only for a person who may st
     'may not' => [false, true, false],
     'the other repository is off' => [true, false, false],
 ]);
+
+it('gives the issue to Claude as it was written', function () {
+    $prompt = YakPromptBuilder::taskPrompt(YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/web']), ['github_issue' => ['number' => 12, 'title' => 'a->b "x" & <y>', 'body' => 'c->d "z" & <w>', 'url' => 'https://github.com/acme/web/issues/12']]);
+
+    expect($prompt)->toContain('a->b "x" & <y>', 'c->d "z" & <w>');
+});
+
+it('starts new work when the question of merged work was never answered', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/30', 'pr_merged_at' => now()]);
+    $task->recordClarificationRound([new ClarificationQuestion('rows', 'Rows', 'Include archived rows?', [['label' => 'Leave them out', 'description' => '', 'preview' => '']])], '', ['live' => true, 'runner_question_id' => 'rq-1']);
+    expect(ThreadLiveQuestions::isOpen($task->refresh()))->toBeTrue();
+
+    summonOnIssue('add a hint to the form');
+
+    expect(YakTask::query()->latest('id')->firstOrFail())->id->not->toBe($task->id)->parent_task_id->toBeNull();
+});
+
+it('leaves research that moved to a repository where the person may not start Yak', function () {
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true]);
+    $research = issueSummonWork(['mode' => TaskMode::Research, 'status' => TaskStatus::Success]);
+    YakTask::factory()->create(['parent_task_id' => $research->id, 'repo' => 'acme/api', 'mode' => TaskMode::Research, 'status' => TaskStatus::Success, 'external_id' => 'acme/web#12-followup-9', 'thread_id' => $research->thread_id]);
+    Cache::put('allowed-people:acme/web:5', true);
+    Cache::put('allowed-people:acme/api:5', false);
+
+    summonOnIssue('and for refunds?', githubId: 5);
+
+    expect(YakTask::query()->latest('id')->firstOrFail())->repo->toBe('acme/web')->parent_task_id->toBeNull();
+});
+
+/** An answer in a thread of its own, beside work with an open pull request. */
+function issueSummonAnswerBeside(YakTask $work): YakTask
+{
+    return YakTask::factory()->create([
+        'source' => 'github', 'repo' => 'acme/web', 'external_id' => 'acme/web#12-followup-9', 'parent_task_id' => $work->id, 'answer_only' => true, 'status' => TaskStatus::Success,
+        'pr_url' => $work->pr_url, 'pr_number' => $work->pr_number, 'branch_name' => $work->branch_name, 'thread_id' => Thread::factory()->create()->id,
+    ]);
+}
+
+const ISSUE_SUMMON_OPEN_PULL_REQUEST = ['status' => TaskStatus::Success, 'branch_name' => 'yak/csv', 'pr_url' => 'https://github.com/acme/web/pull/30', 'pr_number' => 30];
+
+it('does not reach a private thread through an answer beside it', function () {
+    $work = issueSummonWork(ISSUE_SUMMON_OPEN_PULL_REQUEST);
+    issueSummonAnswerBeside($work);
+    $work->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    linkGitHubPerson(2002, 'sam');
+
+    summonOnIssue('also cover empty files', githubId: 2002);
+
+    expect(YakTask::query()->latest('id')->firstOrFail())->thread_id->not->toBe($work->thread_id)->parent_task_id->toBeNull();
+});
+
+it('waits for the person who works on the thread when the last run was an answer beside it', function () {
+    $work = issueSummonWork(ISSUE_SUMMON_OPEN_PULL_REQUEST);
+    issueSummonAnswerBeside($work);
+    $work->thread->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+    $count = YakTask::query()->count();
+
+    summonOnIssue('also cover empty files');
+
+    expect(YakTask::query()->count())->toBe($count)
+        ->and(HeldThreadEvent::query()->sole()->thread_id)->toBe($work->thread_id);
+});
 
 it('waits while a person works on the thread on their own computer', function () {
     $task = issueSummonWork(['status' => TaskStatus::Running]);

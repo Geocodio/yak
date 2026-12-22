@@ -170,6 +170,6 @@ it('tells a GitHub issue about a held change and its end, without names or risks
 
     expect(Queue::pushed(SendNotificationJob::class)->map(fn (SendNotificationJob $job): array => [$job->type, $job->message])->all())->toBe([
         [NotificationType::Reminder, 'Your change is built and CI passed. It needs a co-owner before I open a PR.'],
-        [NotificationType::Reminder, 'A co-owner rejected this change, so no PR was opened. The branch was deleted.'],
+        [NotificationType::Cancelled, 'A co-owner rejected this change, so no PR was opened. The branch was deleted.'],
     ]);
 });

@@ -43,9 +43,11 @@ class OpenWork
         $tasks = fn (): Builder => $conversation()
             ->when($isAddressed, fn (Builder $query) => $query->where('status', '!=', TaskStatus::Cancelled));
 
+        $notEnded = fn (): Builder => $tasks()->when($isAddressed, fn (Builder $query) => $query->whereNull('pr_merged_at')->whereNull('pr_closed_at'));
+
         // A later turn of a finished task can ask too, and the task keeps its status.
         $clarification = $tasks()->where('status', TaskStatus::AwaitingClarification)->first()
-            ?? $tasks()->latest('id')->get()->first(fn (YakTask $task): bool => ThreadLiveQuestions::isOpen($task));
+            ?? $notEnded()->latest('id')->get()->first(fn (YakTask $task): bool => ThreadLiveQuestions::isOpen($task));
 
         if ($clarification !== null) {
             return ['kind' => self::CLARIFICATION, 'task' => $clarification];
@@ -57,7 +59,7 @@ class OpenWork
             return ['kind' => self::HELD, 'task' => $held];
         }
 
-        $withPullRequest = $tasks()->whereNotNull('pr_url')->when($isAddressed, fn (Builder $query) => $query->whereNull('pr_merged_at')->whereNull('pr_closed_at'))->latest()->first();
+        $withPullRequest = $notEnded()->whereNotNull('pr_url')->latest()->first();
 
         if ($withPullRequest !== null) {
             return ['kind' => self::OPEN_PULL_REQUEST, 'task' => $withPullRequest];

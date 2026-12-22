@@ -220,7 +220,14 @@ class CoOwnerMessenger
         $task = $request->task;
 
         if ($issueText !== null && GitHubIssue::answeredOn($task) !== null) {
-            SendNotificationJob::dispatch($task, NotificationType::Reminder, $issueText, personalize: false);
+            // A linked Linear ticket waits for input only while a co-owner still has to answer.
+            $type = match ($request->status) {
+                CoOwnerRequestStatus::Rejected => NotificationType::Cancelled,
+                CoOwnerRequestStatus::Expired => NotificationType::Expiry,
+                default => NotificationType::Reminder,
+            };
+
+            SendNotificationJob::dispatch($task, $type, $issueText, personalize: false);
 
             return null;
         }

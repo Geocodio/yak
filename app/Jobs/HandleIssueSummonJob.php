@@ -123,7 +123,7 @@ class HandleIssueSummonJob implements ShouldQueue
         $conversation = $this->conversation($repository, $user);
         $work = app(OpenWork::class)->find(fn (): Builder => clone $conversation, isAddressed: true);
 
-        if ($work !== null && app(HeldEvents::class)->holdIfDeviceOwned($work['task'], HeldEventKind::Summon, "{$this->person['login']} asked Yak on the issue", Str::limit($this->instructions, 500))) {
+        if ($work !== null && app(HeldEvents::class)->holdIfDeviceOwned($this->head($work['task']), HeldEventKind::Summon, "{$this->person['login']} asked Yak on the issue", Str::limit($this->instructions, 500))) {
             return;
         }
 
@@ -147,7 +147,8 @@ class HandleIssueSummonJob implements ShouldQueue
 
     /**
      * The work on this issue that the person may take part in. A private thread they cannot see, and work that moved to
-     * a repository where they may not start Yak, is not continued, and nothing says that it exists.
+     * a repository where they may not start Yak, is not continued, and nothing says that it exists. What the person
+     * writes to any task of a conversation reaches its newest work, so that has to be open to them as well.
      *
      * @return Builder<YakTask>
      */
@@ -162,9 +163,17 @@ class HandleIssueSummonJob implements ShouldQueue
             ->filter(fn (Repository $worked): bool => $worked->is($repository) || app(AllowedPeople::class)->permits($worked->github_full_name, $this->person))
             ->pluck('slug');
 
-        return GitHubIssue::tasks($repository->slug, $this->issue['number'])
-            ->whereIn('repo', $repositories)
-            ->where(fn (Builder $query) => $query->whereNull('thread_id')->orWhereNotIn('thread_id', $hidden));
+        $isOpen = fn (YakTask $task): bool => $repositories->contains($task->repo) && ! in_array($task->thread_id, $hidden, true);
+        $open = GitHubIssue::tasks($repository->slug, $this->issue['number'])->get()
+            ->filter(fn (YakTask $task): bool => $isOpen($task) && $isOpen($this->head($task)));
+
+        return GitHubIssue::tasks($repository->slug, $this->issue['number'])->whereKey($open->modelKeys());
+    }
+
+    /** The task whose branch, session and thread a follow-up continues; an answer has a thread of its own beside it. */
+    private function head(YakTask $task): YakTask
+    {
+        return YakTask::headOf($task->conversation()) ?? $task;
     }
 
     private function start(Repository $repository, ?User $user, TaskMode $mode): void
