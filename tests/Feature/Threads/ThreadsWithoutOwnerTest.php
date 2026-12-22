@@ -125,6 +125,14 @@ test('a quiet thread stays while a sub-thread asks a question, and leaves once t
     expect(needsOwnerLines($this->jane))->toBe([]);
 })->with(['open question', 'parked question', 'message']);
 
+test('the group looks at the newest 100 threads, also for a person who switched dust off', function () {
+    $this->jane->forceFill(['dust_after_days' => 0])->save();
+    $oldest = alertThread(thread: ['created_at' => now()->subDay()]);
+    collect(range(1, 100))->each(fn () => alertThread());
+
+    expect(needsOwnerLines($this->jane))->toHaveCount(100)->not->toHaveKey($oldest->public_id);
+});
+
 test('the counts and the lists of the apps leave out the threads without an owner', function () {
     alertThread(task: ['status' => TaskStatus::AwaitingClarification]);
 

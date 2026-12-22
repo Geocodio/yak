@@ -94,6 +94,9 @@ class ThreadList
     /** The label of a thread whose latest task failed; a new task in the thread clears it. */
     private const FAILED_LABEL = 'Failed';
 
+    /** shortcut: the group looks at the newest threads only, so an older question can be missing; ask for the asking ones first once a team has this many. */
+    private const NEEDS_OWNER_LIMIT = 100;
+
     private const TOKEN_LABEL = 'Your token stopped working';
 
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
@@ -265,6 +268,8 @@ class ThreadList
             ->whereKeyNot($listed->pluck('id')->all())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
+            // Without a dust setting nothing leaves by itself.
+            ->limit(self::NEEDS_OWNER_LIMIT)
             ->get()
             ->each(function (Thread $root) use ($user): void {
                 $root->owner_user_id = $user->id;
