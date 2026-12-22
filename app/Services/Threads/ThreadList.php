@@ -258,6 +258,8 @@ class ThreadList
                 ->orWhereIn('threads.id', StackThreadMessage::query()->where('kind', StackThreadMessageKind::Question)->select('root_thread_id'))))
             ->whereNull('owner_user_id')
             ->whereNull('created_by_user_id')
+            // A private thread loses its owner when their account is deleted, and nobody can claim it.
+            ->where('visibility', ThreadVisibility::Team)
             // A review ends on its pull request, and that has an author.
             ->whereDoesntHave('tasks', fn (Builder $tasks) => $tasks->where('mode', TaskMode::Review))
             ->whereKeyNot($listed->pluck('id')->all())

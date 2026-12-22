@@ -6,11 +6,13 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
@@ -77,6 +79,14 @@ test('the group leaves out threads that work, wait for checks, review a pull req
     alertThread(thread: ['created_by_user_id' => $this->priya->id]);
 
     expect(ThreadList::for($this->jane, withSidebarExtras: true))->not->toHaveKey('needsOwner');
+});
+
+test('the group leaves out a private thread whose owner has no account any more', function () {
+    $thread = alertThread(thread: ['visibility' => ThreadVisibility::Private]);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->jane->id]);
+
+    expect(needsOwnerLines($this->jane))->toBe([])
+        ->and(array_column(ThreadList::for($this->jane, ThreadListFilter::Everyone)['threads'], 'id'))->toBe([$thread->public_id]);
 });
 
 test('a quiet thread leaves the group at the dust setting of the viewer, but a question stays', function () {
