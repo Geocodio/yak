@@ -11,11 +11,13 @@ use App\Enums\TurnState;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
@@ -199,6 +201,22 @@ test('a sub-thread that a teammate asked for stays theirs in the thread of its o
     expect(ThreadList::for($this->jane, withSidebarExtras: true)['threads'][0]['children'][0]['viewerState'])->toBe('waiting_on_others')
         ->and(ThreadList::rowFor($this->jane, $child)['viewerState'])->toBe('waiting_on_others')
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['threads'][0]['children'][0]['viewerState'])->toBe('your_turn');
+});
+
+test('a claim makes the open pages of the thread and its sub-threads load again, and a second one does not', function () {
+    $thread = alertThread();
+    $child = Thread::factory()->child($thread)->create();
+    $keys = fn (): array => [ThreadShowChanged::key($thread->id), ThreadShowChanged::key($child->id)];
+    $before = $keys();
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+    $after = $keys();
+    $told = ThreadEvent::query()->whereIn('thread_id', [$thread->id, $child->id])->distinct()->pluck('thread_id');
+    $this->actingAs($this->priya)->post(route('threads.claim', $thread));
+
+    expect(array_intersect($before, $after))->toBe([])
+        ->and($told)->toHaveCount(2)
+        ->and($keys())->toBe($after);
 });
 
 test('a second claim changes nothing and says who was faster', function () {

@@ -102,6 +102,11 @@ class ThreadSharing
 
             if (app(ThreadAccess::class)->canClaim($actor, $root)) {
                 $root->update(['owner_user_id' => $actor->id]);
+
+                // The open pages of the thread and its sub-threads still offer it to everybody.
+                foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
+                    ThreadPageRevision::bump($threadId);
+                }
             }
 
             return $root->owner_user_id ?? $root->created_by_user_id;
