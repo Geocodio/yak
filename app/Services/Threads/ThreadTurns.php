@@ -1120,12 +1120,19 @@ class ThreadTurns
 
         // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
         // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
-        if (($thread->sandboxParent() ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
+        $parent = $thread->sandboxParent();
+
+        if (($parent ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
             if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
                 $this->concurrency->releaseRun($run);
             }
 
             $this->leaveLine($thread)->save();
+
+            // Nothing on the sub-thread itself changed, so its open page would not show the notice.
+            if ($parent !== null) {
+                ThreadPageRevision::bump($thread->id);
+            }
 
             return;
         }

@@ -24,6 +24,7 @@ use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Arr;
@@ -55,6 +56,17 @@ final class ThreadNoticeData
             if ($moved !== null) {
                 return $moved;
             }
+        }
+
+        $parent = $thread->sandboxParent();
+
+        // A research sub-thread works in the sandbox of its parent, so its turn waits for the same Retry.
+        if ($thread->blocked_reason === null
+            && $parent?->blocked_reason === ThreadBlockReason::RestoreFailed
+            && in_array(ThreadTurns::activeTurn($thread)?->turn_state, ThreadTurns::WAITING_STATES, true)) {
+            $notice = self::for($parent, $viewer);
+
+            return $notice === null ? null : [...$notice, 'body' => 'This sub-thread works in the sandbox of its main thread. Yak goes on here once that sandbox is back.', 'repo' => $parent->repo];
         }
 
         $steps = self::restoreSteps($thread);

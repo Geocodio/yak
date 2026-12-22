@@ -35,6 +35,14 @@ test.describe('the rebuild card', () => {
         await yak.waitForSent('POST', '/threads/thread01/restore/retry');
     });
 
+    test('links the setup script of the repository that is rebuilt, when a sub-thread works in another one', async ({ yak, page }) => {
+        await yak.open('thread/cards/rebuild-failed', ({ notice }) => {
+            Object.assign(notice!, { repo: 'acme/main-thread' });
+        });
+
+        await expect(page.getByRole('link', { name: 'Open the script on GitHub' })).toHaveAttribute('href', /^https:\/\/github\.com\/acme\/main-thread\/blob\//);
+    });
+
     test('renders a failed step that has no output tail and no exit code', async ({ yak, page }) => {
         await yak.open('thread/cards/rebuild-failed', ({ notice }) => {
             Object.assign(notice!.restoreSteps[2], { key: 'checkout_branch', label: 'Check out the thread branch', outputTail: [], exitCode: null, error: 'Branch is gone' });

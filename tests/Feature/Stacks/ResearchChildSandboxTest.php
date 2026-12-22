@@ -8,9 +8,12 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Exceptions\TurnStuck;
+use App\Http\Resources\ThreadNoticeData;
+use App\Jobs\RetryThreadRestoreJob;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -247,6 +250,32 @@ it('lets a person retry the restore of the parent while a research turn waits fo
     $run->update(['turn_state' => TurnState::Running]);
 
     expect(app(ThreadRecovery::class)->retryRestore($this->parent->fresh()))->toBeFalse();
+});
+
+it('shows the failed restore of the parent on the page of the research sub-thread, only while its turn waits', function () {
+    $revision = $this->child->fresh()->page_revision;
+    $run = researchTurnBehindFailedRestore($this);
+
+    $notice = ThreadNoticeData::for($this->child->fresh());
+
+    expect($notice)->toMatchArray(['kind' => 'restore_failed', 'title' => 'Rebuilding the sandbox stopped at step 3', 'repo' => $this->parent->repo])
+        ->and($notice['body'])->toContain('main thread')
+        ->and($notice['restoreSteps'][2]['status'])->toBe('failed')
+        ->and($this->child->fresh()->page_revision)->toBeGreaterThan($revision);
+
+    $run->update(['turn_state' => TurnState::Interrupted]);
+
+    expect(ThreadNoticeData::for($this->child->fresh()))->toBeNull();
+});
+
+it('retries the restore of the parent when a person presses Retry on the research sub-thread', function () {
+    Queue::fake();
+    researchTurnBehindFailedRestore($this);
+
+    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $this->child))->assertSessionHas('success');
+
+    Queue::assertPushed(RetryThreadRestoreJob::class, 1);
+    Queue::assertPushed(RetryThreadRestoreJob::class, fn (RetryThreadRestoreJob $job): bool => $job->thread->is($this->parent));
 });
 
 it('builds the worktree under the sandbox home, where the runner user can create directories', function () {
