@@ -1,11 +1,13 @@
 import type { Page } from 'playwright-core';
-import { requireVisible } from './actions.ts';
+import { idle, requireVisible, type ActionContext } from './actions.ts';
 import type { Rect } from './types.ts';
 
 /** How long the focus must stay in one place before the cut may hold on it. */
 const STILL_MS = 400;
 const STILL_TIMEOUT_MS = 5_000;
 const POLL_MS = 50;
+/** Time for the scroll to play at full speed before the wait after it is sped up. */
+const SCROLL_MS = 700;
 /** Movement the highlight's padding hides. */
 const TOLERANCE_PX = 4;
 
@@ -57,8 +59,8 @@ export async function holdFocus(page: Page, selector: string): Promise<{ rect: R
 }
 
 /** Scroll the focus into view, inside its own scroll areas too, when part of it is cut off. */
-export async function bringOnScreen(page: Page, selector: string): Promise<void> {
-  await requireVisible(page, selector);
+export async function bringOnScreen(page: Page, selector: string, ctx?: ActionContext): Promise<void> {
+  await idle(ctx, requireVisible(page, selector));
   const { ratio } = await visiblePart(page, selector);
   if (ratio === 1) return;
   await page.locator(selector).first().evaluate(
@@ -69,5 +71,6 @@ export async function bringOnScreen(page: Page, selector: string): Promise<void>
     },
     ratio === 0,
   );
-  await holdFocus(page, selector);
+  await new Promise((resolve) => setTimeout(resolve, SCROLL_MS));
+  await idle(ctx, holdFocus(page, selector));
 }

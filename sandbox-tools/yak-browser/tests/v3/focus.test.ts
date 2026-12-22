@@ -54,6 +54,14 @@ test('a focus that the page pushes down late is highlighted where it ends up', {
   assertRed(heldColor);
 });
 
+test('the wait for a focus to hold still is a gap the cut speeds up', { skip: skipWithoutChromium }, async () => {
+  const { shot, heldColor } = await film('/focus.html?grow=4500', [{ click: '#open' }], '#detail');
+  assertRed(heldColor);
+  const [from, to] = shot.gaps.at(-1)!;
+  assert.ok(to - from > 1.5, `the last gap lasts ${(to - from).toFixed(2)}s`);
+  assert.ok(Math.abs(to - shot.end) < 0.01, 'the gap runs up to the held frame');
+});
+
 test('a focus that closes before the shot ends fails the shot', { skip: skipWithoutChromium }, async () => {
   await assert.rejects(() => film('/focus.html?close=1700', [{ click: '#open' }], '#detail'), /focus is not on screen when the shot ends: #detail/);
 });

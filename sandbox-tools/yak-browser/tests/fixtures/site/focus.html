@@ -29,6 +29,13 @@
       document.getElementById('open').addEventListener('click', () => {
         document.getElementById('slot').innerHTML = '<div id="detail" class="red"></div>';
         at('push', () => { document.getElementById('late').style.height = '150px'; });
+        if (query.has('grow')) {
+          const late = document.getElementById('late');
+          late.style.height = '0px';
+          late.style.transition = `height ${query.get('grow')}ms linear`;
+          late.offsetHeight;
+          late.style.height = '300px';
+        }
         at('close', () => { document.getElementById('slot').innerHTML = ''; });
       });
     </script>

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchChromium } from './playwright.ts';
-import { runAction, type ActionContext } from './actions.ts';
+import { idle, runAction, type ActionContext } from './actions.ts';
 import { readWalkthroughData } from './walkthroughData.ts';
 import { terminalViewHtml } from './views/terminal.ts';
 import { firstNavigate, needsBase } from './dryRun.ts';
@@ -246,10 +246,10 @@ async function filmShot(
   let rect: Rect | null = null;
   let endedAt: number | null = null;
   if (shot.focus !== undefined) {
-    await bringOnScreen(page, shot.focus);
+    await bringOnScreen(page, shot.focus, ctx);
     if (take.isPageShot) await moveCursorTo(page, shot.focus);
     // Measured last: the page can still change while the cursor glides.
-    const held = await holdFocus(page, shot.focus);
+    const held = await idle(ctx, holdFocus(page, shot.focus));
     rect = held.rect;
     endedAt = held.at;
   }

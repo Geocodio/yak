@@ -34,7 +34,7 @@ const SELECTOR_TIMEOUT_MS = 10_000;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Run `work` and mark the time it took as a gap the cut may speed up. */
-async function idle<T>(ctx: ActionContext | undefined, work: Promise<T>): Promise<T> {
+export async function idle<T>(ctx: ActionContext | undefined, work: Promise<T>): Promise<T> {
   const from = Date.now();
   const result = await work;
   ctx?.gaps?.push([from, Date.now()]);
