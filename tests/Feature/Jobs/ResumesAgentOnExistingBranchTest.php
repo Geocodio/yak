@@ -2,15 +2,18 @@
 
 use App\Jobs\Concerns\ResumesAgentOnExistingBranch;
 use App\Models\Repository;
+use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use Illuminate\Support\Sleep;
 use Tests\Support\FakeSandboxManager;
 
 function branchPreparer(): object
 {
-    return new class
+    return new class(YakTask::factory()->create())
     {
         use ResumesAgentOnExistingBranch;
+
+        public function __construct(private readonly YakTask $task) {}
 
         public function prepare(IncusSandboxManager $sandbox, Repository $repository, string $branch): void
         {

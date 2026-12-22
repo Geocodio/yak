@@ -522,6 +522,11 @@ class AppService
         return is_int($id) ? $id : null;
     }
 
+    public function addIssueReaction(int $installationId, string $repoSlug, int $issueNumber, string $content): void
+    {
+        $this->installationClient($installationId)->post("https://api.github.com/repos/{$repoSlug}/issues/{$issueNumber}/reactions", ['content' => $content]);
+    }
+
     public function removeReaction(int $installationId, string $repoSlug, int $commentId, int $reactionId, bool $isReviewComment = false): void
     {
         $token = $this->getInstallationToken($installationId);

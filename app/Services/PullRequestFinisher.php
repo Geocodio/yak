@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
@@ -35,13 +36,14 @@ class PullRequestFinisher
     }
 
     /**
-     * GitHub-started work already has its pull request comment from
+     * Work that started on a pull request already has its comment there from
      * CreatePullRequestJob, and GitHub notifies the people on that pull
      * request. A second comment for the same event would notify them twice.
+     * Work asked for on an issue has no comment there yet.
      */
     public function notifyUnlessGitHubStarted(YakTask $task, NotificationType $type, string $message): void
     {
-        if ($task->source === 'github') {
+        if ($task->source === 'github' && GitHubIssue::answeredOn($task) === null) {
             return;
         }
 

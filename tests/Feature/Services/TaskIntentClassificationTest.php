@@ -51,6 +51,17 @@ it('falls back to Fix on agent exception', function () {
     expect($mode)->toBe(TaskMode::Fix);
 });
 
+it('gives the answer the caller chose for a doubt', function (bool $isEnabled, Closure|array $answers) {
+    config(['yak.intent_classifier.enabled' => $isEnabled]);
+    TaskIntentClassifier::fake($answers);
+
+    expect(app(TaskIntentClassification::class)->classify('and for refunds?', TaskMode::Research))->toBe(TaskMode::Research);
+})->with([
+    'off' => [false, []],
+    'another word' => [true, ['I think it is a fix.']],
+    'a failure' => [true, fn () => fn () => throw new RuntimeException('provider down')],
+]);
+
 it('returns Fix without calling the agent when disabled', function () {
     config(['yak.intent_classifier.enabled' => false]);
     TaskIntentClassifier::fake()->preventStrayPrompts();

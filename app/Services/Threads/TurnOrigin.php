@@ -21,7 +21,7 @@ final class TurnOrigin
     /** The sources of text that a person typed or clicked in Yak. */
     public const array PERSON_SOURCES = ['thread', 'dashboard', 'cli', 'teleport', 'app'];
 
-    private const array REVIEW_SOURCES = ['github', 'github_review', 'repository_research', 'preview_repair'];
+    private const array REVIEW_SOURCES = ['github_review', 'repository_research', 'preview_repair'];
 
     /** @param list<int> $authorIds the Yak users who wrote the messages of the turn */
     private function __construct(private readonly bool $isPerson, private readonly bool $isSentryAlert, private readonly string $source, private readonly array $authorIds) {}
@@ -101,6 +101,7 @@ final class TurnOrigin
         return match (true) {
             $this->source === TurnSpeaker::SENTRY_SOURCE => 'a Sentry alert',
             $this->source === 'automation' => 'an automation',
+            $this->source === 'github' => 'a request on GitHub',
             in_array($this->source, self::REVIEW_SOURCES, true) => 'a review request',
             default => 'Yak',
         };

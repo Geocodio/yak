@@ -5,6 +5,7 @@ import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import { csrfToken } from '@/lib/csrfToken';
 import { fix, order } from '@/routes/threads/pull-requests';
 import type { PanelProps } from '@/threads/panels';
+import { readOnlyRepositories } from '@/threads/workspaceRepository';
 import type { SharedProps } from '@/types/shared';
 import { NoPullRequestsState } from './NoPullRequestsState';
 import { PullRequestCard } from './PullRequestCard';
@@ -63,7 +64,7 @@ export function PullRequestsPanel({ thread }: PanelProps) {
     if (data.state === 'none') {
         return (
             <div data-testid="pull-requests-panel" data-state="none">
-                <NoPullRequestsState expectations={data.expectations} />
+                <NoPullRequestsState expectations={data.expectations} readOnly={readOnlyRepositories(thread)} />
             </div>
         );
     }

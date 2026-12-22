@@ -4,6 +4,7 @@ namespace App;
 
 use App\Agents\ClaudeCodeOutputParser;
 use App\Channels\ChannelRegistry;
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
@@ -30,6 +31,7 @@ use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Support\UntrustedFence;
 
 class YakPromptBuilder
 {
@@ -236,7 +238,7 @@ class YakPromptBuilder
         }
 
         // The round awaiting a resume is sent by the resume prompt, so it is left out here.
-        $answeredRounds = self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
+        $answeredRounds = self::gitHubIssueSection($metadata === [] ? (array) json_decode((string) $task->context, true) : $metadata) . self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
 
         // An automation's own text says what its run may do, so no other prompt is put around it.
         if ($task->source === ThreadSource::Automation->value) {
@@ -263,6 +265,27 @@ class YakPromptBuilder
             'slack' => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
             default => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
         } . app(BuiltInRuns::class)->extraInstructions((string) $task->source, (string) $task->repo) . $answeredRounds;
+    }
+
+    /**
+     * The GitHub issue a request was written on. Anybody who can write on the issue wrote it, so it is fenced off as
+     * information.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function gitHubIssueSection(array $metadata): string
+    {
+        $issue = $metadata['github_issue'] ?? null;
+
+        if (! is_array($issue)) {
+            return '';
+        }
+
+        return "\n\n" . Prompts::render('partials-github-issue', [
+            'number' => (int) ($issue['number'] ?? 0),
+            'title' => UntrustedFence::inline((string) ($issue['title'] ?? '')),
+            'body' => UntrustedFence::wrap(trim((string) ($issue['body'] ?? '')) ?: 'The issue has no text.'),
+        ]);
     }
 
     /**
@@ -297,13 +320,13 @@ class YakPromptBuilder
      * The other active repositories, offered to the agent so it can name the
      * right one when the checkout it was given is not where the change lives.
      * Empty when nobody guessed the repository: a thread without one adds it
-     * itself, and a thread with several or a sub-thread was given the right ones.
+     * itself, a thread with several or a sub-thread was given the right ones, and a GitHub issue names its own.
      *
      * @return list<array{slug: string, description: string}>
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || GitHubIssue::answeredOn($task) !== null || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 

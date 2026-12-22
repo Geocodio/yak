@@ -561,13 +561,13 @@ export type ThreadReview = {
     comments: { id: number | null; author: string | null; bodyHtml: string; file: string | null; line: number | null; diff: string[]; url: string | null }[];
 };
 
-/** Where a message from Slack, Linear or email came from, shown as a card around it. */
+/** Where a message from Slack, Linear, email or a GitHub issue came from, shown as a card around it. */
 export type ThreadChannelCard = {
-    channel: 'slack' | 'linear' | 'email';
+    channel: 'slack' | 'linear' | 'email' | 'github';
     url: string | null;
-    /** `#channel` for Slack, the issue identifier for Linear, the sender's address for email. */
+    /** `#channel` for Slack, the issue identifier for Linear, `#12` for a GitHub issue, the sender's address for email. */
     reference: string | null;
-    /** The Linear issue's title or the email's subject. */
+    /** The title of the Linear or GitHub issue, or the email's subject. */
     title: string | null;
     avatarUrl: string | null;
     /** Names the message mentions, highlighted in `bodyHtml`. */
@@ -710,8 +710,10 @@ export type ThreadNotice = {
     failedSetupRunUrl?: string | null;
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
-    /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`. */
+    /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
+    /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */
+    branch?: string | null;
     threadId?: string | null;
     threadTitle?: string | null;
     waiting: ThreadWaiting | null;

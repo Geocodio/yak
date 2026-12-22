@@ -13,7 +13,6 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
-use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\SecretFilePatterns;
 use App\Support\SecretRedactor;
@@ -34,7 +33,6 @@ class ChildSandboxProvisioner
     public function __construct(
         private readonly SandboxManager $sandboxes,
         private readonly ThreadSandbox $lifecycle,
-        private readonly SandboxRestorer $restorer,
         private readonly RepositoryTemplateDrift $templateDrift,
         private readonly DatasetClones $datasetClones,
     ) {}
@@ -192,7 +190,7 @@ class ChildSandboxProvisioner
 
         $this->recordContainer($child);
 
-        if (! $this->restorer->restore($child)) {
+        if (! $this->lifecycle->build($child)) {
             throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
         }
 
@@ -227,7 +225,7 @@ class ChildSandboxProvisioner
 
         $this->recordContainer($child);
 
-        if (! $this->restorer->restore($child)) {
+        if (! $this->lifecycle->build($child)) {
             throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
         }
 

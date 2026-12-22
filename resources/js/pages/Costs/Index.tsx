@@ -113,7 +113,7 @@ export default function Index({ summary, videoSummary, chart, breakdown, apiSpen
                 </div>
             </PageHeader>
 
-            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Costs">
+            <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={0} role="region" aria-label="Costs">
                 <div className="mx-auto max-w-[1200px] px-4 py-6 sm:px-8">
                     <p className="mb-4 max-w-prose text-[12.5px] leading-relaxed text-muted" data-testid="cost-basis-note">
                         <span className="font-medium text-body">Claude Code figures are estimates, not a bill.</span> They are the

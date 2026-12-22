@@ -15,6 +15,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Events\TurnFailed;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\PrepareThreadTurnJob;
@@ -47,6 +48,7 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Walkthroughs\WalkthroughExport;
@@ -564,6 +566,7 @@ class ThreadTurns
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        app(CommitAuthor::class)->install($thread);
 
         // The turn is recorded as running before the command goes out: the broker can answer no_runner within
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.
@@ -638,7 +641,7 @@ class ThreadTurns
                 ->where('turn_state', $state)
                 ->when($state === TurnState::Pending, fn ($query) => $query
                     ->where('started_at', '<=', now()->subSeconds(10))
-                    ->whereHas('thread', fn ($thread) => $thread->whereNull('blocked_reason')))
+                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id')))
                 ->oldest('id')
                 ->get()
                 ->each(function (TaskRun $waiting): void {
@@ -955,9 +958,10 @@ class ThreadTurns
      * Interrupts a running turn or cancels a waiting one. Does nothing when
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
-     * person (`$isByPerson` false) leaves held steps waiting.
+     * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) says so
+     * in its event, so nothing starts because of it.
      */
-    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true): void
+    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
@@ -1007,7 +1011,33 @@ class ThreadTurns
             app(StepHolds::class)->endFor($thread, endsUnsent: true);
         }
 
+        if ($isRemoval) {
+            $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? new TurnFailed($event->run, isRemoval: true) : $event, $events);
+        }
+
         $finisher->dispatch($events);
+    }
+
+    /**
+     * Ends everything that works in a thread that is going away: its turn, also one that waits on a question, and its
+     * agents. A sandbox that something still works in is never destroyed, and nothing ends that work once the channel is gone.
+     */
+    public function endForRemoval(Thread $thread): void
+    {
+        if (self::activeTurn($thread) === null && ! ThreadAgent::hasRunning($thread->id)) {
+            return;
+        }
+
+        $this->stop($thread, isRemoval: true);
+
+        if ($thread->runner_state !== RunnerState::None) {
+            $this->commands->kill($thread);
+        }
+
+        // A reply held back for running agents would be announced when they end, and its finisher would build the sandbox again.
+        TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('quiet_unannounced_at')->update(['quiet_unannounced_at' => null]);
+        app(ThreadAgents::class)->failAll($thread);
+        $thread->refresh();
     }
 
     /**
@@ -1117,6 +1147,25 @@ class ThreadTurns
 
         $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
+
+        // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
+        // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
+        $parent = $thread->sandboxParent();
+
+        if (($parent ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
+            if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
+                $this->concurrency->releaseRun($run);
+            }
+
+            $this->leaveLine($thread)->save();
+
+            // Nothing on the sub-thread itself changed, so its open page would not show the notice.
+            if ($parent !== null) {
+                ThreadPageRevision::bump($thread->id);
+            }
+
+            return;
+        }
 
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {
             // A sandbox that cannot be cloned until its repository template is rebuilt is a repository wait.

@@ -28,7 +28,9 @@ class StartQueuedChildren
 
     public function handleFailed(TurnFailed $event): void
     {
-        $this->startFor($event->run->thread_id);
+        if (! $event->isRemoval) {
+            $this->startFor($event->run->thread_id);
+        }
     }
 
     private function startFor(?int $threadId): void

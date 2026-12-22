@@ -73,7 +73,16 @@ it('starts with a primary, a changes and a context repository at their sandbox p
     $rows = $this->thread->repositories()->orderBy('id')->get();
 
     expect($rows->pluck('role')->all())->toBe([RepositoryRole::Primary, RepositoryRole::Changes, RepositoryRole::Context])
-        ->and($rows->pluck('sandbox_path')->all())->toBe(['/workspace', '/home/yak/extras/web', '/home/yak/extras/docs']);
+        ->and($rows->pluck('sandbox_path')->all())->toBe(['/workspace', '/home/yak/extras/web', '/home/yak/extras/docs'])
+        ->and($rows->pluck('is_context_by_person')->all())->toBe([false, false, true]);
+});
+
+it('does not count the context role that research gives every repository as a person\'s choice', function () {
+    $thread = app(ThreadStarter::class)->start($this->user, 'acme/app', TaskMode::Research, 'Compare app and web', $this->thread->claude_account_id, null, extraRepositories: [['repo' => 'acme/web', 'role' => 'changes']]);
+
+    expect($thread->repositories()->where('repo', 'acme/web')->sole())
+        ->role->toBe(RepositoryRole::Context)
+        ->is_context_by_person->toBeFalse();
 });
 
 it('restores extras on the right branches, lists all three in the prompt and attaches a dataset only for the primary', function () {

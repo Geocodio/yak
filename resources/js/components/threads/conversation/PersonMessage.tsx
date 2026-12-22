@@ -21,7 +21,7 @@ import { NoteSetCard } from './NoteSetCard';
 /** A phone folds a message longer than this many characters behind a button. */
 const LONG_MESSAGE_CHARACTERS = 320;
 
-export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
+export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, deliveryNote, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; /** Where the message is on its way to a subagent, in place of "Not read yet". */ deliveryNote?: string; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const isLong = !message.email && !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
@@ -48,7 +48,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
             id={`message-${message.uuid ?? message.id}`}
             className="flex gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
-            title={pending ? 'Yak reads this as soon as it can.' : undefined}
+            title={pending && deliveryNote === undefined ? 'Yak reads this as soon as it can.' : undefined}
         >
             <span className="mt-0.5 shrink-0">
                 <PersonAvatar name={message.author?.name ?? message.authorName} avatarUrl={avatarUrl ?? message.author?.avatarUrl ?? null} size={24} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
@@ -84,10 +84,11 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                             After the decision
                         </span>
                     )}
+                    {!pending && deliveryNote !== undefined && <span className="text-faint" data-testid="thread-message-delivery">{deliveryNote}</span>}
                     {pending && (
                         <span className="inline-flex items-baseline gap-1 text-faint" data-testid="thread-message-not-read">
                             <Clock className="size-3 self-center" aria-hidden />
-                            Not read yet
+                            {deliveryNote ?? 'Not read yet'}
                         </span>
                     )}
                     {showsModel && message.model && <span className="rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] text-muted">{modelLabels[message.model] ?? message.model}{message.effort ? ` · ${effortLabel(message.effort)}` : ''}</span>}

@@ -8,12 +8,24 @@ export type AgentNode = { agent: AgentRowData; children: AgentNode[] };
 export type AgentListRow = { agent: AgentRowData; depth: number; parent: AgentRowData | null };
 
 /**
+ * Whether the page's row is newer than the feed's. Progress is not stored, so a feed that replays its history can still
+ * hold the row of the start event while the page was loaded with everything since.
+ */
+function isBehind(live: ThreadAgent, loaded: ThreadAgent): boolean {
+    return (
+        live.status === 'running' &&
+        live.startedAt === loaded.startedAt &&
+        (loaded.status !== 'running' || loaded.toolUses > live.toolUses || loaded.totalTokens > live.totalTokens || (live.lastTool === null && loaded.lastTool !== null))
+    );
+}
+
+/**
  * The rows the page was loaded with, with the live rows of the `agent.*` events laid over them. A live row carries no
  * messages, so the page's messages stay; an agent only the live feed knows follows the loaded ones.
  */
 export function mergeAgents(loaded: AgentRowData[], live: Record<string, ThreadAgent>): AgentRowData[] {
     const known = new Set(loaded.map((agent) => agent.id));
-    const merged = loaded.map((agent) => (live[agent.id] === undefined ? agent : { ...agent, ...live[agent.id], messages: agent.messages }));
+    const merged = loaded.map((agent) => (live[agent.id] === undefined || isBehind(live[agent.id], agent) ? agent : { ...agent, ...live[agent.id], messages: agent.messages }));
     const added = Object.values(live)
         .filter((agent) => !known.has(agent.id))
         .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))
@@ -62,7 +74,7 @@ export function countRunning(rows: ThreadAgent[]): { agents: number; workflows: 
 
 /** "2 agents and 1 workflow running"; null when nothing runs. */
 export function runningSummary({ agents, workflows }: { agents: number; workflows: number }): string | null {
-    const parts = [agents > 0 ? `${agents} ${agents === 1 ? 'helper' : 'helpers'}` : null, workflows > 0 ? `${workflows} ${workflows === 1 ? 'workflow' : 'workflows'}` : null].filter((part) => part !== null);
+    const parts = [agents > 0 ? `${agents} ${agents === 1 ? 'subagent' : 'subagents'}` : null, workflows > 0 ? `${workflows} ${workflows === 1 ? 'workflow' : 'workflows'}` : null].filter((part) => part !== null);
 
     return parts.length === 0 ? null : `${parts.join(' and ')} running`;
 }
@@ -135,7 +147,7 @@ export function matchChild(entry: { subject?: string; agentToolUseIds?: string[]
 }
 
 export function agentTitle(agent: ThreadAgent): string {
-    return agent.kind === 'workflow' ? `Workflow: ${agent.workflowName ?? agent.description ?? 'workflow'}` : (agent.description ?? agent.agentType ?? 'Helper');
+    return agent.kind === 'workflow' ? `Workflow: ${agent.workflowName ?? agent.description ?? 'workflow'}` : (agent.description ?? agent.agentType ?? 'Subagent');
 }
 
 const STATUS_WORD = { running: 'Running', completed: 'Finished', failed: 'Failed', stopped: 'Stopped' } as const;
@@ -170,7 +182,7 @@ export function workflowPhases(progress: Record<string, unknown>[] | null): Work
             return { title: phase.title, state: 'done', label: 'done' };
         }
 
-        return { title: phase.title, state: 'running', label: done === 0 ? `${open.length} ${open.length === 1 ? 'helper' : 'helpers'} running` : `${done} of ${inPhase.length} helpers` };
+        return { title: phase.title, state: 'running', label: done === 0 ? `${open.length} ${open.length === 1 ? 'subagent' : 'subagents'} running` : `${done} of ${inPhase.length} subagents` };
     });
 }
 
@@ -184,29 +196,34 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 /** The subtitle of a card: type, background or foreground, status, and what it is doing or has used. */
 export function cardSubtitle(agent: ThreadAgent, now: number, isExpanded: boolean): string {
     const count = workflowAgentCount(agent.workflowProgress);
-    const kindParts = agent.kind === 'workflow' ? [count > 0 ? plural(count, 'helper') : 'workflow'] : [agent.agentType ?? 'helper', agent.isBackground ? 'background' : 'foreground'];
+    const kindParts = agent.kind === 'workflow' ? [count > 0 ? plural(count, 'subagent') : 'workflow'] : [agent.agentType ?? 'subagent', agent.isBackground ? 'background' : 'foreground'];
     const nowText = nowLabel(agent);
     const activity = isRunning(agent) && !isExpanded && nowText !== null ? [`now: ${nowText}`] : [agent.totalTokens > 0 ? formatTokens(agent.totalTokens) : null, agent.toolUses > 0 && agent.kind === 'agent' ? plural(agent.toolUses, 'tool use') : null].filter((part) => part !== null);
 
     return [...kindParts, statusLine(agent, now), ...activity].join(' · ');
 }
 
-/** The subtitle of a panel row: kind, who started it and how it is going. */
-export function rowSubtitle(agent: ThreadAgent, parent: AgentRowData | null, now: number): string {
-    const kind = agent.kind === 'workflow' ? 'Workflow' : 'Helper';
-    const startedBy = `started by ${parent === null ? 'Yak' : agentTitle(parent)}`;
-    const duration = formatAgentDuration(agentDurationMs(agent, now));
-
-    if (isRunning(agent)) {
-        const count = workflowAgentCount(agent.workflowProgress);
-        const doing = agent.kind === 'workflow' ? (count > 0 ? plural(count, 'helper') : null) : nowLabel(agent);
-
-        return [kind, startedBy, duration, doing].filter((part) => part !== null && part !== '').join(' · ');
+/** The line under a panel row: what a running agent does now, or how it ended. */
+export function rowSubtitle(agent: ThreadAgent, now: number): string {
+    if (!isRunning(agent)) {
+        return statusLine(agent, now);
     }
 
-    const outcome = agent.status === 'completed' ? 'finished' : agent.status;
+    const count = workflowAgentCount(agent.workflowProgress);
 
-    return [kind, outcome, duration, agent.totalTokens > 0 ? formatTokens(agent.totalTokens) : null, startedBy].filter((part) => part !== null).join(' · ');
+    return (agent.kind === 'workflow' && count > 0 ? plural(count, 'subagent') : agent.summary || nowLabel(agent)) ?? 'Starting';
+}
+
+/** The line under the title of an open agent: "Running 6m 12s · 9 steps · 41k tokens · Sonnet 5.5". */
+export function detailLine(agent: ThreadAgent, now: number, modelLabels: Record<string, string>): string {
+    return [
+        statusLine(agent, now),
+        agent.toolUses > 0 ? plural(agent.toolUses, 'step') : null,
+        agent.totalTokens > 0 ? formatTokens(agent.totalTokens) : null,
+        agent.model === null ? null : (modelLabels[agent.model] ?? agent.model),
+    ]
+        .filter((part) => part !== null)
+        .join(' · ');
 }
 
 /** The agents an agent started, anywhere below it. */
@@ -216,7 +233,7 @@ export function descendantCount(rows: AgentRowData[], agent: ThreadAgent): numbe
     return direct.length + direct.reduce((total, row) => total + descendantCount(rows, row), 0);
 }
 
-/** The number beside "Helpers": what is running, or every helper the thread has started once nothing runs. Sub-threads are counted apart. */
+/** The number beside "Subagents": what is running, or every subagent the thread has started once nothing runs. Sub-threads are counted apart. */
 export function agentsTabCount(rows: ThreadAgent[]): number {
     const running = rows.filter(isRunning).length;
 

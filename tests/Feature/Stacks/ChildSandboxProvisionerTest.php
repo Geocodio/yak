@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\SandboxWake;
 use App\Enums\DatasetVersionStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -17,6 +18,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
@@ -159,6 +161,31 @@ it('takes nothing of the parent for a part with its own pull request when the co
 
     expect(stackExecArguments($this->sandbox, $this->parent->id))->toBe([])
         ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '--force', '-B', 'yak/yak/parent/api', 'origin/main']);
+});
+
+it('restores a new sandbox once when a terminal opens while it is built', function () {
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $this->sandbox->failNextCopy();
+    $sessions = new class($this->child) extends FakeSessionFileSync
+    {
+        public ?SandboxWake $wake = null;
+
+        public function __construct(private Thread $child) {}
+
+        public function restoreIntoSandbox(Thread $thread): void
+        {
+            parent::restoreIntoSandbox($thread);
+            $this->wake ??= app(ThreadSandbox::class)->ensureAwake($this->child->fresh());
+        }
+    };
+    app()->instance(SessionFileSync::class, $sessions);
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect($sessions->restored)->toBe([$this->child->id])
+        ->and($sessions->wake->ready)->toBeFalse()
+        ->and($sessions->wake->restoring)->toBeTrue()
+        ->and(app(ThreadSandbox::class)->ensureAwake($this->child->fresh())->ready)->toBeTrue();
 });
 
 it('lets a part with its own pull request fetch its own settings baseline, as it starts from the newest default branch', function () {
