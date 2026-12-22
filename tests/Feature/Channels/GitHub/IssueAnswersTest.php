@@ -110,6 +110,7 @@ it('tries again when GitHub is down, and reports a refusal', function (int $stat
 })->with(['down' => [502, true], 'a locked issue' => [403, false]]);
 
 it('tells a linked Linear ticket once when the comment on GitHub has to be tried again', function () {
+    config()->set('yak.channels.github', ['app_id' => '1', 'private_key' => 'key', 'webhook_secret' => 'secret', 'installation_id' => 99, ...array_filter((array) config('yak.channels.github'))]);
     $task = issueAnswerTask(['result_summary' => 'Done.']);
     $this->mock(ThreadLinearIssues::class)->shouldReceive('forTask')->andReturn(new Collection([new ThreadLinearIssue]));
     $this->mock(LinearIssueSync::class)->shouldReceive('notify')->once();
