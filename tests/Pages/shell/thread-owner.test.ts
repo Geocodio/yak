@@ -101,3 +101,40 @@ test('a thread that is open from the group stays on Mine, and any other thread w
     await open(false);
     await expect(page.getByTestId('thread-filter-everyone')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('on a phone the thread menu claims the thread, and offers another try when that fails', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await yak.open('thread/working', (props) => Object.assign(props.thread, { canClaim: true }));
+    let tries = 0;
+    yak.answer('POST', `/threads/${yak.props.thread.id}/claim`, () => {
+        tries += 1;
+        yak.props.thread.canClaim = tries === 1 ? true : undefined;
+
+        return tries === 1 ? { status: 500, body: 'Server error' } : undefined;
+    });
+    const item = page.getByTestId('thread-menu-claim');
+
+    await page.getByTestId('thread-menu').click();
+    await expect(item).toHaveText('Claim thread');
+    await item.click();
+    await expect.poll(() => tries).toBe(1);
+    await page.getByTestId('thread-menu').click();
+    await expect(item).toHaveText('Could not claim. Try again');
+    await item.click();
+    await expect.poll(() => tries).toBe(2);
+    await page.getByTestId('thread-menu').click();
+
+    await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+    await expect(item).toHaveCount(0);
+});
+
+test('the composer says that the first message makes you the owner, until somebody owns the thread', async ({ yak, page }) => {
+    const hint = page.getByTestId('thread-composer-hint');
+    await yak.open('thread/conversation/alert-ci-failed');
+    await expect(hint).toContainText('Your first message makes you the owner.');
+
+    // Yak started this thread too, but a teammate claimed it.
+    await yak.open('thread/conversation/alert-ci-failed', (props) => Object.assign(props.thread, { canClaim: undefined, ownerName: 'Priya Shah' }));
+    await expect(page.getByTestId('thread-owner')).toHaveText('Owned by Priya Shah');
+    await expect(hint).not.toContainText('makes you the owner');
+});
