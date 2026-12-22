@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GitHubVisibility;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
@@ -307,6 +308,23 @@ test('steps that a failed restore left are no reason to restore once Claude work
     expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
         ->and($this->sync->restored)->toHaveCount($restoredTimes);
 })->with(['worked since' => ['+1 minute', 0], 'worked only before' => ['-1 minute', 1]]);
+
+test('a terminal does not finish a failed restore once the repository became public', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/app', 'build_credentials' => ['NPM_TOKEN' => 'npm-secret']]);
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $thread->update(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic]);
+    $sandbox->calls = [];
+
+    app(ThreadSandbox::class)->ensureAwake($thread->fresh());
+
+    expect(json_encode($sandbox->calls))->not->toContain('npm-secret')
+        ->and(stepStatuses($thread)['run_setup_script'])->toBe(RestoreStepStatus::Failed);
+});
 
 test('ensure awake during a restore reports restoring', function () {
     $thread = destroyedThread();

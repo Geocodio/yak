@@ -458,12 +458,13 @@ class ThreadSandbox
 
     /**
      * The first restore step already records the sandbox as running, and a wait for a place can replace the block of a
-     * failed restore, so the steps say whether the rest was done.
+     * failed restore, so the steps say whether the rest was done. The steps use private credentials, so they stay undone
+     * for a thread that was stopped because its repository became public.
      */
     private function isRestoreUnfinished(Thread $thread): bool
     {
         return $thread->blocked_reason === ThreadBlockReason::RestoreFailed
-            || $thread->hasUnfinishedRestore();
+            || ($thread->hasUnfinishedRestore() && ! $thread->repositoryBecamePublic());
     }
 
     private function restoreAwake(Thread $thread): SandboxWake
