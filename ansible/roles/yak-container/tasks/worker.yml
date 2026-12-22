@@ -12,10 +12,6 @@
     volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
     env_file: /etc/yak/env
     env:
-      # The requeue hands back every reserved job, so it runs only when no worker of another
-      # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
-      # A container that already runs keeps its value, because Docker replaces it, and stops its workers, when one changes.
-      YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or 'YAK_REQUEUE_ORPHANS=true' in (yak_current_worker_info.container.Config.Env | default([])) or (yak_retiring_workers | length == 0 and 'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env | default([])))) else 'false' }}"
       # The new workers wait with their first job until those of the previous release are told to stop, at the end of this file.
       YAK_HOLD_JOBS: "true"
       # Reverb listens on loopback in the web container, whose nginx forwards /apps/ to it, so workers
@@ -34,6 +30,7 @@
       - name: "{{ yak_app_network_name }}"
         ipv4_address: "{{ yak_worker_address }}"
         gw_priority: 10
+  register: yak_started_worker
 
 - name: Check the workers of this release before any other worker stops
   block:
@@ -109,6 +106,17 @@
   # A worker that an earlier deploy already stopped may have exited since it was listed.
   failed_when: yak_retired_worker.rc != 0 and 'is not running' not in yak_retired_worker.stderr
   changed_when: true
+
+# The jobs that killed workers still hold go back to their queues. That takes every held job, so it runs only while nobody can
+# work on one: no other worker container was found, and the workers of this one are new and still wait with their first job.
+- name: Hand back the jobs that killed workers left
+  ansible.builtin.command:
+    cmd: docker exec -u www-data {{ yak_worker_container_name }} sh -c '[ ! -e /etc/yak-holds-jobs ] || php /app/artisan yak:queue:requeue-orphans --no-interaction'
+  when:
+    - yak_is_transition or yak_retiring_workers | length == 0
+    - yak_started_worker.container.Id != (yak_current_worker_info.container.Id | default(''))
+  changed_when: true
+  failed_when: false
 
 # The old workers take no new job any more, so none can meet a job class that only this release knows.
 - name: Let the workers of this release take jobs

@@ -137,9 +137,8 @@ php artisan view:cache --no-interaction
 
 # Before workers start, jobs that workers of the previous container never finished go back to
 # their queues; any other command run from this image must leave them alone, since workers may be live.
-# A worker container requeues only when the deploy sets YAK_REQUEUE_ORPHANS=true, because the
-# requeue takes every reserved job and the workers of a retiring release may still hold theirs.
-if [ "$role" = all ] || { [ "$role" = worker ] && [ "${YAK_REQUEUE_ORPHANS:-false}" = true ]; }; then
+# For a worker container the deploy does it, because only the deploy knows of the workers in other containers.
+if [ "$role" = all ]; then
     php artisan yak:queue:requeue-orphans --no-interaction || true
 fi
 

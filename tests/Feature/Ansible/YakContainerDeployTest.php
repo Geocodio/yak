@@ -77,7 +77,7 @@ it('stops the workers of a previous release once the new ones are checked, and o
         ->and($worker[$kill]['failed_when'])->toContain('is not running')
         ->and($worker[$release]['ansible.builtin.command']['cmd'])->toBe('docker exec {{ yak_worker_container_name }} rm -f ' . config('yak.hold_jobs_file'))
         ->and($worker[0]['community.docker.docker_container']['env']['YAK_HOLD_JOBS'])->toBe('true')
-        ->and([$indexOf($worker, 'Check the workers of this release before any other worker stops'), $update, $kill, $release])->toBe([1, 2, 3, 4])
+        ->and([$indexOf($worker, 'Check the workers of this release before any other worker stops'), $update, $kill, $release])->toBe([1, 2, 3, 5])
         ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
         ->and(json_encode($all[$indexOf($all, 'Collect the worker containers to retire')]))->toContain('yak_worker_container_name');
 });
@@ -172,13 +172,16 @@ it('starts the worker container before the web container, except when moving off
         ->and($after)->toBeGreaterThan($indexOf($all, 'Assert the Yak container reaches the auth proxy from its yak-app address'));
 });
 
-it('lets the worker requeue orphans only after a transition or with no retiring worker', function () use ($workerTasks) {
-    $env = $workerTasks()[0]['community.docker.docker_container']['env'];
+it('hands orphaned jobs back only in a new worker container beside no other, before its workers take jobs', function () use ($workerTasks, $indexOf) {
+    $all = $workerTasks();
+    $handBack = $indexOf($all, 'Hand back the jobs that killed workers left');
 
-    expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0')
-        // A second deploy of the same release leaves the running container as it is.
-        ->toContain("or 'YAK_REQUEUE_ORPHANS=true' in (yak_current_worker_info.container.Config.Env")
-        ->toContain("'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env");
+    expect($all[$handBack]['ansible.builtin.command']['cmd'])->toContain("'[ ! -e " . config('yak.hold_jobs_file') . ' ] || php /app/artisan yak:queue:requeue-orphans')
+        ->and($all[$handBack]['when'])->toBe(['yak_is_transition or yak_retiring_workers | length == 0', "yak_started_worker.container.Id != (yak_current_worker_info.container.Id | default(''))"])
+        ->and($all[0]['register'])->toBe('yak_started_worker')
+        // A value that differs between two deploys of one release would make Docker replace the running workers.
+        ->and($all[0]['community.docker.docker_container']['env'])->toHaveKeys(['YAK_HOLD_JOBS', 'REVERB_HOST', 'REVERB_PORT'])->toHaveCount(3)
+        ->and($handBack)->toBeLessThan($indexOf($all, 'Let the workers of this release take jobs'));
 });
 
 it('sends live updates from the workers through nginx in the web container, where Reverb runs', function () use ($workerTasks) {

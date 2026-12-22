@@ -268,7 +268,7 @@ A deploy replaces the web container and starts a new worker container, and the `
 7. Replaces the web container `yak` (command `web`, 60 second stop timeout).
 8. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
-On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. A worker container runs it only when the deploy sets `YAK_REQUEUE_ORPHANS=true`: after that move, or when no retiring worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
+On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. For a worker container the deploy runs it, just before the new workers start to take jobs: after that move, or when no other worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
 
 See the retiring workers with `docker ps --filter name=yak-workers-`. A worker container that is still listed is finishing a job.
 
