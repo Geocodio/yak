@@ -34,7 +34,7 @@ const SELECTOR_TIMEOUT_MS = 10_000;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Run `work` and mark the time it took as a gap the cut may speed up. */
-async function idle<T>(ctx: ActionContext | undefined, work: Promise<T>): Promise<T> {
+export async function idle<T>(ctx: ActionContext | undefined, work: Promise<T>): Promise<T> {
   const from = Date.now();
   const result = await work;
   ctx?.gaps?.push([from, Date.now()]);
@@ -50,7 +50,7 @@ function resolveUrl(target: string, base: string): string {
   return /^https?:\/\//i.test(target) ? target : new URL(target, base).toString();
 }
 
-async function requireVisible(page: Page, selector: string): Promise<void> {
+export async function requireVisible(page: Page, selector: string): Promise<void> {
   try {
     await page.locator(selector).first().waitFor({ state: 'visible', timeout: SELECTOR_TIMEOUT_MS });
   } catch {

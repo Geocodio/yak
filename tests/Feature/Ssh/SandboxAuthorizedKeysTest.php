@@ -119,6 +119,10 @@ it('prepares the sandbox in order: lock out yak, end its logins, then mark it re
         ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: dev@pts/0'))->toBe(0);
 });
 
+it('makes the folder that sshd needs before it checks the configuration, because a fresh boot may not have it yet', function () {
+    expect(SandboxShellUser::prepareScript())->toMatch('~install -d -m 755 /run/sshd\n\s+sshd -t ~');
+});
+
 it('stops before the ready marker when the agent sign-ins are not owner-only, and the owner-only steps stop on the first error', function () {
     $script = SandboxShellUser::prepareScript();
 

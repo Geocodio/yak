@@ -6,11 +6,11 @@ const DOCK_TABS: PhoneTab[] = [
     { id: 'preview', label: 'Preview' },
     { id: 'files', label: 'Files' },
     { id: 'terminal', label: 'Terminal' },
-    { id: 'agents', label: 'Helpers' },
+    { id: 'agents', label: 'Subagents' },
     { id: 'review', label: 'Review' },
 ];
 
-/** Chat and Overview always show, first; Preview, Files, Terminal, Helpers and Review show only when a dock panel with that id is registered. */
+/** Chat and Overview always show, first; Preview, Files, Terminal, Subagents and Review show only when a dock panel with that id is registered. */
 export function phoneTabs(registeredDockIds: string[]): PhoneTab[] {
     return [{ id: 'chat', label: 'Chat' }, { id: 'overview', label: 'Overview' }, ...DOCK_TABS.filter((tab) => registeredDockIds.includes(tab.id))];
 }

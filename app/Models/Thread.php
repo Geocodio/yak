@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\GitHubVisibility;
 use App\Enums\QueuePauseReason;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
@@ -22,6 +23,7 @@ use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
@@ -326,7 +328,8 @@ class Thread extends Model
         return $this->hasRepository() ? Repository::query()->where('slug', $this->repo)->first() : null;
     }
 
-    private function sandboxParent(): ?self
+    /** The thread whose sandbox a research sub-thread works in, read anew. Null for any other thread. */
+    public function sandboxParent(): ?self
     {
         return $this->isResearchChild() ? self::query()->withoutGlobalScopes()->find($this->parent_thread_id) : null;
     }
@@ -386,6 +389,19 @@ class Thread extends Model
     public function scopeWithoutVisibilityScope(Builder $query): Builder
     {
         return $query->withoutGlobalScope(VisibleThreadScope::class);
+    }
+
+    /**
+     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent needs a Retry.
+     *
+     * @param  Builder<covariant Thread>  $query
+     * @return Builder<covariant Thread>
+     */
+    public function scopeUnblocked(Builder $query): Builder
+    {
+        return $query->whereNull('blocked_reason')->whereNot(fn (Builder $waiting) => $waiting
+            ->where('kind', ThreadKind::Research)
+            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->where('blocked_reason', ThreadBlockReason::RestoreFailed)));
     }
 
     /**
@@ -746,6 +762,17 @@ class Thread extends Model
     }
 
     /**
+     * True while the last restore of the sandbox has steps to do. A turn that Claude worked on since then shows that
+     * the sandbox is in use as it is.
+     */
+    public function hasUnfinishedRestore(): bool
+    {
+        $restoreBeganAt = $this->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->value('created_at');
+
+        return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
+    }
+
+    /**
      * @return BelongsTo<ClaudeAccount, $this>
      */
     public function claudeAccount(): BelongsTo
@@ -795,7 +822,8 @@ class Thread extends Model
 
     /**
      * True while a turn is running in this thread's sandbox or in any thread
-     * sharing its container, or while a human holds the sandbox.
+     * sharing its container, or while a human holds the sandbox. A turn that
+     * waits for a person to retry a failed restore keeps nothing busy.
      */
     public function isSandboxBusy(): bool
     {
@@ -806,7 +834,12 @@ class Thread extends Model
                 fn (Builder $query) => $query->whereKey($this->id),
             );
 
-        if ($this->lock_holder !== ThreadLockHolder::None || (clone $sharing)->where('lock_holder', '!=', ThreadLockHolder::None->value)->exists()) {
+        $needsRetry = ($this->sandboxParent() ?? $this)->blocked_reason === ThreadBlockReason::RestoreFailed;
+        $locked = (clone $sharing)
+            ->where('lock_holder', '!=', ThreadLockHolder::None->value)
+            ->when($needsRetry, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
+
+        if (($this->lock_holder !== ThreadLockHolder::None && ! $needsRetry) || $locked->exists()) {
             return true;
         }
 
