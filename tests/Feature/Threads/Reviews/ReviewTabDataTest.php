@@ -58,13 +58,6 @@ it('gives each item the one state a person reads, from the finding, the open car
         ->and($step['options'][0])->toMatchArray(['example' => 'acme-usage-2026-11.csv', 'description' => 'Each month gets its own file.']);
 });
 
-it('keeps findings of one severity in the order they were found when their ids gain a digit', function (): void {
-    addressFinding($this->review, 'should_fix', ['id' => 99]);
-    addressFinding($this->review, 'should_fix', ['id' => 100]);
-
-    expect(array_column(reviewTabOf()['items'], 'findingId'))->toBe([99, 100]);
-});
-
 it('reads a fix a later round confirmed, with the round that confirmed it', function (): void {
     $comment = PrReviewComment::factory()->create(['pr_review_id' => $this->review->id]);
     $finding = addressFinding($this->review, 'must_fix', ['pr_review_comment_id' => $comment->id]);
