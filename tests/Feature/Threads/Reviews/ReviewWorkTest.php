@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\ThreadStatus;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\PrTeammateReview;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewWork;
 use Illuminate\Support\Collection;
@@ -40,4 +43,21 @@ it('waits for a deep review on hold, also on an older pull request that Yak did 
     expect(ReviewLoop::isHeldBacklog($this->row->fresh()))->toBeTrue()
         ->and(ReviewStatusData::for($this->row->fresh())['key'])->toBe('deep_waiting')
         ->and(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
+});
+
+it('reads the thread that owns the pull request when an older thread holds it too', function (): void {
+    $older = $this->row;
+    $older->thread->update(['status' => ThreadStatus::Closed]);
+    $older->update(['review_stopped_for' => 'person']);
+    $owner = Thread::factory()->create(['repo' => 'acme/app', 'created_by_user_id' => $this->jane->id, 'started_from_pull_request' => 214]);
+    YakTask::factory()->create(['thread_id' => $owner->id, 'repo' => 'acme/app', 'pr_url' => $this->url]);
+    $owned = addressPullRequest($owner, 214);
+    $owned->update(['review_fix_run_id' => 1]);
+
+    expect(reviewWorkOf($older, $owned)[0])->toBe([$older->id => 'reviewing', $owned->id => 'reviewing']);
+
+    $owned->update(['review_fix_run_id' => null]);
+    addressFinding($this->review);
+
+    expect(reviewWorkOf($owned)[0])->toBe([$owned->id => 'fixing']);
 });

@@ -541,7 +541,7 @@ class ThreadList
      * Gives each open pull request of the rows its review glyph.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>  $openReviews
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
      * @return list<array<string, mixed>>
      */
     private static function withReviewGlyphs(array $rows, array $openReviews): array

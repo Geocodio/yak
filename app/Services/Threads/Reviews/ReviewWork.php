@@ -28,7 +28,7 @@ final class ReviewWork
      * pull request at a time, so it is asked only about those where something is left to do.
      *
      * @param  Collection<int, ThreadRepository>  $repositories
-     * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>|null  $openReviews  {@see openReviews()} when the caller has it already
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>|null  $openReviews  {@see openReviews()} when the caller has it already
      * @return array<int, ReviewWorkState>
      */
     public static function for(Collection $repositories, ?array $openReviews = null): array
@@ -45,11 +45,11 @@ final class ReviewWork
             $url = (string) $repository->pull_request_url;
             $open = $openReviews[$url] ?? null;
 
-            if (isset($work[$repository->id]) || $open === null || ! self::hasWorkLeft($open['row'], $open['review'])) {
+            if (isset($work[$repository->id]) || $open === null || ! self::hasWorkLeft($open['holders'], $open['review'])) {
                 continue;
             }
 
-            $status = $statuses[$url] ??= ReviewStatusData::for($open['row'], $open['review']);
+            $status = $statuses[$url] ??= ReviewStatusData::for($open['holders']->firstOrFail(), $open['review']);
 
             if ($status['tone'] === 'work') {
                 $work[$repository->id] = $status['key'] === 'fixing' ? 'fixing' : 'reviewing';
@@ -65,7 +65,7 @@ final class ReviewWork
      * The review of each open pull request, by its URL, read for all of them at once from the database.
      *
      * @param  Collection<int, ThreadRepository>  $repositories
-     * @return array<string, array{row: ThreadRepository, review: ReviewRow}>
+     * @return array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>
      */
     public static function openReviews(Collection $repositories): array
     {
@@ -77,37 +77,39 @@ final class ReviewWork
             return [];
         }
 
-        $held = ThreadRepository::query()
+        $holders = ThreadRepository::query()
             ->whereIn('pull_request_url', $urls->all())
             ->where('role', '!=', RepositoryRole::Context->value)
             ->orderBy('id')
             ->get()
-            ->unique('pull_request_url');
+            ->groupBy('pull_request_url');
         $reviews = [];
 
-        foreach (app(ThreadReviews::class)->forPullRequestRows($held) as $review) {
+        foreach (app(ThreadReviews::class)->forPullRequestRows($holders->map(fn (Collection $rows): ThreadRepository => $rows->firstOrFail())->values()) as $review) {
             $reviews[$review['pullRequest']['url']] = $review;
         }
 
         $open = [];
 
-        foreach ($held as $row) {
-            $open[(string) $row->pull_request_url] = ['row' => $row, 'review' => $reviews[(string) $row->pull_request_url]];
+        foreach ($holders as $url => $rows) {
+            $open[$url] = ['holders' => $rows, 'review' => $reviews[$url]];
         }
 
         return $open;
     }
 
     /**
-     * Whether anything can be left of the review, told from the row and its review alone.
+     * Whether anything can be left of the review, told from the review and the rows that hold the pull request. Which of
+     * them owns it is not known here, so what one of them says is enough to ask.
      *
+     * @param  Collection<int, ThreadRepository>  $holders
      * @param  ReviewRow  $review
      */
-    private static function hasWorkLeft(ThreadRepository $row, array $review): bool
+    private static function hasWorkLeft(Collection $holders, array $review): bool
     {
-        return $row->review_fix_run_id !== null
+        return $holders->contains(fn (ThreadRepository $row): bool => $row->review_fix_run_id !== null)
             // Nobody reviews the new commits of a backlog pull request by themselves.
-            || ($review['isBehindHead'] && ! ReviewLoop::isHeldBacklog($row))
+            || ($review['isBehindHead'] && ! $holders->every(fn (ThreadRepository $row): bool => ReviewLoop::isHeldBacklog($row)))
             || $review['findings']['open'] > 0
             || in_array($review['state'], ['queued', 'reviewing', 'deep_running', 'deep_held'], true)
             || array_any($review['teammates'], fn (array $teammate): bool => $teammate['openThreads'] > 0 || $teammate['state'] === 'changes_requested');
