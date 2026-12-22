@@ -12,9 +12,11 @@ use App\Jobs\PrepareTeleportDownJob;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\PushHold;
@@ -32,6 +34,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 /**
  * GitHub and sandboxes that keep their token file. `files` has the git token in each sandbox, `revoked` the tokens that
@@ -317,19 +320,64 @@ test('a context repository that somebody cannot write to counts, because the tok
     expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
 });
 
-test('a push that ends leaves the token to the push that still runs', function () {
+test('a push that ends leaves the token to the push that still runs', function (string $endsFirst) {
     askedBy($this->thread, $this->jane, RepositoryPermission::Read);
-    $between = null;
+    $credentials = app(ThreadGitHubCredentials::class);
+    $pushes = ['the first' => $credentials->startPush($this->thread), 'the second' => $credentials->startPush($this->thread)];
 
-    ThreadPublishGuard::publish($this->thread, function () use (&$between): void {
-        // Another repository of the thread is pushed meanwhile, and is done first.
+    $credentials->endPush($this->thread, $pushes[$endsFirst]);
+    $between = $this->world->files['box'];
+
+    expect($between)->toStartWith('write-')->and($this->world->revoked)->not->toContain($between);
+
+    $credentials->endPush($this->thread, array_values(array_diff_key($pushes, [$endsFirst => true]))[0]);
+
+    expect($this->world->files['box'])->toStartWith('read-')->and($this->world->revoked)->toContain($between);
+})->with(['the first', 'the second']);
+
+test('a push whose job died is over after ten minutes, also when others follow it', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    app(ThreadGitHubCredentials::class)->startPush($this->thread);
+
+    foreach ([4, 7] as $minutes) {
+        $this->travel($minutes)->minutes();
         ThreadPublishGuard::publish($this->thread, fn (): bool => true);
-        $between = $this->world->files['box'];
-    });
+    }
 
-    expect($between)->toStartWith('write-')
-        ->and($this->world->files['box'])->toStartWith('read-')
-        ->and($this->world->revoked)->toContain($between);
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('a push that cannot get its token does not count as running', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    $run = TaskRun::factory()->create(['yak_task_id' => YakTask::query()->withoutGlobalScopes()->where('thread_id', $this->thread->id)->value('id'), 'thread_id' => $this->thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'started', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->ensureFresh($this->thread);
+    $this->world->isSandboxStuck = true;
+    expect(fn () => $credentials->startPush($this->thread))->toThrow(PushRightNotTaken::class);
+
+    $this->world->isSandboxStuck = false;
+    $credentials->ensureFresh($this->thread);
+
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('the tokens are renewed when somebody who sees the thread can open less than before', function () {
+    askGitHubWhoOpensRepositories();
+    $app = Repository::query()->where('slug', 'acme/app')->firstOrFail();
+    $docs = Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    letOpen($app, RepositoryPermission::Write, $this->jane);
+    letOpen($docs, RepositoryPermission::Write, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->ensureFresh($this->thread);
+    expect($credentials->isCurrent($this->thread))->toBeTrue();
+
+    // Sam sees the thread now and cannot open the other repository.
+    letOpen($app, RepositoryPermission::Write, User::factory()->create(['name' => 'Sam Lee']));
+
+    expect($credentials->isCurrent($this->thread))->toBeFalse();
+    $credentials->ensureFresh($this->thread);
+    expect($credentials->isCurrent($this->thread))->toBeTrue();
 });
 
 test('the gh token of Yak opens no pull request while a text from outside directs the thread', function () {

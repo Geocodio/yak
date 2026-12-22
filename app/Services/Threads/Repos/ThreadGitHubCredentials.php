@@ -24,6 +24,7 @@ use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -597,35 +598,43 @@ class ThreadGitHubCredentials
     /** Whether the tokens only read because somebody without write access asked, and Yak is not pushing right now. */
     private function leavesPushesToYak(Thread $thread): bool
     {
-        return ! Cache::has($this->pushingKey($thread)) && app(PushHold::class)->applies($thread);
+        return $this->runningPushes($thread) === [] && app(PushHold::class)->applies($thread);
     }
 
     /**
      * Gives the sandbox a token that pushes for a push of Yak itself, when Claude may not push there. The caller ends it
      * with {@see endPush()}, also when the push fails.
      *
-     * @return bool False when Claude may push itself: nothing is to be ended.
+     * @return string|null what the caller ends the push with, or null when Claude may push itself: nothing is to be ended
      */
-    public function startPush(Thread $thread): bool
+    public function startPush(Thread $thread): ?string
     {
         $holder = $this->holder($thread);
 
         if (! app(PushHold::class)->applies($holder)) {
-            return false;
+            return null;
         }
 
-        $this->countPushes($holder, 1);
-        $this->ensureFresh($thread);
+        $push = (string) Str::uuid();
+        $this->changePushes($holder, fn (array $running): array => [...$running, $push => now()->addSeconds(self::PUSHING_SECONDS)->getTimestamp()]);
 
-        return true;
+        try {
+            $this->ensureFresh($thread);
+        } catch (Throwable $exception) {
+            $this->changePushes($holder, fn (array $running): array => array_diff_key($running, [$push => true]));
+
+            throw $exception;
+        }
+
+        return $push;
     }
 
     /**
      * Takes the tokens of {@see startPush()} back and ends them at GitHub, once no other push of Yak uses them.
      */
-    public function endPush(Thread $thread): void
+    public function endPush(Thread $thread, string $push): void
     {
-        if ($this->countPushes($this->holder($thread), -1) > 0) {
+        if ($this->changePushes($this->holder($thread), fn (array $running): array => array_diff_key($running, [$push => true])) !== []) {
             return;
         }
 
@@ -642,17 +651,31 @@ class ThreadGitHubCredentials
         }
     }
 
-    /** How many pushes of Yak run in the sandbox after one starts or ends. */
-    private function countPushes(Thread $holder, int $change): int
+    /**
+     * The pushes of Yak that run in the sandbox after the change. Each ends by itself, so a job that dies in the middle of
+     * one is not kept alive by the pushes after it.
+     *
+     * @param  Closure(array<string, int>): array<string, int>  $change
+     * @return array<string, int>
+     */
+    private function changePushes(Thread $holder, Closure $change): array
     {
         $key = $this->pushingKey($holder);
 
-        return Cache::lock("{$key}:count", 10)->block(5, function () use ($key, $change): int {
-            $count = max(0, (int) Cache::get($key, 0) + $change);
-            $count === 0 ? Cache::forget($key) : Cache::put($key, $count, self::PUSHING_SECONDS);
+        return Cache::lock("{$key}:change", 10)->block(5, function () use ($holder, $key, $change): array {
+            $running = $change($this->runningPushes($holder));
+            $running === [] ? Cache::forget($key) : Cache::put($key, $running, self::PUSHING_SECONDS);
 
-            return $count;
+            return $running;
         });
+    }
+
+    /**
+     * @return array<string, int> when each running push of Yak counts as over, by its id
+     */
+    private function runningPushes(Thread $holder): array
+    {
+        return array_filter((array) Cache::get($this->pushingKey($holder), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
     }
 
     private function pushingKey(Thread $holder): string

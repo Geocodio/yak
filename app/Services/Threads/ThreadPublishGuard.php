@@ -99,18 +99,18 @@ class ThreadPublishGuard
         }
 
         $credentials = app(ThreadGitHubCredentials::class);
-        $isStarted = app(PushHold::class)->applies($thread) && $credentials->startPush($thread);
+        $push = app(PushHold::class)->applies($thread) ? $credentials->startPush($thread) : null;
 
         try {
             // While the work waited for the owner, the sandbox had a token that only reads.
-            if (! $isStarted) {
+            if ($push === null) {
                 $credentials->ensureFresh($thread);
             }
 
             $publish();
         } finally {
-            if ($isStarted) {
-                $credentials->endPush($thread);
+            if ($push !== null) {
+                $credentials->endPush($thread, $push);
             }
         }
 
