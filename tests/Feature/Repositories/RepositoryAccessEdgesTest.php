@@ -207,7 +207,7 @@ test('a text that Claude has read in the running turn does not wait any more', f
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
 });
 
-test('a report that can carry an outside text waits until the tokens are taken back', function () {
+test('a report that can carry an outside text waits until the tokens are taken back', function (string $source, bool $isInAName) {
     $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, 'automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
@@ -216,11 +216,11 @@ test('a report that can carry an outside text waits until the tokens are taken b
     $this->mock(ThreadCommands::class)->shouldReceive('steer')->andReturnNull();
     $credentials = $this->mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('isCurrent')->andReturn(false, true);
-    $report = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'source' => 'stack', 'text' => 'A report']);
+    $report = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'source' => $source, 'text' => 'A report', 'author_user_id' => $isInAName ? $this->jane->id : null]);
 
     expect(app(SteeringDelivery::class)->deliver($thread, $report))->toBeFalse()
         ->and(app(SteeringDelivery::class)->deliver($thread, $report))->toBeTrue();
-});
+})->with(['a sub-thread' => ['stack', false], 'a sub-thread in the name of a person' => ['stack', true], 'Claude for a person' => ['agent', true]]);
 
 test('a run that another automation caused carries what that one read, and one that nobody caused does not', function () {
     $directs = fn (int $depth): bool => app(OutsideText::class)->directs(threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => null, 'trigger_depth' => $depth])->id]));

@@ -16,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskIntentClassification;
 use App\Services\TaskLogger;
@@ -171,13 +172,15 @@ class HandleIssueSummonJob implements ShouldQueue
         return GitHubIssue::tasks($repository->slug, $this->issue['number'])->whereKey($open->modelKeys());
     }
 
-    /** Whether somebody whom Yak does not know may start it in every repository that the thread uses. */
+    /** Whether somebody whom Yak does not know may start it in every repository that the thread and its family use. */
     private function mayUseAll(Thread $thread): bool
     {
-        $slugs = array_unique([$thread->repo, ...$thread->repositories()->pluck('repo')->all()]);
+        $slugs = app(RepositoryPeople::class)->repositoriesOfFamily($thread);
+        $used = Repository::query()->whereIn('slug', $slugs)->get();
 
-        return Repository::query()->whereIn('slug', $slugs)->get()
-            ->every(fn (Repository $used): bool => strcasecmp($used->github_full_name, $this->repoFullName) === 0 || app(AllowedPeople::class)->permits($used->github_full_name, $this->person));
+        // Nobody can be checked for a repository that Yak no longer has.
+        return $used->count() === count($slugs)
+            && $used->every(fn (Repository $repository): bool => strcasecmp($repository->github_full_name, $this->repoFullName) === 0 || app(AllowedPeople::class)->permits($repository->github_full_name, $this->person));
     }
 
     /** The task whose branch, session and thread a follow-up continues; an answer has a thread of its own beside it. */

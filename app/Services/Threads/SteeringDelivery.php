@@ -11,6 +11,7 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\CoOwner\OutsideText;
 use App\Services\CoOwner\PushHold;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\Holds\HoldAnswerers;
@@ -55,9 +56,12 @@ class SteeringDelivery
             // takes them back first.
             $isYaksOwn = $message->author_user_id === null && in_array($message->source, [...PendingSteeringMessage::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE], true);
 
+            // A text that no person wrote here can pass on what an outsider wrote, also when it carries the name of a person.
             $hold = app(PushHold::class);
+            $canCarryOutsideText = in_array($message->source, OutsideText::NOT_WRITTEN_HERE, true);
 
-            if ($boundUuid === null && ($isYaksOwn ? $hold->waitsForTokens($locked) : $hold->startsWith($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id)))) {
+            if ($boundUuid === null && (($canCarryOutsideText && $hold->waitsForTokens($locked))
+                || (! $isYaksOwn && $hold->startsWith($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id))))) {
                 return false;
             }
 

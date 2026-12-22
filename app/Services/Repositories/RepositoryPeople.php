@@ -260,6 +260,16 @@ class RepositoryPeople
             ->pluck('slug')->map(strval(...))->all());
     }
 
+    /**
+     * Every repository that the thread, its main thread or a sub-thread uses, also one that Yak no longer has.
+     *
+     * @return list<string>
+     */
+    public function repositoriesOfFamily(Thread $thread): array
+    {
+        return array_values(array_diff($this->familySlugs($thread), self::NO_REPOSITORY));
+    }
+
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
     public function coversRepositories(Thread $thread, Thread $other): bool
     {
@@ -273,7 +283,7 @@ class RepositoryPeople
      */
     public function scopePeopleOfThread(Builder $people, Thread $thread): void
     {
-        $slugs = array_values(array_diff($this->familySlugs($thread), self::NO_REPOSITORY));
+        $slugs = $this->repositoriesOfFamily($thread);
         $repositories = Repository::query()->withoutVisibilityScope()->whereIn('slug', $slugs)->get()->keyBy('slug');
         $ownerId = $thread->effectiveOwnerUserId();
 

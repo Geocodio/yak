@@ -430,6 +430,20 @@ it('continues no thread that also uses a repository which the person cannot open
         ->and(YakTask::query()->count())->toBe($isOpen ? 1 : 2);
 })->with(['a person of Yak' => true, 'somebody Yak does not know' => false])->with(['who can open it' => true, 'who cannot' => false]);
 
+it('continues nothing for somebody Yak does not know when a sub-thread uses a repository that is closed to them or gone', function (string $repo) {
+    Repository::factory()->create(['slug' => 'acme/payroll', 'github_full_name' => 'acme/payroll']);
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    Cache::put('allowed-people:acme/web:5', true);
+    Cache::put('allowed-people:acme/payroll:5', false);
+    summonOnIssue('also add a test', githubId: 5);
+    expect(PendingSteeringMessage::query()->where('root_task_id', $task->id)->count())->toBe(1);
+
+    Thread::factory()->child($task->thread)->create(['repo' => $repo]);
+    summonOnIssue('and one more', commentId: 43, githubId: 5);
+
+    expect(PendingSteeringMessage::query()->where('root_task_id', $task->id)->count())->toBe(1)->and(YakTask::query()->count())->toBe(2);
+})->with(['acme/payroll', 'acme/gone']);
+
 it('continues work that moved to another repository', function () {
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true]);
     $task = issueSummonWork(['status' => TaskStatus::Running, 'repo' => 'acme/api']);

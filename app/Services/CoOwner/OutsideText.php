@@ -28,7 +28,7 @@ class OutsideText
     private const string OWN_NOTE = 'system';
 
     /** What a person did not write in the thread themselves, although it can carry their name. */
-    private const array NOT_WRITTEN_HERE = [PendingSteeringMessage::AUTOMATION_SOURCE, PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE, ...PendingSteeringMessage::YAK_SOURCES];
+    public const array NOT_WRITTEN_HERE = [PendingSteeringMessage::AUTOMATION_SOURCE, PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE, ...PendingSteeringMessage::YAK_SOURCES];
 
     public function __construct(private readonly ThreadRequesters $requesters) {}
 
