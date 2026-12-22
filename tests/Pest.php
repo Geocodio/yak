@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigParser;
 use App\Services\Ssh\SandboxShellUser;
@@ -38,6 +39,7 @@ use Pest\Browser\Api\AwaitableWebpage;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeSessionFileSync;
+use Tests\Support\OpenRepositoryPeople;
 use Tests\TestCase;
 
 /*
@@ -57,6 +59,9 @@ pest()->extend(TestCase::class)
         // Thread tests never reach Incus or the pipe broker. Tests that need
         // the real Redis streams construct RedisBrokerStreams themselves.
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+        // Most tests are not about who may open a repository on GitHub; askGitHubWhoOpensRepositories() brings the rule back.
+        app()->instance(RepositoryPeople::class, new OpenRepositoryPeople);
 
         // Saving a thread queues a state pass; with the sync queue it would run inside every test that saves one.
         // The tests of the pass run the job by hand.
@@ -99,15 +104,15 @@ pest()->extend(TestCase::class)
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
-    ->in('Contract');
-
-pest()->extend(TestCase::class)->use(RefreshDatabase::class)->in('E2e');
+    ->beforeEach(fn () => app()->instance(RepositoryPeople::class, new OpenRepositoryPeople))
+    ->in('Contract', 'E2e');
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->beforeEach(function (): void {
         // Thread ids restart at 1 in every test while Redis outlives them, so each test gets its own event-window key space.
         config(['yak.threads.realtime_key_prefix' => uniqid('browser-', true) . ':']);
+        app()->instance(RepositoryPeople::class, new OpenRepositoryPeople);
     })
     ->in('Browser');
 
@@ -138,6 +143,7 @@ expect()->extend('toBeOne', function () {
 */
 
 require_once __DIR__ . '/Helpers/ClaudeHelpers.php';
+require_once __DIR__ . '/Helpers/RepositoryPeopleHelpers.php';
 require_once __DIR__ . '/Helpers/AssertionHelpers.php';
 require_once __DIR__ . '/Helpers/LinearHelpers.php';
 require_once __DIR__ . '/Helpers/GitHubHelpers.php';

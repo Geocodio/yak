@@ -5,17 +5,14 @@ namespace App\Http\Controllers\Repositories;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Http\Controllers\Controller;
 use App\Models\Repository;
-use App\Services\Remote\RemoteAudience;
-use App\Services\Remote\RemoteRead;
+use App\Services\Repositories\InstallationRepositories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class GitHubRepoSearchController extends Controller
 {
-    private const FRESH_SECONDS = 300;
-
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, InstallationRepositories $installation): JsonResponse
     {
         $query = $request->string('q')->toString();
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -30,25 +27,19 @@ class GitHubRepoSearchController extends Controller
             ]);
         }
 
-        // The installation's repositories are read by a queued job; the answer is whatever was read last.
-        $fetched = RemoteRead::read(
-            "github-installation-repos:{$installationId}",
-            self::FRESH_SECONDS,
-            static fn (): array => app(GitHubAppService::class)->listInstallationRepositories($installationId),
-            RemoteAudience::forUser($request->user() ?? abort(403), ['githubRepos']),
-        );
+        $fetched = $installation->catalog($request->user() ?? abort(403));
 
         // `error` is what lets the picker distinguish "GitHub is unreachable"
         // from "nothing matched". Returning an empty list for both made an
         // outage look like the repository did not exist.
-        $repos = $this->filteredRepos($fetched['data'] ?? [], $query);
+        $repos = array_slice(array_values(array_filter($fetched['repositories'], fn (array $repository): bool => $query === '' || str_contains(strtolower($repository['fullName']), strtolower($query)))), 0, 50);
 
         return response()->json([
             'repos' => $repos,
-            'error' => $fetched['state'] === 'unreachable' && $fetched['data'] === null ? 'Could not reach GitHub. Check the GitHub check on the health page, then try again.' : null,
+            'error' => $fetched['error'],
             'state' => $fetched['state'],
-            'data' => $fetched['data'] === null ? null : $repos,
-            'updatedAt' => $fetched['updatedAt'],
+            'data' => $fetched['state'] === 'loading' ? null : $repos,
+            'updatedAt' => null,
         ]);
     }
 
@@ -90,8 +81,8 @@ class GitHubRepoSearchController extends Controller
         // Match on both keys: a repository renamed on GitHub is still
         // tracked under its original slug, and must not look addable.
         $alreadyAdded = array_flip(array_map(strtolower(...), array_merge(
-            Repository::pluck('slug')->all(),
-            Repository::whereNotNull('github_full_name')->pluck('github_full_name')->all(),
+            Repository::query()->withoutVisibilityScope()->pluck('slug')->all(),
+            Repository::query()->withoutVisibilityScope()->whereNotNull('github_full_name')->pluck('github_full_name')->all(),
         )));
 
         $available = array_filter(

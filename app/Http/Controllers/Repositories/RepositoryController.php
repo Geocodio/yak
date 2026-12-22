@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Repositories;
 
 use App\Actions\DispatchRepositorySetupTask;
 use App\Channels\Sentry\SentryPolicy;
+use App\Enums\RepositoryPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\SaveRepositoryRequest;
 use App\Http\Resources\RepositorySettingsData;
 use App\Http\Resources\RepositorySummaryData;
 use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\ActionRun;
@@ -20,6 +22,7 @@ use App\Services\Automations\BuiltInAutomations;
 use App\Services\Remote\ActionRuns;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +35,7 @@ class RepositoryController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('Repositories/Index', [
-            'canAdd' => $request->user()?->isAdmin() === true,
+            'canAdd' => true,
             'repositories' => fn () => $this->repositoryRows(),
         ]);
     }
@@ -47,40 +50,39 @@ class RepositoryController extends Controller
             'docsLinks' => RepositorySettingsData::docsLinks(),
             'prefill' => $link->prefill($request),
             'currentUserId' => (string) $request->user()?->id,
+            'isYakAdmin' => $request->user()?->isAdmin() === true,
             'installationUrl' => $installationId ? "https://github.com/settings/installations/{$installationId}" : null,
             // Slugs of the repositories a partly failed batch did create, flashed by the bulk store.
             'added' => (array) $request->session()->get('added', []),
-            'catalog' => fn (): array => $installation->catalog($request->user()),
+            'catalog' => fn (): array => $installation->catalog($request->user() ?? abort(401)),
         ]);
     }
 
-    public function store(SaveRepositoryRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link): RedirectResponse
+    public function store(SaveRepositoryRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link, RepositoryPeople $people): RedirectResponse
     {
         $validated = $request->validated();
 
-        $selectedGithubRepo = (string) ($validated['selected_github_repo'] ?? '');
+        $user = $request->user() ?? abort(401);
+        $offered = $request->offered();
+        $selectedGithubRepo = $offered['full_name'];
 
-        $slug = $selectedGithubRepo !== '' ? $selectedGithubRepo : $this->generateUniqueSlug($validated['name']);
-        $path = '/home/yak/repos/' . ($selectedGithubRepo !== '' ? str($validated['name'])->slug() : $slug);
+        $path = '/home/yak/repos/' . str($validated['name'])->slug();
 
         if ($validated['is_default'] ?? false) {
-            Repository::query()->where('is_default', true)->update(['is_default' => false]);
+            Repository::query()->withoutVisibilityScope()->where('is_default', true)->update(['is_default' => false]);
         }
 
-        $data = $this->repositoryDataFromRequest($validated, $slug, $path);
+        $repository = Repository::create([
+            ...$this->repositoryDataFromRequest($validated, $selectedGithubRepo, $path),
+            'github_full_name' => $selectedGithubRepo,
+            'github_repo_id' => $offered['id'],
+        ]);
 
-        if ($selectedGithubRepo !== '') {
-            $data['github_full_name'] = $selectedGithubRepo;
-            $data['github_repo_id'] = $validated['selected_github_repo_id'] ?? null;
-        }
+        $people->rememberAdder($repository, $user, RepositoryPermission::from($offered['permission']));
+        SyncRepositoryPeopleJob::dispatch($repository->id);
+        RefreshRepositoryVisibilityJob::dispatch($repository->id);
 
-        $repository = Repository::create($data);
-
-        if ($selectedGithubRepo !== '') {
-            RefreshRepositoryVisibilityJob::dispatch($repository->id);
-        }
-
-        $dispatchSetup($repository, $request->user());
+        $dispatchSetup($repository, $user);
 
         $this->queueSentryWork($repository, [], $repository->sentry_policy);
 
@@ -101,7 +103,7 @@ class RepositoryController extends Controller
         $validated = $request->validated();
 
         if ($validated['is_default'] ?? false) {
-            Repository::query()->where('is_default', true)->where('id', '!=', $repository->id)->update(['is_default' => false]);
+            Repository::query()->withoutVisibilityScope()->where('is_default', true)->where('id', '!=', $repository->id)->update(['is_default' => false]);
         }
 
         $wasEnabled = (bool) $repository->pr_review_enabled;
@@ -282,19 +284,5 @@ class RepositoryController extends Controller
         $cleaned = array_values(array_unique(array_filter(array_map(fn (mixed $slug): string => trim((string) $slug), $slugs ?? []), fn (string $slug): bool => $slug !== '')));
 
         return $cleaned === [] ? null : $cleaned;
-    }
-
-    private function generateUniqueSlug(string $name): string
-    {
-        $baseSlug = str($name)->slug()->toString();
-        $slug = $baseSlug;
-        $counter = 1;
-
-        while (Repository::where('slug', $slug)->exists()) {
-            $slug = "{$baseSlug}-{$counter}";
-            $counter++;
-        }
-
-        return $slug;
     }
 }

@@ -22,6 +22,7 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
@@ -1805,6 +1806,8 @@ class WebhookController extends Controller
             } else {
                 $this->dispatchJob($request, 'refreshVisibility', [false]);
             }
+
+            SyncRepositoryPeopleJob::dispatch($repository->id);
 
             return response()->json(['ok' => true, 'updated' => true]);
         }

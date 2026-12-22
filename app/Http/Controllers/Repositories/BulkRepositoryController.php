@@ -3,16 +3,20 @@
 namespace App\Http\Controllers\Repositories;
 
 use App\Actions\DispatchRepositorySetupTask;
+use App\Enums\RepositoryPermission;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Repositories\BulkStoreRepositoriesRequest;
 use App\Http\Requests\Repositories\RepositoryRules;
 use App\Http\Resources\RepositorySetupProgressData;
 use App\Jobs\FinishAddingRepositoryJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\SweepSentryBacklogJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -24,8 +28,11 @@ use Inertia\Response;
  */
 class BulkRepositoryController extends Controller
 {
-    public function store(BulkStoreRepositoriesRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link): RedirectResponse
+    public function __construct(private readonly RepositoryPeople $people) {}
+
+    public function store(BulkStoreRepositoriesRequest $request, DispatchRepositorySetupTask $dispatchSetup, RepositoryConnectLink $link, InstallationRepositories $installation): RedirectResponse
     {
+        $user = $request->user() ?? abort(403);
         $batch = $request->validated();
         $errors = [];
         $created = [];
@@ -36,7 +43,9 @@ class BulkRepositoryController extends Controller
             $isCiBlank = blank($item['ci_system'] ?? null);
             $item['ci_system'] = $isCiBlank ? 'none' : $item['ci_system'];
 
-            $itemErrors = $this->itemErrors($item);
+            $offered = $installation->offeredTo($user, is_string($item['selected_github_repo'] ?? null) ? $item['selected_github_repo'] : '');
+            $item['selected_github_repo_id'] = $offered['id'] ?? null;
+            $itemErrors = $this->itemErrors($item, $user, $offered !== null);
 
             if ($itemErrors !== []) {
                 foreach ($itemErrors as $field => $message) {
@@ -46,7 +55,7 @@ class BulkRepositoryController extends Controller
                 continue;
             }
 
-            $created[] = $this->create($item, $batch, $request->user(), $dispatchSetup, $isCiBlank);
+            $created[] = $this->create($item, $batch, $user, RepositoryPermission::from($offered['permission'] ?? RepositoryPermission::Read->value), $dispatchSetup, $isCiBlank);
         }
 
         if ($errors === []) {
@@ -70,7 +79,7 @@ class BulkRepositoryController extends Controller
      * @param  array<string, mixed>  $item
      * @return array<string, string> the first message per failing field
      */
-    private function itemErrors(array $item): array
+    private function itemErrors(array $item, User $user, bool $isOffered): array
     {
         $fullName = is_string($item['selected_github_repo'] ?? null) ? $item['selected_github_repo'] : '';
 
@@ -83,12 +92,20 @@ class BulkRepositoryController extends Controller
         $errors = collect($validator->errors()->messages())->map(fn (array $messages): string => $messages[0])->all();
 
         $repoId = $item['selected_github_repo_id'] ?? null;
-        $isKnown = Repository::query()->where('slug', $fullName)->orWhere('github_full_name', $fullName)
-            ->when(is_int($repoId) || (is_string($repoId) && ctype_digit($repoId)), fn ($query) => $query->orWhere('github_repo_id', (int) $repoId))
-            ->exists();
+        $isKnown = $isOffered && Repository::query()->withoutVisibilityScope()->where(fn ($match) => $match->where('slug', $fullName)->orWhere('github_full_name', $fullName)->orWhere('github_repo_id', (int) $repoId))->exists();
 
         if ($fullName !== '' && ! isset($errors['selected_github_repo']) && $isKnown) {
             $errors['selected_github_repo'] = "{$fullName} is already on Yak.";
+        }
+
+        if (! $isOffered && ! isset($errors['selected_github_repo'])) {
+            $errors['selected_github_repo'] = $user->isAdmin()
+                ? "Yak cannot see {$fullName} with your GitHub account."
+                : "Only somebody who administers {$fullName} on GitHub can add it.";
+        }
+
+        if (! $user->isAdmin() && ($item['sentry_projects'] ?? []) !== []) {
+            $errors['sentry_projects'] = 'Only a Yak admin can link Sentry projects.';
         }
 
         return $errors;
@@ -98,7 +115,7 @@ class BulkRepositoryController extends Controller
      * @param  array<string, mixed>  $item
      * @param  array<string, mixed>  $batch
      */
-    private function create(array $item, array $batch, ?User $user, DispatchRepositorySetupTask $dispatchSetup, bool $isCiBlank): string
+    private function create(array $item, array $batch, User $user, RepositoryPermission $permission, DispatchRepositorySetupTask $dispatchSetup, bool $isCiBlank): string
     {
         $fullName = (string) $item['selected_github_repo'];
         $projects = array_values(array_unique(array_filter(array_map(fn (mixed $slug): string => trim((string) $slug), $item['sentry_projects'] ?? []), fn (string $slug): bool => $slug !== '')));
@@ -119,6 +136,8 @@ class BulkRepositoryController extends Controller
             'github_repo_id' => $item['selected_github_repo_id'] ?? null,
         ]);
 
+        $this->people->rememberAdder($repository, $user, $permission);
+        SyncRepositoryPeopleJob::dispatch($repository->id);
         $dispatchSetup($repository, $user);
 
         SyncSentryAlertsJob::dispatch($repository->id);

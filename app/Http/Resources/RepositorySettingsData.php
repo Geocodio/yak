@@ -19,6 +19,7 @@ use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\RepositoryConfig;
 use App\Support\Docs;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Shapes the sectioned repository settings pages. The docblocks below are the
@@ -66,7 +67,7 @@ final class RepositorySettingsData
             'isPublic' => $repository->isPublicOnGitHub(),
             'isVisibilityUnknown' => $repository->isVisibilityUnknown(),
             'isActive' => (bool) $repository->is_active,
-            'canEdit' => auth()->user()?->isAdmin() === true,
+            'canEdit' => Gate::allows('manageRepository', $repository),
             'prReviewEnabled' => (new RepositorySettings($repository, app(RepositoryConfig::class)->fromStorage($repository)))->reviewEnabled(),
             'deploymentsEnabled' => (bool) $repository->deployments_enabled,
             'approval' => [
@@ -137,7 +138,7 @@ final class RepositorySettingsData
                 ]),
                 'options' => fn () => self::options(['defaultPathExcludes']),
                 'deepReview' => fn (): array => DeepReviewSettingsData::for($repository),
-                'canManage' => fn (): bool => $user?->isAdmin() === true,
+                'canManage' => fn (): bool => Gate::allows('manageRepository', $repository),
                 'docsLinks' => self::docsLinks(),
                 'coOwnerGate' => fn (): array => RepositoryRemoteReads::coOwnerGate($repository),
                 'requiredChecks' => fn (): array => RepositoryRemoteReads::requiredChecks($repository),
@@ -386,10 +387,12 @@ final class RepositorySettingsData
 
         $currentId = $current?->id;
 
-        $linkedTo = Repository::query()->whereNotNull('sentry_projects')
+        // A repository that this person cannot open still blocks the project, without its name.
+        $visibleNames = Repository::query()->pluck('name', 'id');
+        $linkedTo = Repository::query()->withoutVisibilityScope()->whereNotNull('sentry_projects')
             ->when($currentId !== null, fn ($query) => $query->where('id', '!=', $currentId))
-            ->get(['name', 'sentry_projects'])
-            ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $other->name))
+            ->get(['id', 'sentry_projects'])
+            ->flatMap(fn (Repository $other): array => array_fill_keys($other->sentry_projects ?? [], $visibleNames[$other->id] ?? 'another repository'))
             ->all();
 
         $projects['data'] = array_map(fn (array $project): array => [...$project, 'linkedTo' => $linkedTo[$project['value']] ?? null], $projects['data']);

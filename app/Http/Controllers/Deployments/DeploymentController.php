@@ -41,7 +41,7 @@ class DeploymentController extends Controller
         // The phone's web view only reads: the cards of these props are hidden there, so they are never sent.
         $controls = Auth::getDefaultDriver() === 'app-embed' ? [] : [
             'hibernation' => fn () => $this->hibernationData($deployment),
-            'manifest' => fn () => Gate::allows('manageRepositories') ? $this->manifestData($deployment) : null,
+            'manifest' => fn () => Gate::allows('manageRepository', $deployment->repository) ? $this->manifestData($deployment) : null,
             'shareLink' => fn () => $this->shareLinkData($deployment),
             'mintedUrl' => fn () => $request->session()->get('mintedUrl'),
         ];

@@ -6,18 +6,22 @@ use App\Enums\ThreadVisibility;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The one place that decides who may see or drive a thread. A sub-thread is
  * as visible as its root, and a private thread is visible to its owner only,
- * admins included.
+ * admins included. Nobody sees a thread that works in a repository they cannot
+ * open on GitHub, whoever shared it with them.
  */
 class ThreadAccess
 {
+    public function __construct(private readonly RepositoryPeople $repositoryPeople) {}
+
     public function canSee(?User $user, Thread $thread): bool
     {
-        if ($user === null) {
+        if ($user === null || ! $this->repositoryPeople->canSeeThread($user, $thread)) {
             return false;
         }
 
@@ -33,19 +37,22 @@ class ThreadAccess
 
     /**
      * Everyone who can see the thread: the whole team for a team thread, the owner and the people it is shared with
-     * for a private one. `canSee` keeps a faster path for one person; both answer the same.
+     * for a private one, in both cases only who can open its repositories. `canSee` keeps a faster path for one person; both answer the same.
      *
      * @return Builder<User>
      */
     public function peopleWhoCanSee(Thread $thread): Builder
     {
+        $people = User::query();
+        $this->repositoryPeople->scopePeopleOfThread($people, $thread);
+
         if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
-            return User::query();
+            return $people;
         }
 
         $ownerId = $thread->effectiveOwnerUserId();
 
-        return User::query()->where(fn (Builder $people) => $people
+        return $people->where(fn (Builder $allowed) => $allowed
             ->whereIn('id', ThreadShare::query()->where('thread_id', $thread->root_thread_id ?? $thread->id)->select('user_id'))
             ->when($ownerId !== null, fn (Builder $query) => $query->orWhere('id', $ownerId)));
     }
@@ -113,6 +120,7 @@ class ThreadAccess
         }
 
         $table = $query->getModel()->getTable();
+        $this->repositoryPeople->scopeThreadFamilies($query, $table, $user);
 
         return $query->whereNotExists(fn ($hidden) => $hidden
             ->selectRaw('1')
