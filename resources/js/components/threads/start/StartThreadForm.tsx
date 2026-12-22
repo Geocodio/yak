@@ -1,7 +1,7 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight, CornerDownRight, Search, Wrench } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
 import { useStartField, type StartExample, type StartWork } from '@/components/start/StartFieldContext';
@@ -15,7 +15,6 @@ import { StartErrorBanner } from './StartErrorBanner';
 import { BrokenDefaultNote, NoOwnAccountNote, resolveAccountNote } from './accountNotes';
 import { ExistingThreadPanel } from './ExistingThreadPanel';
 import { MAX_REPOSITORIES, NO_REPOSITORY, RepositoryPicker, checkRepositoryAccess, type PickerRepository } from './RepositoryPicker';
-import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
@@ -23,7 +22,7 @@ import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
-import { existingWork, show, store } from '@/routes/threads';
+import { existingWork, store } from '@/routes/threads';
 import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
@@ -133,7 +132,6 @@ export function StartThreadForm({
     const [findingNumber, setFindingNumber] = useState<number | null>(null);
     const [linkProblem, setLinkProblem] = useState<string | null>(null);
     const lookups = useRef(0);
-    const [startedThreadId, setStartedThreadId] = useState<string | null>(null);
     useEffect(() => onRepoChange?.(form.data.repo), [form.data.repo, onRepoChange]);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -168,8 +166,8 @@ export function StartThreadForm({
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
     const expectedPullRequests = (work?.pullRequest ? 0 : 1) + extras.filter((extra) => extra.role === 'changes').length;
-    const isStarting = form.processing || startedThreadId !== null;
-    /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
+    const isStarting = form.processing;
+    /** The started thread took the warm sandbox, and its text is no draft any more. */
     const [hasSent, setHasSent] = useState(false);
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
@@ -178,12 +176,6 @@ export function StartThreadForm({
         }
     }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
-    // The start screen lets the eruption finish before it leaves the page.
-    const openThread = useCallback(() => {
-        if (startedThreadId !== null) {
-            window.setTimeout(() => router.visit(show.url(startedThreadId)), field?.settleMs() ?? 0);
-        }
-    }, [startedThreadId, field]);
 
     useEffect(() => {
         if (example === undefined) {
@@ -352,16 +344,10 @@ export function StartThreadForm({
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
         form.post(store.url(), {
-            onSuccess: (page) => {
+            onSuccess: () => {
                 setHasSent(true);
                 saveStartDraft(EMPTY_DRAFT);
-                field?.erupt();
-                const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
-                if (startedId) {
-                    setStartedThreadId(startedId);
-                } else {
-                    onStarted?.();
-                }
+                onStarted?.();
             },
         });
     };
@@ -491,53 +477,47 @@ export function StartThreadForm({
                         ) : undefined
                     }
                 />
-                {startedThreadId !== null ? (
+                {!noRepos && (
                     <div className="border-t border-hair px-3 py-2">
-                        <RepositoryProgress threadId={startedThreadId} onReady={openThread} />
+                        <RepositoryPicker
+                            primary={form.data.repo}
+                            extras={extras}
+                            available={repos.map((repo) => repo.slug)}
+                            onBlockedChange={setIsBlocked}
+                            docsUrl={docs.baseUrl}
+                            onPrimaryChange={(slug) => form.setData((data) => ({ ...data, repo: slug, repositories: data.repositories.filter((extra) => extra.repo !== slug) }))}
+                            isResearch={isResearch}
+                            disabled={form.processing}
+                            onChange={(next) => form.setData('repositories', next)}
+                            publicSlugs={badgedSlugs}
+                            mix={mix}
+                            branchChip={form.data.repo !== '' && form.data.repo !== NO_REPOSITORY && (
+                                <WorkPicker repo={form.data.repo} work={work} findingNumber={findingNumber} disabled={form.processing} onChange={pickWork} onLink={pickLink} />
+                            )}
+                        />
                     </div>
-                ) : (
-                    !noRepos && (
-                        <div className="border-t border-hair px-3 py-2">
-                            <RepositoryPicker
-                                primary={form.data.repo}
-                                extras={extras}
-                                available={repos.map((repo) => repo.slug)}
-                                onBlockedChange={setIsBlocked}
-                                docsUrl={docs.baseUrl}
-                                onPrimaryChange={(slug) => form.setData((data) => ({ ...data, repo: slug, repositories: data.repositories.filter((extra) => extra.repo !== slug) }))}
-                                isResearch={isResearch}
-                                disabled={form.processing}
-                                onChange={(next) => form.setData('repositories', next)}
-                                publicSlugs={badgedSlugs}
-                                mix={mix}
-                                branchChip={form.data.repo !== '' && form.data.repo !== NO_REPOSITORY && (
-                                    <WorkPicker repo={form.data.repo} work={work} findingNumber={findingNumber} disabled={form.processing} onChange={pickWork} onLink={pickLink} />
-                                )}
-                            />
-                        </div>
-                    )
                 )}
-                {startedThreadId === null && hasSeveralPublic && (
+                {hasSeveralPublic && (
                     <p className="border-t border-hair bg-fail-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-fail" id="public-repos-refusal" role="alert" data-testid="public-repos-refusal">
                         {ONE_THREAD_EACH}
                     </p>
                 )}
-                {startedThreadId === null && !noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
-                {startedThreadId === null && !noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
-                {startedThreadId === null && visibility === 'private' && (
+                {!noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
+                {!noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
+                {visibility === 'private' && (
                     <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
                         {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
                     </p>
                 )}
                 {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
-                {startedThreadId === null && work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
-                {startedThreadId === null && work !== null && existingThread !== null && (
+                {work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
+                {work !== null && existingThread !== null && (
                     <ExistingThreadPanel key={existingThread.id} work={work} thread={existingThread} text={form.data.description} hasFiles={draft.items.length > 0} onStartAnyway={() => setIsStartingAnyway(true)} onOpened={onStarted} />
                 )}
                 {error && <StartErrorBanner message={error} />}
             </div>
 
-            {startedThreadId === null && !noRepos && extras.length > 0 && (
+            {!noRepos && extras.length > 0 && (
                 <p className="mt-3 flex flex-wrap justify-center gap-x-1.5 gap-y-0.5 px-3 text-center text-[12px] text-muted" data-testid="repo-note">
                     {!isResearch && expectedPullRequests > 0 && <span data-testid="expected-pr-count">{expectedPullRequests} {work?.pullRequest ? 'new ' : ''}pull {expectedPullRequests === 1 ? 'request' : 'requests'} expected.</span>}
                     {contextRepos.length > 0 && <span>Yak only reads {contextRepos.map((extra) => extra.repo).join(', ')}.</span>}

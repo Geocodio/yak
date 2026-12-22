@@ -156,7 +156,6 @@ test('the file tree answers without a sandbox', function () {
 
 test('the read routes answer with empty data', function () {
     $this->actingAs($this->user)->getJson("{$this->path}/pull-requests")->assertOk()->assertJsonPath('state', 'none');
-    $this->actingAs($this->user)->getJson("{$this->path}/repositories")->assertOk()->assertExactJson(['repositories' => [], 'isReady' => false]);
     $this->actingAs($this->user)->getJson("{$this->path}/events")->assertOk()->assertJsonPath('events', []);
     $this->actingAs($this->user)->getJson("{$this->path}/local-turns?stint=none&before=1")->assertOk();
     $this->actingAs($this->user)->getJson("{$this->path}/stack")->assertOk()->assertJsonPath('children', []);
