@@ -6,6 +6,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\File;
@@ -112,6 +113,16 @@ test('a teleport commit uses the teleport subject, the person and the Yak traile
     expect($this->git->git(['log', '-1', '--format=%an <%ae>', $this->git->branch]))->toBe('Ada Lovelace <ada@example.com>')
         ->and($this->git->git(['log', '-1', '--format=%s', $this->git->branch]))->toBe('WIP: teleport to local machine [skip ci]')
         ->and($this->git->git(['log', '-1', '--format=%B', $this->git->branch]))->toContain('Co-authored-by: Yak <yak@trailer.test>');
+});
+
+test('the commit of a thread a person started is theirs, with Yak as the committer', function () {
+    $person = User::factory()->withGitHub(4711)->create(['name' => 'Jane Cooper', 'github_login' => 'jane']);
+    $thread = wipThread($this->git, ['created_by_user_id' => $person->id]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'x');
+
+    app(WipPreserver::class)->preserve($thread);
+
+    expect($this->git->git(['log', '-1', '--format=%an <%ae> %ce', $this->git->branch]))->toBe('Jane Cooper <4711+jane@users.noreply.github.com> yak@trailer.test');
 });
 
 test('threads without a person commit as Yak', function () {

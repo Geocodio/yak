@@ -249,19 +249,27 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Set git user.name and user.email globally inside the sandbox.
+     * Set the git author (Yak unless given) and Yak as the committer globally inside the sandbox.
      *
      * Required by jobs that produce commits in-sandbox. Read-only callers
      * (fetch/checkout) don't need this — call {@see injectGitCredentials}
      * alone instead.
+     *
+     * @param  array{0: string, 1: string}|null  $author  name and email
      */
-    public function configureGitIdentity(string $containerName): void
+    public function configureGitIdentity(string $containerName, ?array $author = null): void
     {
         $gitName = config('yak.git_user_name', 'Yak');
         $gitEmail = config('yak.git_user_email', 'yak@noreply.github.com');
 
-        $this->run($containerName, 'git config --global user.name ' . escapeshellarg($gitName), timeout: 10);
-        $this->run($containerName, 'git config --global user.email ' . escapeshellarg($gitEmail), timeout: 10);
+        [$authorName, $authorEmail] = $author ?? [$gitName, $gitEmail];
+
+        $this->run($containerName, implode(' && ', [
+            'git config --global user.name ' . escapeshellarg($authorName),
+            'git config --global user.email ' . escapeshellarg($authorEmail),
+            'git config --global committer.name ' . escapeshellarg($gitName),
+            'git config --global committer.email ' . escapeshellarg($gitEmail),
+        ]), timeout: 10);
     }
 
     /**
