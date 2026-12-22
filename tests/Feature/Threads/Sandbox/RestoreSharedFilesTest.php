@@ -127,7 +127,26 @@ test('a file that cannot be put back is named to the agent and does not block th
         ->and(File::files($this->shared))->toHaveCount(1)
         ->and($thread->fresh()->blocked_reason)->toBeNull()
         ->and($thread->restoreSteps()->where('step', RestoreStepName::RestoreSessionFiles)->sole()->status)->toBe(RestoreStepStatus::Succeeded)
-        ->and(environmentNote($this->sandbox))->toContain('Could not put back these shared files: gone.html, huge.bin, broken.txt');
+        ->and(environmentNote($this->sandbox))->toContain('Could not put back these shared files: broken.txt, huge.bin, gone.html');
+});
+
+test('the files put back leave room, so the next collection still takes a new file', function () {
+    config(['yak.threads.artifact_pull_max_bytes' => 100_000]);
+    $thread = threadInWorkspace($this->workspace);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    storedSharedFile($task, 'oldest.txt', str_repeat('a', 10_000), ['created_at' => now()->subHours(3)]);
+    storedSharedFile($task, 'middle.txt', str_repeat('b', 30_000), ['created_at' => now()->subHours(2)]);
+    storedSharedFile($task, 'newest.txt', str_repeat('c', 30_000), ['created_at' => now()->subHour()]);
+
+    rebuild($thread, $this->workspace);
+    File::put("{$this->shared}/fresh.txt", str_repeat('d', 40_000));
+    app(ThreadArtifacts::class)->collect($thread->fresh());
+
+    expect(Artifact::query()->shared()->pluck('filename')->all())->toContain('fresh.txt')
+        ->and(File::exists("{$this->shared}/newest.txt"))->toBeTrue()
+        ->and(File::exists("{$this->shared}/oldest.txt"))->toBeTrue()
+        ->and(File::exists("{$this->shared}/middle.txt"))->toBeFalse()
+        ->and(environmentNote($this->sandbox))->toContain('Could not put back these shared files: middle.txt');
 });
 
 test('a sub-thread in the sandbox of its parent is left alone', function () {

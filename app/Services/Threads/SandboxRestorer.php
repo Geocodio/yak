@@ -267,16 +267,20 @@ class SandboxRestorer
         $shell = ThreadShell::for($thread);
         $disk = Storage::disk('artifacts');
 
-        // Tasks can hold the same file name; keyBy keeps the last one, so the newest save wins.
+        // A collection pulls all of `.yak-artifacts` as one archive under this limit, so half stays free for new captures.
+        $room = intdiv((int) config('yak.threads.artifact_pull_max_bytes'), 2);
+
+        // Newest save first: of two tasks with the same file name the newest wins, and it takes the room first.
         $files = Artifact::query()
             ->shared()
             ->whereIn('yak_task_id', $thread->tasks()->withoutGlobalScopes()->select('id'))
             ->with('versions')
             ->get()
-            ->sortBy(fn (Artifact $file): array => [$file->versions->last()->created_at ?? $file->created_at, $file->id])
-            ->keyBy('filename');
+            ->sortByDesc(fn (Artifact $file): array => [$file->versions->last()->created_at ?? $file->created_at, $file->id])
+            ->uniqueStrict('filename');
 
-        foreach ($files as $name => $file) {
+        foreach ($files as $file) {
+            $name = (string) $file->filename;
             $target = "{$directory}/{$name}";
 
             try {
@@ -286,11 +290,14 @@ class SandboxRestorer
                     throw new RuntimeException('The file is not on the artifacts disk.');
                 }
 
-                if ($disk->size($source) > (int) config('yak.threads.artifact_pull_max_bytes')) {
-                    throw new RuntimeException('The file is over the size limit.');
+                $size = $disk->size($source);
+
+                if ($size > $room) {
+                    throw new RuntimeException('There is no room for the file under the size limit.');
                 }
 
                 $shell->pushFile((string) $thread->sandbox_container, $disk->path($source), $target);
+                $room -= $size;
                 $this->append($step, "Put back: {$name}\n");
             } catch (Throwable $exception) {
                 Log::warning('A shared file was not put back into the sandbox', ['thread' => $thread->id, 'file' => $name, 'error' => $this->scrub($exception->getMessage())]);
