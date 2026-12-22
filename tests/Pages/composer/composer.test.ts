@@ -109,6 +109,21 @@ test.describe('sending', () => {
         expect(yak.sentTo('POST', messages)).toHaveLength(2);
     });
 
+    for (const status of [401, 419]) {
+        test(`sends a message that met an ended session (${status}) from the next page, where the person is signed in again`, async ({ yak, page }) => {
+            await yak.open('thread/composer/waiting');
+            yak.answer('POST', messages, { status, json: { message: 'Unauthenticated.' } });
+            await page.getByTestId('thread-composer-input').fill('Hello');
+            await page.getByTestId('thread-send').click();
+            await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Your session expired.');
+            const first = await yak.waitForSent('POST', messages);
+
+            yak.answer('POST', messages, { json: { status: 'sent' } });
+            await yak.open('home/start');
+            expect((await yak.waitForSent('POST', messages, 2)).body).toEqual(first.body);
+        });
+    }
+
     test('shows a refused message again after a reload, and does not send it by itself', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting');
         yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
