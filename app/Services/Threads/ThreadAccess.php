@@ -99,6 +99,17 @@ class ThreadAccess
             && $this->canDrive($user, $thread);
     }
 
+    /**
+     * A thread that Yak started and that nobody owns yet. A thread that a person started is theirs, also while no
+     * owner is stored.
+     */
+    public function canClaim(?User $user, Thread $thread): bool
+    {
+        $root = $thread->rootThread();
+
+        return $root->owner_user_id === null && $root->created_by_user_id === null && $this->canShare($user, $root);
+    }
+
     public function isOwner(?User $user, Thread $thread): bool
     {
         return $user !== null && $thread->effectiveOwnerUserId() === $user->id;

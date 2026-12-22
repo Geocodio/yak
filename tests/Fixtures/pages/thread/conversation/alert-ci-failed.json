@@ -28,9 +28,34 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    },
+                    {
+                        "key": "no_owner",
+                        "name": "No owner",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -42,6 +67,50 @@
                 "state": "ready",
                 "items": []
             },
+            "needsOwner": [
+                {
+                    "id": "thread01",
+                    "title": "TypeError in the batch job",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "blocked",
+                    "needsYouLabel": "Failed",
+                    "needsYouDetail": "",
+                    "isFailed": true,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
             "views": []
         },
         "nav": {
@@ -218,6 +287,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "canClaim": true,
             "hasRepository": true
         },
         "canDrive": true,

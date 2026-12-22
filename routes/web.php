@@ -134,6 +134,7 @@ use App\Http\Controllers\Threads\ThreadApiResponseController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
 use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
+use App\Http\Controllers\Threads\ThreadClaimController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadConnectionRequestController;
@@ -577,6 +578,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.seen');
     Route::post('threads/{thread}/star', ThreadStarController::class)
         ->name('threads.star');
+    Route::post('threads/{thread}/claim', ThreadClaimController::class)
+        ->name('threads.claim');
     Route::put('threads/{thread}/draft', ThreadDraftController::class)
         ->middleware('throttle:120,1')
         ->name('threads.draft.update');

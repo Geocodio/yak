@@ -53,9 +53,9 @@ The sidebar lists open threads (hide it with the panel button at the top of the 
 
 | Filter | Shows |
 | --- | --- |
-| **Mine** | Threads you started or took part in, plus unattended threads on repositories you follow |
-| **Started by Yak** | Threads that came from a channel, such as Sentry or Slack, and have no person who started them |
-| **Everyone** | Every thread you are allowed to see |
+| **Mine** | Threads you started, own or took part in, plus the threads that need an owner |
+| **Everyone** | Every open thread you are allowed to see |
+| **Closed** | Closed threads |
 
 An **Unattended** badge means Yak started the thread, not a person (for example from a channel). Threads you may not see are never listed (see [Private threads](#sharing-and-private-threads)).
 
@@ -71,6 +71,14 @@ A thread moves to **Needs you** when something waits on you:
 | N sub-thread(s) need you | A sub-thread under this thread needs you | Open the parent and its stack |
 
 You can also get a push alert for these (see [Notifications](notifications.md)).
+
+### Threads without an owner
+
+A thread that Yak starts by itself, for example from a Sentry alert or a failed check, has no owner. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Needs an owner**. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group. A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
+
+Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
+
+To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** in the filter menu.
 
 ## The conversation
 

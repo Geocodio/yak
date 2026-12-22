@@ -14,6 +14,9 @@
 @source '../views/auth';
 @source '../views/layouts/auth';
 
+/* A window with little height, such as a browser on a small laptop: a card that must fit it sits closer together. */
+@custom-variant short (@media (max-height: 800px));
+
 /*
  * Yak's brand colour, in the shape console-ui expects (`bg-brand`,
  * `text-brand`, `bg-brand-soft`). It is identity, not interaction: the mark,
