@@ -23,7 +23,7 @@ class UsageLimitCheck
     ) {}
 
     /**
-     * Lifts the limit when Claude answers, and keeps the newest reset time when it refuses.
+     * Lifts the limit when Claude answers, and takes an earlier reset time when it refuses.
      *
      * @return ?bool whether the account is still at its limit, or null when Claude gave no clear answer and nothing changed
      */
@@ -58,7 +58,12 @@ class UsageLimitCheck
         }
 
         if ($isStillAtLimit === true) {
-            $account->refresh()->recordUsageLimit($resetsAt);
+            $known = $account->refresh()->usage_limit_resets_at;
+
+            // A later reset can belong to Fable alone, and must not hold back threads on other models.
+            if ($resetsAt !== null && ($known === null || $resetsAt->lt($known))) {
+                $account->recordUsageLimit($resetsAt);
+            }
         } elseif ($isStillAtLimit === false) {
             $this->notice->forget($account);
             // A cover lasts until the reset, which is now.
@@ -70,7 +75,7 @@ class UsageLimitCheck
     }
 
     /**
-     * Fable has a limit of its own, so a blocked Fable thread decides: another model could pass and block again.
+     * Fable has a limit of its own, so it decides when a thread or a run hit the limit on it: another model could pass and block again.
      */
     private function modelFor(ClaudeAccount $account): string
     {
@@ -79,7 +84,9 @@ class UsageLimitCheck
             ->where('blocked_reason', ThreadBlockReason::UsageLimit)
             ->whereNotNull('model')
             ->latest('blocked_at')
-            ->pluck('model');
+            ->pluck('model')
+            ->push($account->usage_limit_model)
+            ->filter();
 
         return $models->first(fn (string $model): bool => str_contains($model, 'fable')) ?? $models->first() ?? $account->default_model ?? 'haiku';
     }
