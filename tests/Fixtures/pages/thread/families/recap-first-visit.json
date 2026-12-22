@@ -489,7 +489,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": null,
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,

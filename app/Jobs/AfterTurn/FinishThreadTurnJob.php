@@ -125,7 +125,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $repository = Repository::where('slug', $this->task->repo)->first();
 
             if ($repository === null) {
-                $this->reportFailure("Repository '{$this->task->repo}' not found or not configured in Yak.");
+                $failure = new \RuntimeException("Repository '{$this->task->repo}' not found or not configured in Yak.");
+                $recorder->failed($failure);
+                $this->reportFailure($failure->getMessage());
 
                 return;
             }

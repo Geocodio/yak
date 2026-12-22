@@ -236,6 +236,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "tasks-tune-pr-reviews",
+                        "label": "Tune PR reviews",
+                        "type": "task",
+                        "description": "Sent once a week to a research task that reads the last four weeks of review feedback (ratings, \"don't fix\" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the review prompts, the deep review settings and the path filters for admins to apply or dismiss.",
+                        "customized": false
+                    },
+                    {
                         "slug": "tasks-research",
                         "label": "Research",
                         "type": "task",
@@ -397,6 +404,13 @@
                         "customized": false
                     },
                     {
+                        "slug": "partials-github-issue",
+                        "label": "Partial: GitHub Issue",
+                        "type": "utility",
+                        "description": "Added to the first prompt of work that a person asked for on a GitHub issue. Gives Claude the issue, tells it to read the comments itself, and says that Yak posts the answer on the issue.",
+                        "customized": false
+                    },
+                    {
                         "slug": "partials-public-repo",
                         "label": "Partial: Public Repo",
                         "type": "utility",
@@ -415,13 +429,6 @@
                         "label": "Partial: Visual Capture",
                         "type": "utility",
                         "description": "Shared partial with the walkthrough and screenshot rules. Only the prompts of turns that record include it: Record walkthrough and the joint test of a plan. The coding turn is told to call request_walkthrough instead.",
-                        "customized": false
-                    },
-                    {
-                        "slug": "partials-wrong-repository",
-                        "label": "Partial: Wrong Repository",
-                        "type": "utility",
-                        "description": "Shared partial pulled into task prompts via @include. Tells Claude how to report that the checkout it was given is not where the request lives, and lists the other repositories it can suggest. Renders nothing when there is no other repository.",
                         "customized": false
                     },
                     {
@@ -461,7 +468,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "c51119b0b4cfad11c0ee1c37016aa488",
     "sharedProps": [
         "errors",
         "userActionRuns",

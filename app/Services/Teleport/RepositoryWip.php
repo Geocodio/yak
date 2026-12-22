@@ -8,6 +8,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\WipPush;
 use App\Support\LocalLinkFiles;
@@ -46,7 +47,7 @@ class RepositoryWip
             $hasUnstaged = $this->unstageLocalLinks($thread, $repository);
 
             if (! $hasUnstaged || $this->git($thread, $repository, ['diff', '--cached', '--quiet'])->failed()) {
-                $this->mustGit($thread, $repository, [...$this->identityArguments($thread), 'commit', '-m', self::SUBJECT . "\n\n" . $this->trailer()], 'commit');
+                $this->mustGit($thread, $repository, [...CommitAuthor::gitArguments($thread), 'commit', '-m', self::SUBJECT . "\n\n" . $this->trailer()], 'commit');
             }
         }
 
@@ -56,7 +57,7 @@ class RepositoryWip
             (string) $repository->branch,
             fn (array $arguments): ProcessResult => $this->git($thread, $repository, $arguments),
             fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $repository, $operation, $result),
-            $this->identityArguments($thread),
+            CommitAuthor::gitArguments($thread),
         );
 
         if (! $isPushed) {
@@ -117,17 +118,6 @@ class RepositoryWip
         $stderr = mb_substr((string) preg_replace('#[a-z][a-z0-9+.-]*://\S+#i', '[url]', $stderr), 0, 500);
 
         return new SandboxCommandFailed("WIP {$operation} failed (exit {$result->exitCode()}): {$stderr}", (int) $result->exitCode());
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function identityArguments(Thread $thread): array
-    {
-        $name = $thread->git_author_name ?: config('yak.git_user_name');
-        $email = $thread->git_author_email ?: config('yak.git_user_email');
-
-        return ['-c', "user.name={$name}", '-c', "user.email={$email}"];
     }
 
     private function trailer(): string

@@ -2,11 +2,13 @@
 
 namespace App\Jobs\Concerns;
 
+use App\Channels\GitHub\PullRequestAuthor;
 use App\Contracts\SandboxShell;
 use App\Exceptions\ExternalBranchPushException;
 use App\GitOperations;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Log;
 
@@ -23,7 +25,7 @@ trait ResumesAgentOnExistingBranch
         }
 
         if ($withIdentity) {
-            $sandbox->configureGitIdentity($containerName);
+            $sandbox->configureGitIdentity($containerName, CommitAuthor::ofUser(PullRequestAuthor::forTask($this->task)));
         }
 
         $sandbox->injectGitCredentials($containerName, $repository);

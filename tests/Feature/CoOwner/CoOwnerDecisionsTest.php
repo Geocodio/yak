@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\ConcernCheckResult;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskStatus;
@@ -17,6 +18,7 @@ use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\CoOwner\CoOwnerResolver;
 use App\Services\FollowUpTaskFactory;
+use App\Support\ChannelCard;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
@@ -168,6 +170,14 @@ it('creates a follow-up on request changes and asks the same person next time', 
 
     $resolved = app(CoOwnerResolver::class)->resolve($this->repository, $followUp);
     expect($resolved['users'][0]->id)->toBe($this->approver->id);
+});
+
+it('keeps the issue on the follow-up, so the issue hears about its pull request', function () {
+    $this->task->update(['source' => 'github', 'external_id' => 'o/r#12', 'external_url' => 'https://github.com/o/r/issues/12', 'channel_card' => ChannelCard::gitHubIssue(12, 'CSV export stops', 'https://github.com/o/r/issues/12')]);
+
+    $followUp = app(CoOwnerDecisions::class)->requestChanges($this->request, $this->approver, 'Also cover the null case');
+
+    expect(GitHubIssue::answeredOn($followUp)?->number)->toBe(12);
 });
 
 it('deletes the branch on reject and on withdraw', function (string $method) {
