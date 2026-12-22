@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Support\LocalLinkFiles;
@@ -185,7 +186,7 @@ class ThreadRepositoryPullRequests
         }
 
         $this->git($thread, $row, ['add', '--', ...$addable]);
-        $this->git($thread, $row, ['commit', '-m', $thread->title]);
+        $this->git($thread, $row, [...CommitAuthor::gitArguments($thread), 'commit', '-m', $thread->title]);
     }
 
     /**

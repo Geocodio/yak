@@ -222,6 +222,7 @@ test('the reconciler backfills a merged PR the webhook missed and counts human c
         'api.github.com/repos/acme/widgets/pulls/2/commits*' => Http::response([
             ['author' => null, 'commit' => ['author' => ['email' => 'someone@example.com']]],
             ['author' => null, 'commit' => ['author' => ['email' => 'yak@noreply.github.com']]],
+            ['author' => ['login' => 'alex'], 'commit' => ['author' => ['email' => 'm@example.com'], 'committer' => ['email' => 'yak@noreply.github.com']]],
         ]),
         'api.github.com/repos/acme/widgets/pulls/2' => Http::response(['state' => 'open', 'merged' => false]),
         'api.github.com/*' => Http::response([]),

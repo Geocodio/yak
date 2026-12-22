@@ -76,8 +76,8 @@ it('marks a research sub-thread listed on its own with the flag of its parent', 
     expect(ThreadList::rowFor($owner, $research)['isPublic'] ?? null)->toBeTrue();
 });
 
-it('tells a limited agent that it cannot change workflow files', function (): void {
+it('does not tell a limited agent to leave workflow files alone', function (): void {
     $text = view('prompts.partials.public-repo', ['repo' => 'acme/open', 'connectionsOn' => false, 'sentryOn' => false])->render();
 
-    expect($text)->toContain('.github/workflows')->toContain('name the change in your answer');
+    expect($text)->toContain('acme/open')->not->toContain('.github/workflows');
 });
