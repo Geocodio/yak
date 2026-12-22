@@ -58,7 +58,7 @@ class DefaultBranchCi
     /**
      * The branch's failing checks next to the default branch's. Throws when GitHub cannot be read.
      *
-     * @return array{branchFailing: list<string>, defaultFailing: list<string>, defaultHasChecks: bool}
+     * @return array{branchFailing: list<string>, defaultFailing: list<string>, defaultPassing: list<string>, defaultHasChecks: bool}
      */
     public function compare(Repository $repository, string $branch): array
     {
@@ -68,6 +68,7 @@ class DefaultBranchCi
         return [
             'branchFailing' => $onBranch['failing'],
             'defaultFailing' => $onDefault['failing'],
+            'defaultPassing' => $onDefault['passing'],
             'defaultHasChecks' => $onDefault['failing'] !== [] || $onDefault['passing'] !== [],
         ];
     }
@@ -94,8 +95,9 @@ class DefaultBranchCi
     }
 
     /**
-     * Whether the branch's failures most likely come from a stale base: it is behind a default branch that has
-     * checks and fails none of the checks failing on the branch. False once the holder of the branch has used up
+     * Whether the branch's failures most likely come from a stale base: it is behind a default branch that passed,
+     * and nowhere failed, each check failing on the branch. A check the default branch never ran or still runs
+     * says nothing. False once the holder of the branch has used up
      * its one update for the default branch head, and when GitHub cannot say.
      */
     public function isFailureFromStaleBase(Repository $repository, string $branch, YakTask|ThreadRepository $holder): bool
@@ -104,7 +106,7 @@ class DefaultBranchCi
             $comparison = $this->compare($repository, $branch);
 
             return $comparison['branchFailing'] !== []
-                && $comparison['defaultHasChecks']
+                && array_diff($comparison['branchFailing'], $comparison['defaultPassing']) === []
                 && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
                 && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0
                 && $this->isDefaultBranchHeadUnclaimed($repository, $holder);

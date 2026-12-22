@@ -169,7 +169,7 @@ GitHub redirects requests for a repository's old path, so the stale name Yak hol
 
 If your repos use GitHub Actions for CI, set `ci_system: github_actions` in the repo definition. Nothing else is required -- the GitHub App receives check suite events automatically.
 
-When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which passes the failing checks: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error.
+When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which has passed the failing checks: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error.
 
 **Important:** the GitHub App must NOT be in your branch protection bypass list. Risk-based review approval is an explicit per-repository opt-in; Yak still has no merge authority.
 

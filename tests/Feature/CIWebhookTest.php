@@ -371,23 +371,25 @@ test('a first failed attempt re-runs the failed jobs instead of reporting the fa
 });
 
 /**
- * Fakes a failed first attempt on a branch that is `$behindBy` commits behind a default branch passing the check.
+ * Fakes a failed first attempt of the `tests` check on a branch `$behindBy` commits behind its default branch.
+ *
+ * @param  array<string, ?string>  $defaultChecks  check name => conclusion on the default branch, null while it runs
  */
-function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $compareStatus = 200): void
+function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $compareStatus = 200, array $defaultChecks = ['tests' => 'success']): void
 {
-    $checkRun = fn (string $conclusion): array => ['check_runs' => [[
+    $checkRuns = fn (array $checks): array => ['check_runs' => array_map(fn (string $name, ?string $conclusion): array => [
         'id' => 1,
-        'name' => 'tests',
+        'name' => $name,
         'conclusion' => $conclusion,
         'html_url' => "https://github.com/{$repoSlug}/runs/1",
         'output' => ['title' => null, 'summary' => null, 'text' => null],
-    ]]];
+    ], array_keys($checks), array_values($checks))];
 
     Http::fake([
         "https://api.github.com/repos/{$repoSlug}/actions/runs/77/rerun-failed-jobs" => Http::response([], 201),
         "https://api.github.com/repos/{$repoSlug}/actions/runs*" => Http::response(workflowRunsResponse(runAttempt: 1)),
-        "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRun('success')),
-        "https://api.github.com/repos/{$repoSlug}/commits/*/check-runs*" => Http::response($checkRun('failure')),
+        "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRuns($defaultChecks)),
+        "https://api.github.com/repos/{$repoSlug}/commits/*/check-runs*" => Http::response($checkRuns(['tests' => 'failure'])),
         "https://api.github.com/repos/{$repoSlug}/compare/*" => Http::response(['behind_by' => $behindBy], $compareStatus),
         "https://api.github.com/repos/{$repoSlug}/branches/main" => Http::response(['commit' => ['sha' => 'def456']]),
     ]);
@@ -423,6 +425,19 @@ test('a failure still gets its re-run when the comparison with the default branc
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
+
+test('a stale branch keeps its re-run unless the default branch passed the failing check', function (array $defaultChecks) {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2, defaultChecks: $defaultChecks);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+})->with([
+    'the default branch never ran it' => [['lint' => 'success']],
+    'it still runs on the default branch' => [['tests' => null, 'lint' => 'success']],
+    'the default branch fails it too' => [['tests' => 'failure']],
+    'the default branch has no checks' => [[]],
+]);
 
 test('a stale branch keeps its re-run once the default branch head was synced', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
