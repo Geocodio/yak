@@ -167,3 +167,14 @@ it('finds the exact repository however many others share its name', function () 
 
     expect(app(GitHubRepoSearchController::class)->addable('acme/docs')['fullName'] ?? null)->toBe('acme/docs');
 });
+
+it('lets the GitHub admin of a repository change its deep review, and not the values of every repository', function () {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create(['slug' => 'acme/mine']);
+    letOpen($repository, RepositoryPermission::Admin, $this->member);
+
+    $this->actingAs($this->member)->put(route('repos.review-deep.update', $repository), ['large_change_lines' => 900])->assertSessionHasNoErrors()->assertRedirect();
+    $this->actingAs($this->member)->put(route('settings.pr-review.update'), ['large_change_lines' => 900])->assertForbidden();
+
+    expect($repository->refresh()->pr_review_deep_overrides)->toMatchArray(['large_change_lines' => 900]);
+});
