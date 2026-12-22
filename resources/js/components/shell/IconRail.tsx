@@ -1,10 +1,11 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Eye, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { RailPage, RailSection } from '@/components/shell/sections';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
+import { phoneApp } from '@/lib/phoneApp';
 import { changelog, home, logout, observations } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import type { SharedProps } from '@/types/shared';
@@ -64,6 +65,7 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
     const user = props.auth.user;
+    const app = phoneApp();
     const isChangelog = url.split(/[?#]/)[0] === changelog.url();
 
     return (
@@ -118,7 +120,9 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
                                 icon: <BookOpen size={14} />,
                                 onSelect: () => window.open(props.docs.baseUrl, '_blank', 'noopener'),
                             },
-                            { key: 'logout', label: 'Log out', icon: <LogOut size={14} />, dividerAbove: true, onSelect: () => router.post(logout.url()) },
+                            ...(app === null ? [] : [{ key: 'app-settings', label: 'App settings', icon: <Smartphone size={14} />, onSelect: () => app.post({ type: 'openSettings' }), testId: 'rail-app-settings' }]),
+                            // The apps sign in by themselves, so logging out would only sign the person in again.
+                            ...(props.isDesktopSession ? [] : [{ key: 'logout', label: 'Log out', icon: <LogOut size={14} />, dividerAbove: true, onSelect: () => router.post(logout.url()) }]),
                         ]}
                     />
                 ) : null}
