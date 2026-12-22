@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { yakFor } from './herd.ts';
-import { TEMPLATES } from './templates.ts';
+import { TEMPLATES } from './templateList.ts';
 
 test('an automation made from an idea gets the yak that offered the idea', () => {
     for (const { label, text, group } of TEMPLATES) {
