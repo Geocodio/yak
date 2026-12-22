@@ -53,6 +53,18 @@ test('lets a reader scroll up a little from the bottom without snapping back', a
     expect(await gapToBottom(page)).toBeGreaterThanOrEqual(28);
 });
 
+test('takes keyboard focus to scroll without an outline around the conversation', async ({ yak, page }) => {
+    await yak.open('thread/conversation/long');
+    const scroller = page.locator(scrollerSelector);
+    await expect(scroller).toHaveAttribute('aria-busy', 'false');
+
+    await page.keyboard.press('Shift');
+    await scroller.focus();
+
+    expect(await scroller.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    await expect(scroller).toHaveCSS('outline-style', 'none');
+});
+
 test.describe('an old link to a task or its questions', () => {
     test('scrolls to the message the old turn fragment names', async ({ yak, page }) => {
         serveTallPictures(yak);
