@@ -1013,6 +1013,26 @@ class ThreadTurns
     }
 
     /**
+     * Ends everything that works in a thread that is going away: its turn, also one that waits on a question, and its
+     * agents. A sandbox that something still works in is never destroyed, and nothing ends that work once the channel is gone.
+     */
+    public function endForRemoval(Thread $thread): void
+    {
+        if (self::activeTurn($thread) === null && ! ThreadAgent::hasRunning($thread->id)) {
+            return;
+        }
+
+        $this->stop($thread);
+
+        if ($thread->runner_state !== RunnerState::None) {
+            $this->commands->kill($thread);
+        }
+
+        app(ThreadAgents::class)->failAll($thread);
+        $thread->refresh();
+    }
+
+    /**
      * Moves a turn that was started with `$queuesAdvance` on: takes its account slot, wakes the sandbox, prepares the
      * GitHub tokens and sends the turn, then hands the messages that arrived meanwhile to the running turn. `$progress`
      * is told each step as it begins. A turn that waits for a slot or a place stays waiting and the sweep moves it on.

@@ -125,6 +125,16 @@ it('closing the thread of a waiting run settles it as skipped, not failed', func
         ->and($run->asked_at)->toBeNull();
 });
 
+it('closing the thread while its turn still waits on the question settles the run as skipped, not failed', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+
+    app(ThreadCloser::class)->close($thread->refresh(), 'manual');
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped)->and($run->headline)->toBe('Closed without an answer.')
+        ->and($turn->refresh()->turn_state)->toBe(TurnState::Interrupted);
+});
+
 it('finished records the result, then pauses the automation with the headline as the reason', function () {
     [$run, $thread, $turn] = ($this->start)();
 

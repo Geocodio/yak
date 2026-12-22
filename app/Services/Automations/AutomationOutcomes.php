@@ -133,7 +133,7 @@ class AutomationOutcomes
         $this->notice->tellCreator($run->automation, 'is waiting for your answer. Open its thread to answer.', $thread);
     }
 
-    private function isAsking(Thread $thread): bool
+    public function isAsking(Thread $thread): bool
     {
         return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
     }

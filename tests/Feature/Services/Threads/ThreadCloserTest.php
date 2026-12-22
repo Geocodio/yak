@@ -1,11 +1,19 @@
 <?php
 
+use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAgent;
+use App\Models\YakTask;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 
 function openThreadWithSandbox(array $attributes = []): Thread
 {
@@ -44,4 +52,65 @@ it('is idempotent', function () {
 
     expect($thread->refresh()->close_reason)->toBe('manual')
         ->and($thread->closed_at->equalTo($closedAt))->toBeTrue();
+});
+
+/**
+ * A thread whose turn is running and waits on a question to a person.
+ *
+ * @return array{0: Thread, 1: TaskRun}
+ */
+function threadWaitingInItsTurn(array $attributes = []): array
+{
+    $thread = openThreadWithSandbox(['runner_state' => RunnerState::Busy, 'lock_holder' => ThreadLockHolder::Sandbox, ...$attributes]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::AwaitingClarification]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'finished_at' => null]);
+    $thread->update(['lock_turn_id' => (string) $run->id]);
+
+    return [$thread, $run];
+}
+
+it('ends the running turn, so the sandbox is destroyed', function () {
+    [$thread, $run] = threadWaitingInItsTurn();
+
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($thread->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($thread->lock_holder)->toBe(ThreadLockHolder::None)
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
+        ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$thread->id}");
+});
+
+it('ends agents that run on after the reply, so the sandbox is destroyed', function () {
+    $thread = openThreadWithSandbox();
+    ThreadAgent::factory()->create(['thread_id' => $thread->id]);
+
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and(ThreadAgent::hasRunning($thread->id))->toBeFalse();
+});
+
+it('deletes a thread whose turn is still running, open or closed', function (ThreadStatus $status) {
+    [$thread, $run] = threadWaitingInItsTurn(['status' => $status]);
+
+    app(ThreadDeleter::class)->delete($thread);
+
+    expect(Thread::query()->whereKey($thread->id)->exists())->toBeFalse()
+        ->and(TaskRun::query()->whereKey($run->id)->exists())->toBeFalse()
+        ->and(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed);
+})->with([ThreadStatus::Open, ThreadStatus::Closed]);
+
+it('the sweep ends the turn left in a closed thread and destroys its sandbox, and leaves open threads alone', function () {
+    [$closed, $run] = threadWaitingInItsTurn(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
+    [$open, $openRun] = threadWaitingInItsTurn();
+    app(BrokerStreams::class)->unregister("threads:{$closed->id}");
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect($closed->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
+        ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$closed->id}")
+        ->and($open->refresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($openRun->refresh()->turn_state)->toBe(TurnState::Running);
 });

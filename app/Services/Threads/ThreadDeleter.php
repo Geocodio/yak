@@ -38,6 +38,7 @@ class ThreadDeleter
             ->push($thread);
 
         foreach ($threads as $member) {
+            app(ThreadTurns::class)->endForRemoval($member);
             $this->sandbox->destroy($member, preserveWork: false);
 
             if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
