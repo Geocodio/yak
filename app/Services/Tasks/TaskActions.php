@@ -363,6 +363,7 @@ class TaskActions
      */
     public function reroute(YakTask $task, string $repoSlug, ?User $mover = null): TaskActionOutcome
     {
+        $this->repositoryToMoveTo($repoSlug, $mover);
         $this->stopTurnBeforeMove($task, $repoSlug);
 
         /** @var array{thread: ?Thread, from: string, to: string, statusBefore: TaskStatus, wasInFlight: bool}|null $moved */
@@ -373,11 +374,7 @@ class TaskActions
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_REROUTABLE, 'This task cannot be moved to another repo.');
             }
 
-            $newRepo = Repository::where('slug', $repoSlug)->where('is_active', true)->first();
-
-            if ($newRepo === null || ($mover !== null && ! app(RepositoryPeople::class)->canSeeSlug($mover, $repoSlug))) {
-                throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
-            }
+            $newRepo = $this->repositoryToMoveTo($repoSlug, $mover);
 
             if ($newRepo->slug === (string) $locked->repo) {
                 return null;
@@ -453,6 +450,18 @@ class TaskActions
         );
 
         return new TaskActionOutcome('moved', "Task moved to {$moved['to']}.");
+    }
+
+    /** @throws ValidationException when Yak does not have the repository, or the person who moves the task cannot open it */
+    private function repositoryToMoveTo(string $slug, ?User $mover): Repository
+    {
+        $repository = Repository::where('slug', $slug)->where('is_active', true)->first();
+
+        if ($repository === null || ($mover !== null && ! app(RepositoryPeople::class)->canSeeSlug($mover, $slug))) {
+            throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
+        }
+
+        return $repository;
     }
 
     /**
