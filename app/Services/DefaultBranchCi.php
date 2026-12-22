@@ -94,6 +94,26 @@ class DefaultBranchCi
     }
 
     /**
+     * Whether the branch's failures most likely come from a stale base: it is behind a default branch that has
+     * checks and fails none of the checks failing on the branch. False when GitHub cannot say.
+     */
+    public function isFailureFromStaleBase(Repository $repository, string $branch): bool
+    {
+        try {
+            $comparison = $this->compare($repository, $branch);
+
+            return $comparison['branchFailing'] !== []
+                && $comparison['defaultHasChecks']
+                && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
+                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0;
+        } catch (Throwable $e) {
+            Log::channel('yak')->warning('Could not tell whether the branch failures come from a stale base', ['repository' => $repository->slug, 'branch' => $branch, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
      * Whether the default branch head already passed every named check.
      *
      * @param  list<string>  $checks

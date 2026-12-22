@@ -42,6 +42,7 @@ use App\Models\YakTask;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
+use App\Services\DefaultBranchCi;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
@@ -795,7 +796,7 @@ class WebhookController extends Controller
             $commitSha = (string) $request->input('check_suite.head_sha', '');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository, $branch, $commitSha)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -961,7 +962,7 @@ class WebhookController extends Controller
             $installationId = (int) config('yak.channels.github.installation_id');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository, (string) $request->input('check_suite.head_branch'), $commitSha)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -1074,15 +1075,25 @@ class WebhookController extends Controller
      * The cache key absorbs duplicate check_suite events for the same run.
      * Returns true while a re-run is in flight, meaning the result is not
      * final yet.
+     *
+     * A branch behind a default branch that passes the failing checks gets no
+     * re-run: it builds the branch's own files, so the caller updates the
+     * branch first. The updated branch is current, so it gets the one re-run.
      */
-    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, string $repoSlug, string $commitSha): bool
+    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, Repository $repository, string $branch, string $commitSha): bool
     {
+        $repoSlug = $repository->github_full_name;
+
         $failedFirstAttempts = array_filter(
             $github->listWorkflowRunsForCommit($installationId, $repoSlug, $commitSha),
             fn (array $run): bool => $run['status'] === 'completed'
                 && in_array($run['conclusion'], ['failure', 'timed_out'], true)
                 && (int) $run['run_attempt'] === 1,
         );
+
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch)) {
+            return false;
+        }
 
         $isRerunPending = false;
         $rerunWorkflowNames = [];

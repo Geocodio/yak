@@ -367,6 +367,82 @@ test('a first failed attempt re-runs the failed jobs instead of reporting the fa
     expect(TaskLog::where('yak_task_id', $task->id)->where('message', 'like', 'CI failed, re-running%')->exists())->toBeTrue();
 });
 
+/**
+ * Fakes a failed first attempt on a branch that is `$behindBy` commits behind a default branch passing the check.
+ */
+function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $compareStatus = 200): void
+{
+    $checkRun = fn (string $conclusion): array => ['check_runs' => [[
+        'id' => 1,
+        'name' => 'tests',
+        'conclusion' => $conclusion,
+        'html_url' => "https://github.com/{$repoSlug}/runs/1",
+        'output' => ['title' => null, 'summary' => null, 'text' => null],
+    ]]];
+
+    Http::fake([
+        "https://api.github.com/repos/{$repoSlug}/actions/runs/77/rerun-failed-jobs" => Http::response([], 201),
+        "https://api.github.com/repos/{$repoSlug}/actions/runs*" => Http::response(workflowRunsResponse(runAttempt: 1)),
+        "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRun('success')),
+        "https://api.github.com/repos/{$repoSlug}/commits/*/check-runs*" => Http::response($checkRun('failure')),
+        "https://api.github.com/repos/{$repoSlug}/compare/*" => Http::response(['behind_by' => $behindBy], $compareStatus),
+    ]);
+}
+
+test('a failure on a branch behind a passing default branch is reported without a re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
+    Queue::assertPushed(ProcessCIResultJob::class);
+});
+
+test('a failure on a branch current with the default branch still gets its re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 0);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
+test('a failure still gets its re-run when the comparison with the default branch cannot be read', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2, compareStatus: 500);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
+test('a failure on a stale thread repository branch is not re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    Repository::factory()->create(['slug' => 'org/other-repo', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
+    $row = ThreadRepository::factory()->changes()->withPullRequest(7)->create(['repo' => 'org/other-repo', 'branch' => 'yak/fix-flake']);
+    YakTask::factory()->create(['thread_id' => $row->thread_id]);
+    fakeFailureNextToDefaultBranch('org/other-repo', behindBy: 2);
+
+    $payload = [
+        'action' => 'completed',
+        'check_suite' => ['head_branch' => 'yak/fix-flake', 'conclusion' => 'failure', 'head_sha' => 'abc123', 'pull_requests' => [['number' => 7]]],
+        'repository' => ['full_name' => 'org/other-repo'],
+    ];
+
+    $this->postJson('/webhooks/ci/github', $payload, [
+        'X-Hub-Signature-256' => signGitHubPayload($payload, 'github-webhook-secret'),
+        'X-GitHub-Event' => 'check_suite',
+    ])->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
+    Queue::assertPushed(SettleCiFailureJob::class);
+});
+
 test('a duplicate failure event while the re-run is pending is not reported', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
     setUpFailingGitHubActionsTask();
@@ -380,7 +456,7 @@ test('a duplicate failure event while the re-run is pending is not reported', fu
     postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
-    Http::assertSentCount(5);
+    expect(Http::recorded(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs')))->toHaveCount(1);
 });
 
 test('a failed re-run reports the failure with the job log excerpt', function () {
