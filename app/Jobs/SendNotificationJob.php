@@ -117,22 +117,22 @@ class SendNotificationJob implements ShouldQueue
             $sourceMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor((string) $this->task->source === 'slack'));
             $directMessage = $this->stop !== null ? StopMessage::forDirectMessage($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(true));
 
-            // The one message that can fail and be tried again goes first, so a retry repeats none of the others.
-            if ($driver !== null) {
-                Telemetry::time('notification.sent', fn () => $driver->send($this->task, $this->type, $sourceMessage), [
-                    'type' => $this->type->value,
-                    'channel' => strtolower(explode('\\', $driver::class)[2] ?? 'unknown'),
-                    'length' => mb_strlen($sourceMessage),
-                ], task: $this->task);
-            }
-
-            if (count($linearIssues) > 0) {
+            // Linear keeps its own failures to itself, so another try is for the source channel only.
+            if (count($linearIssues) > 0 && $this->attempts() === 1) {
                 $linearMessage = $this->stop !== null ? StopMessage::forSourceChannel($this->task, $this->stop) : PublicRepoSentence::appendTo($personalizedMessage, $this->sentenceFor(false));
 
                 Telemetry::time('notification.sent', fn () => app(LinearIssueSync::class)->notify($this->task, $this->type, $linearMessage), [
                     'type' => $this->type->value,
                     'channel' => 'linear',
                     'length' => mb_strlen($linearMessage),
+                ], task: $this->task);
+            }
+
+            if ($driver !== null) {
+                Telemetry::time('notification.sent', fn () => $driver->send($this->task, $this->type, $sourceMessage), [
+                    'type' => $this->type->value,
+                    'channel' => strtolower(explode('\\', $driver::class)[2] ?? 'unknown'),
+                    'length' => mb_strlen($sourceMessage),
                 ], task: $this->task);
             }
 

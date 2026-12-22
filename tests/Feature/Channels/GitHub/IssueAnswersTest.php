@@ -116,10 +116,14 @@ it('tells a linked Linear ticket once when the comment on GitHub has to be tried
     $this->mock(LinearIssueSync::class)->shouldReceive('notify')->once();
     Http::swap(new Factory);
     Http::fake(['api.github.com/*' => Http::sequence()->push([], 502)->push(['id' => 1], 201)]);
-    $send = fn () => app()->call([new SendNotificationJob($task, NotificationType::Result, 'x', personalize: false), 'handle']);
+    $job = (new SendNotificationJob($task, NotificationType::Result, 'x', personalize: false))->withFakeQueueInteractions();
+    $send = fn () => app()->call([$job, 'handle']);
 
     expect($send)->toThrow(RequestException::class);
+    $job->job->attempts = 2;
     $send();
+
+    expect(issueAnswerComments())->toHaveCount(2);
 });
 
 it('names the pull request that a follow-up on held work opened', function () {
