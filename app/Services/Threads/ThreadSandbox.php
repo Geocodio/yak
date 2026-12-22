@@ -482,8 +482,8 @@ class ThreadSandbox
      */
     private function isRestoreUnfinished(Thread $thread): bool
     {
-        return $thread->blocked_reason === ThreadBlockReason::RestoreFailed
-            || ($thread->hasUnfinishedRestore() && ! $thread->repositoryBecamePublic());
+        return ($thread->blocked_reason === ThreadBlockReason::RestoreFailed || $thread->hasUnfinishedRestore())
+            && ! $thread->repositoryBecamePublic();
     }
 
     private function restoreAwake(Thread $thread): SandboxWake
