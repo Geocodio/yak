@@ -328,6 +328,18 @@ it('takes the newer run of a workflow that cancelled its older one', function ()
     expect($this->web->refresh()->ci_status)->toBe('passing');
 });
 
+it('does not take a newer run of another workflow for the answer of a cancelled one', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'failing'])->save();
+    workflowRunsOfSuites([
+        ['id' => 11, 'workflow_id' => 5, 'check_suite_id' => 72, 'status' => 'completed', 'conclusion' => 'cancelled'],
+        ['id' => 12, 'workflow_id' => 6, 'check_suite_id' => 73, 'status' => 'completed', 'conclusion' => 'success'],
+    ]);
+
+    sendGitHub('check_suite', checkSuite('acme/web', 'skipped'))->assertOk()->assertWebhookJson(['skipped' => 'another workflow of the commit failed']);
+
+    expect($this->web->refresh()->ci_status)->toBe('failing');
+});
+
 it('acts on a failed workflow while the others still run', function () {
     $this->api->update(['last_pushed_sha' => 'abc']);
     workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
