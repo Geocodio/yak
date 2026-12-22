@@ -159,3 +159,30 @@ for (const [name, query, formTop] of [
     }
   });
 }
+
+for (const [name, pageTop, panelTop, inset, focusTop] of [
+  ['below the fold', 0, 0, 0, 150],
+  ['cut off at the top', 1300, 0, 0, 150],
+  ['cut off at the top and scrolled part way', 1300, 100, 0, 50],
+  ['below the fold, with the focus off to the side', 0, 0, 2000, 150],
+] as const) {
+  test(`a focus taller than its panel shows in the middle of the window, clear of a sticky header: ${name}`, { skip: skipWithoutChromium }, async () => {
+    const browser = await launchChromium();
+    try {
+      const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+      await page.setContent(`<body style="margin:0"><header style="position:fixed;inset:0 0 auto;height:80px;background:#000"></header>
+        <div style="height:1200px"></div>
+        <div id="panel" style="height:400px;overflow:auto"><div style="overflow:hidden;width:max-content"><div id="tall" style="margin-left:${inset}px;width:300px;height:600px;background:red"></div></div></div>
+        <div style="height:1200px"></div></body>`);
+      await page.evaluate(([y, inner]) => {
+        window.scrollTo(0, y);
+        document.getElementById('panel')!.scrollTop = inner;
+      }, [pageTop, panelTop]);
+      const rect = await bringOnScreen(page, '#tall');
+      const top = await page.locator('#tall').evaluate((element) => element.getBoundingClientRect().top);
+      assert.deepStrictEqual({ top: Math.round(top), y: Math.round(rect.y), w: Math.round(rect.w) }, { top: focusTop, y: 150, w: 300 });
+    } finally {
+      await browser.close();
+    }
+  });
+}

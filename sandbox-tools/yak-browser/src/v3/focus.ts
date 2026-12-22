@@ -65,13 +65,26 @@ export async function bringOnScreen(page: Page, selector: string, ctx?: ActionCo
   if (rect !== null && ratio === 1) return rect;
   await page.locator(selector).first().evaluate(
     (element, isOffScreen) => {
-      let room = window.innerHeight;
+      // A focus too tall for a scroll area shows its top there, or moves only as far as it must. That area is then what the window has to show.
+      let target = element;
       for (let area = element.parentElement; area !== null && area !== document.body; area = area.parentElement) {
-        if (getComputedStyle(area).overflowY !== 'visible') room = Math.min(room, area.getBoundingClientRect().height);
+        const inner = target.getBoundingClientRect();
+        const outer = area.getBoundingClientRect();
+        if (getComputedStyle(area).overflowY === 'visible' || inner.height <= outer.height) continue;
+        const top = inner.top - outer.top - area.clientTop;
+        const bottom = top + inner.height - area.clientHeight;
+        const left = inner.left - outer.left - area.clientLeft;
+        const right = left + inner.width - area.clientWidth;
+        area.scrollBy({
+          behavior: 'smooth',
+          top: isOffScreen || top > 0 ? top : Math.min(0, bottom),
+          left: Math.min(left, Math.max(0, right)),
+        });
+        target = area;
       }
-      // The middle is clear of sticky headers and footers. A focus too tall for its scroll area shows its top, or only moves as far as it must.
-      const fits = element.getBoundingClientRect().height <= room;
-      element.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : isOffScreen ? 'start' : 'nearest' });
+      // The middle of the window is clear of sticky headers and footers.
+      const fits = target.getBoundingClientRect().height <= window.innerHeight;
+      target.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : isOffScreen ? 'start' : 'nearest' });
     },
     ratio === 0,
   );
