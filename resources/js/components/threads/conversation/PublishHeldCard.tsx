@@ -1,7 +1,6 @@
 import { Button } from '@geocodio/console-ui';
 import { CloudUpload } from 'lucide-react';
 import { useState } from 'react';
-import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { ThreadNotice } from '@/types/threads';
 
@@ -23,19 +22,9 @@ export function PublishHeldCard({ notice, threadId, readonly }: { notice: Thread
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>
                     {notice.canPublish === true && !readonly && (
                         <div className="mt-3">
-                            <PrivatePublishGate
-                                required
-                                onConfirm={publish}
-                                title={notice.title}
-                                message="This thread is private. Publishing puts the code and descriptions written from the private conversation on GitHub."
-                                confirmLabel="Publish"
-                            >
-                                {(open) => (
-                                    <Button variant="primary" onClick={open} pending={processing} disabled={processing} data-testid="thread-publish-held">
-                                        Publish
-                                    </Button>
-                                )}
-                            </PrivatePublishGate>
+                            <Button variant="primary" onClick={publish} pending={processing} disabled={processing} data-testid="thread-publish-held">
+                                Publish
+                            </Button>
                         </div>
                     )}
                 </div>

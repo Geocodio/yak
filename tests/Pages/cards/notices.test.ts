@@ -209,8 +209,6 @@ test.describe('the notices with a button', () => {
         });
 
         await page.getByTestId('thread-publish-held').click();
-        await expect(page.getByTestId('private-publish-dialog')).toContainText('Publish 2 branches to GitHub?');
-        await page.getByTestId('private-publish-confirm').click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
         await expect(page.locator('[data-testid="thread-notice"][data-kind="publish_held"]')).toBeHidden();

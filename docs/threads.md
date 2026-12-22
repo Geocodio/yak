@@ -254,7 +254,8 @@ Yak opens pull requests for review. You decide when.
 
 1. Open the **Changes** panel.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
-3. If the thread is private, a dialog asks first (see below).
+
+From a private thread this also publishes work that only you could see (see [Sharing and private threads](#sharing-and-private-threads)).
 
 Anyone who can see the thread can open the pull request. Yak never merges on its own. You merge on GitHub, from the pull request menu, or by asking Yak to merge once the checks pass (see [Merge a pull request](#merge-a-pull-request)).
 
@@ -366,7 +367,7 @@ A signed-in teammate who opens the link of a private thread sees that it exists 
 
 The dialog says so when the thread has API responses: sharing shares their bodies and headers. It also warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
 
-When you open a pull request from a private thread, Yak asks **Open a pull request from a private thread?** The branch and a description written from the private conversation are published to GitHub. Select **Open PR anyway** to continue.
+When you open a pull request from a private thread, the branch and a description written from the private conversation are published to GitHub. Your click on **Open PR** is the confirmation: Yak does not ask again.
 
 Before that, nothing of a private thread goes to GitHub, and the GitHub token in its sandbox can only read. When a thread becomes private, Yak takes the token that could push out of the sandbox and ends it at GitHub. Only the owner can publish it, also when the thread is shared with other people. Claude commits in the sandbox, and a card says that the commits wait: "Publish 1 branch to GitHub?". A sandbox with such commits can stop, but Yak never removes it until you publish the work or delete the thread. You are asked once. The answer also covers the thread's sub-threads and the pushes after it. A thread that you move to your computer travels through its branch on GitHub, so the move pushes that branch. Until the thread is published, only its owner can move it. No shell opens in a sandbox that still holds a token that pushes: the terminal, SSH and a teleport say "Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute."
 
