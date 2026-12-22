@@ -349,6 +349,17 @@ test.describe('what Claude attaches to a question', () => {
         return () => page.frameLocator('[data-testid="question-context"] iframe').locator('body').evaluate(() => window.innerHeight);
     };
 
+    test('opens a shared page at full size, and downloads the page itself', async ({ yak, page }) => {
+        await openWithPage(yak, page, '<h1>Proposed flow</h1>');
+
+        await context(page).getByTestId('question-picture-open').click();
+
+        const frame = page.getByTestId('media-lightbox-page');
+        await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+        await expect(frame.contentFrame().getByRole('heading', { name: 'Proposed flow' })).toBeVisible();
+        await expect(page.getByTestId('media-lightbox-download')).toHaveAttribute('href', '/files/page/raw?download=1');
+    });
+
     test('does not shrink a shared page that is as tall as its window', async ({ yak, page }) => {
         const windowHeight = await openWithPage(yak, page, '<body style="min-height: 100vh; margin: 16px"><p>Flow</p>');
         // How much taller the page is laid out than its box at desktop width: the margins of 32 px once, not once per report.
