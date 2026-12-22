@@ -10,6 +10,7 @@ import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import type { PanelProps } from '@/threads/panels';
+import { readOnlyRepositories } from '@/threads/workspaceRepository';
 import type { ThreadDiffFile } from '@/types/thread-changes';
 import type { ThreadPageData } from '@/types/threads';
 import { ChangesSkeleton } from './ChangesSkeleton';
@@ -251,7 +252,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     }
 
     const viewedCount = files.filter((file) => viewed.has(keyOf(file))).length;
-    const canOpenPullRequest = canDrive && childId === null && thread.status === 'open';
+    const canOpenPullRequest = readOnlyRepositories(thread).length === 0 && canDrive && childId === null && thread.status === 'open';
     const isLastTurnShown = diff.isTurnRunning && savingSince === null;
 
     const summary = (

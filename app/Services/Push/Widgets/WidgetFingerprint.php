@@ -26,7 +26,7 @@ final class WidgetFingerprint
      */
     public static function snapshot(User $user): array
     {
-        $list = ThreadList::for($user, ThreadListFilter::Mine, withReviewCount: false);
+        $list = ThreadList::for($user, ThreadListFilter::Mine, withReviewCount: false, withReviewWork: false);
         $running = [];
         $needy = [];
 

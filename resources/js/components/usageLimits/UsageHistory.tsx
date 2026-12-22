@@ -23,7 +23,7 @@ function rowStats(account: UsageAccount, threshold: Threshold) {
     };
 }
 
-/** The 56 x 24 sketch of an account's weekly peaks. */
+/** The 56 x 24 sketch of an account's weekly use. */
 function MiniPeaks({ account, threshold }: { account: UsageAccount; threshold: Threshold }) {
     const peaks = miniPeaks(account.weeks, threshold);
 
@@ -98,7 +98,7 @@ export function ComparisonTable({ accounts, selectedId, onSelect, threshold, isD
                         <th scope="col" className={cn(head, 'w-[21%] border-b border-hair')}>5-hour windows {text}</th>
                         <th scope="col" className={cn(head, 'w-[14%] border-b border-hair')}>Weeks {text}</th>
                         <th scope="col" className={cn(head, 'w-[17%] border-b border-hair')}>Limit reached</th>
-                        <th scope="col" className={cn(head, 'w-[18%] border-b border-hair')}>Weekly peaks</th>
+                        <th scope="col" className={cn(head, 'w-[18%] border-b border-hair')}>Weekly use</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -181,10 +181,10 @@ export function WeeksTable({ account, threshold, isDesktop }: { account: UsageAc
     }
 
     const thisWeek = <span className="rounded-chip bg-brand-soft px-1.5 py-px text-[11px] font-medium text-brand">This week</span>;
-    const peak = (row: (typeof rows)[number]) => (
+    const used = (row: (typeof rows)[number]) => (
         <div className="flex items-center gap-2.5">
-            <span className="min-w-9 font-medium">{row.week.peak}%</span>
-            <span aria-hidden="true" className="h-1 w-[72px] overflow-hidden rounded-pill bg-panel-2"><span className="block h-full rounded-pill" style={{ width: `${Math.min(100, row.week.peak)}%`, background: severityColor(row.week.peak) }} /></span>
+            <span className="min-w-9 font-medium">{row.week.used}%</span>
+            <span aria-hidden="true" className="h-1 w-[72px] overflow-hidden rounded-pill bg-panel-2"><span className="block h-full rounded-pill" style={{ width: `${Math.min(100, row.week.used)}%`, background: severityColor(row.week.used) }} /></span>
             {row.week.isCurrent && <span className="text-[11.5px] text-muted">so far</span>}
         </div>
     );
@@ -200,7 +200,7 @@ export function WeeksTable({ account, threshold, isDesktop }: { account: UsageAc
                         <thead>
                             <tr>
                                 <th scope="col" className={cn(head, 'w-[26%] border-b border-hair')}>Week</th>
-                                <th scope="col" className={cn(head, 'w-[22%] border-b border-hair')}>Weekly peak</th>
+                                <th scope="col" className={cn(head, 'w-[22%] border-b border-hair')}>Weekly use</th>
                                 <th scope="col" className={cn(head, 'w-[20%] border-b border-hair')}>5-hour windows {text}</th>
                                 <th scope="col" className={cn(head, 'w-[16%] border-b border-hair')}>Limit reached</th>
                                 <th scope="col" className={cn(head, 'w-[16%] border-b border-hair')}>Time waiting</th>
@@ -213,7 +213,7 @@ export function WeeksTable({ account, threshold, isDesktop }: { account: UsageAc
                                 return (
                                     <tr key={row.week.startsAt}>
                                         <th scope="row" className={cn(rowCell, 'text-left font-normal')}><span className="inline-flex items-center gap-2 font-medium">{row.range}{row.week.isCurrent && thisWeek}</span></th>
-                                        <td className={rowCell}>{peak(row)}</td>
+                                        <td className={rowCell}>{used(row)}</td>
                                         <td className={rowCell}>{windows(row)}</td>
                                         <td className={rowCell}>{limit(row)}</td>
                                         <td className={rowCell}>{waitText(row.waitMinutes)}</td>
@@ -228,7 +228,7 @@ export function WeeksTable({ account, threshold, isDesktop }: { account: UsageAc
                     {rows.map((row) => (
                         <li key={row.week.startsAt} className="flex flex-col gap-2.5 border-t border-hair px-4 py-3 first:mt-2 text-[12px] tabular-nums">
                             <span className="inline-flex flex-wrap items-center gap-2 text-[12.5px] font-medium">{row.range}{row.week.isCurrent && thisWeek}</span>
-                            <div><span className="mb-1 block text-[11px] text-muted">Weekly peak</span>{peak(row)}</div>
+                            <div><span className="mb-1 block text-[11px] text-muted">Weekly use</span>{used(row)}</div>
                             <div className="grid grid-cols-3 gap-2">
                                 <span><span className="block text-[11px] text-muted">5-hour {text}</span>{windows(row)}</span>
                                 <span><span className="block text-[11px] text-muted">Limit reached</span>{limit(row)}</span>

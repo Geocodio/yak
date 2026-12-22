@@ -26,7 +26,7 @@ class ThreadRepositoryRoles
         }
 
         $thread = $repository->thread()->firstOrFail();
-        $repository->update(['role' => RepositoryRole::Changes, 'branch' => blank($thread->branch) ? null : ThreadRepositoryBranches::extraBranchFor($thread)]);
+        $repository->update(['role' => RepositoryRole::Changes, 'is_context_by_person' => false, 'branch' => blank($thread->branch) ? null : ThreadRepositoryBranches::extraBranchFor($thread)]);
 
         $this->syncStoredDiff($repository);
         ThreadRepositoryChanged::dispatch($thread, $repository);
@@ -34,6 +34,7 @@ class ThreadRepositoryRoles
         return $repository;
     }
 
+    /** A person's choice: Claude cannot switch the repository back. */
     public function makeContextOnly(ThreadRepository $repository): ThreadRepository
     {
         if ($repository->role !== RepositoryRole::Changes) {
@@ -43,6 +44,8 @@ class ThreadRepositoryRoles
         if ($repository->hasOpenPullRequest()) {
             throw new RepositoryRoleBlocked('Close the pull request first, then make this repo context only.');
         }
+
+        $repository->is_context_by_person = true;
 
         return $this->demote($repository);
     }

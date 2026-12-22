@@ -181,6 +181,8 @@ class ThreadPullRequestsPanel
             'mergeableState' => $row->pull_request_mergeable_state,
             'hasRequiredChecks' => (bool) $row->base_has_required_checks,
             'isYakReviewRunning' => false,
+            'isYakFixing' => false,
+            'hasOpenReviewFindings' => false,
             'isReviewedByViewer' => false,
             'isReviewRequestedFromViewer' => false,
             'hasChangesRequested' => false,
@@ -374,8 +376,12 @@ class ThreadPullRequestsPanel
         $hasOpened = false;
 
         foreach (ThreadRepository::query()->where('thread_id', $thread->id)->orderBy('id')->get() as $row) {
-            if (! $row->getsPullRequest()) {
-                $lines[] = "{$row->repo} gets none, it is context";
+            if ($row->isWorkspace()) {
+                continue;
+            }
+
+            if (! $row->isChangesRepo()) {
+                $lines[] = "{$row->repo} is read only";
 
                 continue;
             }

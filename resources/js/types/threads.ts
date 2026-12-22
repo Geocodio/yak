@@ -756,12 +756,6 @@ export type StartRepositoryRole = 'changes' | 'context';
 /** An extra repository chosen in the start dialog; the primary is the form's `repo`. */
 export type StartRepository = { repo: string; role: StartRepositoryRole };
 
-/** Mirrors `App\Http\Controllers\Threads\ThreadRepositoryProgressController`. */
-export type RepositoryProgressData = {
-    repositories: { repo: string; role: 'primary' | StartRepositoryRole; status: 'queued' | 'cloning' | 'setup' | 'ready' | 'failed' }[];
-    isReady: boolean;
-};
-
 /** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
 export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };
 

@@ -21,6 +21,7 @@ import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadSettingsResetController from './ThreadSettingsResetController'
 import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
+import ThreadUsageLimitCheckController from './ThreadUsageLimitCheckController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import StepHoldAnswerController from './StepHoldAnswerController'
@@ -64,7 +65,6 @@ import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
 import ThreadRepositoryAccessController from './ThreadRepositoryAccessController'
-import ThreadRepositoryProgressController from './ThreadRepositoryProgressController'
 import ThreadRepositoryController from './ThreadRepositoryController'
 import PullRequests from './PullRequests'
 
@@ -92,6 +92,7 @@ const Threads = {
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
     ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
     ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
+    ThreadUsageLimitCheckController: Object.assign(ThreadUsageLimitCheckController, ThreadUsageLimitCheckController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),
@@ -135,7 +136,6 @@ const Threads = {
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
     ThreadRepositoryAccessController: Object.assign(ThreadRepositoryAccessController, ThreadRepositoryAccessController),
-    ThreadRepositoryProgressController: Object.assign(ThreadRepositoryProgressController, ThreadRepositoryProgressController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),
     PullRequests: Object.assign(PullRequests, PullRequests),
 }

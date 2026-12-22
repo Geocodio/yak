@@ -1341,3 +1341,18 @@ test('green path does not finish a task that still has no PR', function () {
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
     Bus::assertNotDispatched(SendNotificationJob::class);
 });
+
+it('queues the same result once, and every other result beside it', function () {
+    Queue::fake();
+    [$task, $otherTask] = YakTask::factory()->count(2)->awaitingCi()->create();
+
+    ProcessCIResultJob::dispatch($task, passed: true, commitSha: 'abc');
+    ProcessCIResultJob::dispatch($task, passed: true, commitSha: 'abc');
+    Queue::assertPushed(ProcessCIResultJob::class, 1);
+
+    ProcessCIResultJob::dispatch($task, passed: false, commitSha: 'abc');
+    ProcessCIResultJob::dispatch($task, passed: false, output: 'The tests failed', commitSha: 'abc');
+    ProcessCIResultJob::dispatch($task, passed: true, commitSha: 'def');
+    ProcessCIResultJob::dispatch($otherTask, passed: true, commitSha: 'abc');
+    Queue::assertPushed(ProcessCIResultJob::class, 5);
+});

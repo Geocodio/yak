@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -69,7 +68,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +100,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -183,7 +182,7 @@
                     {
                         "startsAt": "2026-02-26T09:00:00+00:00",
                         "endsAt": "2026-03-05T09:00:00+00:00",
-                        "peak": 30,
+                        "used": 30,
                         "isCurrent": true,
                         "limitReached": false,
                         "waitMinutes": 0

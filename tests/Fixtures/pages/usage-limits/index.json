@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -69,7 +68,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +100,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -192,7 +191,7 @@
                     {
                         "startsAt": "2026-01-29T09:00:00+00:00",
                         "endsAt": "2026-02-05T09:00:00+00:00",
-                        "peak": 88,
+                        "used": 88,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -200,7 +199,7 @@
                     {
                         "startsAt": "2026-02-05T09:00:00+00:00",
                         "endsAt": "2026-02-12T09:00:00+00:00",
-                        "peak": 100,
+                        "used": 100,
                         "isCurrent": false,
                         "limitReached": true,
                         "waitMinutes": 840
@@ -208,7 +207,7 @@
                     {
                         "startsAt": "2026-02-12T09:00:00+00:00",
                         "endsAt": "2026-02-19T09:00:00+00:00",
-                        "peak": 72,
+                        "used": 72,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -216,7 +215,7 @@
                     {
                         "startsAt": "2026-02-19T09:00:00+00:00",
                         "endsAt": "2026-02-26T09:00:00+00:00",
-                        "peak": 96,
+                        "used": 96,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -224,7 +223,7 @@
                     {
                         "startsAt": "2026-02-26T09:00:00+00:00",
                         "endsAt": "2026-03-05T09:00:00+00:00",
-                        "peak": 81,
+                        "used": 81,
                         "isCurrent": true,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1112,7 +1111,7 @@
                     {
                         "startsAt": "2026-01-28T18:00:00+00:00",
                         "endsAt": "2026-02-04T18:00:00+00:00",
-                        "peak": 35,
+                        "used": 35,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1120,7 +1119,7 @@
                     {
                         "startsAt": "2026-02-04T18:00:00+00:00",
                         "endsAt": "2026-02-11T18:00:00+00:00",
-                        "peak": 52,
+                        "used": 52,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1128,7 +1127,7 @@
                     {
                         "startsAt": "2026-02-11T18:00:00+00:00",
                         "endsAt": "2026-02-18T18:00:00+00:00",
-                        "peak": 28,
+                        "used": 28,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1136,7 +1135,7 @@
                     {
                         "startsAt": "2026-02-18T18:00:00+00:00",
                         "endsAt": "2026-02-25T18:00:00+00:00",
-                        "peak": 47,
+                        "used": 47,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1144,7 +1143,7 @@
                     {
                         "startsAt": "2026-02-25T18:00:00+00:00",
                         "endsAt": "2026-03-04T18:00:00+00:00",
-                        "peak": 22,
+                        "used": 22,
                         "isCurrent": true,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1456,7 +1455,7 @@
                     {
                         "startsAt": "2026-01-30T06:00:00+00:00",
                         "endsAt": "2026-02-06T06:00:00+00:00",
-                        "peak": 61,
+                        "used": 61,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1464,7 +1463,7 @@
                     {
                         "startsAt": "2026-02-06T06:00:00+00:00",
                         "endsAt": "2026-02-13T06:00:00+00:00",
-                        "peak": 74,
+                        "used": 74,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1472,7 +1471,7 @@
                     {
                         "startsAt": "2026-02-13T06:00:00+00:00",
                         "endsAt": "2026-02-20T06:00:00+00:00",
-                        "peak": 58,
+                        "used": 58,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1480,7 +1479,7 @@
                     {
                         "startsAt": "2026-02-20T06:00:00+00:00",
                         "endsAt": "2026-02-27T06:00:00+00:00",
-                        "peak": 83,
+                        "used": 83,
                         "isCurrent": false,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -1488,7 +1487,7 @@
                     {
                         "startsAt": "2026-02-27T06:00:00+00:00",
                         "endsAt": "2026-03-06T06:00:00+00:00",
-                        "peak": 41,
+                        "used": 41,
                         "isCurrent": true,
                         "limitReached": false,
                         "waitMinutes": 0
@@ -2542,7 +2541,7 @@
             ],
             "byModel": [
                 {
-                    "name": "Opus 5.5",
+                    "name": "Opus 5.6",
                     "costUsd": 30.6
                 },
                 {
@@ -2554,70 +2553,70 @@
                 {
                     "title": "Pull request 12",
                     "detail": "acme/api #812",
-                    "url": "/pr-reviews/for/acme/api/812#run-vc3szegy",
+                    "url": "/pr-reviews/for/acme/api/812#run-5vjws387",
                     "costUsd": 7,
                     "lastAt": "2026-02-28T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 11",
                     "detail": "acme/api #811",
-                    "url": "/pr-reviews/for/acme/api/811#run-q9hceq4d",
+                    "url": "/pr-reviews/for/acme/api/811#run-93kmnyjb",
                     "costUsd": 6.5,
                     "lastAt": "2026-03-01T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 10",
                     "detail": "acme/api #810",
-                    "url": "/pr-reviews/for/acme/api/810#run-9dw0mz4m",
+                    "url": "/pr-reviews/for/acme/api/810#run-62tv44k0",
                     "costUsd": 6,
                     "lastAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 9",
                     "detail": "acme/api #809",
-                    "url": "/pr-reviews/for/acme/api/809#run-1kx86805",
+                    "url": "/pr-reviews/for/acme/api/809#run-wazc9thv",
                     "costUsd": 5.5,
                     "lastAt": "2026-02-21T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 8",
                     "detail": "acme/api #808",
-                    "url": "/pr-reviews/for/acme/api/808#run-dt9s3e7a",
+                    "url": "/pr-reviews/for/acme/api/808#run-2dpv0xgz",
                     "costUsd": 5,
                     "lastAt": "2026-02-22T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 7",
                     "detail": "acme/api #807",
-                    "url": "/pr-reviews/for/acme/api/807#run-5pfbx1ec",
+                    "url": "/pr-reviews/for/acme/api/807#run-dg82f733",
                     "costUsd": 4.5,
                     "lastAt": "2026-02-23T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 6",
                     "detail": "acme/api #806",
-                    "url": "/pr-reviews/for/acme/api/806#run-mddzf40b",
+                    "url": "/pr-reviews/for/acme/api/806#run-5tfhydkn",
                     "costUsd": 4,
                     "lastAt": "2026-02-24T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 5",
                     "detail": "acme/api #805",
-                    "url": "/pr-reviews/for/acme/api/805#run-3z4jf62f",
+                    "url": "/pr-reviews/for/acme/api/805#run-xz08g2z6",
                     "costUsd": 3.5,
                     "lastAt": "2026-02-25T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 4",
                     "detail": "acme/api #804",
-                    "url": "/pr-reviews/for/acme/api/804#run-pqga1fvy",
+                    "url": "/pr-reviews/for/acme/api/804#run-mqxd3t0w",
                     "costUsd": 3,
                     "lastAt": "2026-02-26T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 3",
                     "detail": "acme/api #803",
-                    "url": "/pr-reviews/for/acme/api/803#run-jwbnvs07",
+                    "url": "/pr-reviews/for/acme/api/803#run-9nhtpqhv",
                     "costUsd": 2.5,
                     "lastAt": "2026-02-27T09:30:00+00:00"
                 }

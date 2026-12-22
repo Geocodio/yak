@@ -39,7 +39,7 @@ export function ThreadNotice({ notice, threadId, repo, branch, readonly = false 
     }
 
     if (notice.kind === 'usage_limit') {
-        return <UsageLimitCard notice={notice} />;
+        return <UsageLimitCard notice={notice} threadId={threadId} readonly={readonly} />;
     }
 
     return <GuardStopCard notice={notice} threadId={threadId} readonly={readonly} />;

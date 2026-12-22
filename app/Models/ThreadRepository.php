@@ -68,6 +68,7 @@ use Illuminate\Support\Str;
  * @property string|null $setup_output
  * @property string|null $add_reason
  * @property string|null $added_by `start`, `claude` or `teleport`
+ * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
  * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null}>|null $ci_checks
@@ -153,6 +154,7 @@ class ThreadRepository extends Model
             'pull_request_head_moved_at' => 'immutable_datetime',
             'review_acted_at' => 'immutable_datetime',
             'review_fix_is_clean' => 'boolean',
+            'is_context_by_person' => 'boolean',
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
@@ -185,6 +187,12 @@ class ThreadRepository extends Model
     public function isPrimary(): bool
     {
         return $this->role === RepositoryRole::Primary;
+    }
+
+    /** The primary comes with the sandbox's template and has no setup of its own, so its stored status never moves. */
+    public function shownSetupStatus(): RepositorySetupStatus
+    {
+        return $this->isPrimary() ? RepositorySetupStatus::Ready : $this->setup_status;
     }
 
     public function isExtra(): bool

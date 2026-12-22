@@ -72,7 +72,6 @@ it('opens the thread page, events and broadcasting auth', function (string $name
     'local turns' => ['threads.local-turns', '/threads/{thread}/local-turns', false],
     'run log' => ['threads.runs.log', '/threads/{thread}/runs/1/log', false],
     'task log' => ['threads.tasks.log', '/threads/{thread}/tasks/zzzzzzzz/log', false],
-    'repositories' => ['threads.repositories.progress', '/threads/{thread}/repositories', true],
     'candidates' => ['threads.co-owner.candidates', '/threads/{thread}/co-owner/candidates', false],
     'stack' => ['threads.stack.show', '/threads/{thread}/stack', true],
 ]);
@@ -151,6 +150,7 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.seen', 'POST', '/threads/{thread}/seen', []],
     ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
     ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
+    ['threads.usage-limit.check', 'POST', '/threads/{thread}/usage-limit/check', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
 

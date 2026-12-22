@@ -28,7 +28,7 @@ class ClaudeAccountUsageSample extends Model
     /** @use HasFactory<ClaudeAccountUsageSampleFactory> */
     use HasFactory, MassPrunable;
 
-    public const RETENTION_DAYS = 42;
+    public const RETENTION_DAYS = 365;
 
     public $timestamps = false;
 

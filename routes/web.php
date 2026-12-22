@@ -161,7 +161,6 @@ use App\Http\Controllers\Threads\ThreadReopenController;
 use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
-use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
 use App\Http\Controllers\Threads\ThreadReviewAddressController;
 use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
@@ -176,6 +175,7 @@ use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
+use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -523,6 +523,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
+        Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');
@@ -760,9 +761,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/repository-access/check', [ThreadRepositoryAccessController::class, 'check'])
         ->middleware('throttle:10,1')
         ->name('threads.repository-access.check');
-
-    Route::get('threads/{thread}/repositories', ThreadRepositoryProgressController::class)
-        ->name('threads.repositories.progress');
 
     Route::patch('threads/{thread}/repositories/{repository}', [ThreadRepositoryController::class, 'update'])
         ->name('threads.repositories.update')

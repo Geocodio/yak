@@ -115,6 +115,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             $this->reopenTaskOfRerun($run, $thread);
 
+            $result = TurnResult::toAgentRunResult($run);
+            $recorder->recordOutcome($result);
+
             if ($this->taskIsTerminal($this->task) && ! $this->runsOnTerminalTask()) {
                 return;
             }
@@ -132,9 +135,6 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             if ($this->task->status === TaskStatus::Pending) {
                 $this->task->update(['status' => TaskStatus::Running]);
             }
-
-            $result = TurnResult::toAgentRunResult($run);
-            $recorder->recordOutcome($result);
 
             // A destroyed or paused sandbox is woken for the work; when it cannot be, the job waits instead of failing the task.
             if (! $threadSandbox->ensureAwake($thread)->ready) {
