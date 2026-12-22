@@ -414,6 +414,25 @@ class ThreadSandbox
         return SandboxWake::ready();
     }
 
+    /**
+     * Builds the first sandbox of a sub-thread, whose starter took its place already. A terminal that opens meanwhile waits
+     * for the lock instead of restoring too. False when a step failed or something else holds the lock.
+     */
+    public function build(Thread $child): bool
+    {
+        $lock = Cache::lock($this->lockName($child), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            return $this->restorer->restore($child);
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** Rebuilds the sandbox, or resumes a restore that failed part way. */
     public function restore(Thread $thread): bool
     {
