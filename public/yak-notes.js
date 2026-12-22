@@ -344,6 +344,7 @@
             x: window.scrollX,
             y: window.scrollY,
             maxY: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+            pageHeight: document.documentElement.scrollHeight,
         });
     }
 

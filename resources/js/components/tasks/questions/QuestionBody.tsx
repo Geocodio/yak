@@ -3,8 +3,9 @@ import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Prose } from '@/components/Prose';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
-import { noteAnchor, toggleOption, toggleOther, type QuestionAnswer } from './answers';
+import { noteAnchor, optionName, toggleOption, toggleOther, type QuestionAnswer } from './answers';
 import { QuestionAttachment } from './QuestionAttachment';
+import { QuestionPictures } from './QuestionPictures';
 
 type QuestionBodyProps = {
     question: Pick<QuestionData, 'id' | 'context' | 'options' | 'multiSelect'>;
@@ -20,17 +21,20 @@ type QuestionBodyProps = {
     isLocked?: boolean;
     /** Whether the person can also write: Other, and a note on the picked option. */
     canWrite?: boolean;
+    /** In the question card: rows stand close together on a desktop screen, and an option's picture is scaled to show whole. */
+    isCompact?: boolean;
 };
 
 /** What a person reads and picks for one question: the attached context, the options, Other, and the note on a picked option. */
-export function QuestionBody({ question, answer, who, error, onChange, recommended, newLabels = [], isLocked = false, canWrite = true }: QuestionBodyProps) {
+export function QuestionBody({ question, answer, who, error, onChange, recommended, newLabels = [], isLocked = false, canWrite = true, isCompact = false }: QuestionBodyProps) {
     const anchor = canWrite ? noteAnchor(question.options, answer) : null;
+    const cards = question.options.filter(hasAttachment).length;
     const border = (selected: boolean) => (selected ? 'border-accent bg-accent-soft' : cn('border-hair-strong bg-panel', !isLocked && 'hover:border-accent'));
 
     return (
         <>
             {question.context.length > 0 && <QuestionContext attachments={question.context} />}
-            <div className="grid grid-cols-1 gap-2 @min-[620px]:grid-cols-2">
+            <div className={cn('grid grid-cols-1 gap-2 @min-[620px]:grid-cols-2', isCompact && 'short:lg:gap-1.5', cards === 3 && '@min-[780px]:grid-cols-3', cards === 4 && '@min-[900px]:grid-cols-4')}>
                 {question.options.map((option) => {
                     const selected = answer.choices.includes(option.label);
                     const isCard = hasAttachment(option);
@@ -45,8 +49,9 @@ export function QuestionBody({ question, answer, who, error, onChange, recommend
                             )}
                             data-testid={isCard ? 'question-option-card' : undefined}
                         >
-                            <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => onChange(toggleOption(answer, option.label, question.multiSelect))} isCardHeader={isCard} isLocked={isLocked} isNew={newLabels.includes(option.label)} recommended={recommended?.label === option.label ? recommended : undefined} />
-                            {isCard && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
+                            <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => onChange(toggleOption(answer, option.label, question.multiSelect))} isCardHeader={isCard} isCompact={isCompact} isLocked={isLocked} isNew={newLabels.includes(option.label)} recommended={recommended?.label === option.label ? recommended : undefined} />
+                            {isCompact && option.attachments.length > 0 && <QuestionPictures attachments={option.attachments} className="h-[clamp(200px,32dvh,320px)] flex-none short:h-[200px]" testId="question-option-pictures" />}
+                            {!isCompact && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
                             {isCard && option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
                             {anchor === option.label && isLocked && answer.note !== '' && <p className={cn('text-[12.5px] whitespace-pre-line text-body', isCard ? 'pr-1.5 pb-1 pl-[34px]' : 'pr-3 pb-2.5 pl-10')}>{answer.note}</p>}
                             {canWrite && !isLocked && (answer.noteOpen ? anchor === option.label : selected) && (
@@ -66,7 +71,7 @@ export function QuestionBody({ question, answer, who, error, onChange, recommend
                 })}
                 {canWrite && (!isLocked || answer.otherOpen) && (
                     <div className={cn('col-span-full rounded-control border', border(answer.otherOpen))}>
-                        <OptionRow label="Other" description={isLocked ? (answer.other ?? '') : ''} selected={answer.otherOpen} multiSelect={question.multiSelect} onClick={() => onChange(toggleOther(answer, question.multiSelect))} isLocked={isLocked} />
+                        <OptionRow label="Other" description={isLocked ? (answer.other ?? '') : ''} selected={answer.otherOpen} multiSelect={question.multiSelect} onClick={() => onChange(toggleOther(answer, question.multiSelect))} isCompact={isCompact} isLocked={isLocked} />
                     </div>
                 )}
                 {answer.otherOpen && !isLocked && (
@@ -111,7 +116,9 @@ function QuestionContext({ attachments }: { attachments: QuestionAttachmentData[
     );
 }
 
-function OptionRow({ label, description, selected, multiSelect, onClick, isCardHeader = false, isLocked = false, isNew = false, recommended }: { label: string; description: string; selected: boolean; multiSelect: boolean; onClick: () => void; isCardHeader?: boolean; isLocked?: boolean; isNew?: boolean; recommended?: { reason: string | null } }) {
+function OptionRow({ label, description, selected, multiSelect, onClick, isCardHeader = false, isCompact = false, isLocked = false, isNew = false, recommended }: { label: string; description: string; selected: boolean; multiSelect: boolean; onClick: () => void; isCardHeader?: boolean; isCompact?: boolean; isLocked?: boolean; isNew?: boolean; recommended?: { reason: string | null } }) {
+    const { name, isRecommended } = optionName(label);
+
     return (
         <button
             type="button"
@@ -123,6 +130,7 @@ function OptionRow({ label, description, selected, multiSelect, onClick, isCardH
                 'flex min-h-11 w-full items-start gap-3 rounded-control text-left',
                 !isLocked && 'cursor-pointer',
                 isCardHeader ? 'px-1.5 py-1' : 'px-3 py-2.5',
+                isCompact && 'lg:min-h-8 lg:py-1.5 short:lg:py-1',
             )}
         >
             <span
@@ -137,8 +145,8 @@ function OptionRow({ label, description, selected, multiSelect, onClick, isCardH
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold">
-                    {label}
-                    {recommended !== undefined && <span className="rounded-chip bg-ok-soft px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-ok">Recommended</span>}
+                    {name}
+                    {(recommended !== undefined || isRecommended) && <span className="rounded-chip bg-ok-soft px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-ok">Recommended</span>}
                     {isNew && <span className="rounded-chip bg-info-soft px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-info">New</span>}
                 </span>
                 {description !== '' && <span className="text-[12px] leading-snug whitespace-pre-line text-muted">{description}</span>}
