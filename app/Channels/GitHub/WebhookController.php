@@ -962,7 +962,7 @@ class WebhookController extends Controller
             $installationId = (int) config('yak.channels.github.installation_id');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository, (string) $request->input('check_suite.head_branch'), $commitSha)) {
+                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository, (string) $request->input('check_suite.head_branch'), $commitSha, $routed->row)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -1080,7 +1080,7 @@ class WebhookController extends Controller
      * re-run: it builds the branch's own files, so the caller updates the
      * branch first. The updated branch is current, so it gets the one re-run.
      */
-    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, Repository $repository, string $branch, string $commitSha): bool
+    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, Repository $repository, string $branch, string $commitSha, ?ThreadRepository $row = null): bool
     {
         $repoSlug = $repository->github_full_name;
 
@@ -1091,7 +1091,7 @@ class WebhookController extends Controller
                 && (int) $run['run_attempt'] === 1,
         );
 
-        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch)) {
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch, $row ?? $task)) {
             return false;
         }
 

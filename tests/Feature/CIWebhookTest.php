@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -386,6 +387,7 @@ function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $co
         "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRun('success')),
         "https://api.github.com/repos/{$repoSlug}/commits/*/check-runs*" => Http::response($checkRun('failure')),
         "https://api.github.com/repos/{$repoSlug}/compare/*" => Http::response(['behind_by' => $behindBy], $compareStatus),
+        "https://api.github.com/repos/{$repoSlug}/branches/main" => Http::response(['commit' => ['sha' => 'def456']]),
     ]);
 }
 
@@ -420,24 +422,57 @@ test('a failure still gets its re-run when the comparison with the default branc
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
-test('a failure on a stale thread repository branch is not re-run', function () {
+test('a stale branch keeps its re-run once the default branch head was synced', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
+    $task = setUpFailingGitHubActionsTask();
+    // confirmBranchHead() answers every branch of this repository with the same commit.
+    $task->update(['default_branch_synced_sha' => 'abc123']);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+});
+
+/**
+ * A sibling changes repo of a thread, on a branch behind its default branch.
+ */
+function staleThreadRepository(): ThreadRepository
+{
     setUpFailingGitHubActionsTask();
     Repository::factory()->create(['slug' => 'org/other-repo', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
     $row = ThreadRepository::factory()->changes()->withPullRequest(7)->create(['repo' => 'org/other-repo', 'branch' => 'yak/fix-flake']);
     YakTask::factory()->create(['thread_id' => $row->thread_id]);
     fakeFailureNextToDefaultBranch('org/other-repo', behindBy: 2);
 
+    return $row;
+}
+
+function postFailedThreadRepositoryCheckSuite(): TestResponse
+{
     $payload = [
         'action' => 'completed',
         'check_suite' => ['head_branch' => 'yak/fix-flake', 'conclusion' => 'failure', 'head_sha' => 'abc123', 'pull_requests' => [['number' => 7]]],
         'repository' => ['full_name' => 'org/other-repo'],
     ];
 
-    $this->postJson('/webhooks/ci/github', $payload, [
+    return test()->postJson('/webhooks/ci/github', $payload, [
         'X-Hub-Signature-256' => signGitHubPayload($payload, 'github-webhook-secret'),
         'X-GitHub-Event' => 'check_suite',
-    ])->assertOk()->assertWebhookJson(['dispatched' => true]);
+    ]);
+}
+
+test('a stale thread repository branch keeps its re-run once the default branch head was synced', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    $row = staleThreadRepository();
+    Cache::add("default-branch-sync:{$row->id}:def456", true);
+
+    postFailedThreadRepositoryCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+});
+
+test('a failure on a stale thread repository branch is not re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    staleThreadRepository();
+
+    postFailedThreadRepositoryCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
     Queue::assertPushed(SettleCiFailureJob::class);

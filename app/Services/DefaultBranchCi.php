@@ -95,9 +95,10 @@ class DefaultBranchCi
 
     /**
      * Whether the branch's failures most likely come from a stale base: it is behind a default branch that has
-     * checks and fails none of the checks failing on the branch. False when GitHub cannot say.
+     * checks and fails none of the checks failing on the branch. False once the holder of the branch has used up
+     * its one update for the default branch head, and when GitHub cannot say.
      */
-    public function isFailureFromStaleBase(Repository $repository, string $branch): bool
+    public function isFailureFromStaleBase(Repository $repository, string $branch, YakTask|ThreadRepository $holder): bool
     {
         try {
             $comparison = $this->compare($repository, $branch);
@@ -105,7 +106,8 @@ class DefaultBranchCi
             return $comparison['branchFailing'] !== []
                 && $comparison['defaultHasChecks']
                 && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
-                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0;
+                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0
+                && $this->isDefaultBranchHeadUnclaimed($repository, $holder);
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the branch failures come from a stale base', ['repository' => $repository->slug, 'branch' => $branch, 'error' => $e->getMessage()]);
 
@@ -229,7 +231,7 @@ class DefaultBranchCi
 
             $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $repository->default_branch);
 
-            if ($head === null || ! Cache::add("default-branch-sync:{$row->id}:{$head}", true, now()->addWeek())) {
+            if ($head === null || ! Cache::add($this->threadSyncKey($row, $head), true, now()->addWeek())) {
                 return null;
             }
 
@@ -300,6 +302,24 @@ class DefaultBranchCi
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    private function isDefaultBranchHeadUnclaimed(Repository $repository, YakTask|ThreadRepository $holder): bool
+    {
+        $head = $this->gitHub->getBranchHeadSha((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch);
+
+        if ($head === null) {
+            return false;
+        }
+
+        return $holder instanceof YakTask
+            ? $holder->default_branch_synced_sha !== $head
+            : ! Cache::has($this->threadSyncKey($holder, $head));
+    }
+
+    private function threadSyncKey(ThreadRepository $row, string $head): string
+    {
+        return "default-branch-sync:{$row->id}:{$head}";
     }
 
     /**
