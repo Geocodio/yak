@@ -8,12 +8,24 @@ export type AgentNode = { agent: AgentRowData; children: AgentNode[] };
 export type AgentListRow = { agent: AgentRowData; depth: number; parent: AgentRowData | null };
 
 /**
+ * Whether the page's row is newer than the feed's. Progress is not stored, so a feed that replays its history can still
+ * hold the row of the start event while the page was loaded with everything since.
+ */
+function isBehind(live: ThreadAgent, loaded: ThreadAgent): boolean {
+    return (
+        live.status === 'running' &&
+        live.startedAt === loaded.startedAt &&
+        (loaded.status !== 'running' || loaded.toolUses > live.toolUses || loaded.totalTokens > live.totalTokens || (live.lastTool === null && loaded.lastTool !== null))
+    );
+}
+
+/**
  * The rows the page was loaded with, with the live rows of the `agent.*` events laid over them. A live row carries no
  * messages, so the page's messages stay; an agent only the live feed knows follows the loaded ones.
  */
 export function mergeAgents(loaded: AgentRowData[], live: Record<string, ThreadAgent>): AgentRowData[] {
     const known = new Set(loaded.map((agent) => agent.id));
-    const merged = loaded.map((agent) => (live[agent.id] === undefined ? agent : { ...agent, ...live[agent.id], messages: agent.messages }));
+    const merged = loaded.map((agent) => (live[agent.id] === undefined || isBehind(live[agent.id], agent) ? agent : { ...agent, ...live[agent.id], messages: agent.messages }));
     const added = Object.values(live)
         .filter((agent) => !known.has(agent.id))
         .sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''))

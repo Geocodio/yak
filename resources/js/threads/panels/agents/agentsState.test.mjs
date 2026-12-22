@@ -42,6 +42,20 @@ test('live rows win over loaded rows but keep the loaded messages', () => {
     assert.deepEqual(merged[1].messages, []);
 });
 
+test('a replayed start event does not undo the progress or the end the page was loaded with', () => {
+    const startedAt = '2026-11-20T10:00:00Z';
+    const started = agent('a', { startedAt, toolUses: null, totalTokens: 0 });
+    const progressed = agent('a', { startedAt, toolUses: 5, totalTokens: 52300, lastTool: 'Edit', summary: 'Adding columns' });
+
+    assert.equal(mergeAgents([progressed], { a: started })[0].summary, 'Adding columns');
+    assert.equal(mergeAgents([agent('a', { startedAt, lastTool: 'Bash' })], { a: started })[0].lastTool, 'Bash');
+    assert.equal(mergeAgents([agent('a', { startedAt, status: 'completed' })], { a: started })[0].status, 'completed');
+    // Newer progress, a stop request and a second start of the same agent still win.
+    assert.equal(mergeAgents([progressed], { a: { ...progressed, toolUses: 6, summary: 'Testing' } })[0].summary, 'Testing');
+    assert.equal(mergeAgents([progressed], { a: { ...progressed, stopRequestedAt: startedAt } })[0].stopRequestedAt, startedAt);
+    assert.equal(mergeAgents([agent('a', { startedAt, status: 'completed' })], { a: agent('a', { startedAt: '2026-11-20T10:09:00Z' }) })[0].status, 'running');
+});
+
 test('durations and tokens read like the mockup', () => {
     assert.equal(formatAgentDuration(372000), '6m 12s');
     assert.equal(formatAgentDuration(62000), '1m 02s');
