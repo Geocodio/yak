@@ -97,6 +97,7 @@ final class AppEmbedRoutes
         'threads.pull-requests.fix',
         'threads.ci.rerun',
         'threads.ci.refresh',
+        'threads.usage-limit.check',
         'threads.plan.start',
         'threads.plan.parts.update',
         'threads.plan.parts.destroy',

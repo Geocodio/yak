@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\PollPullRequestReactionsJob;
 use App\Jobs\AnswerThreadWaitsJob;
+use App\Jobs\CheckUsageLimitJob;
 use App\Jobs\Deployments\BackfillOpenPrDeploymentsJob;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
@@ -34,6 +35,8 @@ Schedule::command('yak:cleanup')->hourly();
 Schedule::command('yak:video:prune')->daily();
 Schedule::command('yak:video:sweep-lost-renders')->everyTenMinutes()->withoutOverlapping(30);
 Schedule::command('yak:refresh-claude-models')->daily();
+// Claude can reset a limit before the time it reported.
+Schedule::call(fn () => CheckUsageLimitJob::dispatchForLimitedAccounts())->everyFifteenMinutes()->name('claude-accounts:check-usage-limits')->withoutOverlapping(10);
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
 Schedule::command('yak:rebuild-stale-templates')->everyFiveMinutes()->withoutOverlapping(30);

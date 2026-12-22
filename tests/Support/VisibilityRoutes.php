@@ -144,6 +144,7 @@ class VisibilityRoutes
         'threads.settings.reset' => ['POST', '/threads/{thread}/settings/reset'],
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
+        'threads.usage-limit.check' => ['POST', '/threads/{thread}/usage-limit/check'],
         'threads.cancel' => ['POST', '/threads/{thread}/cancel'],
         'threads.move' => ['POST', '/threads/{thread}/move', ['repo' => 'nope']],
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
