@@ -173,16 +173,39 @@ test('a text that another thread passes on, or an alert that Yak wrote down, dir
     'a message between threads' => ['stack', null],
     'a message that Claude sent' => ['agent', null],
     'an alert' => ['sentry', 'sentry'],
+    'the output of a check' => ['ci', 'thread'],
     'a failed check' => ['system', 'ci-failure'],
     'a flaky test' => ['system', 'flaky-test'],
     'a preview repair' => ['system', 'preview-repair'],
+]);
+
+test('a text that waits or arrives elsewhere in the family directs the work again', function (Closure $arrive) {
+    $first = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $firstTask = YakTask::factory()->create(['thread_id' => $first->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Success]);
+    $second = threadIn('acme/api', ['continued_from_thread_id' => $first->id]);
+    $thread = threadIn('acme/api', ['continued_from_thread_id' => $second->id]);
+    $this->travel(1)->minutes();
+    writeIn($thread, $this->jane);
+    expect(app(OutsideText::class)->directs($thread))->toBeFalse();
+
+    $arrive($this, $thread, $firstTask);
+
+    expect(app(OutsideText::class)->directs($thread))->toBeTrue();
+})->with([
+    'a run in a sub-thread' => [fn ($test, Thread $thread) => writeIn(Thread::factory()->child($thread)->create(['repo' => 'acme/api']), $test->jane, 'automation')],
+    'a message that waits on the first thread' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'stack', 'text' => 'A report'])],
+    'a check result that waits' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'ci', 'text' => 'The checks failed'])],
+    'an alert that tries again' => [function ($test, Thread $thread): void {
+        // Older than the message of the person, and not read by Claude yet.
+        YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'ci-failure', 'status' => TaskStatus::Retrying])->forceFill(['created_at' => now()->subHour()])->save();
+    }],
 ]);
 
 test('a note of Yak itself leaves the work with the person who took it up', function () {
     $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
     writeIn($thread, $this->jane);
-    writeIn($thread, null, 'ci', 'thread');
+    writeIn($thread, null, 'system', 'thread');
 
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
 });

@@ -23,6 +23,9 @@ class OutsideText
     /** Work that Yak starts by itself: no person asked, so there is nobody whose access could be too low. */
     public const array ALERT_SOURCES = ['sentry', 'flaky-test', 'ci-failure', 'preview-repair'];
 
+    /** The source of what Yak itself notes in a thread, which holds no text of anybody else. */
+    private const string OWN_NOTE = 'system';
+
     /** What a person did not write in the thread themselves, although it can carry their name. */
     private const array NOT_WRITTEN_HERE = [PendingSteeringMessage::AUTOMATION_SOURCE, PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE, ...PendingSteeringMessage::YAK_SOURCES];
 
@@ -46,28 +49,28 @@ class OutsideText
             return false;
         }
 
-        // Only a person who wrote here takes the work up, not one in another part of the family.
-        $here = array_values(array_filter([$thread->id, $thread->root_thread_id, $thread->continued_from_thread_id]));
-
-        if ($this->isTextWaiting($familyIds, $here)) {
+        if ($this->isTextWaiting($familyIds)) {
             return true;
         }
 
-        $messages = fn (): Builder => ThreadTurnMessage::query()
+        $messages = fn (array $threadIds): Builder => ThreadTurnMessage::query()
             ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
-            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $here));
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds));
 
-        // Whatever no person wrote here can carry the outside text on: a run, an alert, or a message between threads. Only
-        // Yak's own notes do not, unless they are the first text of an alert, which Yak writes as its own.
-        $newestOther = (int) $messages()
+        // Whatever no person wrote can carry the outside text on: a run, an alert, the output of a check, or a message
+        // between threads. Only Yak's own notes do not, unless they are the first text of an alert, which Yak writes as its own.
+        $newestOther = (int) $messages($familyIds)
             ->where(fn (Builder $other) => $other
                 ->where(fn (Builder $written) => $written
-                    ->where(fn (Builder $nobody) => $nobody->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
+                    ->where(fn (Builder $source) => $source->whereNull('source')->orWhere('source', '!=', self::OWN_NOTE))
                     ->where(fn (Builder $nobody) => $nobody->whereNull('author_user_id')->orWhereNull('source')->orWhereIn('source', self::NOT_WRITTEN_HERE)))
                 ->orWhere(fn (Builder $alert) => $alert->whereNull('author_user_id')->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('source', self::ALERT_SOURCES))))
             ->max('id');
 
-        return $messages()
+        // Only a person who wrote here takes the work up, not one in another part of the family.
+        $here = array_values(array_filter([$thread->id, $thread->root_thread_id, $thread->continued_from_thread_id]));
+
+        return $messages($here)
             ->whereNotNull('author_user_id')
             ->whereNotIn('source', self::NOT_WRITTEN_HERE)
             ->where('created_at', '>', $arrivedAt)
@@ -76,22 +79,20 @@ class OutsideText
     }
 
     /**
-     * Whether a text that no person wrote here has yet to reach Claude. It can wait in the queue while a person writes, and
-     * is read after them.
+     * Whether a text that no person wrote has yet to reach Claude. It can wait in the queue while a person writes, and is
+     * read after them.
      *
      * @param  list<int>  $familyIds
-     * @param  list<int>  $here
      */
-    private function isTextWaiting(array $familyIds, array $here): bool
+    private function isTextWaiting(array $familyIds): bool
     {
-        $tasksIn = fn (array $threadIds): Builder => YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threadIds);
+        $tasks = fn (): Builder => YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds);
 
         return PendingSteeringMessage::query()
-            ->where(fn (Builder $waiting) => $waiting
-                ->where(fn (Builder $run) => $run->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->whereIn('root_task_id', $tasksIn($familyIds)->select('id')))
-                ->orWhere(fn (Builder $relayed) => $relayed->whereIn('source', [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE])->whereIn('root_task_id', $tasksIn($here)->select('id'))))
+            ->whereIn('source', array_diff(self::NOT_WRITTEN_HERE, [self::OWN_NOTE]))
+            ->whereIn('root_task_id', $tasks()->select('id'))
             ->exists()
-            || $tasksIn($here)->whereIn('source', self::ALERT_SOURCES)->where('status', TaskStatus::Pending)->exists();
+            || $tasks()->whereIn('source', self::ALERT_SOURCES)->whereIn('status', [TaskStatus::Pending, TaskStatus::Retrying])->exists();
     }
 
     /**
