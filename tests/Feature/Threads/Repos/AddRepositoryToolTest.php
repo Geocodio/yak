@@ -185,9 +185,9 @@ it('returns the existing path for a duplicate without recloning', function () {
     expect(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty();
 });
 
-it('gives a context repository that Claude added the role changes when Claude asks for it', function () {
+it('gives a context repository that nobody chose as context the role changes when Claude asks for it', function (?string $addedBy) {
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
-    $row = ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs', 'added_by' => 'claude']);
+    $row = ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs', 'added_by' => $addedBy]);
 
     $result = app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'acme/docs', 'role' => 'changes']));
 
@@ -196,7 +196,7 @@ it('gives a context repository that Claude added the role changes when Claude as
         ->and($row->refresh()->role)->toBe(RepositoryRole::Changes)
         ->and($row->branch)->toBe('yak/thread-branch')
         ->and($this->thread->repositories()->count())->toBe(2);
-});
+})->with(['added by Claude' => ['claude'], 'from a teleport' => [null], 'from a research thread' => ['start']]);
 
 it('leaves a repository that a person chose as context alone', function (array $attributes) {
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
@@ -208,7 +208,7 @@ it('leaves a repository that a person chose as context alone', function (array $
         ->and($result->content)->toContain('A person chose acme/docs as context')
         ->and($row->refresh()->role)->toBe(RepositoryRole::Context);
 })->with([
-    'picked at the start' => [['added_by' => 'start']],
+    'picked at the start' => [['added_by' => 'start', 'is_context_by_person' => true]],
     'switched to context later' => [['added_by' => 'claude', 'is_context_by_person' => true]],
 ]);
 

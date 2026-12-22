@@ -54,8 +54,8 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::publicChanges($slug));
         }
 
-        if ($existing !== null && ($existing->added_by !== 'claude' || $existing->is_context_by_person)) {
-            return new AddRepositoryOutcome('invalid', message: "A person chose {$slug} as context in this thread, so only a person can change that. Ask them to give it the role changes in the Files panel; until then do not edit it.");
+        if ($existing?->is_context_by_person) {
+            return new AddRepositoryOutcome('invalid', message: "A person chose {$slug} as context in this thread, so it stays read only here. Ask them whether you may change it. If they agree, give its work to a sub-thread, which opens its own pull request.");
         }
 
         if ($existing?->setup_status === RepositorySetupStatus::Failed) {

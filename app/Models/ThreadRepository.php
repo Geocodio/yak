@@ -67,7 +67,7 @@ use Illuminate\Support\Str;
  * @property string|null $setup_output
  * @property string|null $add_reason
  * @property string|null $added_by `start`, `claude` or `teleport`
- * @property bool $is_context_by_person a person switched it to context in the thread
+ * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
  * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null}>|null $ci_checks
