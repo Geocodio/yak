@@ -88,6 +88,22 @@ test('shows an unreachable chip and callout, blocks the submit, and Remove it cl
     await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
 });
 
+test('removes an added repository from its chip and keeps the others', async ({ yak, page }) => {
+    allowAccessExcept(yak);
+    await yak.open(start);
+    await page.getByTestId('start-thread-description').fill('Move invoices to cursor pagination');
+    await addRepository(page, 'acme/docs');
+    await addRepository(page, 'acme/web');
+    await expect(page.getByTestId('repo-chip')).toHaveCount(3);
+
+    await page.getByRole('button', { name: 'Remove acme/docs' }).click();
+    await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+    await expect(page.getByTestId('expected-pr-count')).toContainText('2 pull requests expected');
+
+    await page.getByTestId('start-thread-submit').click();
+    expect((await yak.waitForSent('POST', '/threads')).body.repositories).toEqual([{ repo: 'acme/web', role: 'changes' }]);
+});
+
 test('starts a thread without a repository from the first choice of the picker', async ({ yak, page }) => {
     await yak.open(start);
     await page.getByTestId('start-thread-description').fill('Write a short report on last quarter');
