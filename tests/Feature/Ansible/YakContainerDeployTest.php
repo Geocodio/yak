@@ -175,7 +175,9 @@ it('starts the worker container before the web container, except when moving off
 it('lets the worker requeue orphans only after a transition or with no retiring worker', function () use ($workerTasks) {
     $env = $workerTasks()[0]['community.docker.docker_container']['env'];
 
-    expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0');
+    expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0')
+        // A second deploy of the same release leaves the running container as it is.
+        ->toContain("'YAK_REQUEUE_ORPHANS=false' not in (yak_current_worker_info.container.Config.Env");
 });
 
 it('sends live updates from the workers through nginx in the web container, where Reverb runs', function () use ($workerTasks) {
