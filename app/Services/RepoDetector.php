@@ -7,6 +7,7 @@ use App\DataTransferObjects\TaskDescription;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
+use App\Support\RepositoryMention;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
@@ -57,7 +58,7 @@ class RepoDetector
         }
 
         if ($explicitSlug !== null) {
-            $repo = $this->named($explicitSlug, $asker);
+            $repo = self::named($explicitSlug, $asker);
 
             if ($repo !== null) {
                 return RepoDetectionResult::resolved([$repo]);
@@ -68,7 +69,7 @@ class RepoDetector
             }
 
             // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else.
-            $options = $asker === null || str_contains($explicitSlug, '/') || ! self::canAskBack($description) ? [] : array_values(self::activeFor($asker)->get()->all());
+            $options = $asker === null || ! $description->opensWithRepository || str_contains($explicitSlug, '/') || ! self::canAskBack($description) ? [] : array_values(self::activeFor($asker)->get()->all());
 
             if ($options !== []) {
                 return RepoDetectionResult::needsClarification($options);
@@ -134,25 +135,31 @@ class RepoDetector
      */
     private function detectRepoFlag(string $text): ?string
     {
-        if (preg_match('/--repo=([\w\-\/]+)/i', $text, $matches)) {
+        if (preg_match('/--repo=(' . RepositoryMention::NAME . ')/i', $text, $matches)) {
             return $matches[1];
         }
 
         return null;
     }
 
-    /** The repository with this name in Yak, on GitHub, or in Yak before it was renamed. */
-    private function named(string $name, ?User $asker): ?Repository
+    /**
+     * The repository that the asker can open with this name in Yak, on GitHub, or in Yak before it was renamed. A name
+     * without its owner is enough when only one repository has it.
+     */
+    public static function named(string $name, ?User $asker): ?Repository
     {
         $lowered = mb_strtolower($name);
 
-        return self::activeFor($asker)
+        $exact = self::activeFor($asker)
             ->where(fn (Builder $match) => $match
                 ->whereRaw('lower(slug) = ?', [$lowered])
                 ->orWhereRaw('lower(github_full_name) = ?', [$lowered])
                 ->orWhereHas('slugAliases', fn (Builder $alias) => $alias->whereRaw('lower(slug) = ?', [$lowered])))
             ->orderByRaw('case when lower(slug) = ? then 0 else 1 end', [$lowered])
             ->first();
+        $sameName = $exact === null ? self::activeFor($asker)->get()->filter(fn (Repository $repository): bool => mb_strtolower(Str::afterLast($repository->slug, '/')) === $lowered) : collect();
+
+        return $exact ?? ($sameName->count() === 1 ? $sameName->first() : null);
     }
 
     /** Whether Yak can ask on this channel which repository was meant. */
@@ -163,12 +170,12 @@ class RepoDetector
 
     /**
      * Whether a name that Yak did not find was meant as a repository: `in short: ...` and `in app/Models: ...` read the
-     * same as a request. The `--repo=` flag and the `repo:` line of a Linear issue say so, and so does an owner that the
-     * asker knows from their repositories.
+     * same as a request. The `--repo=` flag and a `repo:` line of a Linear issue say so, and so does an owner that the asker
+     * knows from their repositories.
      */
     private function isCertainlyRepository(string $name, TaskDescription $description, User $asker): bool
     {
-        if ($description->repository === null || $description->channel === 'linear') {
+        if ($description->repository === null || ($description->channel === 'linear' && ($description->opensWithRepository || str_contains($name, '/')))) {
             return true;
         }
 

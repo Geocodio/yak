@@ -111,6 +111,31 @@ it('does not take a path before a colon for a repository', function () {
     expect(YakTask::sole()->repo)->toBe('acme/api');
 });
 
+it('does not ask because of a word before a colon in the middle of a sentence', function () {
+    sayToYakInSlack('the total is wrong in checkout: it shows 0', 'U_JANE');
+
+    expect(YakTask::sole())->repo->toBe('acme/api')->description->toBe('the total is wrong in checkout: it shows 0');
+});
+
+it('starts new work in a thread with open work only for another repository that the person can open', function (string $name, bool $isNew) {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/documentation']), RepositoryPermission::Write, $this->jane);
+    RepositorySlugAlias::query()->create(['repository_id' => Repository::query()->where('slug', 'acme/docs')->value('id'), 'slug' => 'acme/handbook']);
+    $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'acme/api', 'status' => TaskStatus::Running, 'slack_channel' => 'C_ACCESS', 'slack_thread_ts' => '1700000000.000100']);
+
+    sayToYakInSlack("in {$name}: also add a test", 'U_JANE', ['thread_ts' => '1700000000.000100', 'ts' => '1700000000.000200']);
+
+    expect(YakTask::query()->whereKeyNot($task->id)->pluck('repo')->all())->toBe($isNew ? ['acme/docs'] : [])
+        ->and(PendingSteeringMessage::where('root_task_id', $task->id)->count())->toBe($isNew ? 0 : 1);
+})->with([
+    'its name' => ['acme/docs', true],
+    'its name without the owner' => ['docs', true],
+    'its name on GitHub' => ['acme/documentation', true],
+    'its earlier name' => ['acme/handbook', true],
+    'the repository of the thread' => ['acme/api', false],
+    'a closed one' => ['acme/site', false],
+    'an unknown one' => ['acme/nothing', false],
+]);
+
 it('asks which repository is meant when it cannot find a name, closed or unknown', function (string $name) {
     Repository::factory()->create(['slug' => 'payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
 

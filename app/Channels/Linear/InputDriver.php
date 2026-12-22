@@ -7,6 +7,7 @@ use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
 use App\Models\Repository;
 use App\Services\TaskIntentClassification;
+use App\Support\RepositoryMention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -44,7 +45,7 @@ class InputDriver implements InputDriverContract
 
         $externalId = $identifier !== '' ? "LINEAR-{$identifier}" : $issueId;
         $mode = $this->detectMode($title, $issue, $issueId);
-        $repository = $this->namedRepository($description);
+        $repository = RepositoryMention::repoLine($description);
         $parsed = app(IssueImages::class)->extract($this->composeBody($title, $description, $promptContextXml));
 
         $payloadCreator = $session['creator']['name'] ?? null;
@@ -61,7 +62,8 @@ class InputDriver implements InputDriverContract
             body: $parsed['text'],
             channel: 'linear',
             externalId: $externalId,
-            repository: $repository,
+            repository: $repository?->name,
+            opensWithRepository: $repository?->isLeading === true,
             metadata: [
                 'mode' => $mode->value,
                 'title' => $title,
@@ -153,14 +155,9 @@ class InputDriver implements InputDriverContract
      */
     public function detectRepo(string $description): ?string
     {
-        $slug = $this->namedRepository($description);
+        $slug = RepositoryMention::repoLine($description)?->name;
 
         return $slug !== null && Repository::where('slug', $slug)->exists() ? $slug : null;
-    }
-
-    private function namedRepository(string $description): ?string
-    {
-        return preg_match('/\brepo:\s*([\w\-\/]+)/i', $description, $matches) === 1 ? $matches[1] : null;
     }
 
     /**

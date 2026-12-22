@@ -7,6 +7,7 @@ use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
 use App\Models\YakTask;
 use App\Services\TaskIntentClassification;
+use App\Support\RepositoryMention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -22,7 +23,7 @@ class InputDriver implements InputDriverContract
         $rawText = $event['text'] ?? '';
         $text = $this->stripMention($rawText);
 
-        $repository = $this->detectRepo($text);
+        $repository = RepositoryMention::inText($text);
         $mode = $this->detectMode($text);
         $description = $this->cleanDescription($text);
 
@@ -31,7 +32,8 @@ class InputDriver implements InputDriverContract
             body: $description,
             channel: 'slack',
             externalId: $this->generateExternalId(),
-            repository: $repository,
+            repository: $repository?->name,
+            opensWithRepository: $repository?->isLeading === true,
             metadata: [
                 'mode' => $mode->value,
                 'slack_channel' => $event['channel'] ?? '',
@@ -54,18 +56,6 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * Detect explicit repo from "in {repo}:" syntax.
-     */
-    private function detectRepo(string $text): ?string
-    {
-        if (preg_match('/\bin\s+([\w\-\/]+):/i', $text, $matches)) {
-            return $matches[1];
-        }
-
-        return null;
-    }
-
-    /**
      * Detect task mode. `research:` prefix wins; otherwise the LLM
      * classifier decides Fix vs Research.
      */
@@ -83,7 +73,7 @@ class InputDriver implements InputDriverContract
      */
     private function cleanDescription(string $text): string
     {
-        $text = (string) preg_replace('/\bin\s+[\w\-\/]+:\s*/i', '', $text);
+        $text = RepositoryMention::strip($text);
         $text = (string) preg_replace('/\bresearch:\s*/i', '', $text);
 
         return trim($text);

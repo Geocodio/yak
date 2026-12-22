@@ -622,7 +622,7 @@ class WebhookController extends Controller
      */
     private function startsNewRequest(array $work, TaskDescription $description): bool
     {
-        return OpenWork::namesOtherRepository($work['task'], $description->repository)
+        return OpenWork::namesOtherRepository($work['task'], $description->repository, $this->slackUser($description->metadata['slack_user_id'] ?? null))
             || ($work['kind'] === OpenWork::RESEARCH && ($description->metadata['mode'] ?? null) === TaskMode::Fix->value);
     }
 

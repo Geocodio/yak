@@ -327,6 +327,7 @@ class WebhookController extends Controller
             channel: 'email',
             externalId: $description->externalId,
             repository: $description->repository,
+            opensWithRepository: $description->opensWithRepository,
         ), $user);
 
         $refusal = RepositoryEntryReply::refusalFor($user, $detection);

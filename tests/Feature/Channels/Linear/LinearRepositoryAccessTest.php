@@ -66,6 +66,23 @@ it('says the same about a repository that Yak does not have, with and without an
     linearSaid("I cannot find {$name} among the repositories that you can open on GitHub.");
 })->with(['acme/nothing', 'nothing', 'payroll']);
 
+it('takes a link to GitHub and a name with a dot after repo:', function (string $repository, string $description) {
+    letOpen(Repository::factory()->create(['slug' => 'acme/geocod.io', 'github_full_name' => 'acme/geocod.io']), RepositoryPermission::Write, $this->jane);
+
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => $description]), $this->secret)->assertSuccessful();
+
+    expect(YakTask::sole()->repo)->toBe($repository);
+})->with([
+    ['acme/api', 'Repo: https://github.com/acme/api'],
+    ['acme/geocod.io', 'repo: acme/geocod.io'],
+]);
+
+it('does not refuse an issue because of the word repo in a sentence', function () {
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => 'Something broke in the repo: the login fails.']), $this->secret)->assertSuccessful();
+
+    expect(YakTask::sole()->repo)->toBe('acme/api');
+});
+
 it('waits for the answer to "which repo?" with no repository on the task', function () {
     letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']), RepositoryPermission::Read, $this->jane);
     postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => 'The login is broken.']), $this->secret)->assertSuccessful();

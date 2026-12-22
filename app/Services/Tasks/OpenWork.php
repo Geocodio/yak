@@ -4,12 +4,12 @@ namespace App\Services\Tasks;
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
-use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\RepoDetector;
 use App\Services\Threads\ThreadLiveQuestions;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Str;
 
 /**
  * Finds the work that a new message in a channel's conversation continues, such as a Slack thread or a GitHub issue. In
@@ -88,16 +88,13 @@ class OpenWork
 
     /**
      * Whether a message that names a repository leaves the work it would continue: another repository is a new request.
+     * "in short: ..." reads like a name, so only a repository that the writer can open counts. A closed one is treated like
+     * one that Yak does not have.
      */
-    public static function namesOtherRepository(YakTask $task, ?string $requested): bool
+    public static function namesOtherRepository(YakTask $task, ?string $requested, ?User $writer): bool
     {
-        if ($requested === null || $task->repo === 'unknown') {
-            return false;
-        }
+        $named = $requested === null || $task->repo === 'unknown' ? null : RepoDetector::named($requested, $writer);
 
-        // "in short: ..." reads like a repository name, so only a repository Yak knows counts.
-        return Repository::selectable()->where('is_active', true)->pluck('slug')->contains(
-            fn (string $slug): bool => $slug !== $task->repo && in_array(strtolower($requested), [strtolower($slug), strtolower(Str::afterLast($slug, '/'))], true),
-        );
+        return $named !== null && $named->slug !== $task->repo;
     }
 }
