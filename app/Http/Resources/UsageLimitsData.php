@@ -64,7 +64,7 @@ final class UsageLimitsData
 
         $samples = ClaudeAccountUsageSample::query()
             ->whereIn('claude_account_id', $accounts->modelKeys())
-            ->where('recorded_at', '>=', $now->subDays(ClaudeAccountUsageSample::RETENTION_DAYS))
+            ->where('recorded_at', '>=', $now->subDays(UsageHistory::HISTORY_DAYS + 7))
             ->orderBy('recorded_at')
             ->get()
             ->groupBy('claude_account_id');

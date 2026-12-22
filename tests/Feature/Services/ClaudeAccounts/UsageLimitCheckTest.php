@@ -75,6 +75,29 @@ it('checks on Fable when a blocked thread uses it', function () {
     Process::assertRan(fn ($process) => in_array('fable', $process->command, true));
 });
 
+it('checks on the model of a run that hit the limit without blocking a thread', function () {
+    $this->thread->forceFill(['blocked_reason' => null])->save();
+    $this->account->recordUsageLimit(null, 'fable');
+    $this->account->recordUsageLimit(null, 'opus');
+    claudeAnswers(['type' => 'result', 'is_error' => true, 'api_error_status' => 500]);
+
+    app(UsageLimitCheck::class)->isStillAtLimit($this->account);
+
+    Process::assertRan(fn ($process) => in_array('fable', $process->command, true));
+});
+
+it('never moves the reset later, so a Fable limit does not hold back other models', function () {
+    $this->account->forceFill(['usage_limit_resets_at' => now()->addHours(2)->startOfSecond()])->save();
+    $before = $this->account->refresh()->usage_limit_resets_at;
+    claudeAnswers(
+        ['type' => 'rate_limit_event', 'rate_limit_info' => ['status' => 'rejected', 'resetsAt' => now()->addDays(4)->getTimestamp()]],
+        ['type' => 'result', 'is_error' => true, 'api_error_status' => 429, 'api_error' => 'usage_limit_reached'],
+    );
+
+    expect(app(UsageLimitCheck::class)->isStillAtLimit($this->account))->toBeTrue()
+        ->and($this->account->refresh()->usage_limit_resets_at)->toEqual($before);
+});
+
 it('queues a check only for accounts that wait for a limit', function () {
     Queue::fake();
     ClaudeAccount::factory()->create();
