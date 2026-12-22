@@ -41,6 +41,7 @@ use Throwable;
  * @property CarbonImmutable|null $expires_at
  * @property CarbonImmutable|null $last_used_at
  * @property CarbonImmutable|null $usage_limit_resets_at
+ * @property string|null $usage_limit_model
  * @property float|null $usage_utilisation
  * @property string|null $fable_usage_scope
  * @property int|null $covered_by_account_id
@@ -209,9 +210,15 @@ class ClaudeAccount extends Model
 
     /**
      * Remembers when the limit resets. Without a believable time it keeps the one already known, else it takes the fallback.
+     *
+     * @param  ?string  $model  the model that hit the limit; Fable has a limit of its own, so it is kept until the limit clears
      */
-    public function recordUsageLimit(?CarbonImmutable $resetsAt): void
+    public function recordUsageLimit(?CarbonImmutable $resetsAt, ?string $model = null): void
     {
+        if ($model !== null && ! str_contains((string) $this->usage_limit_model, 'fable')) {
+            $this->usage_limit_model = $model;
+        }
+
         $latest = self::latestReset();
         $known = $this->usage_limit_resets_at;
         $reading = app(UsageReadings::class)->limitResetsAt($this);

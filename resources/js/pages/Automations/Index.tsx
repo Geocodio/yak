@@ -66,11 +66,13 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                 </p>
             )}
             {pending !== null && (
-                <div role="group" aria-label="Replace what you wrote?" className="row-enter mt-2.5 flex flex-wrap items-center gap-2 px-1 text-[13px] text-body" data-testid="automation-replace">
+                <div key={pending.key} role="group" aria-label="Replace what you wrote?" className="row-enter mt-2.5 flex flex-wrap items-center gap-2 px-1 text-[13px] text-body" data-testid="automation-replace">
                     <span>Replace what you wrote?</span>
                     <button type="button" className={OUTLINE_BUTTON} onClick={() => write(pending)} data-testid="automation-replace-yes">Replace</button>
+                    {/* The idea was picked below the box, so the focus also brings the question into view. */}
                     <button
                         type="button"
+                        autoFocus
                         className={OUTLINE_BUTTON}
                         onClick={() => {
                             setPending(null);
@@ -82,7 +84,6 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                     </button>
                 </div>
             )}
-            <Templates isCentered={isEmpty} onPick={pick} />
         </>
     );
 
@@ -111,6 +112,8 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                     ) : (
                         <div>{describe}</div>
                     )}
+
+                    <Templates onPick={pick} />
 
                     {rows.length > 0 && (
                         <section aria-labelledby="automations-heading" className="@container mt-8">

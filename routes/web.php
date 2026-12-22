@@ -136,6 +136,7 @@ use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadConnectionRequestController;
+use App\Http\Controllers\Threads\ThreadConnectionSwitchController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
 use App\Http\Controllers\Threads\ThreadDecisionController;
@@ -175,6 +176,7 @@ use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
+use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -482,6 +484,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
         Route::post('threads/{thread}/notes/{noteId}/restore', [ThreadNoteController::class, 'restore'])->whereNumber('noteId')->name('threads.notes.restore');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
+        Route::post('threads/{thread}/connections', [ThreadConnectionSwitchController::class, 'store'])->name('threads.connections.store');
+        Route::delete('threads/{thread}/connections', [ThreadConnectionSwitchController::class, 'destroy'])->name('threads.connections.destroy');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
             Route::post('threads/{thread}/connection-requests/{connectionRequest}', [ThreadConnectionRequestController::class, 'decide'])->name('threads.connection-requests.decide');
@@ -520,6 +524,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
+        Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');

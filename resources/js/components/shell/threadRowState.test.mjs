@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { familyState } from './threadRowState.ts';
+import { familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
 const children = (...states) => states.map((state) => ({ state }));
@@ -17,6 +17,23 @@ test('the main row says what its family does now', () => {
     assert.equal(sentence({ pullRequests: [pullRequest('merged'), pullRequest('merged')] }), 'All merged');
     assert.equal(sentence({ pullRequests: [pullRequest('merged'), pullRequest('closed')] }), 'Pull requests closed');
     assert.equal(sentence({ pullRequests: [pullRequest()] }), null);
+});
+
+test('a sub-thread whose checks passed does not read as checks that run while Yak works on its review', () => {
+    const fixing = { state: 'checks', stateText: 'Fixing review feedback' };
+    const reviewed = { state: 'checks', stateText: 'Yak reviewing' };
+    const checking = { state: 'checks', stateText: 'Checks are running' };
+
+    assert.equal(sentence({ children: [fixing, reviewed, { state: 'ready' }] }), 'Fixing feedback on 1 sub-thread');
+    assert.equal(sentence({ children: [reviewed, reviewed] }), 'Reviewing 2 sub-threads');
+    assert.equal(sentence({ children: [fixing, checking] }), 'Checks run on 1 sub-thread');
+});
+
+test('findings that Yak left open ask for a person, before the work of other sub-threads', () => {
+    const left = { state: 'waiting', stateText: 'Review findings open' };
+
+    assert.deepEqual(familyState({ status: 'stopped', children: [left, { state: 'working' }], pullRequests: [] }), { text: 'Findings open on 1 sub-thread', tone: 'accent' });
+    assert.equal(sentence({ status: 'running', children: [left, { state: 'working' }] }), '1 sub-thread working');
 });
 
 test('a failure comes before what is ready, and only a pull request whose checks passed is to review', () => {
@@ -41,4 +58,27 @@ test('a sub-thread that waits for a person to read its text is a brief or a mess
     assert.equal(sentence({ children: reviewing('brief', 'message') }), '2 texts to review');
     assert.equal(tone({ children: reviewing('brief') }), 'accent');
     assert.equal(sentence({ children: [{ state: 'waiting', reviewKind: null }] }), '1 sub-thread waiting');
+});
+
+test('the tooltip says more than the name of the state, or nothing', () => {
+    const row = { status: 'stopped', needsYouReason: null, needsYouLabel: null, stateLine: null, isFailed: false, isPausedForUpdate: false, children: [], pullRequests: [], viewerState: 'your_turn' };
+
+    assert.equal(stateDetail(row), null);
+    assert.equal(stateDetail({ ...row, viewerState: 'review_for_you', stateLine: 'Checks passed · your review' }), 'Checks passed · your review');
+    assert.equal(stateDetail({ ...row, viewerState: 'merged', stateLine: 'Merged' }), null);
+    assert.equal(stateDetail({ ...row, isFailed: true }), 'Failed');
+    assert.equal(stateDetail({ ...row, isFailed: true, viewerState: 'needs_you', stateLine: 'Failed' }), 'Failed');
+    // A teammate's thread waits on them, and still says that it failed.
+    assert.equal(stateDetail({ ...row, isFailed: true, viewerState: 'waiting_on_others', stateLine: 'Waiting on Priya Shah' }), 'Failed · Waiting on Priya Shah');
+    assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', isPausedForUpdate: true }), 'Paused for update');
+    assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', children: children('working') }), '1 sub-thread working');
+});
+
+test('the tooltip counts the sub-threads by state', () => {
+    assert.equal(subThreadSummary([]), null);
+    assert.equal(subThreadSummary(children('done', 'done')), '2 done');
+    assert.equal(subThreadSummary(children('done', 'working', 'done', undefined)), '4: 2 done, 1 working, 1 waiting');
+    assert.equal(subThreadSummary([{ state: 'checks', stateText: 'Fixing review feedback' }, { state: 'checks', stateText: 'Checks are running' }, { state: 'waiting', stateText: 'Review findings open' }, { state: 'checks', stateText: 'Yak reviewing' }]), '4: 1 fixing review feedback, 1 checks running, 1 findings open, 1 reviewing');
+    // Whom a sub-thread asks is not a state of its own.
+    assert.equal(subThreadSummary([{ state: 'waiting', stateText: 'Asks Jane' }, { state: 'waiting', stateText: 'Waits for a free place' }]), '2 waiting');
 });

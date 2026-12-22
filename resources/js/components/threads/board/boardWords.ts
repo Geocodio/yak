@@ -24,8 +24,9 @@ export function toneOf(state: BoardRowState): BoardTone {
     return TONES[state];
 }
 
-export function isLive(row: Pick<BoardRow, 'state'>): boolean {
-    return LIVE_STATES.includes(row.state);
+/** Whether the time of the row still runs. A row with findings left open waits for a person, but its own work has ended. */
+export function isLive(row: Pick<BoardRow, 'state' | 'stateText'>): boolean {
+    return LIVE_STATES.includes(row.state) && !hasFindingsOpen(row);
 }
 
 const plural = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
@@ -110,10 +111,32 @@ function workLine(row: BoardRow, isOpen: boolean): string {
 
 const asksYou = (row: Pick<BoardRow, 'stateText'>): boolean => row.stateText === 'Asks you';
 
+/** The checks passed, but Yak still works on the review. */
+const REVIEW_WORDS = ['Fixing review feedback', 'Yak reviewing'] as const;
+
+/** What Yak does on the review of a row whose checks passed; null for every other row, also one whose checks still run. */
+export function reviewWorkOf(row: { state?: BoardRowState; stateText?: string }): (typeof REVIEW_WORDS)[number] | null {
+    return row.state === 'checks' ? (REVIEW_WORDS.find((words) => words === row.stateText) ?? null) : null;
+}
+
+/** Yak stopped on the review of the row and left findings to a person; `SubThreadState::FINDINGS_OPEN` gives these words. */
+export function hasFindingsOpen(row: { state?: BoardRowState; stateText?: string }): boolean {
+    return row.state === 'waiting' && row.stateText === 'Review findings open';
+}
+
 /** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
 export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
     if (row.state === 'waiting' && row.stateText.startsWith('Asks ')) {
         return row.stateText;
+    }
+    if (hasFindingsOpen(row)) {
+        return 'Findings open';
+    }
+
+    const reviewWork = reviewWorkOf(row);
+
+    if (reviewWork !== null) {
+        return reviewWork;
     }
 
     const words: Record<BoardRowState, string> = {

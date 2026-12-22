@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 /**
  * A tool server that people in a thread may use. The OAuth client is encrypted and hidden. A removed one keeps its row,
@@ -55,6 +56,22 @@ class Connection extends Model
     public function hasRules(): bool
     {
         return $this->is_sensitive || $this->access !== ConnectionAccess::Everyone || $this->account_mode === ConnectionAccountMode::Personal || $this->allowed_tools !== null;
+    }
+
+    /**
+     * Whether a turn that no person asked for, such as a Sentry alert, can use it.
+     */
+    public function worksWithoutPerson(): bool
+    {
+        return $this->account_mode === ConnectionAccountMode::Shared && $this->access === ConnectionAccess::Everyone;
+    }
+
+    /**
+     * Whether it reads Sentry: by its address, or by its name for a Sentry on a host of its own.
+     */
+    public function isSentry(): bool
+    {
+        return Str::is(['*.sentry.dev', '*.sentry.io'], Str::lower((string) parse_url((string) $this->url, PHP_URL_HOST))) || Str::slug($this->name) === 'sentry';
     }
 
     /**

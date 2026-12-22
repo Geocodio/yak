@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
  * 5-hour windows inside them and a pace for the current week.
  *
  * @phpstan-type Meter array{percent: int, resetsAt: string, status: string, recordedAt: string, isReset: bool}
- * @phpstan-type Week array{startsAt: string, endsAt: string, peak: int, isCurrent: bool, limitReached: bool, waitMinutes: int}
+ * @phpstan-type Week array{startsAt: string, endsAt: string, used: int, isCurrent: bool, limitReached: bool, waitMinutes: int}
  * @phpstan-type FiveHourWindow array{startsAt: string, endsAt: string, lastReadAt: string, peak: int, limitReached: bool, waitMinutes: int, weeklyAfter: ?int}
  * @phpstan-type Pace array{runsOutAt: ?string, endPercent: ?int}
  */
@@ -26,6 +26,9 @@ class UsageHistory
     private const FIVE_HOUR_FALLBACK_DAYS = 7;
 
     private const SERIES_BUCKET_SECONDS = 3600;
+
+    /** Runs side by side report slightly different readings, so a smaller drop is not a reset. */
+    private const RESET_DROP = 0.02;
 
     /**
      * @param  Collection<int, ClaudeAccountUsageSample>  $samples  the account's samples, oldest first
@@ -67,7 +70,7 @@ class UsageHistory
                 'sevenDay' => $currentSevenDay,
                 'fable' => $this->meter($samples->last(fn (ClaudeAccountUsageSample $sample): bool => $sample->window === UsageWindow::Fable), $now),
             ],
-            'pace' => $currentSevenDay === null || $currentSevenDay['isReset'] ? null : $this->pace($currentSevenDay, $now),
+            'pace' => $currentSevenDay === null || $currentSevenDay['isReset'] ? null : $this->pace($currentSevenDay, $weeks === [] ? 0 : $weeks[array_key_last($weeks)]['used'], $now),
             'weeks' => $weeks,
             'windows' => $this->windows($fiveHour, $sevenDay, $now),
             'weeklySeries' => $this->series($sevenDay),
@@ -106,13 +109,13 @@ class UsageHistory
             ->take(-self::WEEKS)
             ->map(function (Collection $group, int $resetsAt) use ($now): array {
                 $endsAt = CarbonImmutable::createFromTimestampUTC($resetsAt);
-                $peak = $this->percent((float) $group->max('utilisation'));
-                $limit = $this->limit($group, $peak, $endsAt, $now);
+                $stretches = $this->stretches($group);
+                $limit = $this->limit($stretches, $endsAt, $now);
 
                 return [
                     'startsAt' => $endsAt->subDays(7)->toIso8601String(),
                     'endsAt' => $endsAt->toIso8601String(),
-                    'peak' => $peak,
+                    'used' => $this->percent($this->used($stretches)),
                     'isCurrent' => $endsAt->gt($now),
                     'limitReached' => $limit['reached'],
                     'waitMinutes' => $limit['waitMinutes'],
@@ -136,7 +139,7 @@ class UsageHistory
             ->map(function (Collection $group, int $resetsAt) use ($weekly, $now): array {
                 $endsAt = CarbonImmutable::createFromTimestampUTC($resetsAt);
                 $peak = $this->percent((float) $group->max('utilisation'));
-                $limit = $this->limit($group, $peak, $endsAt, $now);
+                $limit = $this->limit($this->stretches($group), $endsAt, $now);
                 $lastReadAt = $group->max('recorded_at');
                 $weeklyAfter = $weekly->last(fn (ClaudeAccountUsageSample $sample): bool => $sample->recorded_at->lte($lastReadAt));
 
@@ -154,19 +157,78 @@ class UsageHistory
     }
 
     /**
-     * Whether a window hit its limit and for how long work waited: from the
-     * first rejected reading to the reset, or to now while the window runs.
+     * Splits a window's readings wherever the use drops: Claude reset all or a part of the limit early.
      *
      * @param  Collection<int, ClaudeAccountUsageSample>  $group
+     * @return list<non-empty-list<ClaudeAccountUsageSample>>
+     */
+    private function stretches(Collection $group): array
+    {
+        $stretches = [];
+        $current = [];
+        $highest = 0.0;
+
+        foreach ($group as $sample) {
+            if ($current !== [] && $sample->utilisation < $highest - self::RESET_DROP) {
+                $stretches[] = $current;
+                $current = [];
+                $highest = 0.0;
+            }
+
+            $current[] = $sample;
+            $highest = max($highest, $sample->utilisation);
+        }
+
+        return $current === [] ? $stretches : [...$stretches, $current];
+    }
+
+    /**
+     * The sum of the increases, so an early reset hides no use. It passes 1.0 when more than one limit was used.
+     *
+     * @param  list<non-empty-list<ClaudeAccountUsageSample>>  $stretches
+     */
+    private function used(array $stretches): float
+    {
+        $used = 0.0;
+
+        foreach ($stretches as $index => $stretch) {
+            $used += $this->highest($stretch) - ($index === 0 ? 0.0 : $stretch[0]->utilisation);
+        }
+
+        return $used;
+    }
+
+    /**
+     * @param  non-empty-list<ClaudeAccountUsageSample>  $stretch
+     */
+    private function highest(array $stretch): float
+    {
+        return max(array_map(fn (ClaudeAccountUsageSample $sample): float => $sample->utilisation, $stretch));
+    }
+
+    /**
+     * Whether a window hit its limit and for how long work waited: from the first rejected reading of each stretch to
+     * the drop that ended it, to the reset, or to now while the window runs.
+     *
+     * @param  list<non-empty-list<ClaudeAccountUsageSample>>  $stretches
      * @return array{reached: bool, waitMinutes: int}
      */
-    private function limit(Collection $group, int $peak, CarbonImmutable $endsAt, CarbonImmutable $now): array
+    private function limit(array $stretches, CarbonImmutable $endsAt, CarbonImmutable $now): array
     {
-        $firstRejected = $group->first(fn (ClaudeAccountUsageSample $sample): bool => $sample->status === 'rejected');
-        $waitUntil = $endsAt->lt($now) ? $endsAt : $now;
-        $waitMinutes = $firstRejected === null ? 0 : max(0, (int) round($firstRejected->recorded_at->diffInMinutes($waitUntil, false)));
+        $isReached = false;
+        $waitMinutes = 0;
 
-        return ['reached' => $firstRejected !== null || $peak >= 100, 'waitMinutes' => $waitMinutes];
+        foreach ($stretches as $index => $stretch) {
+            $firstRejected = array_find($stretch, fn (ClaudeAccountUsageSample $sample): bool => $sample->status === 'rejected');
+            $isReached = $isReached || $firstRejected !== null || $this->percent($this->highest($stretch)) >= 100;
+
+            if ($firstRejected !== null) {
+                $waitUntil = isset($stretches[$index + 1]) ? $stretches[$index + 1][0]->recorded_at : $endsAt->min($now);
+                $waitMinutes += max(0, (int) round($firstRejected->recorded_at->diffInMinutes($waitUntil, false)));
+            }
+        }
+
+        return ['reached' => $isReached, 'waitMinutes' => $waitMinutes];
     }
 
     /**
@@ -187,28 +249,29 @@ class UsageHistory
     }
 
     /**
-     * A straight-line projection of the week's use: when it runs out, or where it ends.
+     * A straight-line projection from the week's use so far: when the limit runs out, or where it ends.
      *
      * @param  Meter  $weekly
+     * @param  int  $used  the percent used this week, also from before an early reset
      * @return ?Pace
      */
-    private function pace(array $weekly, CarbonImmutable $now): ?array
+    private function pace(array $weekly, int $used, CarbonImmutable $now): ?array
     {
         $endsAt = CarbonImmutable::parse($weekly['resetsAt']);
         $elapsedSeconds = $now->getTimestamp() - $endsAt->subDays(7)->getTimestamp();
         $weekSeconds = 7 * 86400;
 
-        if ($weekly['percent'] <= 0 || $elapsedSeconds < 3600 || $elapsedSeconds > $weekSeconds) {
+        if ($used <= 0 || $elapsedSeconds < 3600 || $elapsedSeconds > $weekSeconds) {
             return null;
         }
 
-        $projected = $weekly['percent'] / ($elapsedSeconds / $weekSeconds);
+        $projected = $weekly['percent'] + $used / $elapsedSeconds * ($weekSeconds - $elapsedSeconds);
 
         if ($projected < 100) {
             return ['runsOutAt' => null, 'endPercent' => (int) (round($projected / 5) * 5)];
         }
 
-        $secondsLeft = (100 - $weekly['percent']) / ($weekly['percent'] / $elapsedSeconds);
+        $secondsLeft = (100 - $weekly['percent']) / ($used / $elapsedSeconds);
         $runsOutAt = (int) (round(($now->getTimestamp() + $secondsLeft) / 600) * 600);
 
         return ['runsOutAt' => CarbonImmutable::createFromTimestampUTC($runsOutAt)->toIso8601String(), 'endPercent' => null];

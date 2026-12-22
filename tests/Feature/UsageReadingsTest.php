@@ -69,9 +69,9 @@ it('updates the row of the same 5-minute bucket and adds a row for the next one'
     expect(ClaudeAccountUsageSample::query()->count())->toBe(2);
 });
 
-it('prunes samples older than 42 days', function (): void {
-    ClaudeAccountUsageSample::factory()->for($this->account)->at(now()->subDays(43))->create();
-    $kept = ClaudeAccountUsageSample::factory()->for($this->account)->at(now()->subDays(41))->create();
+it('prunes samples older than a year', function (): void {
+    ClaudeAccountUsageSample::factory()->for($this->account)->at(now()->subDays(366))->create();
+    $kept = ClaudeAccountUsageSample::factory()->for($this->account)->at(now()->subDays(364))->create();
 
     (new ClaudeAccountUsageSample)->pruneAll();
 

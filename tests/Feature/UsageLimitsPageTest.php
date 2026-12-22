@@ -112,11 +112,11 @@ it('builds weeks, windows, limits and waiting time from the samples', function (
         ->assertInertia(fn (Assert $page) => $page
             ->where('accounts.0.hasFiveHour', true)
             ->has('accounts.0.weeks', 2)
-            ->where('accounts.0.weeks.0.peak', 100)
+            ->where('accounts.0.weeks.0.used', 100)
             ->where('accounts.0.weeks.0.limitReached', true)
             ->where('accounts.0.weeks.0.waitMinutes', 600)
             ->where('accounts.0.weeks.0.isCurrent', false)
-            ->where('accounts.0.weeks.1.peak', 74)
+            ->where('accounts.0.weeks.1.used', 74)
             ->where('accounts.0.weeks.1.isCurrent', true)
             ->where('accounts.0.weeks.1.limitReached', false)
             ->has('accounts.0.windows', 2)
@@ -129,6 +129,27 @@ it('builds weeks, windows, limits and waiting time from the samples', function (
             ->where('accounts.0.current.fiveHour.percent', 100)
             ->where('accounts.0.current.sevenDay.percent', 74)
             ->where('accounts.0.weeklySeries.0.percent', 90));
+});
+
+it('adds up the use around an early reset and stops the waiting time there', function (): void {
+    $account = ClaudeAccount::factory()->system()->create();
+    // 3.5 days into the week: 48% used, a partial reset to 18%, the limit, 2 hours of waiting, a full reset, then 10%.
+    $weekEnd = $this->now->addDays(3)->addHours(12);
+    usageSample($account, 'seven_day', 0.48, $this->now->subDays(2), $weekEnd);
+    usageSample($account, 'seven_day', 0.47, $this->now->subDays(2)->addMinutes(10), $weekEnd);
+    usageSample($account, 'seven_day', 0.18, $this->now->subDay(), $weekEnd);
+    usageSample($account, 'seven_day', 1.0, $this->now->subHours(6), $weekEnd, 'rejected');
+    usageSample($account, 'seven_day', 0.0, $this->now->subHours(4), $weekEnd);
+    usageSample($account, 'seven_day', 0.1, $this->now->subMinutes(10), $weekEnd);
+
+    $this->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('accounts.0.current.sevenDay.percent', 10)
+            ->where('accounts.0.weeks.0.used', 140)
+            ->where('accounts.0.weeks.0.limitReached', true)
+            ->where('accounts.0.weeks.0.waitMinutes', 120)
+            // 90% is left at 40% a day, so it runs out in 2.25 days.
+            ->where('accounts.0.pace.runsOutAt', $this->now->addDays(2)->addHours(6)->subMinutes(2)->toIso8601String()));
 });
 
 it('projects the week from its pace', function (): void {

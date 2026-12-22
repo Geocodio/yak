@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -85,4 +86,26 @@ it('lists no review comments when GitHub answers with an error', function () {
     ]);
 
     expect(app(AppService::class)->listReviewComments(1, 'acme/app', 7, 3))->toBe([]);
+});
+
+it('reads up to 100 workflow runs of the branch head', function () {
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/acme/app/actions/runs*' => fn (Request $request) => Http::response(['workflow_runs' => array_slice([
+            ...array_fill(0, 99, ['id' => 1, 'check_suite_id' => 71, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'success']),
+            ['id' => 2, 'check_suite_id' => 72, 'head_sha' => 'abc', 'status' => 'queued'],
+        ], 0, (int) $request['per_page'])]),
+    ]);
+
+    expect(app(AppService::class)->hasUnfinishedWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBeTrue();
+});
+
+it('reads what Yak needs of a workflow run', function () {
+    $run = ['id' => 11, 'check_suite_id' => 71, 'workflow_id' => 5, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'cancelled', 'run_started_at' => '2026-05-04T10:00:00Z'];
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/acme/app/actions/runs*' => Http::response(['workflow_runs' => [$run + ['name' => 'CI', 'created_at' => '2026-05-03T10:00:00Z']]]),
+    ]);
+
+    expect(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBe([$run]);
 });

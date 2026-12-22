@@ -20,6 +20,18 @@ class UsageLimitNotice
 
     public function __construct(private readonly AccountProblemPush $accountProblems, private readonly AccountNotifier $accountNotifier) {}
 
+    /**
+     * Ends the episode before its reset time, so the next limit of the account is told again.
+     */
+    public function forget(ClaudeAccount $account): void
+    {
+        Cache::forget("account-problem:{$account->id}:usage-limit");
+
+        foreach (['none', ...User::query()->pluck('id')] as $driverId) {
+            Cache::forget("account-problem:{$account->id}:usage-limit:{$driverId}");
+        }
+    }
+
     public function send(ClaudeAccount $account, ?CarbonImmutable $resetsAt, ?User $driver = null): void
     {
         // A weekly limit lasts for days, and it is one episode until it resets.
