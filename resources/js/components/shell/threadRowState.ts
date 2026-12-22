@@ -88,13 +88,15 @@ export function stateDetail(row: ThreadListRow): string | null {
 }
 
 /** "3: 1 working, 2 done", or "3 done" when all are the same, for the sub-threads of a main thread; null without any. */
-export function subThreadSummary(children: Pick<ThreadListRow, 'state'>[]): string | null {
+export function subThreadSummary(children: Pick<ThreadListRow, 'state' | 'stateText'>[]): string | null {
     if (children.length === 0) {
         return null;
     }
     const counts = new Map<string, number>();
-    for (const { state = 'waiting' } of children) {
-        const word = stateWord({ state, stateText: '' }).toLowerCase();
+    for (const { state = 'waiting', stateText = '' } of children) {
+        const row = { state, stateText };
+        // Only the review tells rows of one state apart; whom a row asks does not. "1 reviewing" needs no name.
+        const word = stateWord(reviewWorkOf(row) !== null || hasFindingsOpen(row) ? row : { state, stateText: '' }).replace('Yak ', '').toLowerCase();
         counts.set(word, (counts.get(word) ?? 0) + 1);
     }
 

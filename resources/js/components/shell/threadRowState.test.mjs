@@ -78,4 +78,7 @@ test('the tooltip counts the sub-threads by state', () => {
     assert.equal(subThreadSummary([]), null);
     assert.equal(subThreadSummary(children('done', 'done')), '2 done');
     assert.equal(subThreadSummary(children('done', 'working', 'done', undefined)), '4: 2 done, 1 working, 1 waiting');
+    assert.equal(subThreadSummary([{ state: 'checks', stateText: 'Fixing review feedback' }, { state: 'checks', stateText: 'Checks are running' }, { state: 'waiting', stateText: 'Review findings open' }, { state: 'checks', stateText: 'Yak reviewing' }]), '4: 1 fixing review feedback, 1 checks running, 1 findings open, 1 reviewing');
+    // Whom a sub-thread asks is not a state of its own.
+    assert.equal(subThreadSummary([{ state: 'waiting', stateText: 'Asks Jane' }, { state: 'waiting', stateText: 'Waits for a free place' }]), '2 waiting');
 });
