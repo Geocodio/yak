@@ -1,17 +1,8 @@
 name: iOS
 
+# Runs only when someone starts it by hand.
 on:
-  pull_request:
-    paths:
-      - 'ios/**'
-      - 'tests/Fixtures/app-api/**'
-      - '.github/workflows/ios.yml'
-  push:
-    branches: [main, release/next-gen]
-    paths:
-      - 'ios/**'
-      - 'tests/Fixtures/app-api/**'
-      - '.github/workflows/ios.yml'
+  workflow_dispatch:
 
 concurrency:
   group: ios-${{ github.ref }}

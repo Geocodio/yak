@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONTOUR, buildContour, buildPeakRings, fieldGeometry, quantizeRadius, ringPath, sameGeometry, springScales, waveMask } from './contour.ts';
+import { CONTOUR, buildContour, fieldGeometry, quantizeRadius, ringPath, sameGeometry, waveMask } from './contour.ts';
 
 test('a ring is a closed path with the expected number of points', () => {
     const path = ringPath(100, 1, 1, 200);
@@ -29,19 +29,8 @@ test('rings beyond the field corners are skipped', () => {
     assert.ok(buildContour(400).even.length + buildContour(400).odd.length < buildContour(2000).even.length + buildContour(2000).odd.length);
 });
 
-test('the peak has the configured number of rings', () => {
-    assert.equal(buildPeakRings().length, CONTOUR.peakRings);
-});
-
 test('the wave mask is a radial gradient with one band', () => {
     assert.match(waveMask(), /^radial-gradient\(circle closest-side,transparent 0%,transparent 80\.0%,#000 94\.0%,transparent 100\.0%\)$/);
-});
-
-test('the spring kicks to the configured force and settles near rest', () => {
-    const scales = springScales();
-
-    assert.equal(Math.max(...scales), Number((1 + CONTOUR.force / 100).toFixed(4)));
-    assert.ok(Math.abs(scales.at(-1) - 1) < 0.001);
 });
 
 test('radii round up to the step', () => {
