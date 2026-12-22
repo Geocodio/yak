@@ -9,7 +9,7 @@ use App\Services\Stacks\StackListing;
 use App\Services\Threads\ThreadTurns;
 
 /**
- * The Agents panel of a thread in one tree: Claude itself (the root), the agents and workflows it
+ * The Subagents panel of a thread in one tree: Claude itself (the root), the agents and workflows it
  * started inside this checkout, and the sub-threads (separate threads with their own branch). Agents
  * come flat with `parentTaskId` and `depth`; the page builds the nesting. The array shapes here are
  * the source of truth for `resources/js/types/thread-agents.ts`.
@@ -63,7 +63,7 @@ final class ThreadAgentsData
     public const int RUNNING_LIST_LIMIT = 20;
 
     /**
-     * The running agents in short, for the app: the count the Agents panel shows and the first few agents, oldest first.
+     * The running agents in short, for the app: the count the Subagents panel shows and the first few agents, oldest first.
      * `state` is `stopping` once a stop was asked for and the agent has not finished yet.
      *
      * @return RunningAgents
