@@ -5,6 +5,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -13,6 +14,7 @@ use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -31,7 +33,7 @@ function workflowRunsOnGitHub(array|Throwable $runs, string $head = 'bbb'): void
 {
     $gitHub = Mockery::mock(AppService::class);
     $call = $gitHub->shouldReceive('latestCommitWorkflowRunsForBranch')->with(Mockery::any(), 'acme/web', 'yak/report');
-    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', ...$run], $runs));
+    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'bbb', 'run_started_at' => now()->toIso8601String(), ...$run], $runs));
     $gitHub->shouldReceive('getFailedCheckRunOutput')->andReturn('ReportTest failed');
     $gitHub->shouldReceive('getBranchHeadSha')->andReturn($head);
     app()->instance(AppService::class, $gitHub);
@@ -93,6 +95,21 @@ it('answers for a commit whose result never came', function (array $runs, string
     'red' => [[['status' => 'completed', 'conclusion' => 'success'], ['status' => 'completed', 'conclusion' => 'failure']], 'failing'],
     'still running' => [[['status' => 'in_progress', 'conclusion' => null]], 'running'],
 ]);
+
+it('stops waiting for a workflow run that never finishes, counted from the start of the run', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(200)->minutes();
+    workflowRunsOnGitHub([['status' => 'waiting', 'conclusion' => null, 'run_started_at' => now()->subMinutes(20)->toIso8601String()]]);
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+
+    $this->travel(170)->minutes();
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh())->ci_status->toBeNull()->hasGreenChecks()->toBeFalse();
+});
 
 it('does not read an empty list of runs as passed when the branch head is not the pushed commit', function () {
     $this->row->recordPush($this->thread, 'bbb');
@@ -216,4 +233,33 @@ it('does not lose a commit that was pushed in the moment before Yak heard of the
 
     expect($this->row->refresh())->pull_request_number->toBeNull()->last_pushed_sha->toBe('bbb');
     Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+});
+
+it('knows the suite that just reported from the others in the list of GitHub', function () {
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => [['id' => 1, 'check_suite_id' => 71, 'head_sha' => 'bbb', 'status' => 'in_progress']]]),
+    ]);
+    $repository = Repository::query()->where('slug', 'acme/web')->firstOrFail();
+
+    expect(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 71))->toBe('passed')
+        ->and(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 72))->toBe('running');
+});
+
+it('gives up on a slow GitHub before the job that asks reaches its time limit', function () {
+    configureFakeGitHubApp();
+    $seconds = [];
+    Http::fake(function (Request $request, array $options) use (&$seconds) {
+        $seconds[] = $options['timeout'];
+
+        return str_contains($request->url(), 'access_tokens')
+            ? Http::response(['token' => 'ghs_fake', 'expires_at' => now()->addHour()->toIso8601String()])
+            : Http::response(str_contains($request->url(), '/branches/') ? ['commit' => ['sha' => 'bbb']] : ['workflow_runs' => []]);
+    });
+
+    app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71);
+
+    expect($seconds)->toHaveCount(3)
+        ->and(array_sum($seconds))->toBeLessThan((new ProcessWebhookJob(AppService::class, 'any'))->timeout);
 });

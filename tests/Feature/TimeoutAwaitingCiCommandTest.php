@@ -322,6 +322,32 @@ it('opens the pull request instead of failing when every run on the branch head 
     expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi);
 });
 
+it('opens the pull request when only a run that needs an approval is left', function () {
+    Queue::fake();
+    fakeWorkflowRuns([
+        ['id' => 2, 'head_sha' => 'new', 'status' => 'completed', 'conclusion' => 'success'],
+        ['id' => 3, 'head_sha' => 'new', 'status' => 'waiting', 'conclusion' => null],
+    ]);
+
+    $task = slowGitHubTask();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job) => $job->task->is($task) && $job->passed);
+});
+
+it('keeps waiting when the only run needs an approval', function () {
+    Queue::fake();
+    fakeWorkflowRuns([['id' => 3, 'head_sha' => 'new', 'status' => 'waiting', 'conclusion' => null]]);
+
+    $task = slowGitHubTask();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi);
+    Queue::assertNothingPushed();
+});
+
 it('still fails when one run on the branch head failed', function () {
     Queue::fake();
     fakeWorkflowRuns([

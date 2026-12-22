@@ -27,6 +27,9 @@ class AppService
         'low' => '1a9e8f',
     ];
 
+    /** The conclusions that stop nothing: GitHub lets a pull request with a skipped or neutral check merge. */
+    public const PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
+
     /**
      * What the agent's `gh` token may do: write issues and pull requests,
      * read the rest. Contents stay read, so the token cannot push or merge.
@@ -966,8 +969,11 @@ class AppService
      * exist has no runs. Throws when GitHub cannot be reached or refuses the
      * request, so the caller can tell "no runs" apart from "could not find out".
      *
-     * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user
-     * @return list<array{id: int, head_sha: string, status: ?string, conclusion: ?string}>
+     * A run in `waiting` needs a person to approve its environment, which may never happen. It is left out when the
+     * commit has other runs, so theirs is the answer; alone it stays, because then nothing else checked the commit.
+     *
+     * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user or run in a short job
+     * @return list<array{id: int, check_suite_id: int, workflow_id: int, head_sha: string, status: ?string, conclusion: ?string, run_started_at: ?string}>
      */
     public function latestCommitWorkflowRunsForBranch(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): array
     {
@@ -977,12 +983,13 @@ class AppService
             return [];
         }
 
-        /** @var array<int, array{id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
+        /** @var array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
         $runs = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
                 'head_sha' => $headSha,
-                'per_page' => 30,
+                // shortcut: one page of 100 runs, the most GitHub gives; read more pages when a commit starts more runs.
+                'per_page' => 100,
             ])
             ->throw()
             ->json('workflow_runs', []);
@@ -993,15 +1000,19 @@ class AppService
             return ($run['head_sha'] ?? '') === $headSha
                 && ($headRepository === null || strcasecmp($headRepository, $repoSlug) === 0);
         });
+        $runsWithoutApproval = array_filter($ownRuns, fn (array $run): bool => ($run['status'] ?? null) !== 'waiting');
 
         return array_values(array_map(
             fn (array $run): array => [
                 'id' => (int) ($run['id'] ?? 0),
+                'check_suite_id' => (int) ($run['check_suite_id'] ?? 0),
+                'workflow_id' => (int) ($run['workflow_id'] ?? 0),
                 'head_sha' => $headSha,
                 'status' => $run['status'] ?? null,
                 'conclusion' => $run['conclusion'] ?? null,
+                'run_started_at' => $run['run_started_at'] ?? null,
             ],
-            $ownRuns,
+            $runsWithoutApproval === [] ? $ownRuns : $runsWithoutApproval,
         ));
     }
 

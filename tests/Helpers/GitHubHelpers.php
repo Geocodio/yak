@@ -12,10 +12,13 @@ function linkGitHubPerson(int $githubId = TEST_GITHUB_PERSON_ID, string $login =
     return User::factory()->create(['name' => 'Test person', 'github_id' => $githubId, 'github_login' => $login]);
 }
 
-/** Makes GitHub report `$sha` as the head of the branch, so a check result for that commit counts. */
+/** Makes GitHub report `$sha` as the head of the branch, with no other workflow running, so a check result for that commit counts. */
 function confirmBranchHead(string $repository, string $branch, string $sha): void
 {
     config()->set('yak.channels.github.installation_id', 12345);
     GitHubInstallationToken::query()->firstOrCreate(['installation_id' => 12345], ['token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
-    Http::fake(["https://api.github.com/repos/{$repository}/branches/*" => Http::response(['commit' => ['sha' => $sha]])]);
+    Http::fake([
+        "https://api.github.com/repos/{$repository}/branches/*" => Http::response(['commit' => ['sha' => $sha]]),
+        "https://api.github.com/repos/{$repository}/actions/runs?branch=*" => Http::response(['workflow_runs' => []]),
+    ]);
 }
