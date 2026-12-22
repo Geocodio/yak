@@ -414,6 +414,17 @@ it('never continues a private thread the person cannot see', function () {
         ->and(YakTask::query()->latest('id')->firstOrFail()->thread_id)->not->toBe($task->thread_id);
 });
 
+it('never continues a private thread for somebody Yak does not know', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    $task->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    Cache::put('allowed-people:acme/web:5', true);
+
+    summonOnIssue('what is the state?', githubId: 5);
+
+    expect(PendingSteeringMessage::query()->count())->toBe(0)
+        ->and(YakTask::query()->latest('id')->firstOrFail()->thread_id)->not->toBe($task->thread_id);
+});
+
 it('continues no thread that also uses a repository which the person cannot open', function (bool $isKnown, bool $isOpen) {
     askGitHubWhoOpensRepositories();
     $other = Repository::factory()->create(['slug' => 'acme/payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
