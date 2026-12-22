@@ -82,6 +82,8 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
     const author: MessageAuthor = { name: agent.kind === 'workflow' ? 'Workflow' : 'Subagent', avatar: botAvatar };
     const task = useMemo(() => (agent.prompt ? written(`${TASK_KEY}-${agent.id}`, agent.prompt, agent.startedAt, { fold: 'conclusion' }) : null), [agent.id, agent.prompt, agent.startedAt]);
     const last = rows.at(-1);
+    /** The last row the agent itself wrote; a message of a person can come after it. */
+    const lastOwn = rows.filter((row) => row.type === 'event').at(-1);
     const hasLiveRow = rows.some((row) => row.type === 'event' && (row.item.isLive === true || (row === last && row.item.kind === 'agent')));
 
     return (
@@ -130,7 +132,7 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
                         <PendingStep since={last?.type === 'event' ? (last.item.at ?? null) : agent.startedAt} label="Thinking…" testId="agent-thinking" />
                     </div>
                 )}
-                {status === 'ready' && !isWorking && <Ending agent={agent} author={author} hasReport={last?.type === 'event' && last.item.kind === 'text'} hasSteps={rows.length > 0} />}
+                {status === 'ready' && !isWorking && <Ending agent={agent} author={author} hasReport={lastOwn?.item.kind === 'text'} hasSteps={lastOwn !== undefined} />}
             </div>
             {hasNew && (
                 <button type="button" onClick={jumpToNewest} className="sticky bottom-1 z-[2] mx-auto mt-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1.5 text-[12px] font-medium text-body shadow-card" data-testid="agent-jump-to-newest">

@@ -235,6 +235,18 @@ test.describe('the Subagents panel', () => {
         await expect(page.getByTestId('agent-conversation').locator('strong')).toHaveText('three');
     });
 
+    test('shows a report once, also when a message Yak never passed on comes after it', async ({ yak, page }) => {
+        await yak.open('thread/conversation/agents', (props) => {
+            Object.assign(props.agents.agents[0], { status: 'completed', finishedAt: '2026-03-02T09:30:30+00:00', summary: 'Company pages are done.' });
+            props.agents.agents[0].messages = [{ id: 3, text: 'Check the config', authorName: 'Jane Cooper', sentAt: '2026-03-02T09:30:00+00:00', forwardedAt: null }];
+        });
+        await openPanel(page);
+        await row(page, 'aone').click();
+
+        await expect(page.getByTestId('agent-message')).toContainText('The subagent ended before Yak passed it on');
+        await expect(page.getByTestId('agent-conversation').getByText('Company pages are done.')).toHaveCount(1);
+    });
+
     test('sends a message to an agent and says Claude has not passed it on yet', async ({ yak, page }) => {
         await yak.open('thread/conversation/agents');
         yak.answer('POST', '/threads/thread01/agents/aone/messages', { json: { id: 7, text: 'Use the compact table style', sentAt: '2026-03-02T09:31:00+00:00', forwardedAt: null } });
