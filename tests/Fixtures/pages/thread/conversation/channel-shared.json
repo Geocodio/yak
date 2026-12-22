@@ -212,6 +212,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "ownerName": "Sam Lee",
             "hasRepository": true
         },
         "canDrive": true,
@@ -393,11 +394,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [
             {
                 "key": "pushed",
@@ -535,6 +536,10 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -542,11 +547,7 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
     "version": "54ddffe2080a2296f9b338eae6150fe9",

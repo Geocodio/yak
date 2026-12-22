@@ -28,18 +28,22 @@ test.describe('a thread on a phone that folds', () => {
         expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     });
 
-    test('offers Share in the menu, where the header has no room for its button', async ({ yak, page }) => {
+    test('offers Claim and Share in the menu, where the header has no room for their buttons', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', (props) => {
             props.thread.canShare = true;
+            props.thread.canClaim = true;
         });
         await expect(page.getByTestId('share-button')).toHaveCount(0);
+        await expect(page.getByTestId('thread-claim')).toHaveCount(0);
         await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-claim')).toBeVisible();
         await page.getByTestId('thread-menu-share').click();
         await expect(page.getByRole('dialog')).toBeVisible();
 
         await page.keyboard.press('Escape');
         await page.setViewportSize({ width: 1024, height: 768 });
         await expect(page.getByTestId('share-button')).toBeVisible();
+        await expect(page.getByTestId('thread-claim')).toBeVisible();
     });
 
     test('keeps the typed text, and turns to tabs, when it is folded or held upright', async ({ yak, page }) => {

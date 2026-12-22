@@ -50,6 +50,10 @@ export type ThreadData = {
     pullRequestCount: number;
     isOwner: boolean;
     canShare: boolean;
+    /** Yak started the thread and nobody owns it yet; absent on any other thread. */
+    canClaim?: true;
+    /** Who took on a thread that Yak started; absent while nobody did, and on a thread that a person started. */
+    ownerName?: string;
     isStarred: boolean;
     sharedWithCount: number;
     startedOnDevice: boolean;

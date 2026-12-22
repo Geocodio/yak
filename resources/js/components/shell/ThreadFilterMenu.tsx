@@ -7,8 +7,11 @@ type Option = { key: string; label: string; count: number; isWorking?: boolean; 
 
 /** The readable part of a picked key that no row carries any more. */
 export function filterKeyLabel(key: string): string {
-    return key.startsWith('name:') ? key.slice(5) : key;
+    return key.startsWith('name:') ? key.slice(5) : key === NO_OWNER_KEY ? 'No owner' : key;
 }
+
+/** The key of "No owner", which the server lists with the starters. It narrows the list on its own, so it has its own group. */
+const NO_OWNER_KEY = 'no_owner';
 
 /** The label for a starter: "You" for the viewer, "Yak (no person)" for Yak, otherwise its name. */
 export function starterLabel(key: string, name: string, viewerStarterKey: string | null): string {
@@ -86,6 +89,7 @@ export function ThreadFilterMenu({
         (facets?.starters ?? []).map((starter) => ({ key: starter.key, label: starter.name, count: starter.count })),
         starters,
     ).map((option) => ({ ...option, label: starterLabel(option.key, option.label, viewerStarterKey) }));
+    const ownerOptions = starterOptions.filter((option) => option.key === NO_OWNER_KEY);
     const pickedCount = sources.length + starters.length + repos.length;
 
     return (
@@ -101,7 +105,8 @@ export function ThreadFilterMenu({
                     <Popover.Popup className="ui-floating max-h-[70vh] w-[260px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-card border border-hair bg-panel p-1 shadow-overlay outline-none" data-testid="thread-filter-menu">
                         {repoOptions.length > 0 ? <Group title="Repository" options={repoOptions} picked={repos} onChange={onReposChange} testIdPrefix="thread-filter-repo" /> : null}
                         <Group title="Source" options={sourceOptions} picked={sources} onChange={onSourcesChange} testIdPrefix="thread-filter-source" />
-                        <Group title="Started by" options={starterOptions} picked={starters} onChange={onStartersChange} testIdPrefix="thread-filter-starter" />
+                        <Group title="Started by" options={starterOptions.filter((option) => option.key !== NO_OWNER_KEY)} picked={starters} onChange={onStartersChange} testIdPrefix="thread-filter-starter" />
+                        {ownerOptions.length > 0 ? <Group title="Owner" options={ownerOptions} picked={starters} onChange={onStartersChange} testIdPrefix="thread-filter-owner" /> : null}
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

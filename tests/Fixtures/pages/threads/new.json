@@ -1118,6 +1118,12 @@
                         "name": "Sam Lee",
                         "avatarUrl": null,
                         "count": 1
+                    },
+                    {
+                        "key": "no_owner",
+                        "name": "No owner",
+                        "avatarUrl": null,
+                        "count": 1
                     }
                 ],
                 "repos": [
