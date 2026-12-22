@@ -46,7 +46,6 @@ final class AppEmbedRoutes
         'threads.runs.log',
         'threads.tasks.log',
         'threads.agents.log',
-        'threads.repositories.progress',
         'threads.co-owner.candidates',
         'threads.stack.show',
         'threads.reopen',

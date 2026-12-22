@@ -16,6 +16,7 @@ use App\Services\PullRequestTitle;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -28,7 +29,7 @@ use Illuminate\Support\Str;
  */
 class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
 {
-    use Queueable;
+    use Batchable, Queueable;
 
     /** Long enough for every attempt; a worker that dies leaves the lock behind. */
     public int $uniqueFor = 300;

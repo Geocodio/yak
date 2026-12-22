@@ -79,7 +79,7 @@ final class ThreadPageData
             $repositories[] = [
                 'repo' => $repository->repo,
                 'role' => $repository->role->value,
-                'setupStatus' => $repository->setup_status->value,
+                'setupStatus' => $repository->shownSetupStatus()->value,
             ];
         }
 

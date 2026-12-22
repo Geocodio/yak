@@ -48,7 +48,7 @@ final class ThreadEnvironmentData
                 'repo' => $repository->repo,
                 'role' => $repository->role->value,
                 'path' => $repository->sandbox_path,
-                'setupStatus' => $repository->setup_status->value,
+                'setupStatus' => $repository->shownSetupStatus()->value,
                 'setupError' => $repository->setup_error,
                 'setupOutput' => $repository->setup_output,
                 'addedBy' => $repository->added_by,

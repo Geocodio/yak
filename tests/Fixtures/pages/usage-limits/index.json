@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -2542,7 +2541,7 @@
             ],
             "byModel": [
                 {
-                    "name": "Opus 5.5",
+                    "name": "Opus 5.6",
                     "costUsd": 30.6
                 },
                 {
@@ -2554,70 +2553,70 @@
                 {
                     "title": "Pull request 12",
                     "detail": "acme/api #812",
-                    "url": "/pr-reviews/for/acme/api/812#run-v4ffs7hf",
+                    "url": "/pr-reviews/for/acme/api/812#run-5vjws387",
                     "costUsd": 7,
                     "lastAt": "2026-02-28T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 11",
                     "detail": "acme/api #811",
-                    "url": "/pr-reviews/for/acme/api/811#run-zp4vw9zs",
+                    "url": "/pr-reviews/for/acme/api/811#run-93kmnyjb",
                     "costUsd": 6.5,
                     "lastAt": "2026-03-01T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 10",
                     "detail": "acme/api #810",
-                    "url": "/pr-reviews/for/acme/api/810#run-gb1t1ch2",
+                    "url": "/pr-reviews/for/acme/api/810#run-62tv44k0",
                     "costUsd": 6,
                     "lastAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 9",
                     "detail": "acme/api #809",
-                    "url": "/pr-reviews/for/acme/api/809#run-yzmx7ray",
+                    "url": "/pr-reviews/for/acme/api/809#run-wazc9thv",
                     "costUsd": 5.5,
                     "lastAt": "2026-02-21T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 8",
                     "detail": "acme/api #808",
-                    "url": "/pr-reviews/for/acme/api/808#run-3f2gxxy0",
+                    "url": "/pr-reviews/for/acme/api/808#run-2dpv0xgz",
                     "costUsd": 5,
                     "lastAt": "2026-02-22T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 7",
                     "detail": "acme/api #807",
-                    "url": "/pr-reviews/for/acme/api/807#run-a6frkrtm",
+                    "url": "/pr-reviews/for/acme/api/807#run-dg82f733",
                     "costUsd": 4.5,
                     "lastAt": "2026-02-23T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 6",
                     "detail": "acme/api #806",
-                    "url": "/pr-reviews/for/acme/api/806#run-g7kgywkf",
+                    "url": "/pr-reviews/for/acme/api/806#run-5tfhydkn",
                     "costUsd": 4,
                     "lastAt": "2026-02-24T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 5",
                     "detail": "acme/api #805",
-                    "url": "/pr-reviews/for/acme/api/805#run-qefe45h4",
+                    "url": "/pr-reviews/for/acme/api/805#run-xz08g2z6",
                     "costUsd": 3.5,
                     "lastAt": "2026-02-25T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 4",
                     "detail": "acme/api #804",
-                    "url": "/pr-reviews/for/acme/api/804#run-46ddj7v4",
+                    "url": "/pr-reviews/for/acme/api/804#run-mqxd3t0w",
                     "costUsd": 3,
                     "lastAt": "2026-02-26T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 3",
                     "detail": "acme/api #803",
-                    "url": "/pr-reviews/for/acme/api/803#run-y7v2xqqc",
+                    "url": "/pr-reviews/for/acme/api/803#run-9nhtpqhv",
                     "costUsd": 2.5,
                     "lastAt": "2026-02-27T09:30:00+00:00"
                 }
