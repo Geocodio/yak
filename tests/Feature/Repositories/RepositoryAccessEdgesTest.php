@@ -111,6 +111,7 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
 
+    $this->travel(1)->minutes();
     writeIn($thread, $this->priya);
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
@@ -130,9 +131,17 @@ test('an automation that an outside text started leaves pushes to Yak until a wr
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue();
 
+    $this->travel(1)->minutes();
     writeIn($thread, $this->jane);
 
     expect(app(PushHold::class)->applies($thread))->toBeFalse()->and(app(OutsideText::class)->started($thread))->toBeTrue();
+
+    // The next outside text takes the direction back, and a thread that continues this one knows of it.
+    $this->travel(1)->minutes();
+    AutomationRun::factory()->create(['payload' => 'Another text', 'thread_id' => $thread->id]);
+    $next = threadIn('acme/api', ['continued_from_thread_id' => $thread->id]);
+
+    expect(app(PushHold::class)->applies($thread))->toBeTrue()->and(app(OutsideText::class)->started($next))->toBeTrue();
 })->with(['run of the thread', 'run that started it', 'earlier run']);
 
 test('config files are held when an outside text started the work, also for people who can write', function (string $source) {

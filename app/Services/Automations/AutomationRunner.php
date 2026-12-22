@@ -196,9 +196,15 @@ class AutomationRunner
         $turnsBefore = $continued === null ? 0 : (int) TaskRun::query()->where('thread_id', $continued->id)->max('id');
 
         try {
-            $thread = $continued !== null && $this->continueIn($continued, $creator, $run, $text, $sensitive)
-                ? $continued
-                : $this->startThread($automation, $creator, $run, $text, $sensitive, $repository);
+            // Known before the turn starts, which gets its GitHub tokens by what the run read.
+            $run->forceFill(['thread_id' => $continued?->id])->save();
+            $isContinued = $continued !== null && $this->continueIn($continued, $creator, $run, $text, $sensitive);
+
+            if (! $isContinued) {
+                $run->forceFill(['thread_id' => null])->save();
+            }
+
+            $thread = $continued !== null && $isContinued ? $continued : $this->startThread($automation, $creator, $run, $text, $sensitive, $repository);
         } catch (ThreadAccountUnavailable $exception) {
             return $this->outcomes->failed($run, $exception->getMessage());
         } catch (Throwable $exception) {

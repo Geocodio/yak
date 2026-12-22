@@ -20,6 +20,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
@@ -251,6 +252,10 @@ class AutomationHandOff
         $thread = $this->starter->start(
             $person, $repository, $kind === 'fix' ? TaskMode::Fix : TaskMode::Research, $what, $resolved->account?->id, $resolved->model,
             effort: $resolved->effort, source: ThreadSource::Automation, visibility: $isPrivate ? ThreadVisibility::Private : ThreadVisibility::Team,
+            // Known before the first turn starts, which gets its GitHub tokens by what set the thread off.
+            claim: function (YakTask $task) use ($run): void {
+                Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['started_by_run_id' => $run?->id]);
+            },
         );
         $thread->forceFill(['started_by_run_id' => $run?->id, 'automation_key' => $key, 'title' => $title, 'title_source' => ThreadTitleSource::Typed])->save();
 

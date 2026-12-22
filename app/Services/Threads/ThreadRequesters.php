@@ -69,7 +69,7 @@ class ThreadRequesters
     public function everyoneWhoAskedIn(Thread $thread, bool $countsAlerts = true): Collection
     {
         $family = $this->family($thread);
-        $threadIds = $family->pluck('id')->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->values()->all();
+        $threadIds = self::idsOf($family, $thread);
         $askedIds = $family->flatMap(fn (object $row): array => self::withPeople(json_decode($row->asked_by_user_ids ?? '[]', true), $row->brief_by_user_id) ?? [])->unique()->values();
 
         $messages = $this->messages($threadIds, null, isForGate: true)->get();
@@ -123,6 +123,25 @@ class ThreadRequesters
         $fromNotes = $this->noteAuthors($messages);
 
         return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue)->concat($fromNotes)->concat($fromAsked), fallsBackToSource: true);
+    }
+
+    /**
+     * The threads whose work shaped this one: its root and sub-threads, and those it continues from or that continue it.
+     *
+     * @return list<int>
+     */
+    public function familyIds(Thread $thread): array
+    {
+        return self::idsOf($this->family($thread), $thread);
+    }
+
+    /**
+     * @param  Collection<int, object{id: int|string, brief_by_user_id: int|null, asked_by_user_ids: string|null}>  $family
+     * @return list<int>
+     */
+    private static function idsOf(Collection $family, Thread $thread): array
+    {
+        return array_values($family->pluck('id')->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->all());
     }
 
     /**

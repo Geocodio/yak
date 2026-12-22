@@ -32,8 +32,7 @@ class PushHold
             return false;
         }
 
-        // Until a person of Yak writes in the thread, nobody but the outside text directs the work.
-        if ($this->outsideText->started($thread) && ! $this->outsideText->wasTakenUpByPerson($thread)) {
+        if ($this->outsideText->directs($thread)) {
             return true;
         }
 
