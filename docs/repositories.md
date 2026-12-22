@@ -166,7 +166,7 @@ Re-running setup builds a fresh environment and replaces the template.
 
 A task that arrives through a channel names no repository field, so Yak works one out. It stops at the first rule that matches. Only active repositories are considered.
 
-1. **Explicit mention**: `@yak in my-cli: ...`, `--repo=my-cli` or `repo: my-cli`.
+1. **Explicit mention**: `@yak in my-cli: ...`, `--repo=my-cli`, or `repo: my-cli` in a Linear issue. The name in Yak, the name on GitHub and an earlier name all work. When you cannot open the repository or Yak does not have it, Yak says that it cannot find it, or asks which repository you mean.
 2. **Several repositories named**: if the text names more than one active repository slug, Slack and email create one task per repository, and each task runs in its own thread.
 3. **Sentry project**: one of the linked Sentry projects of a repository matches the issue's project.
 4. **One active repository**: it is the answer.

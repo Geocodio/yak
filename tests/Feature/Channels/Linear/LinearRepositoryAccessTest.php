@@ -57,11 +57,24 @@ it('says that a repository cannot be found when the creator cannot open it', fun
     linearSaid('I cannot find acme/site among the repositories that you can open on GitHub.');
 });
 
-it('says the same about a repository that Yak does not have', function () {
-    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => 'repo: acme/nothing']), $this->secret)->assertSuccessful();
+it('says the same about a repository that Yak does not have, with and without an owner', function (string $name) {
+    Repository::factory()->create(['slug' => 'payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
+
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => "repo: {$name}"]), $this->secret)->assertSuccessful();
 
     expect(YakTask::count())->toBe(0);
-    linearSaid('I cannot find acme/nothing among the repositories that you can open on GitHub.');
+    linearSaid("I cannot find {$name} among the repositories that you can open on GitHub.");
+})->with(['acme/nothing', 'nothing', 'payroll']);
+
+it('waits for the answer to "which repo?" with no repository on the task', function () {
+    letOpen(Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']), RepositoryPermission::Read, $this->jane);
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => 'The login is broken.']), $this->secret)->assertSuccessful();
+
+    expect(YakTask::sole()->repo)->toBe('unknown');
+
+    postLinearWebhook(linearPromptFromJane('acme/docs'), $this->secret)->assertSuccessful();
+
+    expect(YakTask::sole()->repo)->toBe('acme/docs');
 });
 
 it('lists only the repositories that the creator can open in the question which repo', function () {

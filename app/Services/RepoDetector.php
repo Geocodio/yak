@@ -57,7 +57,7 @@ class RepoDetector
         }
 
         if ($explicitSlug !== null) {
-            $repo = self::activeFor($asker)->where('slug', $explicitSlug)->first();
+            $repo = $this->named($explicitSlug, $asker);
 
             if ($repo !== null) {
                 return RepoDetectionResult::resolved([$repo]);
@@ -65,6 +65,13 @@ class RepoDetector
 
             if ($asker !== null && $this->isCertainlyRepository($explicitSlug, $description, $asker)) {
                 return RepoDetectionResult::notFound($explicitSlug);
+            }
+
+            // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else.
+            $options = $asker === null || str_contains($explicitSlug, '/') || ! self::canAskBack($description) ? [] : array_values(self::activeFor($asker)->get()->all());
+
+            if ($options !== []) {
+                return RepoDetectionResult::needsClarification($options);
             }
         }
 
@@ -109,7 +116,7 @@ class RepoDetector
 
         // Slack, Linear, and email low-confidence: ask the user in the thread,
         // the session, or (for email) the Yak thread page.
-        if (in_array($description->channel, ['slack', 'linear', 'email'], true)) {
+        if (self::canAskBack($description)) {
             return RepoDetectionResult::needsClarification(array_values($activeRepos->all()));
         }
 
@@ -134,13 +141,34 @@ class RepoDetector
         return null;
     }
 
+    /** The repository with this name in Yak, on GitHub, or in Yak before it was renamed. */
+    private function named(string $name, ?User $asker): ?Repository
+    {
+        $lowered = mb_strtolower($name);
+
+        return self::activeFor($asker)
+            ->where(fn (Builder $match) => $match
+                ->whereRaw('lower(slug) = ?', [$lowered])
+                ->orWhereRaw('lower(github_full_name) = ?', [$lowered])
+                ->orWhereHas('slugAliases', fn (Builder $alias) => $alias->whereRaw('lower(slug) = ?', [$lowered])))
+            ->orderByRaw('case when lower(slug) = ? then 0 else 1 end', [$lowered])
+            ->first();
+    }
+
+    /** Whether Yak can ask on this channel which repository was meant. */
+    private static function canAskBack(TaskDescription $description): bool
+    {
+        return in_array($description->channel, ['slack', 'linear', 'email'], true);
+    }
+
     /**
      * Whether a name that Yak did not find was meant as a repository: `in short: ...` and `in app/Models: ...` read the
-     * same as a request. The `--repo=` flag says so, and so does an owner that the asker knows from their repositories.
+     * same as a request. The `--repo=` flag and the `repo:` line of a Linear issue say so, and so does an owner that the
+     * asker knows from their repositories.
      */
     private function isCertainlyRepository(string $name, TaskDescription $description, User $asker): bool
     {
-        if ($description->repository === null) {
+        if ($description->repository === null || $description->channel === 'linear') {
             return true;
         }
 

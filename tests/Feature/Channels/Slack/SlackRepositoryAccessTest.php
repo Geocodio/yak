@@ -8,6 +8,7 @@ use App\Jobs\SendNotificationJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\RepositorySlugAlias;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -104,11 +105,38 @@ it('works in the open repository when a request also mentions a closed one', fun
     expect(YakTask::sole()->repo)->toBe('acme/api');
 });
 
-it('does not take other words before a colon for a repository', function (string $text) {
-    sayToYakInSlack($text, 'U_JANE');
+it('does not take a path before a colon for a repository', function () {
+    sayToYakInSlack('in app/Models: fix the login bug', 'U_JANE');
 
     expect(YakTask::sole()->repo)->toBe('acme/api');
-})->with(['in short: fix the login bug', 'in app/Models: fix the login bug']);
+});
+
+it('asks which repository is meant when it cannot find a name, closed or unknown', function (string $name) {
+    Repository::factory()->create(['slug' => 'payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
+
+    sayToYakInSlack("in {$name}: fix the login bug", 'U_JANE');
+
+    expect(YakTask::sole())->status->toBe(TaskStatus::AwaitingClarification)->repo->toBe('unknown')->clarification_options->toBe(['acme/api']);
+    Queue::assertNotPushed(RunYakJob::class);
+})->with(['payroll', 'nothing']);
+
+it('finds a repository by its name on GitHub and by its earlier name', function (string $name) {
+    $this->api->update(['slug' => 'api', 'github_full_name' => 'acme/api-server']);
+    RepositorySlugAlias::query()->create(['repository_id' => $this->api->id, 'slug' => 'acme/api']);
+
+    sayToYakInSlack("in {$name}: fix the login bug", 'U_JANE');
+
+    expect(YakTask::sole()->repo)->toBe('api');
+})->with(['Acme/API-server', 'acme/api', 'api']);
+
+it('says the same about a closed and an unknown repository while GitHub is not read', function (string $name) {
+    Repository::query()->update(['people_read_at' => null]);
+
+    sayToYakInSlack("fix the login bug --repo={$name}", 'U_JANE');
+
+    expect(YakTask::count())->toBe(0);
+    assertSlackSaid('GitHub does not answer, so I cannot check your access. Send this again in a few minutes.');
+})->with(['acme/site', 'acme/nothing']);
 
 it('asks the person to try again when GitHub has not said who can open the repository', function () {
     $this->api->update(['people_read_at' => now()->subDays(2)]);

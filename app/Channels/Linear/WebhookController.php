@@ -261,9 +261,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'repository_refused']);
         }
 
-        $repoSlug = $detection->resolved
-            ? $detection->firstRepository()->slug
-            : ($description->repository ?? 'unknown');
+        $repoSlug = $detection->resolved ? $detection->firstRepository()->slug : Thread::UNKNOWN_REPOSITORY;
 
         /** @var list<string> $repoOptions */
         $repoOptions = $detection->needsClarification
