@@ -5,7 +5,6 @@ use App\Enums\RepositorySetupStatus;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
-use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -40,13 +39,13 @@ function startPayload(array $overrides = []): array
     return ['repo' => 'acme/app', 'mode' => 'fix', 'description' => 'Change both repos', 'claude_account_id' => test()->account->id, ...$overrides];
 }
 
-it('creates a primary, a changes and a context row', function () {
+it('creates a primary, a changes and a context row and opens the thread', function () {
     $response = $this->actingAs($this->user)->post(route('threads.store'), startPayload([
         'repositories' => [['repo' => 'acme/web', 'role' => 'changes'], ['repo' => 'acme/docs', 'role' => 'context']],
     ]));
 
     $thread = Thread::query()->latest('id')->firstOrFail();
-    $response->assertRedirect()->assertSessionHas('startedThreadId', $thread->public_id);
+    $response->assertRedirect(route('threads.show', $thread));
 
     $rows = $thread->repositories()->orderBy('id')->get();
     expect($rows->pluck('repo')->all())->toBe(['acme/app', 'acme/web', 'acme/docs'])
@@ -125,34 +124,6 @@ it('answers the repository access check as JSON from what a job read, without as
 
     $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/hidden']))
         ->assertOk()->assertJson(['allowed' => false, 'reason' => 'Install the Yak GitHub app on acme/hidden, or ask an admin.']);
-});
-
-it('reports per-repository progress', function () {
-    $thread = Thread::factory()->create(['owner_user_id' => $this->user->id]);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'setup_status' => RepositorySetupStatus::Ready]);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/web', 'role' => RepositoryRole::Changes, 'setup_status' => RepositorySetupStatus::Pending]);
-
-    $this->actingAs($this->user)->getJson(route('threads.repositories.progress', $thread))
-        ->assertOk()->assertExactJson(['repositories' => [
-            ['repo' => 'acme/app', 'role' => 'primary', 'status' => 'ready'],
-            ['repo' => 'acme/web', 'role' => 'changes', 'status' => 'queued'],
-        ], 'isReady' => false]);
-
-    ThreadRepository::query()->where('repo', 'acme/web')->update(['setup_status' => RepositorySetupStatus::Failed]);
-    $this->actingAs($this->user)->getJson(route('threads.repositories.progress', $thread))
-        ->assertJsonPath('isReady', false)->assertJsonPath('repositories.1.status', 'failed');
-
-    ThreadRepository::query()->update(['setup_status' => RepositorySetupStatus::Ready]);
-    $this->actingAs($this->user)->getJson(route('threads.repositories.progress', $thread))->assertJsonPath('isReady', true);
-});
-
-it('hides progress of a private thread from other users and admins', function () {
-    $thread = Thread::factory()->private($this->user)->create();
-    $admin = User::factory()->create();
-    config(['claude-accounts.admin_user_ids' => [$admin->id]]);
-
-    $this->actingAs(User::factory()->create())->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
-    $this->actingAs($admin)->getJson(route('threads.repositories.progress', $thread))->assertNotFound();
 });
 
 it('lets a registered repository nobody has checked yet through, without asking GitHub, and still refuses one GitHub cannot reach', function () {

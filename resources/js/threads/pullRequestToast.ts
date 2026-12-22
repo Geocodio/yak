@@ -18,14 +18,15 @@ export function pullRequestToast(was: OpeningState, now: OpeningState, pullReque
     if (was !== 'opening' || now === 'opening') {
         return null;
     }
+    // With several repositories one pull request can open while another fails, and the failure is what needs a person.
+    if (now === 'failed') {
+        return { kind: 'failed', reason: error };
+    }
     if (pullRequest !== null) {
         return { kind: 'open', number: pullRequest.number, url: pullRequest.url };
     }
     if (now === 'held') {
         return { kind: 'held' };
-    }
-    if (now === 'failed') {
-        return { kind: 'failed', reason: error };
     }
 
     return null;
