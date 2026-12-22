@@ -129,7 +129,7 @@ test('a person a private thread is not shared with cannot close or delete it', f
 test('deleting a thread removes it, its sub-threads and their rows, and leaves GitHub alone', function () {
     Http::fake();
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['branch' => 'yak/work']);
+    $thread = Thread::factory()->create(['branch' => 'yak/work', 'event_sequence' => 1]);
     $child = Thread::factory()->child($thread)->create(['branch' => 'yak/work-child']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
