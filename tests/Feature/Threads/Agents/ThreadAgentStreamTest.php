@@ -182,8 +182,8 @@ it('keeps the model summary of an agent from its progress lines', function () {
         ->and(ThreadAgent::query()->where('tool_uses', '>', 0)->exists())->toBeTrue();
 });
 
-it('starts a resumed agent without the summary and tool of its last run', function () {
-    $agent = ThreadAgent::factory()->finished()->create(['summary' => 'The import is safe.', 'last_tool' => 'Bash', 'last_tool_target' => 'npm test']);
+it('starts a resumed agent without the summary, tool and counts of its last run', function () {
+    $agent = ThreadAgent::factory()->finished()->create(['summary' => 'The import is safe.', 'last_tool' => 'Bash', 'last_tool_target' => 'npm test', 'total_tokens' => 38200, 'tool_uses' => 12, 'duration_ms' => 180_000]);
     $events = [];
 
     app(ThreadAgents::class)->apply($agent->thread, null, ['type' => 'system', 'subtype' => 'task_started', 'task_id' => $agent->task_id, 'task_type' => 'local_agent'], $events);
@@ -191,7 +191,8 @@ it('starts a resumed agent without the summary and tool of its last run', functi
     expect($agent->refresh()->status)->toBe(ThreadAgentStatus::Running)
         ->and($agent->summary)->toBeNull()
         ->and($agent->last_tool)->toBeNull()
-        ->and($agent->last_tool_target)->toBeNull();
+        ->and($agent->last_tool_target)->toBeNull()
+        ->and([$agent->total_tokens, $agent->tool_uses, $agent->duration_ms])->toBe([0, 0, 0]);
 });
 
 it('does not count an agent line as a step of the turn', function () {
