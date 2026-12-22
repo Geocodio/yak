@@ -332,6 +332,25 @@ test.describe('what Claude attaches to a question', () => {
         await expect.poll(excess).toBeLessThan(36);
     });
 
+    test('shows all of a shared page that draws its content late', async ({ yak, page }) => {
+        await openWithPage(yak, page, `<body style="margin:0"><div id="late"></div><script>
+            addEventListener('load', () => setTimeout(() => { late.innerHTML = '<div style="height:1100px">Flow</div><p id="end">End</p>'; }, 400));
+        </script>`);
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows all of a shared page whose own picture loads late', async ({ yak, page }) => {
+        yak.answer('GET', '/files/tall.svg', async () => {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+
+            return { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1100"><rect width="100" height="1100"/></svg>', contentType: 'image/svg+xml' };
+        });
+        await openWithPage(yak, page, '<body style="margin:0"><img src="/files/tall.svg" alt="" style="display:block"><p id="end">End</p>');
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
     test('goes through several pictures, and says when one is gone', async ({ yak, page }) => {
         await yak.open('thread/questions/attachments', (props) => {
             const context = props.question!.questions[0].context;

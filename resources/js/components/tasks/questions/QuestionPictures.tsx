@@ -90,7 +90,6 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [box, setBox] = useState<{ width: number; height: number } | null>(null);
     const [measure, setMeasure] = useState(UNMEASURED);
-    const [isLoaded, setIsLoaded] = useState(false);
     const src = `${attachment.rawUrl}?notes=1`;
     const { scroll } = useOutputFrame(frame, src);
 
@@ -113,8 +112,7 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
 
     const fit = box === null ? null : fitPage(box, measure.height);
     const layoutWidth = fit?.width;
-    // The extra pixel after the load is a resize, which makes the page report its height again, now with its own pictures in place.
-    const frameHeight = fit === null ? null : fit.height + (isLoaded ? 1 : 0);
+    const frameHeight = fit?.height;
 
     // Another width lays the page out again, with another height.
     useEffect(() => setMeasure(UNMEASURED), [layoutWidth]);
@@ -129,7 +127,7 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
 
     return (
         <div ref={measureBox} className="absolute inset-0 flex justify-center">
-            {fit !== null && frameHeight !== null && (
+            {fit !== null && (
                 <div style={{ width: fit.width * fit.scale }} className="shrink-0">
                     <iframe
                         ref={setFrame}
@@ -137,11 +135,8 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
                         sandbox="allow-scripts"
                         title={attachment.alt}
                         tabIndex={-1}
-                        onLoad={() => {
-                            setIsLoaded(true);
-                            onLoad();
-                        }}
-                        style={{ width: fit.width, height: frameHeight, transform: `scale(${fit.scale})` }}
+                        onLoad={onLoad}
+                        style={{ width: fit.width, height: fit.height, transform: `scale(${fit.scale})` }}
                         className="block origin-top-left border-0 bg-white"
                     />
                 </div>
