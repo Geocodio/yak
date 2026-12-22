@@ -76,6 +76,7 @@ use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
+use App\Http\Controllers\Repositories\RepositoryAccessCheckController;
 use App\Http\Controllers\Repositories\RepositoryActionController;
 use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
@@ -246,6 +247,7 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('usage/accounts/{account}/cover', [UsageCoverController::class, 'destroy'])->name('usage.cover.destroy');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
+    Route::post('repository-access/check', RepositoryAccessCheckController::class)->middleware('throttle:6,1')->name('repository-access.check');
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
     Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
     Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');

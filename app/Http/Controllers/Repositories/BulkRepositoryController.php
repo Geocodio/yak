@@ -100,8 +100,8 @@ class BulkRepositoryController extends Controller
 
         if (! $isOffered && ! isset($errors['selected_github_repo'])) {
             $errors['selected_github_repo'] = $user->isAdmin()
-                ? "Yak cannot see {$fullName} with your GitHub account."
-                : "Only somebody who administers {$fullName} on GitHub can add it.";
+                ? "Yak cannot see {$fullName} with your GitHub account. Reload the page to ask GitHub again."
+                : "Only somebody who administers {$fullName} on GitHub can add it. Reload the page to ask GitHub again.";
         }
 
         if (! $user->isAdmin() && ($item['sentry_projects'] ?? []) !== []) {

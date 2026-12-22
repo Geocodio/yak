@@ -5,6 +5,9 @@ namespace App\Services;
 use App\DataTransferObjects\RepoDetectionResult;
 use App\DataTransferObjects\TaskDescription;
 use App\Models\Repository;
+use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
+use Illuminate\Database\Eloquent\Builder;
 
 class RepoDetector
 {
@@ -15,7 +18,35 @@ class RepoDetector
         private readonly RepoRouter $router = new RepoRouter,
     ) {}
 
-    public function detect(TaskDescription $description): RepoDetectionResult
+    /**
+     * The active repositories that the asker can open. A request without a person, such as a Sentry alert, sees all.
+     *
+     * @return Builder<Repository>
+     */
+    public static function activeFor(?User $asker): Builder
+    {
+        $query = Repository::selectable()->where('is_active', true);
+
+        if ($asker !== null) {
+            app(RepositoryPeople::class)->scopeRepositories($query, $asker);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function activeSlugsFor(?User $asker): array
+    {
+        return array_values(array_map(strval(...), self::activeFor($asker)->orderBy('slug')->pluck('slug')->all()));
+    }
+
+    /**
+     * Names the person typed, or that a mapping gives, stay as they are for the caller to check against the asker. What
+     * Yak picks for them, through the default, the router and the list to choose from, holds only what the asker can open.
+     */
+    public function detect(TaskDescription $description, ?User $asker = null): RepoDetectionResult
     {
         // 1. Explicit mention: parsed by input driver or --repo= in body
         $explicitSlug = $description->repository ?? $this->detectRepoFlag($description->body);
@@ -53,7 +84,7 @@ class RepoDetector
         }
 
         // 3. Fallback logic
-        $activeRepos = Repository::selectable()->where('is_active', true)->get();
+        $activeRepos = self::activeFor($asker)->get();
 
         if ($activeRepos->count() === 0) {
             return RepoDetectionResult::unresolved();

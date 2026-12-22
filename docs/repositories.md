@@ -2,25 +2,51 @@
 
 A repository is a codebase Yak can work in. This page covers how to add one, what setup does, how an incoming task is routed to a repository, and what each section of a repository's settings does. Settings that can also live in the repository itself are in [Repository config](repo-config.md).
 
+## Who Can See A Repository
+
+Yak follows GitHub. You see a repository in Yak when you can open it on GitHub, and nobody gets an exception, Yak admins included. A repository that you cannot open is not in any list, search, picker or count, and a link to it answers "not found". The same goes for its threads, reviews, previews, runs and files, on the web, in the apps and over SSH.
+
+| Your access on GitHub | What you can do in Yak |
+|---|---|
+| None, or no connected GitHub account | Nothing. Yak does not say that the repository exists. |
+| Read | Start threads, ask questions and ask for changes. A risky change waits for a second person before its pull request opens. See [The co-owner gate](repo-config.md#the-co-owner-gate). |
+| Write | The same, and pull requests open without a second person. |
+| Admin | The same, and you change how Yak works with the repository. |
+
+- **Connect GitHub first.** Yak asks for it on your first visit. Until then you see no repositories, and you can only start threads without one.
+- **Public repositories** are open to everyone who connected a GitHub account.
+- **A thread with several repositories** shows only to people who can open all of them, its sub-threads included. Sharing a thread does not give access to its repositories.
+- **Changes on GitHub arrive within ten minutes.** Yak reads who can open each repository every ten minutes. **Check again** on the card that says you have no repositories asks at once.
+- **When GitHub does not answer**, the last answer stays valid for 24 hours, and the repository list says how old it is. After that Yak shows nothing until GitHub answers again.
+- **A repository that was removed from Yak** leaves its threads to their owners.
+- **Automations** work with the access of the person who made them. "All repositories" means every repository that person can open.
+- **Slack, Linear, email and pull request comments**: Yak checks the person who asks. Everyone in a Slack channel can read what Yak answers there, so ask about a private repository in a private channel or in Yak.
+
 ## Adding A Repository
 
+You can add a repository that you administer on GitHub. A Yak admin can add every repository that they can open there.
+
 1. Open **Repositories** and choose **Add repository** (`/repos/create`).
-2. The page lists every repository the GitHub App can see that is not on Yak yet. **Active** (the default) leaves out archived repositories and those not pushed to in a year; **All** shows everything; **Selected** shows your picks. Search matches the name and the description.
+2. The page lists your repositories that the GitHub App can reach and that are not on Yak yet. If one is missing, **Give the Yak app access to more** opens the App's settings on GitHub. **Active** (the default) leaves out archived repositories and those not pushed to in a year; **All** shows everything; **Selected** shows your picks. Search matches the name and the description.
 3. Tick the repositories to add. Each one gets a **Review PRs** switch (on by default). Open a row to change its display name, default branch, description, CI system and Sentry projects; Yak detects the CI system and guesses a Sentry project when you tick a row.
 4. In **For every repository you add**, choose whether Yak also reviews the pull requests that are open now, and who the responsible person is.
 5. Choose **Add N repositories**. Yak creates every valid one and shows a reason in the row of any it could not add; the others are not held back. A progress page then follows each setup (see [The Setup Task](#the-setup-task)). At most two setups run at once; the rest wait their turn.
 
 The repository must be reachable by the GitHub App installation. Yak clones over HTTPS with the App's token.
 
-At most one repository is the default. Marking a repository as default clears the flag on the others. The slug is generated from the repository name, is unique, and never changes, even if the repository is renamed on GitHub.
+At most one repository is the default, and a Yak admin picks it. Only a Yak admin links Sentry projects, because both reach past the one repository.
+
+The default starts work that names no repository, for people who can open it. Marking a repository as default clears the flag on the others. The slug is generated from the repository name, is unique, and never changes, even if the repository is renamed on GitHub.
 
 ## The Repository Page
 
-Open a repository from the **Repositories** list. The list shows each repository's slug, name, CI system, setup status, base version, active state, default flag, task counts (total and last 7 days), whether PR review is on and its approval level.
+Open a repository from the **Repositories** list. The list shows each repository's slug, name, your access on GitHub, CI system, setup status, base version, active state, default flag, task counts (total and last 7 days), whether PR review is on and its approval level.
 
 ![The repository settings page showing the General section](screenshot-repository-page.png)
 
 A repository's settings are split into sections: **General**, **PR review**, **Auto-approval**, **Previews**, **Sandbox**, **Accounts** and **Danger zone**. A list sits at the left of the page, and a menu replaces it on a phone. The header shows the slug, whether the repository is active, whether PR review and previews are on, the approval level, and **View on GitHub**.
+
+Administrators of the repository on GitHub change these settings, and so do Yak admins who can open it. Everyone else who can open the repository reads them.
 
 Under the header, a strip reports on `.yak/` config. A field that a `.yak/` file sets shows the file value read-only with a badge naming the file, and a **Propose a change** link where the file can be edited on GitHub. Saving never writes a locked field. See [Repository config](repo-config.md#where-config-comes-from).
 

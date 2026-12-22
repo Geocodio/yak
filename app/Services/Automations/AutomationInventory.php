@@ -119,7 +119,7 @@ class AutomationInventory
         }
 
         return [
-            'repositories' => Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->get()->map(fn (Repository $repository): array => [
+            'repositories' => Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->get()->filter(fn (Repository $repository): bool => $this->automationAccess->mayOpenRepository($person, $repository->slug))->map(fn (Repository $repository): array => [
                 'slug' => $repository->slug,
                 'default_branch' => $repository->default_branch,
                 'ci_system' => $repository->ci_system,
@@ -131,7 +131,7 @@ class AutomationInventory
                 'name' => $automation->name,
                 'trigger' => $automation->trigger->value,
                 'is_active' => $automation->is_active,
-                'repositories' => $automation->repositories ?: array_filter([$automation->repository]),
+                'repositories' => $this->automationAccess->openAmong(array_values(array_filter($automation->repositories ?: [$automation->repository], is_string(...))), $person),
             ])->all(),
             'people' => User::query()->orderBy('name')->pluck('name')->all(),
             'team' => ['defaults' => $this->guardrails->defaults(), 'ceilings' => $this->guardrails->ceilings()],

@@ -10,6 +10,7 @@ use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\RepoClarificationResolver;
+use App\Services\RepoDetector;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 
@@ -39,7 +40,7 @@ trait HandlesWrongRepository
         }
 
         /** @var list<string> $options */
-        $options = Repository::selectable()->where('is_active', true)
+        $options = RepoDetector::activeFor($this->task->startedBy)
             ->where('slug', '!=', $repository->slug)
             ->orderBy('slug')
             ->pluck('slug')

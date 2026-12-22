@@ -13,6 +13,7 @@ use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
 
@@ -47,13 +48,14 @@ final class BoardRunsData
      */
     public static function runs(Automation $automation, User $viewer): array
     {
-        $runs = $automation->runs()->with(['thread', 'version'])->latest('id')->limit(self::RUNS_SHOWN)->get();
+        $access = app(AutomationAccess::class);
+        $runs = $access->openRuns($automation, $viewer)->with(['thread', 'version'])->latest('id')->limit(self::RUNS_SHOWN)->get();
         $ids = $runs->pluck('id')->all();
         $threads = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $ids)->with('repositories')->orderBy('id')->get()->groupBy('started_by_run_id');
         $drafts = AutomationDraft::query()->whereIn('automation_run_id', $ids)->orderBy('id')->get()->groupBy('automation_run_id');
         $changed = $runs->filter(fn (AutomationRun $run): bool => $run->memory_version_saved_id !== null && $run->memory_version_saved_id !== $run->memory_version_seen_id)->take(self::MEMORY_DIFFS);
         $versions = AutomationMemoryVersion::query()->whereIn('id', $changed->flatMap(fn (AutomationRun $run): array => array_filter([$run->memory_version_seen_id, $run->memory_version_saved_id]))->all())->get()->keyBy('id');
-        $access = app(ThreadAccess::class);
+        $threadAccess = app(ThreadAccess::class);
         $withOutput = $runs->whereNotNull('script_exit_code')->take(self::SCRIPT_OUTPUTS)->pluck('id')->all();
 
         return array_values($runs->map(fn (AutomationRun $run): array => [
@@ -62,10 +64,10 @@ final class BoardRunsData
             'isAsking' => $run->asked_at !== null && in_array($run->state, [AutomationRunState::Running, AutomationRunState::Waiting], true),
             'at' => ($run->started_at ?? $run->created_at)?->toIso8601String() ?? '',
             'repository' => $run->repository,
-            'headline' => self::headline($run, $viewer, $access),
+            'headline' => self::headline($run, $viewer, $threadAccess),
             'versionNumber' => $run->version?->number,
-            'threadId' => $run->thread !== null && $access->canSee($viewer, $run->thread) ? $run->thread->public_id : null,
-            'threads' => self::started($threads->get($run->id, collect()), $viewer, $access),
+            'threadId' => $run->thread !== null && $threadAccess->canSee($viewer, $run->thread) ? $run->thread->public_id : null,
+            'threads' => self::started($threads->get($run->id, collect()), $viewer, $threadAccess),
             'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => self::mayRead($run, $viewer) ? $draft->skip_reason : null])->all()),
             'memory' => $changed->contains('id', $run->id) ? [
                 'seenId' => $run->memory_version_seen_id,
@@ -89,7 +91,9 @@ final class BoardRunsData
      */
     public static function waitingDrafts(Automation $automation, User $viewer): array
     {
-        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationDraft $draft): array => [
+        $openRuns = app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id');
+
+        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $openRuns))->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationDraft $draft): array => [
             'id' => $draft->public_id,
             'kind' => $draft->kind,
             'title' => self::mayRead($draft->run, $viewer) ? $draft->title : self::HIDDEN_DRAFT,
@@ -105,9 +109,9 @@ final class BoardRunsData
      *
      * @return list<MemoryEdit>
      */
-    public static function memoryEdits(Automation $automation): array
+    public static function memoryEdits(Automation $automation, User $viewer): array
     {
-        $edits = $automation->memoryVersions()->whereNull('automation_run_id')->whereNotNull('created_by_user_id')->with('createdBy')->latest('id')->limit(self::MEMORY_DIFFS)->get();
+        $edits = app(AutomationAccess::class)->onlyOpen($automation->memoryVersions()->getQuery(), 'repository', $viewer)->whereNull('automation_run_id')->whereNotNull('created_by_user_id')->with('createdBy')->latest('id')->limit(self::MEMORY_DIFFS)->get();
 
         return array_values($edits->map(function (AutomationMemoryVersion $edit) use ($automation): array {
             $before = $automation->memoryVersions()->where('repository', $edit->repository)->where('number', $edit->number - 1)->first();

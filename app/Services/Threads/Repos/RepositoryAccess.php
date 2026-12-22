@@ -4,9 +4,15 @@ namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\Enums\RepositoryEntry;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\ThreadRequesters;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -20,10 +26,45 @@ class RepositoryAccess
 
     public function __construct(private AppService $github) {}
 
+    /**
+     * Why Yak may not bring the repository into the thread, as the agent reads it, or null when everyone who asked there can
+     * open it on GitHub. Work that nobody asked for is Yak's own and is allowed. A repository that is not on Yak has
+     * nobody to check: {@see check()} then offers the card that connects it, which gives nothing private away.
+     */
+    public function refusalForThread(Thread $thread, string $slug): ?string
+    {
+        $known = $this->known($slug)?->slug;
+
+        if ($known === null) {
+            return null;
+        }
+
+        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('user')->all();
+
+        return match (app(RepositoryPeople::class)->entryForAll($people, $known)) {
+            RepositoryEntry::Open => null,
+            RepositoryEntry::GitHubNotConnected, RepositoryEntry::NoAccount => 'A person in this thread has not connected GitHub, so Yak does not know which repositories they can open. They must connect GitHub first. Say so to the person and do not try another way.',
+            RepositoryEntry::NotReadYet => "Yak could not check yet who can open {$slug} on GitHub. Say so to the person, and try again in a few minutes. Do not try another way.",
+            RepositoryEntry::Closed => "Not everyone who asked in this thread can open {$slug} on GitHub, so Yak cannot bring it in. Say so to the person and do not try another way.",
+        };
+    }
+
+    /**
+     * The repositories that everyone who asked in the thread can open, for a list that Yak offers the agent to pick from.
+     *
+     * @param  Collection<int, Repository>  $repositories
+     * @return Collection<int, Repository>
+     */
+    public function openToEveryoneIn(Thread $thread, Collection $repositories): Collection
+    {
+        $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($thread)->pluck('user')->all();
+
+        return $repositories->filter(fn (Repository $repository): bool => app(RepositoryPeople::class)->entryForAll($people, $repository->slug) === RepositoryEntry::Open)->values();
+    }
+
     public function check(string $slug): RepositoryAccessResult
     {
-        $lowered = mb_strtolower($slug);
-        $known = Repository::selectable()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'is_active']);
+        $known = $this->known($slug);
         $isInYak = (bool) $known?->is_active;
 
         try {
@@ -67,7 +108,10 @@ class RepositoryAccess
     {
         $denied = new RepositoryAccessResult(false, "Install the Yak GitHub app on {$slug}, or ask an admin.");
 
-        if (! Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists()) {
+        $person = $audience->kind === 'user' ? User::query()->find($audience->id) : null;
+
+        // A repository that the person cannot open on GitHub answers like one that Yak does not know.
+        if (! Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists() || ($person !== null && ! app(RepositoryPeople::class)->canSeeSlug($person, $slug))) {
             return ['result' => $denied, 'state' => 'ready'];
         }
 
@@ -84,5 +128,13 @@ class RepositoryAccess
             $fetched['state'] === 'loading' => ['result' => new RepositoryAccessResult(false, "Yak is still checking whether it can reach {$slug}. Try again in a moment."), 'state' => 'loading'],
             default => ['result' => $denied, 'state' => $fetched['state']],
         };
+    }
+
+    /** The repository of this slug or GitHub name, whatever its case; an active one first. */
+    private function known(string $slug): ?Repository
+    {
+        $lowered = mb_strtolower(trim($slug));
+
+        return Repository::selectable()->withoutVisibilityScope()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'is_active']);
     }
 }

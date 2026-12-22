@@ -2,6 +2,7 @@
 
 namespace App\Channels\Email;
 
+use App\Channels\RepositoryEntryReply;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
 use App\Http\Concerns\RecordsWebhookTelemetry;
@@ -200,7 +201,11 @@ class WebhookController extends Controller
             return $this->dropped('rate_limited', $email, "{$describe} went over the limit of " . self::TASKS_PER_USER_PER_HOUR . ' email tasks per hour');
         }
 
-        $tasks = $this->createTasks($email, $user, $fingerprint);
+        $tasks = $this->createTasks($email, $user, $fingerprint, $inboundAddress);
+
+        if ($tasks === []) {
+            return $this->dropped('repository_refused', $email, "{$describe} asked for a repository that the sender cannot open on GitHub");
+        }
 
         // One slot per task, so a note naming several repositories counts
         // as several tasks. The forward that crosses the limit still
@@ -302,9 +307,9 @@ class WebhookController extends Controller
     }
 
     /**
-     * @return list<YakTask>
+     * @return list<YakTask> empty when the sender may not use the repository, who gets an email that says why
      */
-    private function createTasks(InboundEmail $email, User $user, ?string $fingerprint): array
+    private function createTasks(InboundEmail $email, User $user, ?string $fingerprint, string $inboundAddress): array
     {
         $description = $this->inputDriver->describe($email);
 
@@ -322,7 +327,15 @@ class WebhookController extends Controller
             channel: 'email',
             externalId: $description->externalId,
             repository: $description->repository,
-        ));
+        ), $user);
+
+        $refusal = RepositoryEntryReply::refusalFor($user, $detection);
+
+        if ($refusal !== null) {
+            app(DroppedEmailNotifier::class)->repositoryRefused($email, $refusal, $inboundAddress);
+
+            return [];
+        }
 
         $context = json_encode(['email' => [
             'from' => $email->fromEmail,

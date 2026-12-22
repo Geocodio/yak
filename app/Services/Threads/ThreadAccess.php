@@ -17,11 +17,9 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class ThreadAccess
 {
-    public function __construct(private readonly RepositoryPeople $repositoryPeople) {}
-
     public function canSee(?User $user, Thread $thread): bool
     {
-        if ($user === null || ! $this->repositoryPeople->canSeeThread($user, $thread)) {
+        if ($user === null || ! app(RepositoryPeople::class)->canSeeThread($user, $thread)) {
             return false;
         }
 
@@ -44,7 +42,7 @@ class ThreadAccess
     public function peopleWhoCanSee(Thread $thread): Builder
     {
         $people = User::query();
-        $this->repositoryPeople->scopePeopleOfThread($people, $thread);
+        app(RepositoryPeople::class)->scopePeopleOfThread($people, $thread);
 
         if ($thread->effectiveVisibility() === ThreadVisibility::Team) {
             return $people;
@@ -120,7 +118,7 @@ class ThreadAccess
         }
 
         $table = $query->getModel()->getTable();
-        $this->repositoryPeople->scopeThreadFamilies($query, $table, $user);
+        app(RepositoryPeople::class)->scopeThreadFamilies($query, $table, $user);
 
         return $query->whereNotExists(fn ($hidden) => $hidden
             ->selectRaw('1')

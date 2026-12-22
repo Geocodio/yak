@@ -20,14 +20,6 @@ class SaveRepositoryRequest extends FormRequest
         return true;
     }
 
-    /** The page shows these fields read-only to anyone but a Yak admin, so a save leaves them as they are. */
-    protected function prepareForValidation(): void
-    {
-        if ($this->user()?->isAdmin() !== true) {
-            $this->replace($this->except(self::YAK_ADMIN_FIELDS));
-        }
-    }
-
     /**
      * The repository to add, as GitHub last showed it to this person.
      *
@@ -90,7 +82,13 @@ class SaveRepositoryRequest extends FormRequest
             $rules['path'] = ['sometimes', 'required', 'string', 'max:500', 'starts_with:/'];
         }
 
-        return $rules;
+        // Without a rule a field never reaches the validated values, wherever in the request it came from. The page shows
+        // these read-only to anyone but a Yak admin, so a save leaves them as they are.
+        return $this->user()?->isAdmin() === true ? $rules : array_filter(
+            $rules,
+            fn (string $field): bool => ! in_array(explode('.', $field)[0], self::YAK_ADMIN_FIELDS, true),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     /**

@@ -30,7 +30,8 @@ class CoOwnerGate
 
     public const int EXPIRY_DAYS = 7;
 
-    private const EXEMPT_SOURCES = ['sentry', 'flaky-test', 'ci-failure'];
+    /** Work that Yak starts by itself: no person asked, so there is nobody whose access could be too low. */
+    private const EXEMPT_SOURCES = ['sentry', 'flaky-test', 'ci-failure', 'preview-repair'];
 
     public function __construct(
         private AppService $github,

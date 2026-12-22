@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -21,6 +22,9 @@ use Illuminate\Support\Facades\Cache;
  */
 class InstallationRepositories
 {
+    /** How old GitHub's answer may be when it decides who may add a repository. */
+    private const int TRUSTED_MINUTES = 15;
+
     /**
      * What the add page lists: the repositories that this person administers on GitHub, and for an administrator of Yak
      * every one they can open. GitHub is asked as the person in the background, so this answers at once: `state` is
@@ -56,7 +60,7 @@ class InstallationRepositories
 
     /**
      * The repository as GitHub last showed it to this person, when it is theirs to add; null otherwise. What the browser
-     * sends is never enough to add a repository.
+     * sends is never enough to add a repository, and neither is an answer that GitHub gave long ago.
      *
      * @return array{id: int, full_name: string, permission: string}|null
      */
@@ -66,7 +70,13 @@ class InstallationRepositories
             return null;
         }
 
-        $found = array_find(self::manageableBy($user, $this->read($user)['data'] ?? []), fn (array $repository): bool => strcasecmp((string) $repository['full_name'], $fullName) === 0);
+        $fetched = $this->read($user);
+
+        if ($fetched['updatedAt'] === null || CarbonImmutable::parse($fetched['updatedAt'])->lt(now()->subMinutes(self::TRUSTED_MINUTES))) {
+            return null;
+        }
+
+        $found = array_find(self::manageableBy($user, $fetched['data'] ?? []), fn (array $repository): bool => strcasecmp((string) $repository['full_name'], $fullName) === 0);
 
         return $found === null ? null : ['id' => (int) $found['id'], 'full_name' => (string) $found['full_name'], 'permission' => (string) $found['permission']];
     }

@@ -132,7 +132,7 @@ class RepositoryConfigCheck
             return [];
         }
 
-        return $resolves ? [] : ['co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes would wait for anyone with write access.'];
+        return $resolves ? [] : ['co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes go to people who administer the repository.'];
     }
 
     /** @param array<string, int> $errorCounts */

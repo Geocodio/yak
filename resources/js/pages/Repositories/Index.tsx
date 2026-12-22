@@ -5,14 +5,16 @@ import { useMemo, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { AppLayout } from '@/layouts/AppLayout';
+import { clockTime } from '@/lib/format';
 import { rowLinkHandlers } from '@/lib/visitRow';
+import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import repos from '@/routes/repos';
 import type { RepositorySummary } from '@/types/repositories';
 import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
-    canAdd: boolean;
     repositories: RepositorySummary[];
 }>;
 
@@ -27,8 +29,11 @@ function setupTone(status: string): 'ok' | 'warn' | 'fail' | 'info' | 'idle' {
     return SETUP_TONE[status] ?? 'idle';
 }
 
-export default function Index({ canAdd, repositories }: Props) {
-    const actions = useMemo<PaletteAction[]>(() => (canAdd ? [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }] : []), [canAdd]);
+export default function Index({ repositories }: Props) {
+    const { access, view } = useRepositoryAccess(repositories.length > 0, ['repositories']);
+    const isConnected = access?.state !== 'not_connected';
+    const isListShown = isConnected && repositories.length > 0;
+    const actions = useMemo<PaletteAction[]>(() => (isConnected ? [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }] : []), [isConnected]);
     useCommandPaletteActions('Repositories', actions);
 
     return (
@@ -37,7 +42,7 @@ export default function Index({ canAdd, repositories }: Props) {
             <PageHeader
                 crumbs={['Repositories']}
                 actions={
-                    canAdd ? (
+                    isListShown ? (
                         <Button variant="primary" icon={<Plus size={13} />} onClick={() => router.visit(repos.create.url())}>
                             Add repository
                         </Button>
@@ -46,11 +51,17 @@ export default function Index({ canAdd, repositories }: Props) {
             />
 
             <div className="min-h-0 flex-1 overflow-auto">
-                {repositories.length > 0 ? (
+                {isListShown && access?.state === 'late' && access.readAt !== null && (
+                    <p className="m-3 rounded-control bg-warn-soft px-3.5 py-2.5 text-[13px]" role="status" data-testid="access-late">
+                        GitHub does not answer. This list shows the access that Yak read at {clockTime(new Date(access.readAt))}. Yak keeps trying.
+                    </p>
+                )}
+                {isListShown ? (
                     <StackedTable className="w-full">
                         <StackedThead>
                             <Tr>
                                 <Th>Slug</Th>
+                                <Th>Your access</Th>
                                 <Th>CI system</Th>
                                 <Th>Setup</Th>
                                 <Th>Base</Th>
@@ -77,6 +88,13 @@ export default function Index({ canAdd, repositories }: Props) {
                                             {repo.isPublic && !repo.isVisibilityUnknown && <PublicRepoBadge />}
                                         </span>
                                         {repo.name !== repo.slug && <span className="block text-[11px] text-muted">{repo.name}</span>}
+                                    </StackedTd>
+                                    <StackedTd label="Your access">
+                                        {repo.access === 'read' ? (
+                                            <span title="You can read it on GitHub. A risky change that you ask for waits for somebody who can write to it.">Read</span>
+                                        ) : (
+                                            <span className="text-muted">{repo.access === 'admin' ? 'Admin' : 'Write'}</span>
+                                        )}
                                     </StackedTd>
                                     <StackedTd label="CI system" className="text-muted">
                                         {repo.ciLabel}
@@ -137,9 +155,7 @@ export default function Index({ canAdd, repositories }: Props) {
                         </StackedTbody>
                     </StackedTable>
                 ) : (
-                    <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-[13px] text-muted sm:px-5">
-                        <p>{canAdd ? 'No repositories yet. Add one so Yak can clone and work on it.' : 'No repositories yet. An admin can add one so Yak can clone and work on it.'}</p>
-                    </div>
+                    view !== null && <div className="px-4 py-12 sm:py-16"><RepositoryAccessCard view={view} /></div>
                 )}
             </div>
         </>

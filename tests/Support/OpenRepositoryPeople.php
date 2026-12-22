@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -41,6 +42,16 @@ class OpenRepositoryPeople extends RepositoryPeople
     public function entry(?User $user, string $slug): RepositoryEntry
     {
         return RepositoryEntry::Open;
+    }
+
+    public function newestRead(): ?CarbonImmutable
+    {
+        return null;
+    }
+
+    public function stateFor(User $user, ?CarbonImmutable $newestRead): string
+    {
+        return 'ready';
     }
 
     public function scopeRepositories(Builder $query, User $user): void {}

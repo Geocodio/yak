@@ -57,6 +57,7 @@ class AutomationRunner
         private readonly AutomationOutcomes $outcomes,
         private readonly ConnectionSensitivity $sensitivity,
         private readonly AutomationSwitch $switch,
+        private readonly AutomationAccess $automationAccess,
     ) {}
 
     /**
@@ -81,6 +82,7 @@ class AutomationRunner
             $isOutdated = in_array($reason, [AutomationRunReason::Manual, AutomationRunReason::Check], true) && $locked->revision() !== $automation->revision();
             $reading = $isOutdated ? null : $reading;
             $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason, $repository);
+            $skipped ??= $this->automationAccess->actorCanOpen($locked, $repository, $pressedBy) ? null : "The person it acts for cannot open {$repository} on GitHub.";
             $run = $locked->runs()->create([
                 'reason' => $reason,
                 'state' => $skipped === null ? AutomationRunState::Waiting : AutomationRunState::Skipped,
@@ -246,7 +248,10 @@ class AutomationRunner
     {
         $runs = [];
 
-        foreach ($this->repositoriesOf($automation, $repository) as $slug) {
+        // A repository that the person it acts for cannot open is left out, as an inactive one is.
+        $slugs = array_filter($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
+
+        foreach ($slugs as $slug) {
             try {
                 $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId, originChain: $originChain, stepsInBackground: $stepsInBackground);
             } catch (AuthorizationException|ValidationException $exception) {

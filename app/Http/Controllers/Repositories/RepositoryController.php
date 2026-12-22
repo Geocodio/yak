@@ -35,8 +35,7 @@ class RepositoryController extends Controller
     public function index(Request $request): Response
     {
         return Inertia::render('Repositories/Index', [
-            'canAdd' => true,
-            'repositories' => fn () => $this->repositoryRows(),
+            'repositories' => fn () => $this->repositoryRows($request->user() ?? abort(401)),
         ]);
     }
 
@@ -46,11 +45,11 @@ class RepositoryController extends Controller
 
         return Inertia::render('Repositories/Create', [
             'options' => fn () => RepositorySettingsData::options(),
-            'sentryProjects' => fn (): array => RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects(auth()->user())),
+            // Only a Yak admin links Sentry projects, so nobody else is told their names.
+            'sentryProjects' => fn (): array => $request->user()?->isAdmin() === true ? RepositorySettingsData::withLinkedTo(RepositoryRemoteReads::sentryProjects($request->user())) : ['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null],
             'docsLinks' => RepositorySettingsData::docsLinks(),
             'prefill' => $link->prefill($request),
             'currentUserId' => (string) $request->user()?->id,
-            'isYakAdmin' => $request->user()?->isAdmin() === true,
             'installationUrl' => $installationId ? "https://github.com/settings/installations/{$installationId}" : null,
             // Slugs of the repositories a partly failed batch did create, flashed by the bulk store.
             'added' => (array) $request->session()->get('added', []),
@@ -181,8 +180,9 @@ class RepositoryController extends Controller
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function repositoryRows(): array
+    private function repositoryRows(User $viewer): array
     {
+        $people = app(RepositoryPeople::class);
         $cutoff = now()->subDays(30);
 
         $reviewCounts = PrReview::query()
@@ -202,7 +202,7 @@ class RepositoryController extends Controller
             ->get();
 
         return $repos
-            ->map(fn (Repository $repo): array => RepositorySummaryData::from($repo, (int) ($reviewCounts[$repo->slug] ?? 0)))
+            ->map(fn (Repository $repo): array => RepositorySummaryData::from($repo, (int) ($reviewCounts[$repo->slug] ?? 0), $people->permission($viewer, $repo) ?? RepositoryPermission::Read))
             ->all();
     }
 

@@ -33,7 +33,7 @@ it('warns when enforce has no fallback owner to ask', function () {
 
     expect($payload['conclusion'])->toBe('success')
         ->and($payload['output']['summary'])
-        ->toContain('co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes would wait for anyone with write access.');
+        ->toContain('co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes go to people who administer the repository.');
 });
 
 it('does not warn when a fallback owner resolves', function () {

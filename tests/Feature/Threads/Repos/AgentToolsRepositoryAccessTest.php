@@ -1,0 +1,116 @@
+<?php
+
+use App\DataTransferObjects\YakToolCall;
+use App\Enums\RepositoryPermission;
+use App\Enums\ThreadKind;
+use App\Enums\ThreadSandboxState;
+use App\Enums\ToolSource;
+use App\Exceptions\StackRuleViolation;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\CreateThread;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Stacks\StackRules;
+use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Mcp\Request;
+
+require_once __DIR__ . '/../../../Support/PlanHelpers.php';
+
+beforeEach(function (): void {
+    Http::preventStrayRequests();
+    Queue::fake();
+    askGitHubWhoOpensRepositories();
+    $this->jane = User::factory()->withGitHub(101, 'jane')->create();
+    $this->priya = User::factory()->withGitHub(102, 'priya')->create();
+    $this->appRepository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $this->secret = Repository::factory()->create(['slug' => 'acme/secret', 'github_full_name' => 'acme/secret']);
+    letOpen($this->appRepository, RepositoryPermission::Write, $this->jane, $this->priya);
+    letOpen($this->secret, RepositoryPermission::Write, $this->jane);
+    $this->threadAskedBy = function (User ...$people): Thread {
+        $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/app', 'branch' => 'yak/thread-branch']);
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app']);
+
+        foreach ($people as $person) {
+            YakTask::factory()->create(['thread_id' => $thread->id, 'author_user_id' => $person->id, 'started_by_user_id' => $person->id]);
+        }
+
+        return $thread;
+    };
+});
+
+it('does not bring a repository into a thread that somebody who asked there cannot open', function () {
+    $thread = ($this->threadAskedBy)($this->jane, $this->priya);
+
+    $result = app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'add_repository', ['repo' => 'acme/secret', 'reason' => 'Needs it']));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->content)->toBe('Not everyone who asked in this thread can open acme/secret on GitHub, so Yak cannot bring it in. Say so to the person and do not try another way.')
+        ->and($thread->repositories()->where('repo', 'acme/secret')->exists())->toBeFalse()
+        ->and(DB::table('thread_events')->where('thread_id', $thread->id)->where('type', 'repository')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('says that a person must connect GitHub, or that Yak could not check yet', function () {
+    $unlinked = User::factory()->create();
+    $unread = Repository::factory()->create(['slug' => 'acme/unread', 'github_full_name' => 'acme/unread']);
+    $thread = ($this->threadAskedBy)($this->jane, $unlinked);
+    $call = fn (string $repo): string => app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'add_repository', ['repo' => $repo, 'reason' => 'x']))->content;
+
+    expect($call('acme/secret'))->toContain('connect GitHub first');
+
+    $onlyJane = ($this->threadAskedBy)($this->jane);
+
+    expect(app(YakToolRouter::class)->handle($onlyJane, new YakToolCall('call-1', 'add_repository', ['repo' => 'acme/unread', 'reason' => 'x']))->content)
+        ->toBe('Yak could not check yet who can open acme/unread on GitHub. Say so to the person, and try again in a few minutes. Do not try another way.');
+});
+
+it('allows Yak work that nobody asked for', function () {
+    $thread = ($this->threadAskedBy)();
+
+    expect(app(RepositoryAccess::class)->refusalForThread($thread, 'acme/secret'))->toBeNull();
+});
+
+it('offers a plan only the repositories that everyone in the thread can open', function () {
+    $thread = planParent();
+    $thread->tasks()->delete();
+
+    foreach ([$this->jane, $this->priya] as $person) {
+        YakTask::factory()->create(['thread_id' => $thread->id, 'author_user_id' => $person->id, 'started_by_user_id' => $person->id]);
+    }
+
+    $plan = fn (string $repo) => proposePlan($thread, [planPart('api', ['repo' => $repo])]);
+
+    expect($plan('acme/secret')->content)->toContain('Not everyone who asked in this thread can open acme/secret on GitHub')
+        ->and(app(RepositoryAccess::class)->openToEveryoneIn($thread, Repository::query()->get())->pluck('slug')->all())->toBe(['workspace', 'acme/app']);
+});
+
+it('lets a person start a thread by tool only in a repository they can open, and offers only theirs', function () {
+    $start = fn (User $person, string $repo) => app(CreateThread::class)->handle(new Request(['repo' => $repo, 'description' => 'Fix the login bug']), new ToolCaller($person, null, ToolSource::Device));
+
+    $refused = $start($this->priya, 'acme/secret');
+
+    expect($refused->isError())->toBeTrue()
+        ->and((string) $refused->content())->toBe('No active repository by that name. Pick one of: acme/app.')
+        ->and((string) $start($this->priya, 'acme/nothing')->content())->toBe((string) $refused->content());
+});
+
+it('answers a repository that the person cannot open like one that Yak does not know', function () {
+    $known = fn (string $repo): string => str_replace($repo, 'the repository', (string) json_encode($this->actingAs($this->priya)->getJson(route('threads.repository-access', ['repo' => $repo]))->json(), JSON_UNESCAPED_SLASHES));
+
+    expect($known('acme/secret'))->toBe($known('acme/nothing'));
+});
+
+it('does not start a sub-thread in a repository that somebody who asked cannot open', function () {
+    $thread = ($this->threadAskedBy)($this->jane, $this->priya);
+
+    expect(fn () => app(StackRules::class)->resolveChildRepo($thread, ThreadKind::Implement, 'acme/secret'))
+        ->toThrow(StackRuleViolation::class, 'Not everyone who asked in this thread can open acme/secret on GitHub');
+    expect(DB::table('thread_events')->where('thread_id', $thread->id)->where('type', 'repository')->exists())->toBeFalse();
+});

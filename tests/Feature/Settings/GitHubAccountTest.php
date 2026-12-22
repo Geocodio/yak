@@ -298,7 +298,7 @@ it('finishes the connect in the job and names the account', function () {
 
     $run = ActionRun::query()->where('kind', 'github.connect')->firstOrFail();
     expect($run->status)->toBe('done')
-        ->and($run->result)->toBe(['login' => 'amorgan'])
+        ->and($run->result)->toBe(['login' => 'amorgan', 'repositories' => 0])
         ->and(json_encode($run->toArray()))->not->toContain('the-code')->not->toContain('gho_secret');
 });
 

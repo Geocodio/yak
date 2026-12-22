@@ -1,3 +1,4 @@
+import type { RepositoryAccess } from './repositories';
 import type { ActionRun } from './async';
 import type { ChangelogPopoutData } from './changelog';
 import type { ModelFamily } from './claudeAccounts';
@@ -35,6 +36,8 @@ export type SharedProps = {
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;
     operationsPanel: OperationsPanelData | null;
     setup: SetupProps | null;
+    /** Null for a guest and inside the phone's web view. */
+    repositoryAccess: RepositoryAccess | null;
     /** Null when an admin hides it and on an install without a built image. */
     version: { commit: string; url: string; deployedAt: string | null } | null;
     /** Present, and true, only when the newest changelog entry is newer than this person's last visit. */

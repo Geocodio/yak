@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Collection;
 
@@ -21,7 +22,7 @@ use Illuminate\Support\Collection;
  */
 class ExistingWorkThreads
 {
-    public function __construct(private readonly ThreadAccess $access) {}
+    public function __construct(private readonly ThreadAccess $access, private readonly RepositoryPeople $people) {}
 
     /**
      * @param  list<int>  $numbers
@@ -30,6 +31,11 @@ class ExistingWorkThreads
      */
     public function find(User $viewer, string $repo, array $numbers, array $branches): array
     {
+        // Who may not open the repository learns nothing about the work in it, not even that a thread exists.
+        if (! $this->people->canSeeSlug($viewer, $repo)) {
+            return ['pullRequests' => [], 'branches' => []];
+        }
+
         $open = Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Open)->select('id');
 
         $rows = ThreadRepository::query()

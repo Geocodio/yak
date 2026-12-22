@@ -101,9 +101,9 @@ If you already have a GitHub App and want to reuse it, fill in `github_app_id`, 
 | Actions | Read & Write (flaky-test scan and CI failures read job logs; a failed run gets one re-run of its failed jobs) |
 | Metadata | Read (default) |
 
-### User sign-in for co-owners
+### User sign-in with GitHub
 
-The co-owner gate (see [Repository config](repo-config.md#the-co-owner-gate)) needs to know which GitHub account belongs to which Yak user. People link their account from **Settings > Profile**, in the "GitHub account" card, through the GitHub App's user authorization. Yak stores only the GitHub id and login, not a token.
+This is required. Yak shows people only the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)), so it needs to know which GitHub account belongs to which Yak user. People connect their account on their first visit, or later in **Settings > Profile**, through the GitHub App's user authorization. Yak stores the GitHub id, the login and an encrypted token, which it uses to open pull requests under that person's name and to list the repositories they can add.
 
 Setup:
 
@@ -119,7 +119,7 @@ github_app_client_secret: "..."
 
 The playbook writes them to the container environment as `YAK_GITHUB_APP_CLIENT_ID` and `YAK_GITHUB_APP_CLIENT_SECRET`. Outside Ansible, set those two variables directly (see `.env.example`).
 
-Without them the Connect GitHub button cannot complete, so nobody links an account and no co-owner can be asked.
+Without them nobody can connect an account, so nobody sees a repository. Yak then says that an admin has to finish the setup.
 
 ### Webhook Events
 
@@ -184,7 +184,7 @@ Once Yak has opened a PR, you can keep refining it without a local checkout. Com
 
 Yak reacts 👀 on the comment to acknowledge receipt, runs a follow-up turn in the same thread, applies the feedback and pushes follow-up commits to the **same branch**. It then posts a result comment when the push lands. CI re-runs and the existing auto-retry applies. The follow-up shows as a chained task under the original on the dashboard.
 
-- **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak review`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
+- **Who may trigger Yak.** A person on GitHub starts or steers Yak (a prefixed comment, a review, `/yak review`, resolving a review thread) only when their GitHub account is linked to a Yak user (**Settings**) who can open that repository on GitHub, or they have write access to the repository. Everyone else is ignored without a reply, and bots never count. Linking is by GitHub account id, so a renamed or reused login does not match.
 - **Who may change the PR.** A `/yak` comment or review answers by default and changes code only for the PR's author and the owner of the thread that owns the PR (their GitHub login is matched case-insensitively). For anyone else who may trigger Yak, a small classifier reads the text: only a clear, explicit request such as "rename the field to `email`" makes changes. Questions, requests for an explanation and anything unclear, or a classifier failure, get an answer-only run that never pushes and is not queued behind a code run. On a pull request Yak opened, a review that requests changes always counts as a change request.
 - **Private threads.** When the thread that owns the PR is private and the commenter cannot see it, the comment never reaches that thread. Yak answers in a separate guest thread for the PR instead, which later comments from anyone reuse. On a guest thread only the PR's author may have the PR changed.
 - **Trigger prefixes** are configurable via `YAK_FOLLOWUP_GITHUB_PREFIXES` (default `/yak,@yak-bot[bot],yak:`, case-insensitive). A comment without a prefix is ignored.

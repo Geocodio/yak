@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\TerminalSessionResult;
+use App\Enums\RepositoryPermission;
 use App\Enums\TeleportState;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -14,6 +15,8 @@ use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\CoOwner\PushHold;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SshWake;
 use App\Services\Ssh\TerminalSessions;
@@ -246,4 +249,58 @@ it('does not leave the token of a parent that may push in the copied sandbox of 
     expect($this->world->files['box'])->toBe('write-1')
         ->and($this->world->files["yak-thread-{$child->id}"])->toStartWith('read-')
         ->and($this->world->revoked)->toBe([]);
+});
+
+/** The thread's request came from this person, who can do this on GitHub, in a repository with the co-owner gate on. */
+function askedBy(Thread $thread, User $person, RepositoryPermission $permission): void
+{
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'acme/app')->firstOrFail(), $permission, $person);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'source' => 'dashboard', 'started_by_user_id' => $person->id]);
+}
+
+test('somebody with only read access leaves every push to Yak', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('read-')->and($this->world->revoked)->toContain('write-1');
+
+    $during = null;
+    ThreadPublishGuard::publish($this->thread, function () use (&$during): void {
+        $during = $this->world->files['box'];
+    });
+
+    expect($during)->toStartWith('write-')
+        ->and($this->world->files['box'])->toStartWith('read-')
+        ->and($this->world->revoked)->toContain($during);
+});
+
+test('a push that fails still takes the token back', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+
+    expect(fn () => ThreadPublishGuard::publish($this->thread, fn () => throw new RuntimeException('rejected')))->toThrow(RuntimeException::class);
+
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('people who can write keep a token that pushes until somebody with less access asks', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Write);
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('write-');
+
+    askedBy($this->thread, User::factory()->create(), RepositoryPermission::Read);
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('work that nobody asked for, and a repository without the gate, keep a token that pushes', function () {
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
+    config(['yak.co_owner_gate.default_mode' => 'off']);
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
 });

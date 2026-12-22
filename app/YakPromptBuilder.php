@@ -20,10 +20,12 @@ use App\Prompts\ReviewAddressRules;
 use App\Services\Automations\BuiltInRuns;
 use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\CoOwnerGate;
+use App\Services\CoOwner\PushHold;
 use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -54,6 +56,7 @@ class YakPromptBuilder
             'opensPullRequest' => $thread?->opens_pull_request === true,
             'isLimited' => $isLimited,
             'isHeldPrivate' => $thread !== null && ThreadPublishGuard::waitsForOwner($thread),
+            'isPushedByYak' => $thread !== null && app(PushHold::class)->applies($thread),
             'pushableRepositories' => $thread === null ? [] : $pushableRepositories ?? self::pushableRepositories($task, $thread),
         ]);
 
@@ -304,11 +307,10 @@ class YakPromptBuilder
             return [];
         }
 
+        $others = Repository::selectable()->where('is_active', true)->where('slug', '!=', $task->repo)->orderBy('slug')->get();
+
         return array_values(
-            Repository::selectable()->where('is_active', true)
-                ->where('slug', '!=', $task->repo)
-                ->orderBy('slug')
-                ->get()
+            ($task->thread === null ? $others : app(RepositoryAccess::class)->openToEveryoneIn($task->thread, $others))
                 ->map(fn (Repository $repository): array => [
                     'slug' => $repository->slug,
                     'description' => trim((string) $repository->settings()->description()),

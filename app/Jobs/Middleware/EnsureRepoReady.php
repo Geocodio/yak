@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\RepoDetector;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\RepositorySetupProgress;
@@ -56,7 +57,7 @@ class EnsureRepoReady
                 $job,
                 $task,
                 "Repository '{$task->repo}' not found",
-                TaskStop::repositoryUnknown(array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $active): string => $active->slug)->all()), "Repository '{$task->repo}' not found"),
+                TaskStop::repositoryUnknown(RepoDetector::activeSlugsFor($task->startedBy), "Repository '{$task->repo}' not found"),
             );
 
             return;

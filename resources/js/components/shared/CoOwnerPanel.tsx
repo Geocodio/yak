@@ -45,6 +45,7 @@ const MINUS = '−';
 
 const HOLD_SENTENCES: Record<string, string> = {
     floor: "It changes Yak's own config files, which always need a co-owner.",
+    no_profile: 'The repository has no list of risky areas, so every change from someone with only read access on GitHub gets a second pair of eyes.',
 };
 const UNCHECKED_SENTENCE = 'Yak could not check every changed file against the risk profile, so it holds the change to be safe.';
 
@@ -58,7 +59,7 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 function attemptLabel(kind: string): string {
-    return kind === 'tagged' ? 'Tagged by the requester' : kind === 'fallback' ? 'Fallback owner' : kind === 'changes_requester' ? 'Requested changes' : 'CODEOWNERS';
+    return kind === 'tagged' ? 'Tagged by the requester' : kind === 'repository_admin' ? 'Administers the repository' : kind === 'fallback' ? 'Fallback owner' : kind === 'changes_requester' ? 'Requested changes' : 'CODEOWNERS';
 }
 
 function dateAndTime(iso: string): string {
@@ -97,6 +98,9 @@ function cardSentences(coOwner: CoOwnerData, isRequesterView: boolean, holdSente
     const sentences: string[] = [];
 
     if (isRequesterView) {
+        if (holdSentence !== null) {
+            sentences.push(holdSentence);
+        }
         if (asked.length > 0) {
             sentences.push(`Yak asked ${joinNames(asked)} ${ago}.`);
         }
@@ -229,7 +233,7 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
     };
 
     const holdSentence = coOwner.areas.length === 0 && coOwner.holdReasons.length > 0
-        ? coOwner.holdReasons.includes('floor') ? HOLD_SENTENCES.floor : UNCHECKED_SENTENCE
+        ? (coOwner.holdReasons.map((reason) => HOLD_SENTENCES[reason]).find(Boolean) ?? UNCHECKED_SENTENCE)
         : null;
 
     const body = isRequesterView

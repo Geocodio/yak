@@ -12,7 +12,9 @@ use App\Models\User;
 use App\Services\Automations\AutomationProposal;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\ConnectionToolKind;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadPageRevision;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -41,8 +43,11 @@ class ProposeAutomationHandler
 
         $repository = isset($input['repo']) && is_string($input['repo']) ? $input['repo'] : null;
 
-        if ($repository !== null && ! Repository::query()->selectable()->where('slug', $repository)->where('is_active', true)->exists()) {
-            $active = Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->pluck('slug')->implode(', ');
+        $person = User::query()->find($thread->owner_user_id ?? $thread->created_by_user_id);
+        $openable = fn (): Builder => Repository::query()->selectable()->where('is_active', true)->when($person, fn (Builder $query, User $found) => app(RepositoryPeople::class)->scopeRepositories($query, $found));
+
+        if ($repository !== null && ! $openable()->where('slug', $repository)->exists()) {
+            $active = $openable()->orderBy('slug')->pluck('slug')->implode(', ');
 
             return new YakToolResult(true, "{$repository} is not an active repository. The active ones are: {$active}.");
         }
@@ -62,7 +67,6 @@ class ProposeAutomationHandler
 
         // The fields of version 2 are checked against what the person who asked for the draft may use.
         if (array_intersect_key($input, array_flip(self::V2_FIELDS)) !== []) {
-            $person = User::query()->find($thread->owner_user_id ?? $thread->created_by_user_id);
             $checked = $person === null ? 'Nobody owns this conversation, so there is nobody to propose for.' : $this->proposals->validate($person, $input);
 
             if (is_string($checked)) {

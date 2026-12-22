@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Services\CoOwner;
+
+use App\Enums\RepositoryPermission;
+use App\Enums\RepositoryRole;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\ThreadRequesters;
+
+/**
+ * Whether Claude must leave every push and pull request of a thread to Yak. The co-owner gate looks at a change before
+ * its pull request opens, so while somebody without write access asked in the thread, the sandbox gets no token that
+ * could go around the gate. It reads stored data only: it answers in requests and on every turn.
+ */
+class PushHold
+{
+    public function __construct(
+        private readonly ThreadRequesters $requesters,
+        private readonly RepositoryPeople $people,
+    ) {}
+
+    public function applies(Thread $thread): bool
+    {
+        $repositories = $this->gatedRepositories($thread);
+
+        if ($repositories === []) {
+            return false;
+        }
+
+        $asked = $this->requesters->everyoneWhoAskedIn($thread);
+
+        // Work that nobody asked for has no person whose access could be too low.
+        return array_any($repositories, fn (Repository $repository): bool => $asked->contains(
+            fn (array $requester): bool => ! $this->mayWrite($requester['user'], $repository),
+        ));
+    }
+
+    private function mayWrite(?User $user, Repository $repository): bool
+    {
+        $permission = $user === null ? null : $this->people->permission($user, $repository);
+
+        return $permission instanceof RepositoryPermission && $permission->canWrite();
+    }
+
+    /**
+     * @return list<Repository>
+     */
+    private function gatedRepositories(Thread $thread): array
+    {
+        $slugs = [$thread->repo, ...$thread->repositories()->where('role', '!=', RepositoryRole::Context)->pluck('repo')->all()];
+
+        return array_values(Repository::query()->withoutVisibilityScope()->selectable()->whereIn('slug', $slugs)->get()
+            ->filter(fn (Repository $repository): bool => $repository->storedSettings()->coOwnerGateMode() === 'enforce')
+            ->all());
+    }
+}

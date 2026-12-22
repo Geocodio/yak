@@ -36,6 +36,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Devices\ShortLockWait;
 use App\Services\IncusSandboxManager;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\TaskLogger;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadFactory;
@@ -357,20 +358,26 @@ class TaskActions
         return new TaskActionOutcome('rendering', 'Re-rendering the walkthrough.');
     }
 
-    public function reroute(YakTask $task, string $repoSlug): TaskActionOutcome
+    /**
+     * @param  User|null  $mover  the person who picks the repository, who must be able to open it on GitHub
+     */
+    public function reroute(YakTask $task, string $repoSlug, ?User $mover = null): TaskActionOutcome
     {
         $this->stopTurnBeforeMove($task, $repoSlug);
 
         /** @var array{thread: ?Thread, from: string, to: string, statusBefore: TaskStatus, wasInFlight: bool}|null $moved */
-        $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug): ?array {
+        $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug, $mover): ?array {
             $canReroute = ! in_array($locked->mode, [TaskMode::Setup, TaskMode::Review], true) && $locked->pr_url === null && ! $locked->buildsOnExistingBranch();
 
             if (! $canReroute) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_REROUTABLE, 'This task cannot be moved to another repo.');
             }
 
-            $newRepo = Repository::where('slug', $repoSlug)->where('is_active', true)->first()
-                ?? throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
+            $newRepo = Repository::where('slug', $repoSlug)->where('is_active', true)->first();
+
+            if ($newRepo === null || ($mover !== null && ! app(RepositoryPeople::class)->canSeeSlug($mover, $repoSlug))) {
+                throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
+            }
 
             if ($newRepo->slug === (string) $locked->repo) {
                 return null;

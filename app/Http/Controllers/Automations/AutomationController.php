@@ -142,7 +142,7 @@ class AutomationController extends Controller
         abort_unless($this->access->mayReadDetails($automation, $this->user($request)), 403);
 
         return response()->json([
-            'runs' => $automation->runs()->with('thread')->latest('id')->limit(100)->get()->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
+            'runs' => $this->access->openRuns($automation, $this->user($request))->with('thread')->latest('id')->limit(100)->get()->map(fn ($run): array => AutomationRowData::mark($run, $this->user($request)))->all(),
         ]);
     }
 

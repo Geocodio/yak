@@ -162,32 +162,37 @@ When the command exits with 0, the folder holds everything for those versions an
 
 ### The co-owner gate
 
+The gate is on for every repository. It holds a risky change that was asked for by somebody with only read access on GitHub, until a person with write access approves it. To let people with read access open pull requests through Yak alone, switch it off:
+
 ```yaml
 co_owner_gate:
-  mode: enforce
+  mode: off
 ```
 
-`mode` is `off` (the default) or `enforce`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
+A change to this file waits for a co-owner itself. `mode` is `enforce` (the default) or `off`. The **PR review** section shows the gate's status: whether a concerns file is present and whether the fallback owner resolves. If enforce is on and there is no fallback owner, the page says so, and held changes wait for anyone with write access who has linked their GitHub account, who can approve from the co-owner card on the thread.
 
-**What is held.** With enforce on, a Yak PR waits for a code owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup and review modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. A research thread is judged like any other change as soon as it has commits to publish. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
+**What is held.** Yak checks everyone who asked in the thread. When one of them has only read access, a Yak PR waits for a co-owner when its changes touch any of the repository's concerns (Yak checks them against the diff), when that check is unsure or fails, or when it touches any of Yak's own config files (`.yak/config.yml`, `.yak/risk-profile.yml`, CODEOWNERS in any standard location: `CODEOWNERS`, `.github/CODEOWNERS` or `docs/CODEOWNERS`, `AGENTS.md`, `CLAUDE.md`). System tasks (setup and review modes, Sentry and flaky-test tasks) skip the concern check, but a change to one of those config files still holds them, and so does a compare that fails or lists 300 or more files. Without a concerns file, every change of such a thread waits. A research thread is judged like any other change as soon as it has commits to publish. A held task shows as "Needs co-owner" in the sidebar thread list and does not open its PR until someone approves.
 
 **Who is asked.** Up to three people, in this order:
 
 1. The co-owner tagged when the task was created, if any.
 2. The person who requested changes last, if there was a round.
 3. The repository's default responsible user (the fallback owner).
+4. When none of them can be asked, people who administer the repository on GitHub.
 
 Only people who have linked their GitHub account in Yak and have write access to the repository count. CODEOWNERS owners are not asked.
 
 Write access means an admin, maintain or write role, or the push permission. Yak checks it live on GitHub and caches the answer for 10 minutes.
 
-**Linking GitHub.** Each person connects their account in **Settings > Profile**, in the "GitHub account" card. The operator setup is in [Channels](channels.md#user-sign-in-for-co-owners). Yak keeps only the GitHub id and login.
+**Linking GitHub.** Each person connects their account in **Settings > Profile**, in the "GitHub account" card. The operator setup is in [Channels](channels.md#user-sign-in-with-github). Yak keeps only the GitHub id and login.
 
 **Acting on a hold.** Co-owners act from Slack (Approve, Reject, and for the requester Withdraw) or from the card on the thread, which also lets them request changes with feedback. Approve opens the PR. Reject and Withdraw delete the branch. Request changes runs a follow-up task with the feedback.
 
 **Early warning.** On an enforced repository, when someone without write access starts a task from Slack (a single repository), the dashboard or Linear, Yak makes a quick guess from the request, using a small Haiku agent that reads the concerns, about which of them the change will likely touch. If there are any, it tells the requester right away that a co-owner will be needed: a Slack thread reply with a co-owner picker and "No thanks", an early-warning card with a picker on the thread, or a message on Linear. The run never waits for a reply. The warning is a guess; the check at PR time is the actual rule. The picker lists only linked users with write access. A tagged co-owner is asked first if the change is held. If they have lost write access by then, Yak says so and asks others instead.
 
-There is no warning without a concerns file, for exempt tasks, for follow-ups, for multi-repository or clarification Slack requests, or when the requester already has write access.
+Without a concerns file, the warning says that every change needs a co-owner. There is no warning for exempt tasks, for follow-ups, for multi-repository or clarification Slack requests, or when the requester already has write access.
+
+**Claude cannot go around the gate.** While somebody with only read access asked in a thread, the GitHub tokens in its sandbox only read. Yak pushes the branch and opens the pull request itself. Each push gets a token of its own that ends right after it.
 
 **Timing.** Yak reminds the asked people after 2 days. After 7 days the request expires and the task stops; the branch is kept.
 

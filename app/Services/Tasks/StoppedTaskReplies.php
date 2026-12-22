@@ -6,9 +6,10 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
-use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\RepoClarificationResolver;
+use App\Services\RepoDetector;
 use Closure;
 use Throwable;
 
@@ -51,11 +52,10 @@ class StoppedTaskReplies
                 : 'This was stopped. Delegate it to Yak again to start over.';
         }
 
-        /** @var list<string> $activeSlugs */
-        $activeSlugs = Repository::selectable()->where('is_active', true)->pluck('slug')->all();
+        $author = $authorUserId === null ? null : User::query()->find($authorUserId);
 
-        if (! in_array($task->repo, $activeSlugs, true)) {
-            return $this->chooseRepository($task, $message, $activeSlugs);
+        if (! RepoDetector::activeFor(null)->where('slug', $task->repo)->exists()) {
+            return $this->chooseRepository($task, $message, RepoDetector::activeSlugsFor($author), $author);
         }
 
         $isAlreadyActive = in_array($task->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying, TaskStatus::AwaitingCi], true);
@@ -83,18 +83,18 @@ class StoppedTaskReplies
     }
 
     /**
-     * @param  list<string>  $activeSlugs
+     * @param  list<string>  $openSlugs  the active repositories that the author can open
      */
-    private function chooseRepository(YakTask $task, string $message, array $activeSlugs): string
+    private function chooseRepository(YakTask $task, string $message, array $openSlugs, ?User $author): string
     {
-        $slug = RepoClarificationResolver::matchSlug($activeSlugs, $message);
+        $slug = RepoClarificationResolver::matchSlug($openSlugs, $message);
 
         if ($slug === null) {
-            return 'Which repository? One of: ' . implode(', ', $activeSlugs) . '.';
+            return 'Which repository? One of: ' . implode(', ', $openSlugs) . '.';
         }
 
         try {
-            $this->taskActions->reroute($task, $slug);
+            $this->taskActions->reroute($task, $slug, $author);
         } catch (ThreadActionRefused) {
             return self::CANNOT_RETRY;
         } catch (Throwable $exception) {

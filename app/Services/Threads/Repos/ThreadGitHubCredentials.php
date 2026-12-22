@@ -11,6 +11,7 @@ use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\CoOwner\PushHold;
 use App\Services\IncusSandboxManager;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -57,6 +58,9 @@ class ThreadGitHubCredentials
     private const LOCK_WAIT_SECONDS = 15;
 
     private const CREDENTIAL_HELPER = '!f() { echo protocol=https; echo host=github.com; echo username=x-access-token; echo "password=$(cat ' . self::GIT_TOKEN_FILE . ')"; }; f';
+
+    /** Longer than any push takes, so a job that dies mid-push does not leave the thread with a token that pushes. */
+    private const int PUSHING_SECONDS = 600;
 
     /** @var array<int, true> holders whose retirement job is queued when the lock is released */
     private array $retryAfterLock = [];
@@ -301,7 +305,7 @@ class ThreadGitHubCredentials
                     $this->installGhWrapper($thread);
                 } else {
                     // A person without a usable token and anyone else who is not Yak's own work gets read access.
-                    $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot');
+                    $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot' || $this->leavesPushesToYak($thread));
                     $this->rememberGhToken($thread, $ghToken);
                     $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
                 }
@@ -560,7 +564,45 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() ? 'read' : 'write';
+        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
+    }
+
+    /** Whether the tokens only read because somebody without write access asked, and Yak is not pushing right now. */
+    private function leavesPushesToYak(Thread $thread): bool
+    {
+        return ! Cache::has($this->pushingKey($thread)) && app(PushHold::class)->applies($thread);
+    }
+
+    /**
+     * Gives the sandbox a token that pushes for a push of Yak itself, when Claude may not push there. The caller ends it
+     * with {@see endPush()}, also when the push fails.
+     *
+     * @return bool False when Claude may push, or when a push of Yak runs already: nothing is to be ended.
+     */
+    public function startPush(Thread $thread): bool
+    {
+        $holder = $this->holder($thread);
+
+        if (! $this->leavesPushesToYak($holder)) {
+            return false;
+        }
+
+        Cache::put($this->pushingKey($holder), true, self::PUSHING_SECONDS);
+        $this->ensureFresh($thread);
+
+        return true;
+    }
+
+    /** Takes the token of {@see startPush()} back and ends it at GitHub. */
+    public function endPush(Thread $thread): void
+    {
+        Cache::forget($this->pushingKey($this->holder($thread)));
+        $this->ensureFresh($thread);
+    }
+
+    private function pushingKey(Thread $holder): string
+    {
+        return "thread-git-yak-pushes:{$holder->id}";
     }
 
     private function pushTokensKey(Thread $thread): string

@@ -11,6 +11,7 @@ use App\Models\AutomationSuggestion;
 use App\Models\AutomationVersion;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -31,11 +32,12 @@ final class BoardLedgerData
      */
     public static function effects(Automation $automation, bool $canChange, User $viewer): array
     {
-        $effects = $automation->effects()->latest('id')->limit(self::EFFECTS_SHOWN)->get();
-        $access = app(ThreadAccess::class);
+        $access = app(AutomationAccess::class);
+        $effects = $automation->effects()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $access->openRuns($automation, $viewer)->select('id')))->latest('id')->limit(self::EFFECTS_SHOWN)->get();
+        $threadAccess = app(ThreadAccess::class);
         // The subject of an effect on a thread only shows to a person who may open that thread.
         $hidden = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()
-            ->reject(fn (Thread $thread): bool => $access->canSee($viewer, $thread))->pluck('public_id')->all();
+            ->reject(fn (Thread $thread): bool => $threadAccess->canSee($viewer, $thread))->pluck('public_id')->all();
         $runs = ActionRun::query()->where('subject_type', (new AutomationEffect)->getMorphClass())->whereIn('subject_id', $effects->pluck('id'))->where('kind', 'like', '%undo%')->orderBy('id')->get()->keyBy('subject_id');
 
         return array_values($effects->map(fn (AutomationEffect $effect): array => [
@@ -58,7 +60,9 @@ final class BoardLedgerData
      */
     public static function suggestions(Automation $automation, User $viewer): array
     {
-        return array_values($automation->suggestions()->where('state', AutomationSuggestionState::Open)->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationSuggestion $suggestion): array => [
+        $openRuns = app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id');
+
+        return array_values($automation->suggestions()->where('state', AutomationSuggestionState::Open)->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $openRuns))->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationSuggestion $suggestion): array => [
             'id' => $suggestion->public_id,
             'setting' => $suggestion->setting,
             'from' => $suggestion->from,
@@ -73,8 +77,10 @@ final class BoardLedgerData
     /**
      * @return list<VersionShape>
      */
-    public static function versions(Automation $automation): array
+    public static function versions(Automation $automation, User $viewer): array
     {
+        $access = app(AutomationAccess::class);
+
         $versions = $automation->versions()->latest('number')->limit(self::VERSIONS_SHOWN)->get();
         $people = User::query()->whereIn('id', $versions->pluck('created_by_user_id')->filter())->pluck('name', 'id');
 
@@ -87,7 +93,27 @@ final class BoardLedgerData
             'parentNumber' => $version->parent_number,
             'sourceRunId' => $version->source_run_id,
             'isCurrent' => $version->id === $automation->current_version_id,
-            'card' => $version->card,
+            'card' => self::openCard($version->card, $access, $viewer),
         ])->all());
+    }
+
+    /**
+     * The card of a version without the repositories that the viewer cannot open.
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private static function openCard(array $card, AutomationAccess $access, User $viewer): array
+    {
+        $open = fn (mixed $slugs): array => is_array($slugs) ? array_intersect_key($slugs, array_flip($access->openAmong(array_map(strval(...), array_keys($slugs)), $viewer))) : [];
+        $guardrails = is_array($card['guardrails'] ?? null) ? $card['guardrails'] : null;
+
+        return [
+            ...$card,
+            ...(is_string($card['repository'] ?? null) && ! $access->mayOpenRepository($viewer, $card['repository']) ? ['repository' => null] : []),
+            ...(is_array($card['repositories'] ?? null) ? ['repositories' => $access->openAmong(array_values(array_filter($card['repositories'], is_string(...))), $viewer)] : []),
+            ...(is_array($card['repository_notes'] ?? null) ? ['repository_notes' => $open($card['repository_notes'])] : []),
+            ...($guardrails !== null && isset($guardrails['repositories']) ? ['guardrails' => [...$guardrails, 'repositories' => $open($guardrails['repositories'])]] : []),
+        ];
     }
 }

@@ -57,7 +57,7 @@ class AutomationDigest
         $automations = $this->automationsFor($person)->keyBy('id')->all();
         $ids = array_keys($automations);
         $openable = Repository::query()->selectable()->where('is_active', true)->pluck('slug')->all();
-        $canOpen = fn (?string $repository): bool => $repository === null || in_array($repository, $openable, true);
+        $canOpen = fn (?string $repository): bool => $repository === null || (in_array($repository, $openable, true) && $this->access->mayOpenRepository($person, $repository));
         $link = fn (Automation $automation): string => $this->openUrl($automation, null);
         $needsYou = [];
         $happened = [];
@@ -71,12 +71,12 @@ class AutomationDigest
             $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
         }
 
-        foreach (AutomationDraft::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get() as $draft) {
+        foreach (AutomationDraft::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get()->filter(fn (AutomationDraft $draft): bool => $this->access->mayOpenRepository($person, $draft->run?->repository)) as $draft) {
             $title = BoardRunsData::mayRead($draft->run, $person) ? $draft->title : BoardRunsData::HIDDEN_DRAFT;
             $needsYou[] = ['automation' => $automations[$draft->automation_id]->name, 'text' => "Draft waiting: {$title}", 'url' => $link($automations[$draft->automation_id])];
         }
 
-        foreach (AutomationSuggestion::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get() as $suggestion) {
+        foreach (AutomationSuggestion::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get()->filter(fn (AutomationSuggestion $suggestion): bool => $this->access->mayOpenRepository($person, $suggestion->run?->repository)) as $suggestion) {
             $why = BoardRunsData::mayRead($suggestion->run, $person) ? ": {$suggestion->why}" : ', from a private thread you cannot open.';
             $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$this->settingLabel($suggestion->setting)}{$why}", 'url' => $link($automations[$suggestion->automation_id])];
         }

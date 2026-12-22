@@ -8,6 +8,7 @@ use App\Enums\ThreadVisibility;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\CoOwner\PushHold;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
@@ -91,12 +92,27 @@ class ThreadPublishGuard
             return false;
         }
 
-        // While the work waited for the owner, the sandbox had a token that only reads.
-        if ($thread?->fresh()?->sandbox_state === ThreadSandboxState::Running) {
-            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        if ($thread?->fresh()?->sandbox_state !== ThreadSandboxState::Running) {
+            $publish();
+
+            return true;
         }
 
-        $publish();
+        $credentials = app(ThreadGitHubCredentials::class);
+        $isStarted = app(PushHold::class)->applies($thread) && $credentials->startPush($thread);
+
+        try {
+            // While the work waited for the owner, the sandbox had a token that only reads.
+            if (! $isStarted) {
+                $credentials->ensureFresh($thread);
+            }
+
+            $publish();
+        } finally {
+            if ($isStarted) {
+                $credentials->endPush($thread);
+            }
+        }
 
         return true;
     }

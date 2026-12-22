@@ -150,7 +150,8 @@ it('schedules the full run hourly and the unknown run every minute', function ()
 it('stores the visibility when a repo is added', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
     linkGitHubPerson();
-    $this->actingAs(User::factory()->create(['is_admin' => true]));
+    $this->actingAs($admin = User::factory()->create(['is_admin' => true]));
+    offerRepositories($admin, 'acme/api');
 
     $this->post(route('repos.store'), [
         'name' => 'Api',

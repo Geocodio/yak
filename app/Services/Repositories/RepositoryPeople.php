@@ -12,8 +12,10 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -102,6 +104,35 @@ class RepositoryPeople
         $readAt = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first(['id', 'people_read_at']);
 
         return $readAt !== null && ! $this->isRead($readAt) ? RepositoryEntry::NotReadYet : RepositoryEntry::Closed;
+    }
+
+    /** When Yak last read from GitHub who can open a repository, of whichever repository that was. */
+    public function newestRead(): ?CarbonImmutable
+    {
+        $newest = Repository::selectable()->withoutVisibilityScope()->toBase()->max('people_read_at');
+
+        return $newest === null ? null : CarbonImmutable::parse($newest);
+    }
+
+    /**
+     * Why a person sees the repositories they see:
+     *
+     * - `not_connected`: Yak does not know who this is on GitHub.
+     * - `reading`: Yak has not read who can open the repositories yet.
+     * - `unreachable`: the same, and GitHub did not answer the last time.
+     * - `late`: the list is the last one Yak read, more than an hour ago.
+     *
+     * @return 'not_connected'|'reading'|'unreachable'|'late'|'ready'
+     */
+    public function stateFor(User $user, ?CarbonImmutable $newestRead): string
+    {
+        return match (true) {
+            ! $user->hasLinkedGitHub() => 'not_connected',
+            $newestRead === null && Repository::selectable()->withoutVisibilityScope()->doesntExist() => 'ready',
+            $newestRead === null, $newestRead->lt(now()->subHours(self::VALID_HOURS)) => Cache::has(self::FAILED_KEY) ? 'unreachable' : 'reading',
+            $newestRead->lt(now()->subMinutes(self::LATE_MINUTES)) => 'late',
+            default => 'ready',
+        };
     }
 
     /**

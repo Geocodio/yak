@@ -2,6 +2,7 @@
 
 namespace App\Channels\Linear;
 
+use App\Channels\RepositoryEntryReply;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
@@ -38,7 +39,6 @@ use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
-use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
@@ -248,7 +248,19 @@ class WebhookController extends Controller
             return $this->refuseUnknownPerson((string) ($description->metadata['linear_agent_session_id'] ?? ''));
         }
 
-        $detection = app(RepoDetector::class)->detect($description);
+        $detection = app(RepoDetector::class)->detect($description, $starter);
+        $refusal = RepositoryEntryReply::refusalFor($starter, $detection);
+
+        if ($refusal !== null) {
+            app(NotificationDriver::class)->postAgentActivity(
+                (string) ($description->metadata['linear_agent_session_id'] ?? ''),
+                type: 'response',
+                body: $refusal->plain(),
+            );
+
+            return response()->json(['ok' => true, 'skipped' => 'repository_refused']);
+        }
+
         $repoSlug = $detection->resolved
             ? $detection->firstRepository()->slug
             : ($description->repository ?? 'unknown');
@@ -443,13 +455,11 @@ class WebhookController extends Controller
     }
 
     /**
-     * Whether the person may steer the task's thread. A task without a thread has no access rules to apply.
+     * Whether the person may steer the task's thread. A task without a thread falls back to its repository.
      */
     private function mayDrive(User $actor, YakTask $task): bool
     {
-        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
-
-        return $thread === null || app(ThreadAccess::class)->canDrive($actor, $thread);
+        return RepositoryEntryReply::mayReply($actor, $task);
     }
 
     /**
@@ -602,7 +612,7 @@ class WebhookController extends Controller
         $message = $parsedMessage['text'];
 
         if ($status === TaskStatus::AwaitingClarification && RepoClarificationResolver::awaitingRepoChoice($task)) {
-            RepoClarificationResolver::resolve($task, $message, announcesPublicRepo: false);
+            RepoClarificationResolver::resolve($task, $message, announcesPublicRepo: false, picker: $actor);
 
             $task->refresh();
 

@@ -287,6 +287,10 @@ class AutomationHandOff
             return "{$repository} is not an active repository.";
         }
 
+        if (! app(AutomationAccess::class)->actorCanOpen($automation, $repository)) {
+            return "The person this automation acts for cannot open {$repository} on GitHub.";
+        }
+
         // What a private run knows must not end up in a public repository's thread.
         if (Repository::isPublicByName($repository)) {
             return "{$repository} is public and this run works in a private repository, so it may not start threads there.";

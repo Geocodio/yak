@@ -112,11 +112,12 @@ final class ThreadTaskActions
     }
 
     /**
+     * @param  User  $mover  who picked the repository, and must be able to open it on GitHub
      * @return array{outcome: TaskActionOutcome, thread: Thread} the thread the task is on after the move
      */
-    public function move(YakTask $head, Thread $thread, string $repo): array
+    public function move(YakTask $head, Thread $thread, string $repo, User $mover): array
     {
-        $outcome = $this->actions->reroute($head, $repo);
+        $outcome = $this->actions->reroute($head, $repo, $mover);
 
         return ['outcome' => $outcome, 'thread' => $head->refresh()->thread ?? $thread];
     }

@@ -6,6 +6,7 @@ import { AccountDialog, type AccountDialogMode } from '@/components/accounts/Acc
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
 import { connect as githubConnect } from '@/routes/settings/github';
 import type { SharedProps } from '@/types/shared';
+import { PAGES_WITH_ACCESS_CARD } from './accessCardPages';
 import { isDismissible, resolveSetupBar, type SetupBarState } from './setupBarState';
 
 type OpenDialog = { kind: 'account'; mode: AccountDialogMode } | { kind: 'teleport' } | null;
@@ -46,7 +47,8 @@ export function SetupBar() {
     const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(userId));
     const [dialog, setDialog] = useState<OpenDialog>(null);
     const resolved = resolveSetupBar(setup, dismissed, isDesktopSession ?? false);
-    const state = resolved !== null && PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved) ? null : resolved;
+    const isSaidByPage = resolved !== null && ((PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved)) || (resolved === 'github-connect' && PAGES_WITH_ACCESS_CARD.includes(component)));
+    const state = isSaidByPage ? null : resolved;
 
     const dismiss = (current: SetupBarState) => {
         const next = [...dismissed, current];
@@ -62,7 +64,7 @@ export function SetupBar() {
     return (
         <>
             {state !== null && setup !== null && (
-                <section aria-label="Setup" data-testid="setup-bar" data-state={state} className={state === 'yak-account' || state === 'broken-account' || state === 'github-reconnect' ? `${BAR} bg-warn-soft` : `${BAR} bg-panel`}>
+                <section aria-label="Setup" data-testid="setup-bar" data-state={state} className={state === 'yak-account' || state === 'broken-account' || state === 'github-reconnect' || state === 'github-connect' ? `${BAR} bg-warn-soft` : `${BAR} bg-panel`}>
                     {state === 'yak-account' && (
                         <>
                             <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
@@ -89,8 +91,9 @@ export function SetupBar() {
                     )}
                     {state === 'github-connect' && (
                         <>
-                            <span className="font-semibold">Your pull requests open as Yak</span>
-                            <span className="min-w-[200px] flex-1 text-muted">Connect GitHub and they open under your name.</span>
+                            <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
+                            <span className="font-semibold">Connect GitHub to see your repositories</span>
+                            <span className="min-w-[200px] flex-1 text-muted">Yak shows you the ones that you can open there, and their threads.</span>
                             <Button variant="primary" onClick={startGitHub} data-testid="setup-bar-connect-github">Connect GitHub</Button>
                         </>
                     )}
