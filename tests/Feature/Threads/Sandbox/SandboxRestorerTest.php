@@ -166,6 +166,19 @@ test('retry resumes at the failed step without recreating the sandbox', function
         ->and($thread->restoreSteps()->count())->toBe(7);
 });
 
+test('a sandbox destroyed after a failed restore is created again', function () {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(SandboxRestorer::class)->restore($thread);
+    $sandbox->destroy($thread);
+    $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue()
+        ->and(array_count_values(array_column($sandbox->calls, 'operation'))['create'])->toBe(2);
+});
+
 test('retry success clears restore failed', function () {
     $thread = destroyedThread();
     $sandbox = app(SandboxManager::class);
@@ -263,6 +276,23 @@ test('ensure awake reports a failed restore as neither ready nor restoring', fun
 
     expect(app(ThreadSandbox::class)->restore($thread->fresh()))->toBeTrue();
 });
+
+test('a half-built sandbox is finished before it counts as awake, also when another block replaced the failed restore', function (ThreadSandboxState $state, string $wake) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    if ($state === ThreadSandboxState::Stopped) {
+        $sandbox->stop($thread, 1);
+    }
+    $thread->update(['sandbox_state' => $state, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+
+    expect(app(ThreadSandbox::class)->{$wake}($thread->fresh())->ready)->toBeTrue()
+        ->and(stepStatuses($thread)['restore_session_files'])->toBe(RestoreStepStatus::Succeeded)
+        ->and($thread->fresh()->blocked_reason)->toBeNull();
+})->with([ThreadSandboxState::Running, ThreadSandboxState::Stopped])->with(['ensureAwake', 'restoreIfNeeded']);
 
 test('ensure awake during a restore reports restoring', function () {
     $thread = destroyedThread();

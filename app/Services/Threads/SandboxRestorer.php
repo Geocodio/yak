@@ -25,7 +25,7 @@ use Throwable;
 
 /**
  * Rebuilds a thread sandbox in seven recorded steps. A retry resumes at the
- * first step that did not finish; an earlier restore that completed starts over.
+ * first step that did not finish; an earlier restore that completed, or whose sandbox is gone, starts over.
  */
 class SandboxRestorer
 {
@@ -83,7 +83,10 @@ class SandboxRestorer
         $steps = $thread->restoreSteps()->get();
         $isFinished = fn (ThreadRestoreStep $step): bool => in_array($step->status, [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped], true);
 
-        if ($steps->isNotEmpty() && ! $steps->every($isFinished)) {
+        // The finished steps of a sandbox that is gone went with it.
+        $isSandboxGone = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
+
+        if (! $isSandboxGone && $steps->isNotEmpty() && ! $steps->every($isFinished)) {
             return $steps;
         }
 

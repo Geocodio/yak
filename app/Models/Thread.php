@@ -22,6 +22,7 @@ use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
@@ -795,7 +796,8 @@ class Thread extends Model
 
     /**
      * True while a turn is running in this thread's sandbox or in any thread
-     * sharing its container, or while a human holds the sandbox.
+     * sharing its container, or while a human holds the sandbox. A turn that
+     * waits for a person to retry a failed restore keeps nothing busy.
      */
     public function isSandboxBusy(): bool
     {
@@ -806,7 +808,13 @@ class Thread extends Model
                 fn (Builder $query) => $query->whereKey($this->id),
             );
 
-        if ($this->lock_holder !== ThreadLockHolder::None || (clone $sharing)->where('lock_holder', '!=', ThreadLockHolder::None->value)->exists()) {
+        $isWaitingForRetry = $this->blocked_reason === ThreadBlockReason::RestoreFailed
+            && in_array(ThreadTurns::activeTurn($this)?->turn_state, ThreadTurns::WAITING_STATES, true);
+        $locked = (clone $sharing)
+            ->where('lock_holder', '!=', ThreadLockHolder::None->value)
+            ->when($isWaitingForRetry, fn (Builder $query) => $query->whereKeyNot($this->id));
+
+        if (($this->lock_holder !== ThreadLockHolder::None && ! $isWaitingForRetry) || $locked->exists()) {
             return true;
         }
 

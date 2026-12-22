@@ -1118,6 +1118,16 @@ class ThreadTurns
         $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
 
+        // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
+        // without its account slot.
+        if ($thread->blocked_reason === ThreadBlockReason::RestoreFailed) {
+            if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
+                $this->concurrency->releaseRun($run);
+            }
+
+            return;
+        }
+
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {
             // A sandbox that cannot be cloned until its repository template is rebuilt is a repository wait.
             $reason = in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true) ? $thread->blocked_reason : ThreadBlockReason::WaitingForSandbox;

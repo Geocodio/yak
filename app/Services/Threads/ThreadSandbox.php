@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
@@ -289,7 +290,7 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->blocked_reason === ThreadBlockReason::RestoreFailed) {
+            if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
             }
 
@@ -447,13 +448,23 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            $needed = $thread->blocked_reason === ThreadBlockReason::RestoreFailed
+            $needed = $this->isRestoreUnfinished($thread)
                 || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
 
             return $needed ? $this->restoreAwake($thread) : SandboxWake::ready();
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The first restore step already records the sandbox as running, and a wait for a place can replace the block of a
+     * failed restore, so the steps say whether the rest was done.
+     */
+    private function isRestoreUnfinished(Thread $thread): bool
+    {
+        return $thread->blocked_reason === ThreadBlockReason::RestoreFailed
+            || $thread->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->exists();
     }
 
     private function restoreAwake(Thread $thread): SandboxWake

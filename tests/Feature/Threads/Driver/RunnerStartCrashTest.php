@@ -105,6 +105,22 @@ it('fails the turn and releases the lock once a starting runner keeps crashing p
         ->and($thread->lock_holder)->toBe(ThreadLockHolder::None);
 });
 
+it('names what kept a session from starting as the reason the turn failed', function () {
+    config(['yak.threads.runner_restart_cap' => 3]);
+    [$thread, $run, $commands] = startingRunnerTurn(['restart_count' => 3, 'runner_errors' => [['at' => now()->toIso8601String(), 'error' => RunnerFailures::OUTDATED_RUNNER]]]);
+    $commands->shouldNotReceive('startRunner');
+    $result = ['type' => 'result', 'subtype' => 'error_during_execution', 'is_error' => true, 'num_turns' => 0, 'errors' => ['No conversation found with session ID: s-1'], 'startup_failure_reason' => 'resume_target_not_found'];
+
+    foreach ([['type' => 'runner', 'event' => 'started'], $result, $result] as $index => $line) {
+        app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 9, 41 + $index, $line));
+    }
+    startingBrokerLine($thread, 9, 44, ['type' => 'broker.runner_exited', 'generation' => 9, 'exit_code' => 1]);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($run->runner_failure['category'])->toBe('runner_error')
+        ->and($run->runner_failure['summary'])->toContain('No conversation found with session ID: s-1');
+});
+
 it('recovers a thread left starting by a runner whose exit was never applied', function () {
     [$thread, $run, $commands] = startingRunnerTurn();
     $thread->forceFill([
