@@ -211,6 +211,33 @@ it('asks again later when GitHub does not say, and starts no second fix of a fai
     'no answer yet' => [null, true],
 ]);
 
+it('does not pass a held commit after a push that Yak did not hear of yet', function (array $runsOfNewCommit) {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'running', 'pull_request_url' => null, 'pull_request_number' => null])->save();
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
+    Queue::fake();
+    sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
+    $secondLooks = runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all());
+
+    workflowRunsOfSuites($runsOfNewCommit);
+    runWebhookJobs($secondLooks);
+
+    expect($secondLooks)->toHaveCount(1)->and($this->web->refresh()->ci_status)->toBe('running');
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+})->with([
+    'its workflows run' => [[['check_suite_id' => 81, 'head_sha' => 'def', 'status' => 'in_progress']]],
+    'its workflows passed' => [[['check_suite_id' => 81, 'head_sha' => 'def', 'status' => 'completed', 'conclusion' => 'success']]],
+    'its workflows are not listed yet' => [[]],
+]);
+
+it('does not pass a commit at once when GitHub lists the runs of a newer one', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'running'])->save();
+    workflowRunsOfSuites([['check_suite_id' => 81, 'head_sha' => 'def', 'status' => 'in_progress']]);
+
+    sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
+
+    expect($this->web->refresh()->ci_status)->toBe('running');
+});
+
 it('stops asking when GitHub never says', function () {
     $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'failing'])->save();
     workflowRunsOfSuites(new RuntimeException('GitHub is down'));

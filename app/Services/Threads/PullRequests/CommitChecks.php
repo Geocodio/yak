@@ -56,7 +56,8 @@ class CommitChecks
     /**
      * What the other workflows of the commit say. GitHub reports each workflow in a check suite of its own, so one green
      * suite is not the answer for the commit; the last one is. The suite that just reported counts as done, because
-     * GitHub's list can lag behind its event. `unknown` means that GitHub did not answer.
+     * GitHub's list can lag behind its event. `unknown` means that GitHub did not answer, or
+     * answered about another commit.
      *
      * @param  int|null  $checkSuiteId  the suite that just reported; null reads every workflow of the commit
      * @return 'running'|'failed'|'passed'|'unknown'
@@ -72,6 +73,13 @@ class CommitChecks
         }
 
         $commitRuns = array_filter($runs, fn (array $run): bool => $run['head_sha'] === $commitSha);
+
+        // GitHub lists the runs of the branch head. After a new push those are not the runs of this commit, and right
+        // after it there are none. Only a suite that just reported can be missing because the list lags behind.
+        if ($commitRuns === [] && ($runs !== [] || $checkSuiteId === null)) {
+            return 'unknown';
+        }
+
         $others = array_filter($commitRuns, fn (array $run): bool => $run['check_suite_id'] !== $checkSuiteId);
         // A newer run of the same workflow can cancel the older one, and then the newer one gives the answer.
         $isReplaced = fn (array $run): bool => $run['conclusion'] === 'cancelled'
