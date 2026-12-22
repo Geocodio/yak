@@ -43,12 +43,13 @@
       until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
 
     # A running container says nothing about the workers in it: one that cannot boot the app exits at once and is started again.
-    # A worker that has lived for ten seconds has booted.
+    # A worker that has lived for ten seconds has booted. Before that the entrypoint sets the owner of every stored file and
+    # waits up to a minute for the database, so a healthy start can take minutes; the earlier workers keep working meanwhile.
     - name: Wait until the queue workers of this release run
       ansible.builtin.command:
         cmd: docker top {{ yak_worker_container_name }} -eo pid,etimes,args
       register: yak_worker_processes
-      retries: 24
+      retries: 60
       delay: 5
       until: yak_worker_processes.stdout is search('(?m)^\\s*\\d+\\s+\\d{2,}\\s+php /app/artisan queue:work')
       changed_when: false
