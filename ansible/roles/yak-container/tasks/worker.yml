@@ -74,6 +74,18 @@
       changed_when: true
       failed_when: false
 
+    # The deploy ends here, before the steps that undo a drain.
+    - name: Resume what a drain paused for this deploy
+      community.docker.docker_container_exec:
+        container: "{{ yak_container_name }}"
+        user: www-data
+        command: "php /app/artisan {{ item }}"
+      loop:
+        - yak:resume
+        - yak:resume-interrupted-tasks
+      when: yak_is_transition or yak_drain_before_deploy
+      failed_when: false
+
     - name: Fail the deploy without stopping the workers that run
       ansible.builtin.fail:
         msg: "The workers of this release did not start ({{ ansible_failed_task.name }}). No other worker container was stopped. See docker logs {{ yak_worker_container_name }}."

@@ -120,12 +120,14 @@ it('sets aside a worker container of the same release that was told to stop, so 
 it('checks that the new queue workers run, and takes their container out of service when they do not', function () use ($workerTasks) {
     $check = $workerTasks()[1];
     $workersRun = collect($check['block'])->firstWhere('name', 'Wait until the queue workers of this release run');
-    [$retire, $fail] = $check['rescue'];
+    [$retire, $resume, $fail] = $check['rescue'];
 
     expect($workersRun['until'])->toContain('queue:work')
         ->and($workersRun['ansible.builtin.command']['cmd'])->toContain('docker top {{ yak_worker_container_name }}')
         ->and($retire['loop'])->toBe(['docker update --restart=no', 'docker kill --signal=TERM'])
         ->and($retire['when'])->toBe('yak_retiring_workers | length > 0')
+        ->and($resume['loop'])->toBe(['yak:resume', 'yak:resume-interrupted-tasks'])
+        ->and($resume['when'])->toBe('yak_is_transition or yak_drain_before_deploy')
         ->and($fail)->toHaveKey('ansible.builtin.fail');
 });
 
