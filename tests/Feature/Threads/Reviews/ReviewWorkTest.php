@@ -6,8 +6,11 @@ use App\Models\PrTeammateReview;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Push\Widgets\WidgetFingerprint;
+use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewWork;
+use App\Services\Threads\ThreadList;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -60,4 +63,19 @@ it('reads the thread that owns the pull request when an older thread holds it to
     addressFinding($this->review);
 
     expect(reviewWorkOf($owned)[0])->toBe([$owned->id => 'fixing']);
+});
+
+it('is not read for the badge count and the widgets, which show no state', function (): void {
+    addressFinding($this->review);
+    $reviewQueries = function (callable $read): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $read();
+
+        return count(array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'pr_reviews') || str_contains($query['query'], 'review_address_items')));
+    };
+
+    expect($reviewQueries(fn () => ThreadList::for($this->jane)))->toBeGreaterThan(0)
+        ->and($reviewQueries(fn () => NeedsYouCount::for($this->jane)))->toBe(0)
+        ->and($reviewQueries(fn () => WidgetFingerprint::snapshot($this->jane)))->toBe(0);
 });

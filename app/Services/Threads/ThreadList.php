@@ -95,9 +95,10 @@ class ThreadList
      * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
+     * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
      * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
-    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false): array
+    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
         // The Review tab lists every open pull request, whatever the state of its thread.
         $status = match ($filter) {
@@ -123,7 +124,7 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras);
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
@@ -438,9 +439,10 @@ class ThreadList
      *
      * @param  Collection<int, Thread>  $roots
      * @param  bool  $withSidebarExtras  whether each open pull request also carries the glyph of its review, and each open root its `startedAt`
+     * @param  bool  $withReviewWork  whether the states know what is left of Yak's reviews
      * @return list<array<string, mixed>>
      */
-    private static function rows(Collection $roots, User $user, bool $withSidebarExtras = false): array
+    private static function rows(Collection $roots, User $user, bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
         if ($roots->isEmpty()) {
             return [];
@@ -464,8 +466,8 @@ class ThreadList
         $waits = ThreadWaits::for($all, $user);
         ThreadRepository::loadChecksSettings($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $accessRequests = self::accessRequestLabels($roots, $user);
-        $openReviews = ReviewWork::openReviews($all->flatMap(fn (Thread $thread) => $thread->repositories));
-        $reviewWork = ReviewWork::for($all
+        $openReviews = $withReviewWork ? ReviewWork::openReviews($all->flatMap(fn (Thread $thread) => $thread->repositories)) : [];
+        $reviewWork = $openReviews === [] ? [] : ReviewWork::for($all
             // A main thread that works says so itself; a sub-thread's work must also reach the row of its main thread.
             ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
             ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
