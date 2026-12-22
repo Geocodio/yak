@@ -339,7 +339,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             {isPublicRepo && <PublicRepoHeaderBadge />}
                         </div>
                     )}
-                    <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">
+                    <div className={cn('flex min-w-0 items-center gap-2.5 max-lg:hidden', isSnug && 'overflow-hidden')}>
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
                         {isSnug && <VisibilityBadge thread={thread} />}
                         <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />

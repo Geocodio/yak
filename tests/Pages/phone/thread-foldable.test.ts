@@ -44,3 +44,21 @@ test.describe('a thread on a phone that folds', () => {
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
     });
 });
+
+test.describe('a large phone on its side', () => {
+    test.use({ viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true });
+
+    test('keeps the wide layout clear of the camera and the home indicator', async ({ yak, page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
+        const devtools = await page.context().newCDPSession(page);
+        await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 62, right: 62, bottom: 20 } });
+        await yak.open('thread/phone/changes');
+
+        expect((await boxOf(page.getByTestId('icon-rail'))).x).toBe(62);
+        const [rail, person, menu, composer] = await Promise.all(['icon-rail', 'rail-user', 'thread-rail-toggle', 'thread-composer'].map((id) => boxOf(page.getByTestId(id))));
+        expect(person.x).toBeGreaterThanOrEqual(rail.x);
+        expect(person.y + person.height).toBeLessThanOrEqual(420);
+        expect(menu.x + menu.width).toBeLessThanOrEqual(956 - 62);
+        expect(composer.y + composer.height).toBeLessThanOrEqual(420.5);
+    });
+});

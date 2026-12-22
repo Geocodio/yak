@@ -68,11 +68,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
     // Below `lg` there is no app bar: each page's own header is the top row,
     // and the content column pads itself clear of the status bar when Yak
-    // runs from the home screen under `viewport-fit=cover`.
+    // runs from the home screen under `viewport-fit=cover`. From `lg` the
+    // sidebar clears the left edge, where a phone on its side has its camera, and the content column the right one.
     return (
         <div className="flex h-dvh w-full flex-col lg:flex-row" data-testid="app-shell">
             <Sidebar />
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12" data-testid="app-content">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12 lg:pr-[env(safe-area-inset-right)] lg:pb-[env(safe-area-inset-bottom)]" data-testid="app-content">
                 <MobileNavToggle />
                 <UpdateStrip />
                 <SetupBar />

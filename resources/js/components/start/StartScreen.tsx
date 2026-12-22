@@ -43,7 +43,7 @@ export function StartScreen({ testId, myPullRequests, addressStart, ...panelProp
 
     return (
         <div className="relative min-h-0 flex-1 overflow-y-auto" data-testid={testId}>
-            <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(60px,calc(50svh-350px))]">
+            <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] lg:px-4 pt-[max(60px,calc(50svh-350px))]">
                 <ContourField anchorRef={composerRef} handleRef={handleRef} />
                 <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-testid="start-screen">
                     <YakMark className="mb-2.5 size-[52px] drop-shadow-[0_6px_10px_rgba(26,26,31,0.14)] sm:size-[60px]" title="Yak" />
