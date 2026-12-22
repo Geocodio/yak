@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { scrollToId } from './board/parts';
 import { HerdYak } from './HerdYak';
-import { findTemplates, TEMPLATE_GROUPS, type Template, type TemplateGroup } from './templates';
+import { findTemplates, TEMPLATE_GROUPS, type Template, type TemplateGroup } from './templateList';
 
 /** The herd: six yaks, one for each kind of work. A picked yak shows its ideas, and an idea writes its sentence into the box; nothing is sent. */
 export function Templates({ onPick }: { onPick: (template: Template) => void }) {
