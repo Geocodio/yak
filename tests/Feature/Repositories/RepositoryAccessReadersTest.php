@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Observation;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ObservationQuery;
 use App\Services\Threads\ExistingWork\ExistingWorkThreads;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function (): void {
@@ -98,4 +100,14 @@ it('lists the follow-ups of an opened thread for somebody whose repositories are
 
     expect($openings)->toHaveCount(1)
         ->and(ObservationQuery::followUps($openings)[$openings[0]->id]['total'])->toBe(1);
+});
+
+it('syncs the Sentry alerts of every repository, whoever changes the Sentry automation', function () {
+    Queue::fake();
+    $this->secret->update(['sentry_projects' => ['payroll']]);
+    $this->actingAs($this->priya);
+
+    SyncSentryAlertsJob::dispatchForAll();
+
+    Queue::assertPushed(SyncSentryAlertsJob::class, fn (SyncSentryAlertsJob $job): bool => $job->repositoryId === $this->secret->id);
 });
