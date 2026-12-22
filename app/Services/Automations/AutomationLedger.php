@@ -92,14 +92,9 @@ class AutomationLedger
         $effect->forceFill(['undone_at' => now(), 'undone_by_user_id' => $by->id])->save();
     }
 
-    public function threadOf(AutomationEffect $effect): ?Thread
-    {
-        return $effect->subject_type === 'thread' ? Thread::query()->withoutGlobalScopes()->where('public_id', $effect->subject_ref)->first() : null;
-    }
-
     private function closeThread(AutomationEffect $effect): void
     {
-        $thread = $this->threadOf($effect);
+        $thread = Thread::query()->withoutGlobalScopes()->where('public_id', $effect->subject_ref)->first();
 
         if ($thread === null) {
             throw ThreadActionRefused::because('not_found', 'Yak cannot find this thread any more.');

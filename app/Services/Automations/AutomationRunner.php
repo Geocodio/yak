@@ -294,19 +294,17 @@ class AutomationRunner
 
     /**
      * Whether a run has to wait, because Yak has not read yet who can open the repository, as right after the release that
-     * began to ask. An automation on all repositories waits only while its person can open none.
+     * began to ask. One repository that GitHub never lets Yak read holds back nobody who can work in another one.
      */
     public function waitsForGitHub(Automation $automation, ?string $repository = null): bool
     {
-        $isEach = $automation->repository_mode === RepositoryMode::All && $repository === null;
-
-        return ! ($isEach && $this->opensAny($automation, null))
+        return ! $this->opensAny($automation, null, $repository)
             && array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->isNotReadForActor($automation, $slug));
     }
 
-    private function opensAny(Automation $automation, ?User $pressedBy): bool
+    private function opensAny(Automation $automation, ?User $pressedBy, ?string $repository = null): bool
     {
-        return array_any($this->repositoriesOf($automation, null), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
+        return array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
     }
 
     /**

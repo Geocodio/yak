@@ -42,6 +42,11 @@ class AutomationCallController extends Controller
             return response()->json(['message' => 'Too many calls this hour.'], 429);
         }
 
+        // Right after the release that began to ask GitHub, a run would be skipped for good. The caller can send it again.
+        if ($runner->waitsForGitHub($automation)) {
+            return response()->json(['message' => 'Yak is still reading on GitHub who can open the repository. Try again in a minute.'], 503, ['Retry-After' => '60']);
+        }
+
         RateLimiter::hit($key, 3600);
 
         $body = $request->getContent();

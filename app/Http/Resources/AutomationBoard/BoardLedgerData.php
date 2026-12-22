@@ -12,7 +12,6 @@ use App\Models\AutomationVersion;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -34,13 +33,11 @@ final class BoardLedgerData
     public static function effects(Automation $automation, bool $canChange, User $viewer): array
     {
         $access = app(AutomationAccess::class);
-        $effects = $automation->effects()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $access->openRuns($automation, $viewer)->select('id')))->with('run')->latest('id')->limit(self::EFFECTS_SHOWN)->get();
+        $effects = $access->openEffects($viewer, $automation->effects()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $access->openRuns($automation, $viewer)->select('id')))->latest('id')->limit(self::EFFECTS_SHOWN)->get());
         $threadAccess = app(ThreadAccess::class);
-        $threads = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()->keyBy('public_id');
-        app(RepositoryPeople::class)->readFamilies($threads);
-        $effects = $effects->filter(fn (AutomationEffect $effect): bool => $access->mayOpenEffect($viewer, $effect, $threads->get($effect->subject_ref)))->values();
         // The subject of an effect on a thread only shows to a person who may open that thread.
-        $hidden = $threads->reject(fn (Thread $thread): bool => $threadAccess->canSee($viewer, $thread))->keys()->all();
+        $hidden = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()
+            ->reject(fn (Thread $thread): bool => $threadAccess->canSee($viewer, $thread))->pluck('public_id')->all();
         $runs = ActionRun::query()->where('subject_type', (new AutomationEffect)->getMorphClass())->whereIn('subject_id', $effects->pluck('id'))->where('kind', 'like', '%undo%')->orderBy('id')->get()->keyBy('subject_id');
 
         return array_values($effects->map(fn (AutomationEffect $effect): array => [

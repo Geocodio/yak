@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Who sees and who changes an automation. One for the team is visible to everybody. A private one
@@ -61,19 +62,25 @@ class AutomationAccess
     }
 
     /**
-     * An effect belongs to the repository of its run and to the one it touched: a thread, a pull request or a label there.
+     * The effects that the person may read and undo. An effect belongs to the repository of its run and to the one it
+     * touched: a thread, a pull request or a label there.
      *
-     * @param  Thread|null  $thread  the thread that the effect is about, when it is about one
+     * @param  Collection<int, AutomationEffect>  $effects
+     * @return Collection<int, AutomationEffect>
      */
-    public function mayOpenEffect(User $user, AutomationEffect $effect, ?Thread $thread): bool
+    public function openEffects(User $user, Collection $effects): Collection
     {
-        if (! $this->mayOpenRepository($user, $effect->run?->repository) || ($thread !== null && ! $this->people->canSeeThread($user, $thread))) {
-            return false;
-        }
+        $threads = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()->keyBy('public_id');
+        $this->people->readFamilies($threads);
+        $repositories = Repository::query()->withoutVisibilityScope()->whereIn('github_full_name', $effects->map(AutomationLedger::repositoryNameOf(...))->filter()->unique())->get()->groupBy('github_full_name');
 
-        $slugs = Repository::query()->withoutVisibilityScope()->where('github_full_name', AutomationLedger::repositoryNameOf($effect))->pluck('slug');
+        return $effects->loadMissing('run')->filter(function (AutomationEffect $effect) use ($user, $threads, $repositories): bool {
+            $thread = $threads->get($effect->subject_ref);
 
-        return $slugs->every(fn (string $slug): bool => $this->mayOpenRepository($user, $slug));
+            return $this->mayOpenRepository($user, $effect->run?->repository)
+                && ($thread === null || $this->people->canSeeThread($user, $thread))
+                && ($repositories->get((string) AutomationLedger::repositoryNameOf($effect))?->every(fn (Repository $repository): bool => $this->people->canSee($user, $repository)) ?? true);
+        })->values();
     }
 
     /** What a run wrote about a version of the card stays with the people who may read that run. */

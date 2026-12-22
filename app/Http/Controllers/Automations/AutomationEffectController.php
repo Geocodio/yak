@@ -8,6 +8,7 @@ use App\Models\Automation;
 use App\Models\AutomationEffect;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationLedger;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -21,7 +22,7 @@ class AutomationEffectController extends Controller
     public function undo(Request $request, Automation $automation, AutomationEffect $effect, AutomationLedger $ledger): Response
     {
         $user = $this->authorizeChange($request, $automation);
-        abort_unless($effect->automation_id === $automation->id && app(AutomationAccess::class)->mayOpenEffect($user, $effect, $ledger->threadOf($effect)), 404);
+        abort_unless($effect->automation_id === $automation->id && app(AutomationAccess::class)->openEffects($user, new Collection([$effect]))->isNotEmpty(), 404);
 
         $refusal = $ledger->refusalToUndo($effect);
 

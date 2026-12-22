@@ -4,6 +4,7 @@ use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Enums\AutomationTrigger;
 use App\Enums\RepositoryMode;
 use App\Enums\RepositoryPermission;
 use App\Models\Automation;
@@ -33,6 +34,7 @@ use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
 use App\Services\Automations\Tools\AutomationInventoryHandler;
 use App\Services\Automations\Tools\ProposeAutomationHandler;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -234,14 +236,15 @@ it('drops a listed repository that Yak no longer has', function () {
 it('hides a suggested repository and what a run wrote about a version from who cannot open the repository', function () {
     $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
     $closed = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret']);
-    AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'setting' => 'repositories', 'from' => ['acme/open'], 'to' => ['acme/open', 'acme/secret']]);
+    AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'setting' => 'repositories', 'from' => ['acme/secret'], 'to' => ['acme/open', 'acme/secret']]);
     AutomationVersion::factory()->create(['automation_id' => $automation->id, 'number' => 50, 'note' => 'Found it in payroll', 'source_run_id' => $closed->id]);
     $notes = fn (User $viewer): array => array_column($this->actingAs($viewer)->getJson(route('automations.versions.index', $automation))->assertOk()->json('versions'), 'note');
     $page = fn (User $viewer) => $this->actingAs($viewer)->get(route('automations.show', $automation))->assertOk();
 
     expect($page($this->jane)->inertiaProps('suggestions.0.to'))->toBe(['acme/open', 'acme/secret'])
         ->and($page($this->priya)->inertiaProps('suggestions.0.to'))->toBe(['acme/open'])
-        ->and($page($this->priya)->inertiaProps('suggestions.0.from'))->toBe(['acme/open'])
+        ->and($page($this->jane)->inertiaProps('suggestions.0.from'))->toBe(['acme/secret'])
+        ->and($page($this->priya)->inertiaProps('suggestions.0.from'))->toBe([])
         ->and($notes($this->jane))->toContain('Found it in payroll')
         ->and($notes($this->priya))->not->toContain('Found it in payroll')
         ->and(array_column($page($this->jane)->inertiaProps('versions'), 'note'))->toContain('Found it in payroll')
@@ -282,8 +285,77 @@ it('waits with a run and a follow-up until Yak has read who can open the reposit
     $work();
 
     // The second repository is still unread, and holds nobody back who can work in the first.
-    expect(AutomationRun::query()->whereIn('automation_id', [$automation->id, $all->id])->pluck('repository')->unique()->all())->toBe(['acme/open'])
+    expect($all->runs()->pluck('repository')->all())->toBe(['acme/open'])
+        ->and($automation->runs()->pluck('repository')->unique()->all())->toBe(['acme/open'])
         ->and(AutomationRun::query()->where('state', AutomationRunState::Skipped)->where('headline', 'like', '%GitHub%')->count())->toBe(0);
+});
+
+it('starts in the listed repositories that its maker can open, whatever GitHub does not let Yak read', function () {
+    $this->secret->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open', 'acme/secret'], 'next_run_at' => now()->subMinute()]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    expect($automation->runs()->where('state', '!=', AutomationRunState::Skipped)->pluck('repository')->all())->toBe(['acme/open'])
+        ->and($automation->runs()->where('state', AutomationRunState::Skipped)->sole()->headline)->toBe('Yak could not read on GitHub yet which repositories the person it acts for can open.');
+});
+
+it('asks a caller to try again while Yak has not read who can open the repository', function () {
+    $this->open->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open'], 'trigger' => AutomationTrigger::Call, 'call_token_hash' => hash('sha256', 'the-token')]);
+
+    $this->postJson(route('webhooks.automations', 'the-token'))->assertStatus(503)->assertHeader('Retry-After', '60');
+    expect($automation->runs()->count())->toBe(0);
+
+    $this->open->update(['people_read_at' => now()]);
+    app()->forgetScopedInstances();
+    $this->postJson(route('webhooks.automations', 'the-token'))->assertStatus(202);
+});
+
+it('gives a follow-up up after a day without an answer from GitHub', function () {
+    $this->open->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open']]);
+    $followUp = AutomationFollowUp::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'due_at' => now()]);
+
+    $this->travel(23)->hours();
+    app(AutomationFollowUps::class)->startDue();
+    expect($followUp->fresh()->started_at)->toBeNull();
+
+    $this->travel(2)->hours();
+    app(AutomationFollowUps::class)->startDue();
+    expect($followUp->fresh()->started_at)->not->toBeNull()
+        ->and($automation->runs()->sole()->state)->toBe(AutomationRunState::Skipped);
+});
+
+it('hides what a run in a private thread wrote about a version', function () {
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'thread_id' => Thread::factory()->private($this->jane)->create(['repo' => 'acme/open'])->id]);
+    AutomationVersion::factory()->create(['automation_id' => $automation->id, 'number' => 50, 'note' => 'From a private thread', 'source_run_id' => $run->id]);
+    $notes = fn (User $viewer): array => array_column($this->actingAs($viewer)->getJson(route('automations.versions.index', $automation))->assertOk()->json('versions'), 'note');
+
+    expect($notes($this->jane))->toContain('From a private thread')
+        ->and($notes($this->priya))->not->toContain('From a private thread');
+});
+
+it('checks the effects of an automation with the same queries, however many there are', function () {
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open']);
+    $add = fn (int $count) => AutomationEffect::factory()->count($count)->sequence(fn ($sequence): array => ['subject_ref' => "https://github.com/acme/open/pull/{$sequence->index}"])->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'subject_type' => 'pull_request']);
+    $queries = function () use ($automation): int {
+        $effects = $automation->effects()->get();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(app(AutomationAccess::class)->openEffects($this->jane, $effects))->toHaveCount($effects->count());
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $add(1);
+    $queries();
+    $few = $queries();
+    $add(8);
+
+    expect($queries())->toBe($few);
 });
 
 it('does not wait for GitHub for ever, and says why it did not run', function () {
