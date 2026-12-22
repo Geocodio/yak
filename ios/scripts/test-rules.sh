@@ -497,8 +497,8 @@ fresh
 sed -i.bak 's#/ios/Packages/Pins#/ios/Packages/YakKit#' "$work/.github/dependabot.yml"
 expect_fail "dependabot: swift points away from Pins" "release: dependabot" "/ios/Packages/Pins"
 fresh
-sed -i.bak "s/^  schedule:/  pull_request:\\
-  schedule:/" "$work/.github/workflows/ios-nightly.yml"
+sed -i.bak "s/^  workflow_dispatch:/  pull_request:\\
+  workflow_dispatch:/" "$work/.github/workflows/ios-nightly.yml"
 expect_fail "nightly: a pull_request trigger" "release: nightly" "pull_request"
 fresh
 printf '\n# uses secrets.KEY\n' >> "$work/.github/workflows/ios-nightly.yml"

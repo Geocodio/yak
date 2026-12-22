@@ -5,10 +5,6 @@ import type { PickedWork } from '@/types/existing-work';
 export type StartFieldHandle = {
     /** A ripple of brighter rings, e.g. when the composer takes focus. */
     wave: () => void;
-    /** Kick the terrain and raise the "Thread started" peak. */
-    erupt: () => void;
-    /** Milliseconds of the eruption still to play, so a visit can wait for it. */
-    settleMs: () => number;
 };
 
 /** An example request a chip drops into the composer. `id` changes on every click so the same example can be picked twice. */

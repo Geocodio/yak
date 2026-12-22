@@ -9,8 +9,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-/** Starts a thread with three repositories from the start page, and watches each one come up. */
-it('starts a thread with three repositories and shows per-repo progress', function () {
+/** Starts a thread with three repositories from the start page, and lands on it. */
+it('starts a thread with three repositories and opens it', function () {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
     openssl_pkey_export($keyPair, $privateKey);
     config()->set('yak.channels.github.app_id', '999');
@@ -40,8 +40,8 @@ it('starts a thread with three repositories and shows per-repo progress', functi
         ->assertCount('[data-testid="repo-chip"]', 3)
         ->assertSeeIn('[data-testid="expected-pr-count"]', '3 pull requests expected')
         ->click('[data-testid="start-thread-submit"]')
-        ->assertVisible('[data-testid="repo-progress"]')
-        ->assertCount('[data-testid="repo-progress-row"]', 3);
+        ->assertVisible('[data-testid="thread-conversation-scroller"]')
+        ->assertPathIs('/threads/' . Thread::query()->latest('id')->firstOrFail()->public_id);
 
     expect(Thread::query()->latest('id')->firstOrFail()->repositories()->count())->toBe(3);
 });

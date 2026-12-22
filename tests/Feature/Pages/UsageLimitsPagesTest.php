@@ -88,8 +88,6 @@ beforeEach(function (): void {
 });
 
 it('saves the usage limits of a shared account near its limit, an own account and a weekly-only account', function (): void {
-    // The built-in list names only the newest models; the reviews below also ran on an older one.
-    config()->push('claude-accounts.seed_models', ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5']);
     $shared = ClaudeAccount::factory()->system()->create(['name' => 'Yak', 'icon' => 'bot', 'color' => 'slate']);
     $work = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'icon' => 'briefcase', 'color' => 'amber']);
     $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Personal', 'icon' => 'home', 'color' => 'teal']);
@@ -105,8 +103,8 @@ it('saves the usage limits of a shared account near its limit, an own account an
     $deepReview = fn (string $title, int $number, float $cost, int $daysAgo): TaskRun => TaskRun::factory()->create([
         'yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/api', 'pr_number' => $number, 'title' => $title, 'thread_id' => null]),
         'claude_account_id' => $shared->id, 'kind' => TaskRunKind::ReviewDeep, 'started_at' => now()->subDays($daysAgo), 'cost_usd' => $cost, 'recorded_cost_usd' => 0,
-        'model_usage' => ['claude-opus-5-5' => ['input' => 0, 'output' => 600, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.6], 'claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.4]],
-        'part_usage' => ['logic' => ['claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]], 'proving' => ['claude-opus-5-5' => ['input' => 0, 'output' => 400, 'cache_read' => 0, 'cache_creation' => 0]], 'planning' => ['claude-opus-5-5' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]]],
+        'model_usage' => ['claude-opus-5-6' => ['input' => 0, 'output' => 600, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.6], 'claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.4]],
+        'part_usage' => ['logic' => ['claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]], 'proving' => ['claude-opus-5-6' => ['input' => 0, 'output' => 400, 'cache_read' => 0, 'cache_creation' => 0]], 'planning' => ['claude-opus-5-6' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]]],
     ]);
     foreach (range(1, 12) as $index) {
         $deepReview("Pull request {$index}", 800 + $index, 1.0 + $index / 2, $index % 10);
