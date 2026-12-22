@@ -45,6 +45,9 @@ final class SubThreadState
     /** The checks of a pull request never answered, so nobody can say that it is ready. */
     private const string NO_ANSWER = 'No answer from CI';
 
+    /** The work ended, but Yak stopped on its review and left findings to a person. */
+    public const string FINDINGS_OPEN = 'Review findings open';
+
     /** Its first turn never began, because its sandbox could not be built. */
     public const string COULD_NOT_START = 'Could not start';
 
@@ -182,7 +185,7 @@ final class SubThreadState
             // No turn runs, so this is no `working`, which offers to stop one.
             in_array('fixing', $reviewWork, true) => ['checks', 'Fixing review feedback'],
             in_array('reviewing', $reviewWork, true) => ['checks', 'Yak reviewing'],
-            $reviewWork !== [] => ['waiting', 'Review findings open'],
+            $reviewWork !== [] => ['waiting', self::FINDINGS_OPEN],
             $live->isNotEmpty() => ['ready', 'Ready to merge'],
             $hasEnded => ['closed', 'Pull request closed'],
             $isHeld => ['waiting', 'Waits for the owner to publish'],

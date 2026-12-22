@@ -116,6 +116,23 @@ it('holds back the ask for your review while Yak fixes its findings', function (
     expect(rowOf($jane, $thread)['viewerState'])->toBe('review_for_you');
 });
 
+it('lets a finished sub-thread run again, and stops its clock, when findings are left open', function () {
+    ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();
+    addressFinding($review);
+    $child->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'review_stopped_for' => 'person']);
+    $child->tasks()->update(['status' => TaskStatus::Success]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'result_summary' => 'Added the export.']);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->sole()->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(6)]);
+    $this->actingAs($jane);
+
+    $row = ThreadBoardData::for($main->fresh(), $jane)['rows'][0];
+
+    expect($row)->toMatchArray(['state' => 'waiting', 'stateText' => 'Review findings open', 'seconds' => 180])
+        ->and($row['actions'])->toMatchArray(['canRerun' => true, 'canStop' => false])
+        ->and(collect($row['spans'])->where('to', null)->all())->toBe([]);
+});
+
 it('waits for the review of new commits once the thread was quiet, and for a deep review on hold', function () {
     ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
     $repository = $thread->repositories()->whereNotNull('pull_request_url')->sole();
