@@ -7,6 +7,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSessionKind;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -293,6 +294,19 @@ test('a half-built sandbox is finished before it counts as awake, also when anot
         ->and(stepStatuses($thread)['restore_session_files'])->toBe(RestoreStepStatus::Succeeded)
         ->and($thread->fresh()->blocked_reason)->toBeNull();
 })->with([ThreadSandboxState::Running, ThreadSandboxState::Stopped])->with(['ensureAwake', 'restoreIfNeeded']);
+
+test('steps that a failed restore left are no reason to restore once Claude worked in the sandbox', function (string $agentStartedAt, int $restoredTimes) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    $thread->update(['blocked_reason' => null]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'agent_started_at' => now()->modify($agentStartedAt)]);
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
+        ->and($this->sync->restored)->toHaveCount($restoredTimes);
+})->with(['worked since' => ['+1 minute', 0], 'worked only before' => ['-1 minute', 1]]);
 
 test('ensure awake during a restore reports restoring', function () {
     $thread = destroyedThread();

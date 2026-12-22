@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\GitHubVisibility;
 use App\Enums\QueuePauseReason;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
@@ -744,6 +745,17 @@ class Thread extends Model
     public function restoreSteps(): HasMany
     {
         return $this->hasMany(ThreadRestoreStep::class)->orderBy('position');
+    }
+
+    /**
+     * True while the last restore of the sandbox has steps to do. A turn that Claude worked on since then shows that
+     * the sandbox is in use as it is.
+     */
+    public function hasUnfinishedRestore(): bool
+    {
+        $restoreBeganAt = $this->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->value('created_at');
+
+        return $restoreBeganAt !== null && ! $this->runs()->where('agent_started_at', '>=', $restoreBeganAt)->exists();
     }
 
     /**

@@ -4,7 +4,6 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
-use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
@@ -464,7 +463,7 @@ class ThreadSandbox
     private function isRestoreUnfinished(Thread $thread): bool
     {
         return $thread->blocked_reason === ThreadBlockReason::RestoreFailed
-            || $thread->restoreSteps()->whereNotIn('status', [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped])->exists();
+            || $thread->hasUnfinishedRestore();
     }
 
     private function restoreAwake(Thread $thread): SandboxWake
