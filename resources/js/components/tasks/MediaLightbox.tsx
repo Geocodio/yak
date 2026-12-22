@@ -80,6 +80,8 @@ function Preview({ item }: { item: MediaItem }) {
                     data-testid="media-lightbox-pdf"
                 />
             );
+        case 'report':
+            return <iframe src={item.url} sandbox="allow-scripts" title={item.caption ?? 'Page'} className="h-full w-full rounded-card border border-hair bg-white shadow-overlay" data-testid="media-lightbox-page" />;
         case 'text':
             return <TextPreview url={item.url} fileName={item.fileName ?? item.caption ?? 'file.txt'} />;
         default:

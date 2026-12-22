@@ -84,7 +84,7 @@ class AutomationOutcomes
         }
     }
 
-    public function turnFailed(Thread $thread, TaskRun $turn): void
+    public function turnFailed(Thread $thread, TaskRun $turn, bool $isRemoval = false): void
     {
         $run = $this->runOf($thread, $turn);
 
@@ -94,6 +94,13 @@ class AutomationOutcomes
 
         // What the agent wrote down before the turn failed is still its work.
         $this->memory->readBack($thread, $run);
+
+        // Settled now, not once the sandbox is gone: without its turn the run would block the next ones.
+        if ($isRemoval) {
+            $this->threadGoesAway($thread);
+
+            return;
+        }
 
         if ($run->refresh()->state === AutomationRunState::Running) {
             $this->failed($run, 'The run failed.');
@@ -136,6 +143,30 @@ class AutomationOutcomes
     private function isAsking(Thread $thread): bool
     {
         return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+    }
+
+    /**
+     * The thread of a run was closed or deleted before the run ended. That is no failure, so it never counts toward
+     * pausing the automation. A run without a turn, which waits for an answer, is settled only once the sandbox is gone:
+     * after a close that fails a person can still answer. A move took the run along.
+     */
+    public function threadGoesAway(Thread $thread): void
+    {
+        $run = $thread->automation_run_id === null
+            ? null
+            : AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNull('finished_at')->first();
+
+        if ($run === null) {
+            return;
+        }
+
+        if ($run->asked_at !== null || $this->isAsking($thread)) {
+            $this->closedWithoutAnswer($run);
+
+            return;
+        }
+
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => 'Closed before it finished.', 'finished_at' => now()])->save();
     }
 
     /**

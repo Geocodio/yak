@@ -162,3 +162,20 @@ test('tells the app when a card was answered, even with a refresh during the pos
 
     await expect.poll(() => sentToApp(page, 'cardAnswered').then((all) => all.map(({ card, action, ok }) => ({ card, action, ok })))).toEqual([{ card: 'question', action: 'answer', ok: true }]);
 });
+
+for (const { name, status, isExpired } of [
+    { name: 'fails on the server', status: 500, isExpired: false },
+    { name: 'meets an ended session', status: 419, isExpired: true },
+]) {
+    test(`tells the app that an answer was not taken when it ${name}`, async ({ yak, page }) => {
+        await openEmbedThread(yak, 'conversation');
+        yak.answer('POST', '/threads/thread01/clarification-answers', { status, body: 'no' });
+
+        await page.getByTestId('question-scope').getByText('Small').click();
+        await page.getByTestId('questions-submit').click();
+
+        await expect.poll(() => sentToApp(page, 'cardAnswered').then((all) => all.map(({ ok }) => ok))).toEqual([false]);
+        await expect.poll(() => sentToApp(page, 'auth').then((all) => all.length)).toBe(isExpired ? 1 : 0);
+        await expect(page.getByTestId('questions-error')).toBeVisible();
+    });
+}

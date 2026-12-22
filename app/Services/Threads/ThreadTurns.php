@@ -15,6 +15,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Events\TurnFailed;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\PrepareThreadTurnJob;
@@ -957,9 +958,10 @@ class ThreadTurns
      * Interrupts a running turn or cancels a waiting one. Does nothing when
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
-     * person (`$isByPerson` false) leaves held steps waiting.
+     * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) says so
+     * in its event, so nothing starts because of it.
      */
-    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true): void
+    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
@@ -1009,7 +1011,33 @@ class ThreadTurns
             app(StepHolds::class)->endFor($thread, endsUnsent: true);
         }
 
+        if ($isRemoval) {
+            $events = array_map(fn (object $event): object => $event instanceof TurnFailed ? new TurnFailed($event->run, isRemoval: true) : $event, $events);
+        }
+
         $finisher->dispatch($events);
+    }
+
+    /**
+     * Ends everything that works in a thread that is going away: its turn, also one that waits on a question, and its
+     * agents. A sandbox that something still works in is never destroyed, and nothing ends that work once the channel is gone.
+     */
+    public function endForRemoval(Thread $thread): void
+    {
+        if (self::activeTurn($thread) === null && ! ThreadAgent::hasRunning($thread->id)) {
+            return;
+        }
+
+        $this->stop($thread, isRemoval: true);
+
+        if ($thread->runner_state !== RunnerState::None) {
+            $this->commands->kill($thread);
+        }
+
+        // A reply held back for running agents would be announced when they end, and its finisher would build the sandbox again.
+        TaskRun::query()->where('thread_id', $thread->id)->whereNotNull('quiet_unannounced_at')->update(['quiet_unannounced_at' => null]);
+        app(ThreadAgents::class)->failAll($thread);
+        $thread->refresh();
     }
 
     /**

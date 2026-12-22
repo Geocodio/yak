@@ -126,7 +126,7 @@ export type StopData = {
 
 export type MediaItem = {
     id: number;
-    kind: 'video' | 'image' | 'audio' | 'pdf' | 'text';
+    kind: 'video' | 'image' | 'audio' | 'pdf' | 'text' | 'report';
     url: string;
     thumbUrl: string | null;
     caption: string | null;
