@@ -349,8 +349,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isQuestionFolded = questionRound !== null && foldedRound === questionRound;
     const setIsQuestionFolded = (isFolded: boolean) => setFoldedRound(isFolded ? questionRound : null);
     const isQuestionOpen = isQuestionShown({ question, existingWorkRun, composer }) && !isQuestionFolded;
-    // A question with a picture needs the width of the rail, as an open view does. The rail comes back after the answer.
-    const wantsRailRoom = isDesktop && isQuestionOpen && hasPictures(question?.questions ?? []) && !hasRailRoom(true);
+    // A question with a picture needs the width of the rail. An open view decides the rail itself; the question takes over when it closes.
+    const wantsRailRoom = isDesktop && activeDock === null && isQuestionOpen && hasPictures(question?.questions ?? []) && !hasRailRoom(true);
     const hasOpenView = useRef(false);
     hasOpenView.current = activeDock !== null;
     useEffect(() => {
@@ -360,6 +360,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
         setIsRailOpen(false);
 
+        // The rail comes back after the answer, or once a view that opened meanwhile closes.
         return () => {
             if (hasOpenView.current) {
                 wasRailOpen.current = true;
@@ -367,7 +368,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 setIsRailOpen(true);
             }
         };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- folds the rail once when the question comes up; opening it again is the person's choice
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- folds the rail once when the question gets the page; opening it again is the person's choice
     }, [wantsRailRoom]);
     const changesCounter = useRef(0);
     const [changesOf, setChangesOf] = useState<PanelProps['changesOf']>(null);

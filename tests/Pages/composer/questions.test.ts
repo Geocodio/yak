@@ -340,6 +340,32 @@ test.describe('what Claude attaches to a question', () => {
         await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'true');
     });
 
+    test('keeps the overview folded when a view beside the question closes, and brings it back after the answer', async ({ yak, page }) => {
+        const sidebar = page.getByTestId('thread-sidebar');
+        const closeView = () => page.getByTestId('thread-dock-close').click();
+        await yak.open('thread/questions/attachments', undefined, '/threads/thread01#panel=preview');
+        yak.answer('POST', answers, () => {
+            yak.props.question = null;
+        });
+        await expect(page.getByTestId('preview-panel')).toBeVisible();
+
+        await closeView();
+        await expect(page.getByTestId('preview-panel')).toBeHidden();
+        await expect(sidebar).toHaveAttribute('data-open', 'false');
+        await expect.poll(async () => (await form(page).boundingBox())?.width).toBeGreaterThan(800);
+
+        // A view that opens and closes while the question waits changes nothing.
+        await page.getByTestId('thread-dock-toggle-preview').click();
+        await expect(page.getByTestId('preview-panel')).toBeVisible();
+        await closeView();
+        await expect(page.getByTestId('preview-panel')).toBeHidden();
+        await expect(sidebar).toHaveAttribute('data-open', 'false');
+
+        await page.getByTestId('question-q1').getByRole('radio').first().click();
+        await page.getByTestId('questions-submit').click();
+        await expect(sidebar).toHaveAttribute('data-open', 'true');
+    });
+
     test("shows the options with a file as cards, in Claude's order", async ({ yak, page }) => {
         await yak.open('thread/questions/attachments');
 
