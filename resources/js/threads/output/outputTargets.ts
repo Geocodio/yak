@@ -60,14 +60,18 @@ export function outputTargets(threadId: string, previewTargets: ThreadPreviewTar
 }
 
 /**
- * What the picker lists while two pages wait for a pick: both open the same side by side view, so they are one entry,
- * where the first of them stands. The files come back on their own after the pick.
+ * What the picker lists while two pages wait for a pick: both open the same side by side view, so they are one entry
+ * above the other files, in the order the picker draws them. The files come back on their own after the pick.
  */
 export function pickerTargets(targets: OutputTarget[], choiceFileIds: string[]): OutputTarget[] {
     const isChoice = (target: OutputTarget): boolean => target.file !== null && choiceFileIds.includes(target.file.id);
     const first = targets.find(isChoice);
 
-    return targets.filter((target) => target === first || !isChoice(target)).map((target) => (target === first ? { ...target, kind: 'choice', title: 'Compare 2 designs' } : target));
+    if (first === undefined) {
+        return targets;
+    }
+
+    return [...targets.filter((target) => target.kind !== 'file'), { ...first, kind: 'choice', title: 'Compare 2 designs' }, ...targets.filter((target) => target.kind === 'file' && !isChoice(target))];
 }
 
 /** The target with this id, or the first one when it is gone. */

@@ -26,10 +26,10 @@ test('has one target when there is no shared HTML file', () => {
     assert.equal(targets[0].id, 'app');
 });
 
-test('lists the two pages of an open choice as one entry', () => {
+test('lists the two pages of an open choice as one entry above the other files', () => {
     const targets = outputTargets('main', [preview('main')], [file('f1', 'a.html'), file('f2', 'notes.html'), file('f3', 'b.html')]);
 
-    assert.deepEqual(pickerTargets(targets, ['f1', 'f3']).map(({ id, kind }) => [id, kind]), [['app', 'app'], ['file:f1', 'choice'], ['file:f2', 'file']]);
+    assert.deepEqual(pickerTargets(targets, ['f2', 'f3']).map(({ id, kind }) => [id, kind]), [['app', 'app'], ['file:f2', 'choice'], ['file:f1', 'file']]);
     assert.deepEqual(pickerTargets(targets, []), targets);
 });
 
