@@ -2,7 +2,7 @@ import { toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { useEffect, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
-import { logout } from '@/routes';
+import { home, logout } from '@/routes';
 import { store as storeComment } from '@/routes/threads/comments';
 import { store as storeMessage } from '@/routes/threads/messages';
 import type { SharedProps } from '@/types/shared';
@@ -97,7 +97,7 @@ function onDelivered(threadId: string, outcome: { redirect?: string }): Promise<
 
 type PagesMessage = { type: 'left' | 'loggedOut' };
 
-/** Log out does not wait longer than this for the browser to remove the kept messages. */
+/** The page does not wait longer than this for the browser to remove the kept messages before it leaves. */
 const FORGET_WITHIN_MS = 1000;
 
 let store: OutboxStore | null = null;
@@ -145,11 +145,24 @@ async function forgetAll(): Promise<void> {
     await kept?.clear();
 }
 
-/** Logs the person out once no page of this browser holds or keeps their unsent messages. */
+/** Logs the person out, and then makes every page of this browser forget their unsent messages. A log out that fails changes nothing. */
 export async function logOut(): Promise<void> {
+    const response = await fetch(logout.url(), {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+    }).catch(() => null);
+
+    // A 401 says that the session had already ended.
+    if (response === null || !(response.ok || response.status === 401)) {
+        toast.error('Could not log you out. Check your connection and try again.');
+
+        return;
+    }
+
     pages?.postMessage({ type: 'loggedOut' } satisfies PagesMessage);
     await Promise.race([forgetAll(), new Promise((resolve) => setTimeout(resolve, FORGET_WITHIN_MS))]);
-    router.post(logout.url());
+    window.location.assign(home.url());
 }
 
 /** Keeps this person's unsent messages in the browser from now on, and sends what a page that iOS or the person closed left behind. */

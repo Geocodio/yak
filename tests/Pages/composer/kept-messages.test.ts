@@ -101,13 +101,26 @@ test('log out in one tab makes the other tabs forget their messages', async ({ y
     await tab.open('home/start');
     await tab.page.getByTestId('rail-user').click();
     await tab.page.getByRole('menuitem', { name: 'Log out' }).click();
-    await tab.waitForSent('POST', '/logout');
-
     await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
     refuse();
     await send(page, 'After the log out');
     await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
     expect(await keptIn(page)).toEqual([]);
+});
+
+test('a log out that does not reach the server keeps the messages, and the page still keeps new ones', async ({ yak, page }) => {
+    await yak.open('thread/composer/waiting');
+    yak.answer('POST', messages, { status: 503 });
+    yak.answer('POST', '/logout', { status: 503 });
+    await send(page);
+    await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+    await page.getByTestId('rail-user').click();
+    await page.getByRole('menuitem', { name: 'Log out' }).click();
+
+    await expect(page.getByText('Could not log you out.').first()).toBeVisible();
+    await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+    await send(page, 'Another one');
+    await expect.poll(() => keptIn(page)).toEqual(['Hello', 'Another one']);
 });
 
 test('a second tab leaves a message to the tab that sends it, and takes it once that tab is closed', async ({ yak, page, context, live }) => {

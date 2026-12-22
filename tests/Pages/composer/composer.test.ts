@@ -146,9 +146,11 @@ test.describe('sending', () => {
         };
 
         await leaveUnsent();
+        yak.serve('home/start');
+        yak.answer('POST', '/logout', { status: 204 });
         await page.getByTestId('rail-user').click();
         await page.getByRole('menuitem', { name: 'Log out' }).click();
-        await yak.waitForSent('POST', '/logout');
+        await page.waitForURL('/');
         await yak.open('thread/composer/waiting', as(jane));
         await expect(page.getByTestId('thread-composer-input')).toBeVisible();
         await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
