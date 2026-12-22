@@ -92,9 +92,31 @@ If every sandbox slot is busy, the thread is on Yak and starts when one is free.
 
 - The git branch, through GitHub.
 - The Claude session: transcript, subagent transcripts, tool results and changed memory files.
+- Subagents that are still running, and their git worktrees (see [Running subagents](#running-subagents)).
 - Your git name and email, so commits on the thread carry them.
 
 The upload resumes after an interruption. If your connection drops, the command says "Run yak teleport again to resume it". If Yak's copy of the session differs from yours, nothing is overwritten and the teleport is cancelled.
+
+### Running subagents
+
+Subagents move with the session. The command pauses them first, so their last files and transcripts are complete:
+
+1. Each running subagent stops at its next step. The command prints "✓ Paused <name>", or "✓ <name> finished" when it ended by itself.
+2. Everything moves as usual.
+3. On Yak, Claude gets a message with the list and continues each subagent where it stopped. This starts a turn, also when you gave no message.
+
+A subagent can work in its own git worktree, normally under `.claude/worktrees/`. That worktree moves too, with its uncommitted work in a WIP commit, and Yak rebuilds it at the same path. The worktree of a finished subagent moves when it holds work that is not in your branch yet. Worktrees travel through refs under `refs/yak/worktrees/`, which do not show as branches on GitHub, and the command removes them afterwards. On Yak a worktree exists only in the sandbox, so its work is safe once Claude brings it into the thread's branch. Your own copy of the worktree stays on your computer.
+
+Nothing moves, and the command says why, when:
+
+- A subagent is still in the same step after 2 minutes, for example a long test run.
+- A workflow is running. It cannot continue on another computer.
+- The worktree of a paused subagent lies outside your checkout, or cannot be committed.
+- The Yak server is too old to continue subagents.
+
+If a teleport stops after the pause, the subagents stay paused. Run the command again to retry, or ask Claude to continue them on your computer.
+
+Any other git checkout inside your checkout stays on your computer. The command lists it under "Not uploaded, still on this computer".
 
 ### Uncommitted work
 
@@ -249,6 +271,10 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `Which session should move? Pass --session <id>. Recent sessions in this folder: ...` | No session id was given. Pass one of the listed ids. |
 | `a merge is in progress, finish or abort it first` (or rebase) | Finish or abort the operation, then retry. |
 | `HEAD is detached, switch to a branch first` | Check out a branch. |
+| `1 subagent is still busy after 2 minutes, so nothing was moved` | Wait until the step it names is done, then retry. If it never pauses, the Yak plugin was updated after this session started: restart Claude Code with `claude --resume` and retry. |
+| `a workflow is still running and cannot continue on Yak` | Wait until it finishes, or stop it, then retry. |
+| `this Yak is too old to continue subagents` | Wait until the subagents finish, or ask the operator to update Yak. |
+| `Bringing the subagent worktree <path> to Yak failed.` | The sandbox already holds that worktree with other work, or GitHub did not have its commit. Ask Claude on Yak to merge or remove the worktree, or retry. |
 | `Could not push <branch> to <repo>. Nothing was uploaded and Yak did not take the thread` | Check that you can push to the repo on GitHub, then retry. |
 | `Yak still cannot see the pushed branch on GitHub.` | Check your access to the repo and retry. |
 | `Yak's copy of this session differs from the one on this computer, so nothing was overwritten. The teleport is cancelled.` | The thread moved on Yak since your last teleport. Teleport it down first with `yak teleport <thread>`. |

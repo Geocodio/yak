@@ -17,6 +17,7 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -74,14 +75,16 @@ class TeleportUpCompleter
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($teleport->thread_id);
         $deliverHeld = (bool) ($teleport->payload['deliver_held_events'] ?? true);
         $heldMessage = $deliverHeld ? $this->held->firstMessageFor($thread) : null;
-        $prompt = collect([$heldMessage, $teleport->message])->filter(fn (?string $part): bool => filled($part))->implode("\n\n");
+        $agents = $teleport->payload['agents'] ?? [];
+        $prompt = collect([self::continueAgentsPrompt($agents), $heldMessage, $teleport->message])->filter(fn (?string $part): bool => filled($part))->implode("\n\n");
 
         $this->mover->toYak($thread, $teleport);
 
         $turnStarted = false;
 
         if ($prompt !== '') {
-            $turnStarted = $this->startTurn($thread, $teleport, $prompt);
+            $shownText = $teleport->message ?: ($agents === [] ? null : collect(['Continue the subagents that moved here with the session.', $heldMessage])->filter()->implode("\n\n"));
+            $turnStarted = $this->startTurn($thread, $teleport, $prompt, $shownText);
         }
 
         $delivered = $turnStarted && $heldMessage !== null ? $this->held->markDelivered($thread) : 0;
@@ -91,6 +94,28 @@ class TeleportUpCompleter
             'turn_started' => $turnStarted,
             'held_events_delivered' => $delivered,
         ], 'uploaded_files' => $this->uploadedFiles($thread, (string) $teleport->session_id)]])->save();
+    }
+
+    /**
+     * A subagent goes on only when Claude writes to it, so Claude gets the list.
+     *
+     * @param  list<array{id: string, description?: string|null}>  $agents
+     */
+    private static function continueAgentsPrompt(array $agents): ?string
+    {
+        if ($agents === []) {
+            return null;
+        }
+
+        $list = implode("\n", array_map(fn (array $agent): string => "- {$agent['id']}" . (filled($agent['description'] ?? null) ? ' (' . Str::squish((string) $agent['description']) . ')' : ''), $agents));
+
+        return <<<PROMPT
+            This session moved from a computer to this sandbox. These subagents were stopped in the middle of their work for the move:
+
+            {$list}
+
+            Continue every one of them now, in this order: use SendMessage with the id as `to`, and tell it that the session moved, that the call that was refused can run now, and to go on where it stopped. A subagent that worked in its own git worktree finds it at the same path. That worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done.
+            PROMPT;
     }
 
     /**
@@ -191,7 +216,7 @@ class TeleportUpCompleter
                 'state' => TeleportState::Preparing,
                 'branch_heads' => $heads,
                 'message' => $validated['message'] ?? null,
-                'payload' => [...($locked->payload ?? []), 'pushed_branches' => $pushed, 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'prepare_started_at' => now()->toIso8601String()],
+                'payload' => [...($locked->payload ?? []), 'pushed_branches' => $pushed, 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'agents' => $validated['agents'] ?? [], 'worktrees' => $validated['worktrees'] ?? [], 'prepare_started_at' => now()->toIso8601String()],
             ])->save();
             $teleport->setRawAttributes($locked->getAttributes(), true);
 
@@ -227,11 +252,11 @@ class TeleportUpCompleter
         return $repository?->isPublicOnGitHub() === true ? null : ($repos[0] ?? null);
     }
 
-    private function startTurn(Thread $thread, Teleport $teleport, string $prompt): bool
+    private function startTurn(Thread $thread, Teleport $teleport, string $prompt, ?string $shownText): bool
     {
         try {
             $task = YakTask::query()->where('thread_id', $thread->id)->orderBy('id')->firstOrFail();
-            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: filled($teleport->message) ? $teleport->message : null);
+            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: $shownText);
 
             return true;
         } catch (Throwable $exception) {

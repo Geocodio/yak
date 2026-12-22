@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
@@ -96,6 +97,18 @@ function runUpJob(Teleport $teleport): PrepareTeleportUpJob
     return $job;
 }
 
+/**
+ * Pushes a commit the way the CLI does: to a ref outside refs/heads.
+ */
+function pushWorktreeHead(LocalGitSandboxManager $git, string $text, string $parent = 'main'): string
+{
+    $tree = $git->git(['rev-parse', "{$parent}^{tree}"]);
+    $commit = $git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', $parent, '-m', $text]);
+    $git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $commit]);
+
+    return $commit;
+}
+
 it('keeps the thread on the device until the slot frees and the sandbox holds the pushed head', function () {
     $this->wakes = [SandboxWake::waitingForSlot(), SandboxWake::ready()];
     $teleport = preparingUpTeleport($this);
@@ -134,6 +147,56 @@ it('waits the same way while another process holds the restore lock', function (
 
     expect($teleport->refresh()->failure_message)->toBeNull()->and($teleport->state)->toBe(TeleportState::Completed);
 });
+
+it('rebuilds a subagent worktree at the same path and keeps it out of the next commit', function () {
+    $path = '.claude/worktrees/agent-a1';
+    $head = pushWorktreeHead($this->git, 'one');
+    $worktrees = fn (string $sha): array => ['worktrees' => [['path' => $path, 'branch' => 'worktree-agent-a1', 'head_sha' => $sha]]];
+
+    $first = preparingUpTeleport($this, $worktrees($head));
+    runUpJob($first);
+
+    $folder = "{$this->git->workspace}/{$path}";
+    expect($first->refresh()->failure_message)->toBeNull()
+        ->and($first->state)->toBe(TeleportState::Completed)
+        ->and($this->git->git(['rev-parse', 'HEAD'], $folder))->toBe($head)
+        ->and($this->git->git(['branch', '--show-current'], $folder))->toBe('worktree-agent-a1')
+        ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
+
+    // The thread went back to the computer and comes up again with one more commit in the worktree.
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $this->device->id]);
+    $next = pushWorktreeHead($this->git, 'two', $head);
+    $second = preparingUpTeleport($this, $worktrees($next));
+    runUpJob($second);
+
+    expect($second->refresh()->state)->toBe(TeleportState::Completed)
+        ->and($this->git->git(['rev-parse', 'HEAD'], $folder))->toBe($next);
+});
+
+it('leaves the thread on the device when a subagent worktree cannot come along', function (callable $arrange, string $message) {
+    $payload = $arrange($this);
+    $teleport = preparingUpTeleport($this, $payload);
+
+    runUpJob($teleport);
+
+    expect($teleport->refresh()->state)->toBe(TeleportState::Failed)
+        ->and($teleport->failure_message)->toBe($message)
+        ->and(Thread::withoutGlobalScopes()->find($this->thread->id)->owner_side)->toBe(ThreadOwnerSide::Device);
+})->with([
+    'its commit was never pushed' => [
+        fn (object $test): array => ['worktrees' => [['path' => 'wt', 'branch' => 'gone', 'head_sha' => 'abc1234']]],
+        'Bringing the subagent worktree wt to Yak failed.',
+    ],
+    'the repository is not set up yet' => [
+        function (object $test): array {
+            $test->wakes = [SandboxWake::restoring()];
+            $test->thread->forceFill(['blocked_reason' => ThreadBlockReason::RepositorySetupFailed])->save();
+
+            return ['worktrees' => [['path' => 'wt', 'branch' => 'b', 'head_sha' => 'abc1234']]];
+        },
+        'acme/widgets is not set up on Yak yet, so the subagent worktrees cannot move. Run yak teleport again after its setup.',
+    ],
+]);
 
 it('gives up after the slot wait and leaves the thread on the device', function () {
     $start = Carbon::parse('2026-11-11 10:00:00');

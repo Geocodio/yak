@@ -226,8 +226,24 @@ type CompleteUpRepo struct {
 }
 
 type CompleteUpRequest struct {
-	Repos   []CompleteUpRepo `json:"repos"`
-	Message string           `json:"message,omitempty"`
+	Repos     []CompleteUpRepo `json:"repos"`
+	Message   string           `json:"message,omitempty"`
+	Agents    []MovedAgent     `json:"agents,omitempty"`
+	Worktrees []MovedWorktree  `json:"worktrees,omitempty"`
+}
+
+// MovedAgent is a subagent that was stopped in the middle of its work, for Claude to continue on Yak.
+type MovedAgent struct {
+	ID          string `json:"id"`
+	Description string `json:"description,omitempty"`
+}
+
+// MovedWorktree is a subagent's git worktree, by its path in the primary repo. Its head is pushed to
+// refs/yak/worktrees/<branch>.
+type MovedWorktree struct {
+	Path    string `json:"path"`
+	Branch  string `json:"branch"`
+	HeadSHA string `json:"head_sha"`
 }
 
 type Marker struct {

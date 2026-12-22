@@ -16,7 +16,7 @@ return [
     */
 
     'cli' => [
-        'protocol' => 1,
+        'protocol' => 2,
         'min_protocol' => 1,
     ],
 

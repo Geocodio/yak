@@ -151,6 +151,19 @@ func (s *Server) SetSandboxState(state string) {
 	s.tele.sandbox = state
 }
 
+// Completed returns the body of the complete call that the teleport up was accepted with.
+func (s *Server) Completed(t testing.TB, id string) api.CompleteUpRequest {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var req api.CompleteUpRequest
+	row, ok := s.tele.rows[id]
+	if !ok || json.Unmarshal([]byte(row.visibility), &req) != nil {
+		t.Fatalf("teleport %s was never completed", id)
+	}
+	return req
+}
+
 // LastTeleportID is the id of the most recently created teleport.
 func (s *Server) LastTeleportID() string {
 	s.mu.Lock()

@@ -1,0 +1,231 @@
+package teleport
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/geocodio/yak/cli/internal/config"
+	"github.com/geocodio/yak/cli/internal/gitx"
+	"github.com/geocodio/yak/cli/internal/session"
+)
+
+const (
+	agentCall    = `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"php artisan test"}}]}}` + "\n"
+	agentStopped = `{"type":"user","message":{"content":[{"type":"tool_result","content":"` + session.PauseReason + `"}]}}` + "\n"
+	agentAnswer  = `{"type":"user","message":{"content":"ok"}}` + "\n" + `{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}` + "\n"
+)
+
+// openSession puts the checkout on branch feat and makes the session look open in a running claude.
+func openSession(t *testing.T, branch string) *harness {
+	h := newHarness(t)
+	if branch != "main" {
+		h.local.Git("switch", "-q", "-c", branch)
+	}
+	h.writeTranscript(firstLine)
+	h.writeFile("sessions/7.json", fmt.Sprintf(`{"pid":7,"sessionId":%q,"startedAt":%d}`, testSession, time.Now().Add(-time.Hour).UnixMilli()))
+	return h
+}
+
+func (h *harness) writeFile(rel, content string) {
+	h.t.Helper()
+	path := filepath.Join(h.claudeDir, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *harness) agent(id, description, worktree string, isFinished bool, transcript string) {
+	base := "projects/" + session.ProjectFolderName(h.cwd) + "/" + testSession + "/subagents/agent-" + id
+	h.writeFile(base+".meta.json", fmt.Sprintf(`{"description":%q,"worktreePath":%q,"spawnDepth":1,"finished":%t}`, description, worktree, isFinished))
+	h.writeFile(base+".jsonl", transcript)
+}
+
+// worktree makes a subagent worktree with one commit and one uncommitted file.
+func (h *harness) worktree(id string) string {
+	dir := filepath.Join(h.cwd, ".claude/worktrees/agent-"+id)
+	h.local.Git("worktree", "add", "-q", dir, "-b", "worktree-agent-"+id)
+	wt := gitx.Repo{Dir: dir}
+	h.write(dir, "committed.txt", "one\n")
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "half"}} {
+		if _, err := wt.Run(args...); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	h.write(dir, "uncommitted.txt", "two\n")
+	return dir
+}
+
+func (h *harness) write(dir, name, content string) {
+	h.t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *harness) assertNotPaused() {
+	h.t.Helper()
+	if _, ok := config.PausedBy(h.deps.ConfigDir, testSession); ok {
+		h.t.Fatal("the pause was not lifted")
+	}
+}
+
+func TestUpPausesRunningSubagentsAndMovesThem(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Write tests", "", false, agentCall)
+	h.agent("a2", "Read docs", "", false, agentCall)
+	h.agent("a3", "Old work", "", true, agentAnswer)
+	polls := 0
+	h.deps.Sleep = func(time.Duration) {
+		polls++
+		if pid, ok := config.PausedBy(h.deps.ConfigDir, testSession); !ok || pid != os.Getpid() {
+			t.Fatal("the hooks do not know about the pause")
+		}
+		if h.local.Git("log", "--oneline", "-1", "--format=%s") != "initial" || len(h.requests("POST /api/cli/v1/teleports")) != 0 {
+			t.Fatal("something moved before the subagents stopped")
+		}
+		// The first ends by itself, the second is stopped by the hook. Both changed a file last.
+		h.write(h.cwd, "late.txt", fmt.Sprint(polls))
+		if polls == 1 {
+			h.agent("a2", "Read docs", "", true, agentAnswer)
+		} else {
+			h.agent("a1", "Write tests", "", true, agentCall+agentStopped)
+		}
+	}
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	sent := h.srv.Completed(t, h.srv.LastTeleportID())
+	if len(sent.Agents) != 1 || sent.Agents[0].ID != "a1" || sent.Agents[0].Description != "Write tests" || len(sent.Worktrees) != 0 {
+		t.Fatalf("sent %+v", sent)
+	}
+	if got, _ := gitxRepo(h.origin).Run("show", "feat:late.txt"); got != "2" {
+		t.Fatalf("late work %q did not travel", got)
+	}
+	out := h.out.String()
+	for _, want := range []string{"Pausing 2 subagents...", "✓ Read docs finished", "✓ Paused Write tests", "1 subagent moved. Claude continues it on Yak:\n  Write tests"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	h.assertNotPaused()
+}
+
+func TestUpMovesSubagentWorktreesWithoutASubmoduleLink(t *testing.T) {
+	for _, branch := range []string{"feat", "main"} {
+		t.Run(branch, func(t *testing.T) {
+			h := openSession(t, branch)
+			h.local.Git("branch", "merged")
+			paused, ended := h.worktree("a1"), h.worktree("a2")
+			merged := filepath.Join(h.cwd, ".claude/worktrees/agent-a3")
+			h.local.Git("worktree", "add", "-q", merged, "merged")
+			h.agent("a1", "Refactor", paused, true, agentCall+agentStopped)
+			h.agent("a2", "Finished work", ended, true, agentAnswer)
+			h.agent("a3", "Merged work", merged, true, agentAnswer)
+			var refs string
+			h.srv.OnRequest = nil
+			h.srv.SlowCompleteForPolls(1)
+			h.deps.Sleep = func(time.Duration) {
+				refs, _ = gitxRepo(h.origin).Run("for-each-ref", "--format=%(refname) %(objectname)", "refs/yak")
+			}
+			res, err := h.up(PrepareOptions{Interactive: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent := h.srv.Completed(t, h.srv.LastTeleportID())
+			if len(sent.Agents) != 1 || sent.Agents[0].ID != "a1" || len(sent.Worktrees) != 2 {
+				t.Fatalf("sent %+v", sent)
+			}
+			for i, id := range []string{"a1", "a2"} {
+				w := sent.Worktrees[i]
+				if w.Path != ".claude/worktrees/agent-"+id || w.Branch != "worktree-agent-"+id || !strings.Contains(refs, "refs/yak/worktrees/"+w.Branch+" "+w.HeadSHA) {
+					t.Fatalf("worktree %+v, refs %s", w, refs)
+				}
+				if files, _ := gitxRepo(h.origin).Run("ls-tree", "--name-only", w.HeadSHA); !strings.Contains(files, "committed.txt") || !strings.Contains(files, "uncommitted.txt") {
+					t.Fatalf("%s travelled with %q", id, files)
+				}
+			}
+			if tree, _ := gitxRepo(h.origin).Run("ls-tree", "-r", res.Branch); strings.Contains(tree, "160000") {
+				t.Fatalf("a worktree became a submodule link:\n%s", tree)
+			}
+			if left := h.originRef("refs/yak/worktrees/worktree-agent-a1"); left != "" {
+				t.Fatal("the ref of the worktree stayed on GitHub")
+			}
+			if heads, _ := gitxRepo(h.origin).Run("for-each-ref", "--format=%(refname)", "refs/heads"); strings.Contains(heads, "worktree-agent") {
+				t.Fatalf("a branch appeared on GitHub: %s", heads)
+			}
+			if !strings.Contains(h.out.String(), "Not uploaded, still on this computer:\n  .claude/worktrees/agent-a3") {
+				t.Fatal(h.out.String())
+			}
+		})
+	}
+}
+
+func TestUpContinuesPausedSubagentsAfterAFailedTeleport(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Write tests", "", false, agentCall)
+	h.deps.Sleep = func(time.Duration) { h.agent("a1", "Write tests", "", true, agentCall+agentStopped) }
+	h.srv.FailNextComplete("sandbox_failed", "the sandbox would not start")
+	if _, err := h.up(PrepareOptions{}); err == nil {
+		t.Fatal("expected a failure")
+	}
+	h.assertNotPaused()
+	if !strings.Contains(h.out.String(), "1 subagent is paused: Write tests. Run yak teleport again to retry, or ask Claude to continue them here.") {
+		t.Fatal(h.out.String())
+	}
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); len(sent.Agents) != 1 {
+		t.Fatalf("the second run forgot the paused subagent: %+v", sent)
+	}
+}
+
+func TestUpMovesNothingWhenSubagentsCannotMove(t *testing.T) {
+	launched := fmt.Sprintf(`{"type":"user","timestamp":%q,"toolUseResult":{"taskId":"w1","taskType":"local_workflow","workflowName":"review"}}`+"\n", time.Now().Format(time.RFC3339Nano))
+	cases := map[string]struct {
+		setup func(h *harness)
+		want  string
+	}{
+		"busy for too long": {func(h *harness) { h.agent("a1", "Write tests", "", false, agentCall) }, "1 subagent is still busy after 2 minutes, so nothing was moved:\n  Write tests: php artisan test"},
+		"old server": {func(h *harness) {
+			h.agent("a1", "Write tests", "", false, agentCall)
+			h.deps.Protocol = 1
+		}, "this Yak is too old to continue subagents"},
+		"workflow":                      {func(h *harness) { h.writeTranscript(firstLine + launched) }, "a workflow is still running"},
+		"worktree outside the checkout": {func(h *harness) { h.agent("a1", "Refactor", t.TempDir(), true, agentCall+agentStopped) }, "the worktree of the subagent Refactor cannot move"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := openSession(t, "feat")
+			tc.setup(h)
+			h.write(h.cwd, "dirty.txt", "x")
+			_, err := h.up(PrepareOptions{Interactive: true})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %v", err)
+			}
+			if len(h.requests("POST /api/cli/v1/teleports")) != 0 || h.local.Git("log", "-1", "--format=%s") != "initial" {
+				t.Fatal("something moved")
+			}
+			h.assertNotPaused()
+		})
+	}
+}
+
+func TestUpIgnoresUnfinishedSubagentsOfAClosedSession(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Write tests", "", false, agentCall)
+	h.deps.ProcessAlive = func(int) bool { return false }
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); len(sent.Agents) != 0 || strings.Contains(h.out.String(), "Pausing") {
+		t.Fatalf("sent %+v\n%s", sent, h.out)
+	}
+}

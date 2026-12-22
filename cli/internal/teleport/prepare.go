@@ -176,10 +176,14 @@ func checkTrackedSecrets(p ui.Prompter, opts PrepareOptions, tracked []string) e
 }
 
 // pickUntracked returns the untracked files that go into the WIP commit: all of them, except files that look like
-// secrets unless IncludeSecrets is set.
+// secrets unless IncludeSecrets is set. A path that ends in a slash is another git checkout, such as the worktree of
+// a subagent: committed, it would become a submodule link that nobody can fetch.
 func pickUntracked(opts PrepareOptions, untracked []string) []string {
 	picked := make([]string, 0, len(untracked))
 	for _, path := range untracked {
+		if strings.HasSuffix(path, "/") {
+			continue
+		}
 		if hit, _ := secrets.IsSecretFile(path); hit && !opts.IncludeSecrets {
 			continue
 		}

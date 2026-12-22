@@ -12,6 +12,12 @@ The contract fixtures in `tests/Fixtures/cli-api/v1` and `tests/Fixtures/app-api
 
 The first protocol: device flow sign-in, `me`, repository resolution, teleport and session files.
 
+### Protocol 2 (2026-12-22)
+
+`POST teleports/{teleport}/complete` for a teleport up takes two optional fields. `agents` lists the subagents that were stopped for the move (`id`, optional `description`), and Yak starts a turn that continues them. `worktrees` lists the git worktrees of subagents (`path` in the primary repository, `branch`, `head_sha`), whose heads the client has pushed to `refs/yak/worktrees/{branch}`; Yak rebuilds each at the same path.
+
+Both are additions, so `min` stays 1. The number went up so that a client can tell from `me` whether `protocol.current` is at least 2. An older server ignores the fields without an error, and the subagents would be lost, so a client must not move running subagents to it.
+
 ## App API
 
 ### Protocol 1 (2026-11-14)
