@@ -26,6 +26,7 @@ class AddRepository
         private readonly ExtraRepositorySetup $setup,
         private readonly RepositoryCardPublisher $cards,
         private readonly RepositoryMix $mix,
+        private readonly ThreadRepositoryRoles $roles,
     ) {}
 
     public function add(Thread $thread, string $slug, RepositoryRole $role, string $reason): AddRepositoryOutcome
@@ -45,12 +46,26 @@ class AddRepository
         $slug = Repository::query()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug') ?? $slug;
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
-        if ($existing !== null) {
+        if ($existing !== null && ! ($role === RepositoryRole::Changes && $existing->role === RepositoryRole::Context)) {
             return new AddRepositoryOutcome('duplicate', $existing->sandbox_path);
         }
 
         if ($role === RepositoryRole::Changes && $this->mix->isPublic($slug)) {
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::publicChanges($slug));
+        }
+
+        if ($existing?->is_context_by_person) {
+            return new AddRepositoryOutcome('invalid', message: "A person chose {$slug} as context in this thread, so it stays read only here. Ask them whether you may change it. If they agree, give its work to a sub-thread, which opens its own pull request.");
+        }
+
+        if ($existing?->setup_status === RepositorySetupStatus::Failed) {
+            return new AddRepositoryOutcome('setup_failed', $existing->sandbox_path, $existing->setup_error);
+        }
+
+        if ($existing !== null) {
+            $this->roles->promoteToChanges($existing);
+
+            return new AddRepositoryOutcome('promoted', $existing->sandbox_path);
         }
 
         $path = ThreadRepository::sandboxPathFor($slug, $role, array_values($thread->repositories()->get()->map(fn (ThreadRepository $repository): string => $repository->sandbox_path)->all()));
