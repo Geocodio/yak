@@ -104,6 +104,19 @@ test.describe("Claude's live question", () => {
         await expect(page.getByTestId('question-q1').getByRole('checkbox').first()).toHaveAttribute('aria-checked', 'true');
     });
 
+    test('opens the folded card from the checklist', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', (props) => {
+            props.checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
+        });
+        await page.getByTestId('questions-fold').click();
+        await expect(form(page)).toHaveCount(0);
+
+        await page.getByTestId('checklist-go').click();
+
+        await expect(form(page)).toBeInViewport();
+        await expect.poll(() => form(page).evaluate((card) => card.contains(document.activeElement))).toBe(true);
+    });
+
     test('keeps the reply box to one line while the question is open, until the person uses it', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
         await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');

@@ -535,7 +535,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const workCards = (
         <>
             {composer.state === 'working' && steps.length > 0 && walkthrough?.isRecording !== true && <StepsCard steps={steps} />}
-            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} />
+            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} onOpenQuestion={() => setIsQuestionFolded(false)} />
         </>
     );
 
