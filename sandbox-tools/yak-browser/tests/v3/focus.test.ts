@@ -186,3 +186,37 @@ for (const [name, pageTop, panelTop, inset, focusTop] of [
     }
   });
 }
+
+test('a tall focus off to the side of a board, inside a shorter scroll area, is scrolled into view', { skip: skipWithoutChromium }, async () => {
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+    await page.setContent(`<body style="margin:0"><div style="height:1200px"></div>
+      <main style="height:400px;overflow:auto"><div style="height:500px"></div><div style="overflow-x:auto"><div style="width:3000px">
+        <div id="column" style="margin-left:2000px;width:300px;height:600px;background:red"></div></div></div></main>
+      <div style="height:1200px"></div></body>`);
+    const rect = await bringOnScreen(page, '#column');
+    assert.deepStrictEqual([rect.y, rect.w, rect.h].map(Math.round), [150, 300, 400]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a focus wider and taller than its panel keeps the sideways scroll the shot made', { skip: skipWithoutChromium }, async () => {
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+    await page.setContent(`<body style="margin:0"><div style="height:1200px"></div>
+      <div id="panel" style="height:400px;overflow:auto"><div id="table" style="width:3000px;height:600px;background:red"></div></div>
+      <div style="height:1200px"></div></body>`);
+    await page.evaluate(() => {
+      window.scrollTo(0, 1300);
+      document.getElementById('panel')!.scrollLeft = 700;
+    });
+    const rect = await bringOnScreen(page, '#table');
+    assert.strictEqual(await page.locator('#panel').evaluate((panel) => panel.scrollLeft), 700);
+    assert.strictEqual(Math.round(rect.y), 150);
+  } finally {
+    await browser.close();
+  }
+});
