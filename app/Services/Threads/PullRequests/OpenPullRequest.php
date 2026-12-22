@@ -101,7 +101,9 @@ final class OpenPullRequest
         $task = $thread->pullRequestTask();
         $branch = $task->branch_name ?? $thread->branch;
 
-        if (blank($branch)) {
+        $changesOnlyExtras = $this->changesOnlyExtras($thread);
+
+        if (blank($branch) && ! $changesOnlyExtras) {
             $branch = $this->startBranchAfterGate($thread);
         }
 
@@ -112,20 +114,20 @@ final class OpenPullRequest
             return 'opening';
         }
 
-        if ($task === null || blank($branch)) {
+        if ($task === null || (blank($branch) && ! $changesOnlyExtras)) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
 
         // The agreement is for this work: a click that finds nothing to publish leaves the thread closed.
         ThreadPublishGuard::acknowledge($thread);
 
-        return self::changesOnlyExtras($thread) ? $this->startExtras($thread) : $this->start($thread, $task, (string) $branch);
+        return $changesOnlyExtras ? $this->startExtras($thread) : $this->start($thread, $task, (string) $branch);
     }
 
     /**
      * Whether the last diff has nothing for the primary repository, so GitHub has no branch to open its pull request from.
      */
-    public static function changesOnlyExtras(Thread $thread): bool
+    private function changesOnlyExtras(Thread $thread): bool
     {
         return $thread->diff()->value('files_count') === 0
             && $thread->repositories()->where('role', RepositoryRole::Changes)->exists();
@@ -175,7 +177,7 @@ final class OpenPullRequest
 
         $task = $thread->pullRequestTask();
 
-        if ($task === null || (blank($task->branch_name ?? $thread->branch) && ! $thread->hasRepository())) {
+        if ($task === null || (blank($task->branch_name ?? $thread->branch) && ! $thread->hasRepository() && ! $this->changesOnlyExtras($thread))) {
             throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_PUBLISH, 'This thread has no changes to publish yet.');
         }
     }

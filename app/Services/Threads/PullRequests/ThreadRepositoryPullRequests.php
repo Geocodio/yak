@@ -4,7 +4,6 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
-use App\Enums\TaskMode;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -16,7 +15,9 @@ use App\Services\Threads\ThreadPublishGuard;
 use App\Support\LocalLinkFiles;
 use App\Support\SecretFilePatterns;
 use App\Support\SecretRedactor;
+use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -45,8 +46,9 @@ class ThreadRepositoryPullRequests
     /**
      * @param  bool  $isRetry  Retries the pushes an earlier publish could not make: a repository GitHub has already is skipped,
      *                         and a failure counts one attempt for the thread's push.
+     * @param  bool  $commitsLooseFiles  Whether files the turn left uncommitted are committed first.
      */
-    public function publishChangedRepositories(Thread $thread, bool $isRetry = false): void
+    public function publishChangedRepositories(Thread $thread, bool $isRetry = false, bool $commitsLooseFiles = true): void
     {
         $rows = ThreadRepository::query()
             ->where('thread_id', $thread->id)
@@ -57,7 +59,7 @@ class ThreadRepositoryPullRequests
 
         foreach ($rows as $row) {
             try {
-                $this->publish($thread, $row, $isRetry);
+                $this->publish($thread, $row, $isRetry, $commitsLooseFiles);
             } catch (\Throwable $exception) {
                 Log::channel('yak')->warning('Publishing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $exception->getMessage()]);
                 $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}", $isRetry);
@@ -67,6 +69,7 @@ class ThreadRepositoryPullRequests
 
     /**
      * Opens the pull requests a person asked for, without waiting for CI, on a thread that changed only its extra repositories.
+     * The opening ends once every one of them is done, or with the first that fails.
      *
      * @return bool Whether there was one to open.
      */
@@ -80,18 +83,28 @@ class ThreadRepositoryPullRequests
             ->orderBy('id')
             ->get();
 
-        $rows->each(fn (ThreadRepository $row) => OpenRepositoryPullRequestJob::dispatch($row->id));
+        $task = $thread->pullRequestTask();
 
-        return $rows->isNotEmpty();
+        if ($rows->isEmpty() || $task === null) {
+            return false;
+        }
+
+        Bus::batch($rows->map(fn (ThreadRepository $row): OpenRepositoryPullRequestJob => new OpenRepositoryPullRequestJob($row->id))->all())
+            ->allowFailures()
+            ->catch(static fn (Batch $batch, \Throwable $failure) => app(PullRequestOpening::class)->finish($task, $failure))
+            ->finally(static fn () => app(PullRequestOpening::class)->finish($task))
+            ->onQueue('default')
+            ->dispatch();
+
+        return true;
     }
 
-    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry): void
+    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry, bool $commitsLooseFiles): void
     {
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
 
-        // The loose files of a research thread are notes; only what it committed is meant for a pull request.
-        if ($thread->pullRequestTask()?->mode !== TaskMode::Research) {
+        if ($commitsLooseFiles) {
             $this->commitStrayWork($thread, $row);
         }
 

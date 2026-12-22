@@ -13,11 +13,10 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestTitle;
-use App\Services\Threads\PullRequests\OpenPullRequest;
-use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,7 +29,7 @@ use Illuminate\Support\Str;
  */
 class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
 {
-    use Queueable;
+    use Batchable, Queueable;
 
     /** Long enough for every attempt; a worker that dies leaves the lock behind. */
     public int $uniqueFor = 300;
@@ -57,27 +56,6 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
         $branch = $row->branch;
 
         ThreadPublishGuard::publish($thread, fn () => $this->open($github, $sync, $thread, $row, $branch), $row->repo);
-        $this->finishOpening($thread);
-    }
-
-    public function failed(?\Throwable $exception): void
-    {
-        $row = ThreadRepository::query()->find($this->threadRepositoryId);
-        $thread = $row === null ? null : Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-
-        if ($thread !== null) {
-            $this->finishOpening($thread, $exception ?? new \RuntimeException('Job failed without exception'));
-        }
-    }
-
-    /** An opening belongs to the primary's own pull request, unless the thread changed only its extra repositories. */
-    private function finishOpening(Thread $thread, ?\Throwable $failure = null): void
-    {
-        $task = $thread->pullRequestTask();
-
-        if ($task !== null && OpenPullRequest::changesOnlyExtras($thread)) {
-            app(PullRequestOpening::class)->finish($task, $failure);
-        }
     }
 
     private function open(GitHubAppService $github, ThreadPullRequestSync $sync, Thread $thread, ThreadRepository $row, string $branch): void

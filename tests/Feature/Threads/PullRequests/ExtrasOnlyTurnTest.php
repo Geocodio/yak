@@ -1,7 +1,7 @@
 <?php
 
+use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\RepositoryRole;
-use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TaskStatus;
@@ -22,7 +22,11 @@ use App\Services\Threads\FakeSandboxManager as ThreadFakeSandboxManager;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\UnpushedCommits;
+use Illuminate\Bus\Batch;
+use Illuminate\Bus\PendingBatch;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSandboxManager;
@@ -115,13 +119,16 @@ it('publishes an extra repo of a follow-up whose task an earlier turn already en
         ->and($run->refresh()->outcome)->toBe(TaskRunOutcome::Success);
 });
 
-it('never commits loose files of a research thread', function () {
-    [$task, , $web] = extraAheadOfOrigin();
-    $task->update(['mode' => TaskMode::Research]);
+it('leaves the loose files of a turn that failed or asked a question alone', function () {
+    Queue::fake();
+    [$task] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
 
-    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($task->thread);
+    app(UnpushedCommits::class)->push($task->thread);
 
-    expect(collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->filter(fn (string $command): bool => str_contains($command, 'ls-files')))->toBeEmpty();
+    $commands = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']));
+    expect($commands->filter(fn (string $command): bool => str_contains($command, ' push ')))->toHaveCount(1)
+        ->and($commands->filter(fn (string $command): bool => str_contains($command, 'ls-files') || str_contains($command, ' commit ')))->toBeEmpty();
 });
 
 /** @return array{0: YakTask, 1: Thread, 2: ThreadRepository} */
@@ -144,7 +151,7 @@ it('opens the pull request of the extra repo when the primary has no changes', f
         ->and(app(PullRequestOpening::class)->flag($thread->id))->toBe('opening');
 
     Queue::assertNotPushed(CreatePullRequestJob::class);
-    Queue::assertPushed(OpenRepositoryPullRequestJob::class, fn (OpenRepositoryPullRequestJob $job): bool => $job->threadRepositoryId === $web->id);
+    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->map->threadRepositoryId->all() === [$web->id]);
 });
 
 it('still opens the pull request of a primary with changes', function () {
@@ -154,7 +161,7 @@ it('still opens the pull request of a primary with changes', function () {
     app(OpenPullRequest::class)->open($thread, User::factory()->create(), true);
 
     Queue::assertPushed(CreatePullRequestJob::class);
-    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+    Bus::assertNothingBatched();
 });
 
 it('says so when neither the primary nor an extra repo has something to publish', function () {
@@ -169,11 +176,41 @@ it('says so when neither the primary nor an extra repo has something to publish'
     Queue::assertNotPushed(CreatePullRequestJob::class);
 });
 
-it('ends the opening when the pull request of the extra repo fails', function () {
+it('opens the pull request of an extra repo on a thread without a branch', function () {
+    Queue::fake();
+    [$task, $thread, $web] = unchangedPrimaryWithPushedExtra();
+    $task->update(['branch_name' => null]);
+    $thread->repositories()->where('role', RepositoryRole::Primary)->update(['branch' => null]);
+    $thread->update(['branch' => null]);
+
+    expect(app(OpenPullRequest::class)->open($thread->refresh(), User::factory()->create(), true))->toBe('opening');
+    Bus::assertBatched(fn (PendingBatch $batch): bool => $batch->jobs->map->threadRepositoryId->all() === [$web->id]);
+});
+
+it('keeps the failure of one extra repo on the thread after the others are done', function () {
+    [, $thread] = unchangedPrimaryWithPushedExtra();
+    app(PullRequestOpening::class)->claim($thread);
+    app(ThreadRepositoryPullRequests::class)->openRequested($thread);
+
+    Bus::assertBatched(function (PendingBatch $batch): bool {
+        $batch->catchCallbacks()[0](Mockery::mock(Batch::class), new RuntimeException('GitHub PR creation failed: nope'));
+        $batch->finallyCallbacks()[0]();
+
+        return $batch->allowsFailures();
+    });
+    expect(app(PullRequestOpening::class)->stateFor($thread))->state->toBe('failed')->error->toBe('GitHub said: nope');
+});
+
+it('ends the opening once every extra repo has its pull request', function () {
     [, $thread, $web] = unchangedPrimaryWithPushedExtra();
+    $github = Mockery::mock(GitHubAppService::class)->shouldIgnoreMissing();
+    $github->shouldReceive('findOpenPullRequestForBranch')->andReturn(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9', 'title' => 'Change']);
+    app()->instance(GitHubAppService::class, $github);
+    Queue::fake()->except(OpenRepositoryPullRequestJob::class);
+    Bus::swap(Bus::getFacadeRoot()->dispatcher);
     app(PullRequestOpening::class)->claim($thread);
 
-    (new OpenRepositoryPullRequestJob($web->id))->failed(new RuntimeException('GitHub PR creation failed: nope'));
+    app(ThreadRepositoryPullRequests::class)->openRequested($thread);
 
-    expect(app(PullRequestOpening::class)->stateFor($thread))->state->toBe('failed')->error->toBe('GitHub said: nope');
+    expect($web->refresh()->pull_request_number)->toBe(9)->and(app(PullRequestOpening::class)->flag($thread->id))->toBeNull();
 });
