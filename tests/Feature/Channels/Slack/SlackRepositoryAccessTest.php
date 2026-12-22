@@ -82,12 +82,33 @@ it('says that a repository cannot be found when the person cannot open it, wheth
     assertSlackSaid('I cannot find acme/site among the repositories that you can open on GitHub.');
 });
 
-it('refuses a request that names several repositories when one of them is closed', function () {
+it('says the same about a closed repository as about one that Yak does not have', function (string $closed, string $unknown) {
+    $answerTo = function (string $text): string {
+        $sent = count(Http::recorded());
+        sayToYakInSlack($text, 'U_JANE');
+
+        return (string) collect(Http::recorded())->slice($sent)->map(fn (array $pair): mixed => $pair[0]->data()['text'] ?? null)->filter()->last();
+    };
+
+    expect($answerTo($closed))->toContain('I cannot find acme/site among')
+        ->and($answerTo($unknown))->toBe(str_replace('acme/site', 'acme/nothing', $answerTo($closed)))
+        ->and(YakTask::count())->toBe(0);
+})->with([
+    'by name' => ['in acme/site: fix the login bug', 'in acme/nothing: fix the login bug'],
+    'by flag' => ['fix the login bug --repo=acme/site', 'fix the login bug --repo=acme/nothing'],
+]);
+
+it('works in the open repository when a request also mentions a closed one', function () {
     sayToYakInSlack('fix the login in acme/api and acme/site', 'U_JANE');
 
-    expect(YakTask::count())->toBe(0);
-    assertSlackSaid('I cannot find acme/site among');
+    expect(YakTask::sole()->repo)->toBe('acme/api');
 });
+
+it('does not take other words before a colon for a repository', function (string $text) {
+    sayToYakInSlack($text, 'U_JANE');
+
+    expect(YakTask::sole()->repo)->toBe('acme/api');
+})->with(['in short: fix the login bug', 'in app/Models: fix the login bug']);
 
 it('asks the person to try again when GitHub has not said who can open the repository', function () {
     $this->api->update(['people_read_at' => now()->subDays(2)]);
@@ -157,4 +178,59 @@ it('does not take a repository pick from somebody who cannot open it', function 
     expect($task->fresh()->repo)->toBe('unknown')->and($task->fresh()->status)->toBe(TaskStatus::AwaitingClarification);
     Queue::assertNotPushed(RunYakJob::class);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error && str_contains($job->message, 'I cannot find acme/site among'));
+});
+
+it('takes a repository pick from somebody who can open it', function () {
+    $task = YakTask::factory()->create([
+        'source' => 'slack', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'session_id' => null,
+        'slack_channel' => 'C_ACCESS', 'slack_thread_ts' => '1700000000.000100',
+        'clarification_options' => ['acme/api', 'acme/site'], 'clarification_expires_at' => now()->addDay(),
+    ]);
+
+    sayToYakInSlack('acme/api', 'U_JANE', ['thread_ts' => '1700000000.000100', 'ts' => '1700000000.000200']);
+
+    expect($task->fresh()->repo)->toBe('acme/api');
+    Queue::assertPushed(RunYakJob::class);
+});
+
+it('leaves a plain reply in the thread alone when the writer cannot open its repository', function () {
+    $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'acme/api', 'status' => TaskStatus::Running, 'slack_channel' => 'C_ACCESS', 'slack_thread_ts' => '1700000000.000100']);
+    $reply = fn (string $slackUserId, string $ts) => sayToYakInSlack('', $slackUserId, ['type' => 'message', 'text' => 'also add a test', 'thread_ts' => '1700000000.000100', 'ts' => $ts]);
+
+    $reply('U_PRIYA', '1700000000.000200');
+    expect(PendingSteeringMessage::count())->toBe(0);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'chat.postMessage'));
+
+    $reply('U_JANE', '1700000000.000300');
+    expect(PendingSteeringMessage::sole()->root_task_id)->toBe($task->id);
+});
+
+it('says why also when only a later repository of the thread shuts the person out', function () {
+    foreach (['acme/api', 'acme/site'] as $repo) {
+        YakTask::factory()->create(['source' => 'slack', 'repo' => $repo, 'status' => TaskStatus::Running, 'slack_channel' => 'C_ACCESS', 'slack_thread_ts' => '1700000000.000100']);
+    }
+
+    sayToYakInSlack('also add a test', 'U_JANE', ['thread_ts' => '1700000000.000100', 'ts' => '1700000000.000200']);
+
+    expect(PendingSteeringMessage::count())->toBe(0);
+    assertSlackSaid('You cannot open the repository of this thread on GitHub, so I cannot take your message.');
+});
+
+it('takes a click on a button only from somebody who can open the repository', function () {
+    $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['small', 'large'])->toArray()])->create(['source' => 'slack', 'repo' => 'acme/api']);
+    $click = function (string $slackUserId) use ($task): void {
+        $body = 'payload=' . urlencode((string) json_encode([
+            'type' => 'block_actions',
+            'user' => ['id' => $slackUserId],
+            'actions' => [['action_id' => 'yak_clarify_0', 'value' => json_encode(['task' => $task->id, 'question' => 'scope', 'label' => 'small'])]],
+        ]));
+        $this->call('POST', '/webhooks/slack/interactive', content: $body, server: signSlackInteractivePayload($body, 'access-secret'))->assertOk();
+    };
+
+    $click('U_PRIYA');
+    expect($task->fresh()->clarificationAnswersAwaitingResume())->toBeNull();
+    Queue::assertNotPushed(RunYakJob::class);
+
+    $click('U_JANE');
+    expect($task->fresh()->clarificationAnswersAwaitingResume()['answered_by_user_id'])->toBe($this->jane->id);
 });

@@ -26,6 +26,10 @@ final readonly class RepositoryEntryReply
      */
     public static function refusalFor(?User $sender, RepoDetectionResult $detection): ?self
     {
+        if ($detection->notFound !== null) {
+            return self::forUnknownName($sender, $detection->notFound);
+        }
+
         $named = $detection->repositories->pluck('slug')->all();
         $probe = $named !== [] ? $named : [
             ($detection->options->first() ?? Repository::selectable()->where('is_active', true)->orderBy('slug')->first())?->slug,
@@ -40,6 +44,22 @@ final readonly class RepositoryEntryReply
         }
 
         return null;
+    }
+
+    /**
+     * What somebody hears who named a repository that they cannot open or that Yak does not have. Both sound the same, also
+     * while GitHub does not answer: then nobody can open anything.
+     */
+    private static function forUnknownName(?User $person, string $name): self
+    {
+        $people = app(RepositoryPeople::class);
+
+        return new self(match (true) {
+            $person === null => RepositoryEntry::NoAccount,
+            ! $person->hasLinkedGitHub() => RepositoryEntry::GitHubNotConnected,
+            in_array($people->stateFor($person, $people->newestRead()), ['reading', 'unreachable'], true) => RepositoryEntry::NotReadYet,
+            default => RepositoryEntry::Closed,
+        }, $name);
     }
 
     /**

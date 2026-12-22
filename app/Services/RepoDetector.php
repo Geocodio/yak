@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 class RepoDetector
 {
@@ -43,8 +44,8 @@ class RepoDetector
     }
 
     /**
-     * Names the person typed, or that a mapping gives, stay as they are for the caller to check against the asker. What
-     * Yak picks for them, through the default, the router and the list to choose from, holds only what the asker can open.
+     * Everything here holds only what the asker can open. A name they cannot open reads like one that Yak does not have, so
+     * an answer never says that a closed repository exists. A repository that a mapping gives is for the caller to check.
      */
     public function detect(TaskDescription $description, ?User $asker = null): RepoDetectionResult
     {
@@ -56,17 +57,19 @@ class RepoDetector
         }
 
         if ($explicitSlug !== null) {
-            $repo = Repository::selectable()->where('slug', $explicitSlug)
-                ->where('is_active', true)
-                ->first();
+            $repo = self::activeFor($asker)->where('slug', $explicitSlug)->first();
 
             if ($repo !== null) {
                 return RepoDetectionResult::resolved([$repo]);
             }
+
+            if ($asker !== null && $this->isCertainlyRepository($explicitSlug, $description, $asker)) {
+                return RepoDetectionResult::notFound($explicitSlug);
+            }
         }
 
         // 1b. Multi-repo detection from body text
-        $multiRepos = $this->detectMultipleRepos($description->body);
+        $multiRepos = $this->detectMultipleRepos($description->body, $asker);
         if (count($multiRepos) > 1) {
             return RepoDetectionResult::resolved($multiRepos);
         }
@@ -132,13 +135,28 @@ class RepoDetector
     }
 
     /**
+     * Whether a name that Yak did not find was meant as a repository: `in short: ...` and `in app/Models: ...` read the
+     * same as a request. The `--repo=` flag says so, and so does an owner that the asker knows from their repositories.
+     */
+    private function isCertainlyRepository(string $name, TaskDescription $description, User $asker): bool
+    {
+        if ($description->repository === null) {
+            return true;
+        }
+
+        $owner = mb_strtolower(Str::before($name, '/'));
+
+        return str_contains($name, '/') && self::activeFor($asker)->pluck('github_full_name')->contains(fn (?string $fullName): bool => mb_strtolower(Str::before((string) $fullName, '/')) === $owner);
+    }
+
+    /**
      * Detect multiple active repo slugs mentioned in text.
      *
      * @return list<Repository>
      */
-    private function detectMultipleRepos(string $text): array
+    private function detectMultipleRepos(string $text, ?User $asker): array
     {
-        $activeRepos = Repository::selectable()->where('is_active', true)->get();
+        $activeRepos = self::activeFor($asker)->get();
         $foundSlugs = [];
 
         foreach ($activeRepos as $repo) {
@@ -148,12 +166,7 @@ class RepoDetector
         }
 
         if (count($foundSlugs) > 1) {
-            return array_values(
-                Repository::selectable()->where('is_active', true)
-                    ->whereIn('slug', $foundSlugs)
-                    ->get()
-                    ->all(),
-            );
+            return array_values($activeRepos->whereIn('slug', $foundSlugs)->all());
         }
 
         return [];

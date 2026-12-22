@@ -44,7 +44,7 @@ class InputDriver implements InputDriverContract
 
         $externalId = $identifier !== '' ? "LINEAR-{$identifier}" : $issueId;
         $mode = $this->detectMode($title, $issue, $issueId);
-        $repository = $this->detectRepo($description);
+        $repository = $this->namedRepository($description);
         $parsed = app(IssueImages::class)->extract($this->composeBody($title, $description, $promptContextXml));
 
         $payloadCreator = $session['creator']['name'] ?? null;
@@ -153,14 +153,14 @@ class InputDriver implements InputDriverContract
      */
     public function detectRepo(string $description): ?string
     {
-        if (preg_match('/\brepo:\s*([\w\-\/]+)/i', $description, $matches)) {
-            $slug = $matches[1];
-            if (Repository::where('slug', $slug)->exists()) {
-                return $slug;
-            }
-        }
+        $slug = $this->namedRepository($description);
 
-        return null;
+        return $slug !== null && Repository::where('slug', $slug)->exists() ? $slug : null;
+    }
+
+    private function namedRepository(string $description): ?string
+    {
+        return preg_match('/\brepo:\s*([\w\-\/]+)/i', $description, $matches) === 1 ? $matches[1] : null;
     }
 
     /**

@@ -10,12 +10,14 @@ readonly class RepoDetectionResult
     /**
      * @param  Collection<int, Repository>  $repositories
      * @param  Collection<int, Repository>  $options
+     * @param  string|null  $notFound  the repository that the person named and cannot open, or that Yak does not have
      */
     private function __construct(
         public bool $resolved,
         public bool $needsClarification,
         public Collection $repositories,
         public Collection $options,
+        public ?string $notFound = null,
     ) {}
 
     /**
@@ -51,6 +53,17 @@ readonly class RepoDetectionResult
             needsClarification: false,
             repositories: collect(),
             options: collect(),
+        );
+    }
+
+    public static function notFound(string $name): self
+    {
+        return new self(
+            resolved: false,
+            needsClarification: false,
+            repositories: collect(),
+            options: collect(),
+            notFound: $name,
         );
     }
 

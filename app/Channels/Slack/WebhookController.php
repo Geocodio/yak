@@ -220,7 +220,8 @@ class WebhookController extends Controller
         if ($tasks->isNotEmpty()) {
             if (! $this->mayReplyIn($tasks, $event['user'] ?? null)) {
                 // They spoke to Yak by name, so silence would read as a fault.
-                $reason = RepositoryEntryReply::toReply($this->slackUser(is_string($event['user'] ?? null) ? $event['user'] : null), $tasks->firstOrFail());
+                $speaker = $this->slackUser(is_string($event['user'] ?? null) ? $event['user'] : null);
+                $reason = $tasks->map(fn (YakTask $task): ?string => RepositoryEntryReply::toReply($speaker, $task))->filter()->first();
 
                 if ($reason !== null) {
                     $this->postThreadReply($mentionChannel, $mentionThreadTs, $reason);

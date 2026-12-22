@@ -57,6 +57,13 @@ it('says that a repository cannot be found when the creator cannot open it', fun
     linearSaid('I cannot find acme/site among the repositories that you can open on GitHub.');
 });
 
+it('says the same about a repository that Yak does not have', function () {
+    postLinearWebhook(agentSessionCreatedPayload(['creatorEmail' => 'jane@example.com', 'description' => 'repo: acme/nothing']), $this->secret)->assertSuccessful();
+
+    expect(YakTask::count())->toBe(0);
+    linearSaid('I cannot find acme/nothing among the repositories that you can open on GitHub.');
+});
+
 it('lists only the repositories that the creator can open in the question which repo', function () {
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
     letOpen(Repository::where('slug', 'acme/docs')->sole(), RepositoryPermission::Read, $this->jane);
