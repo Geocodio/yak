@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 final class ThreadTaskActions
 {
     /** @var array<string, list<string>> */
-    public const array MOVE_RULES = ['repo' => ['required', 'string', 'max:255', 'exists:repositories,slug']];
+    public const array MOVE_RULES = ['repo' => ['required', 'string', 'max:255']];
 
     /** @var array<string, list<string>> */
     /** `repo` is the old single answer (the iPhone app); `repos` takes several, the first is the primary one. */

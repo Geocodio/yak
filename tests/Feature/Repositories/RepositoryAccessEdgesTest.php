@@ -363,3 +363,12 @@ test('sharing with somebody who cannot open the repository says so', function ()
     $people = $this->actingAs($this->jane)->getJson("/threads/{$thread->public_id}/share")->assertOk()->json('people');
     expect(array_column($people, 'name'))->toBe(['Jane Cooper']);
 });
+
+test('moving a thread answers a hidden repository like an unknown one', function () {
+    $thread = threadIn('acme/api', ['owner_user_id' => $this->priya->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'status' => TaskStatus::Failed, 'started_by_user_id' => $this->priya->id]);
+
+    foreach (['acme/secret', 'acme/nothing'] as $repo) {
+        $this->actingAs($this->priya)->post(route('threads.move', $thread), ['repo' => $repo])->assertSessionHas('error', 'Repository not found or inactive.');
+    }
+});
