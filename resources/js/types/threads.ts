@@ -377,7 +377,7 @@ export type ThreadPageData = {
     teleport: TeleportData;
     publishWarning: boolean;
     /** Present only when the thread works in a public repo; mirrors `App\Http\Resources\PublicRepoLimitsData`. */
-    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string } | null };
+    publicRepoLimits?: { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string; isSentryOn: boolean } | null; connectionsSwitch?: { turnedOnBy: string | null; isFromNextTurn: boolean; canPress: boolean } | null };
     walkthrough: ThreadWalkthrough | null;
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;

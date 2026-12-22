@@ -49,7 +49,7 @@ test('the main thread shows four parts in four repositories, each with its pull 
 
                 return $rows->pluck('name')->all() === ['App', 'Mobile', 'Website', 'Docs']
                     && $rows->pluck('pullRequest.number')->all() === [128, 41, 77, 19]
-                    && $rows->pluck('state')->all() === ['ready', 'failed', 'needs_you', 'checks']
+                    && $rows->pluck('state')->all() === ['checks', 'failed', 'needs_you', 'checks']
                     && $rows[0]['pullRequest']['additions'] === 142
                     && $rows[2]['question']['text'] === 'Should the pricing page say that invites are free on every plan?';
             })

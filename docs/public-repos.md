@@ -10,14 +10,14 @@ The limits are about what Yak reads after it starts. Who may start it is a separ
 
 A repo is public when GitHub says so. If Yak does not know yet, it counts as public. An internal repo counts as private.
 
-The thread keeps the limits it started with. They have no setting and do not switch off during its life. A sub-thread of a limited thread is limited too.
+The thread keeps the limits it started with. They do not switch off during its life. Only connections have a switch, and only in a thread that was started from outside. A sub-thread of a limited thread is limited too.
 
 ## What is off
 
 A thread in a public repo:
 
 - reaches only that repo with its git and `gh` tokens
-- has no shared MCP config, no forwarded environment variables and no private registry login. Connections stay on for a turn only when a person started the thread, only people with write access to the repo take part, and the turn comes from a person's message. Otherwise the thread shows "Connections off this turn" with the reason (see [Connections](connections.md)). That turn makes no new connection calls, but the thread keeps one Claude session, so what an earlier person turn read through a connection is still in it
+- has no shared MCP config, no forwarded environment variables and no private registry login. Connections stay on for a turn only when a person started the thread or turned connections on in it, only people with write access to the repo take part, and the turn comes from a person's message. The thread of a Sentry alert can also use the Sentry tools that only read without a click, from its first turn. Otherwise the thread shows that connections are off, with the reason (see [Connections](connections.md)). That turn makes no new connection calls, but the thread keeps one Claude session, so what an earlier person turn read through a connection is still in it
 - cannot add a repo, start work in another repo, look up other threads or propose automations
 - cannot push or change files in `.github/workflows`, and its token cannot change workflows; when such a change is needed, it names it in its answer. Review and preview containers of a public repo only read
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
@@ -30,7 +30,7 @@ Yak can still read the repo, push branches, open pull requests and reach the int
 ## What you see
 
 - A blue "Public repo" badge wherever the repo is named, and a strip above the message box.
-- On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections. A turn without connections shows a "Connections off this turn" line that says why.
+- On the Overview panel and in the repo settings, a list of what Yak can use and what is "Off for public repos". Connection names in it come from your active connections. A turn without connections shows a line above the message box that says why. In a thread that was started from outside, such as by a Sentry alert, Slack, Linear, email or an automation, a person with write access to the repo can press **Turn on** there. The line then says who turned them on, and **Turn off** ends it.
 - A card when Yak needs something that is off. "Add details" puts the cursor in the message box, so you can give Yak the text it needs.
 - In Slack and Linear, one sentence in the first reply that says the repo is public.
 - On the Changes panel, the button reads "Open public pull request".
@@ -62,6 +62,7 @@ Other threads that list the repo as an extra with the role Changes keep it as Co
 ## What Yak does not protect against
 
 - **The internet is open.** A sandbox can reach the internet, so a trick that gets through could still send data out of a private thread.
+- **A Sentry alert thread reads Sentry before a person looks.** Strangers can shape the text of an error. A trick in it could make Yak read other issues that the shared Sentry account can see, also of private projects. Use a Sentry account for the connection that sees only what may reach a public repo thread, or allow fewer of its tools.
 - **Text a person sends can end up in public.** The request itself can hold private text, for example an issue tracker ticket or a Slack thread about the public repo. It goes into the limited thread as written. Teleport brings the whole local conversation too.
 - **A private thread can read public content.** A result from a public sub-thread can carry a trick written by an outsider. Check what goes to the public part, and review what comes back.
 - **The branch is public from the first push.** The branch and its commits are visible to everyone before anybody opens the pull request. Read the diff before Yak pushes, and again before you open the pull request.

@@ -18,6 +18,7 @@ use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Automations\BuiltInRuns;
+use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
@@ -153,7 +154,7 @@ class YakPromptBuilder
         }
 
         if ($thread->hasPublicRepoLimits()) {
-            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null]));
+            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null, 'sentryOn' => app(ThreadConnections::class)->isOnlySentryOn($thread)]));
         }
 
         return trim($prompt . self::slackSection($task) . self::followsSection($thread));

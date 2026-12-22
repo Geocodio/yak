@@ -8,8 +8,6 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
-use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
@@ -43,6 +41,7 @@ use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,7 +60,7 @@ use Illuminate\Support\Str;
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
  * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
- * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show.
+ * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPausedForUpdate: bool, isPrivate: bool, isShared: bool,
@@ -73,6 +72,8 @@ use Illuminate\Support\Str;
  * @phpstan-import-type SubThread from SubThreadState
  * @phpstan-import-type Wait from ThreadWaits
  * @phpstan-import-type PullRequestFacts from ThreadStateRule
+ * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type ReviewWorkState from ReviewWork
  *
  * The facets count the tab's rows; a picked source or starter without rows is appended with count 0.
  */
@@ -94,9 +95,10 @@ class ThreadList
      * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
+     * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
      * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
-    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false): array
+    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
         // The Review tab lists every open pull request, whatever the state of its thread.
         $status = match ($filter) {
@@ -112,8 +114,9 @@ class ThreadList
             ->when($filter === ThreadListFilter::Review, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user))->where(fn (Builder $query) => self::withOpenPullRequest($query)))
             ->when($filter === ThreadListFilter::StartedByYak, fn (Builder $query) => $query->whereNull('created_by_user_id'))
             ->when($searchText !== '', fn (Builder $query) => self::matching($query, $user, $status, $searchText))
-            // A thread nobody has acted on yet is as old as its creation, so one that was just started comes first.
-            ->orderByRaw('coalesce(last_activity_at, created_at) desc')
+            // Open threads keep their place in the sidebar while they work. Elsewhere the latest activity comes first, and a
+            // thread nobody has acted on yet is as old as its creation.
+            ->orderByRaw($withSidebarExtras && $status === 'open' ? 'created_at desc' : 'coalesce(last_activity_at, created_at) desc')
             ->orderByDesc('id')
             ->get();
 
@@ -121,7 +124,7 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withReviewGlyphs: $withSidebarExtras);
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
@@ -435,10 +438,11 @@ class ThreadList
      * The rows of the given roots, each with its visible sub-thread rows.
      *
      * @param  Collection<int, Thread>  $roots
-     * @param  bool  $withReviewGlyphs  whether each open pull request also carries the glyph of its review
+     * @param  bool  $withSidebarExtras  whether each open pull request also carries the glyph of its review, and each open root its `startedAt`
+     * @param  bool  $withReviewWork  whether the states know what is left of Yak's reviews
      * @return list<array<string, mixed>>
      */
-    private static function rows(Collection $roots, User $user, bool $withReviewGlyphs = false): array
+    private static function rows(Collection $roots, User $user, bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
         if ($roots->isEmpty()) {
             return [];
@@ -462,12 +466,16 @@ class ThreadList
         $waits = ThreadWaits::for($all, $user);
         ThreadRepository::loadChecksSettings($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $accessRequests = self::accessRequestLabels($roots, $user);
-        $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits);
+        $openReviews = $withReviewWork ? ReviewWork::openReviews($all->flatMap(fn (Thread $thread) => $thread->repositories)) : [];
+        $reviewWork = $openReviews === [] ? [] : ReviewWork::for($all
+            // A main thread that works says so itself; a sub-thread's work must also reach the row of its main thread.
+            ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
+            ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
+        $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits, $reviewWork);
         $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
-        $yakReviewing = self::yakReviewingRows($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $now = now();
         $rows = [];
 
@@ -482,7 +490,7 @@ class ThreadList
                 ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
-            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $yakReviewing, [], $now))->all());
+            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $reviewWork, [], $now))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
@@ -519,48 +527,32 @@ class ThreadList
             }
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $yakReviewing, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+
+            if ($withSidebarExtras && $root->isOpen()) {
+                $row['startedAt'] = $root->created_at?->toIso8601String();
+            }
+
             $rows[] = $row;
         }
 
-        return $withReviewGlyphs ? self::withReviewGlyphs($rows) : $rows;
+        return $withSidebarExtras ? self::withReviewGlyphs($rows, $openReviews) : $rows;
     }
 
     /**
-     * Gives each open pull request of the rows its review glyph, read for all of them at once from the database.
+     * Gives each open pull request of the rows its review glyph.
      *
      * @param  list<array<string, mixed>>  $rows
+     * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
      * @return list<array<string, mixed>>
      */
-    private static function withReviewGlyphs(array $rows): array
+    private static function withReviewGlyphs(array $rows, array $openReviews): array
     {
-        $urls = [];
-
-        foreach ($rows as $row) {
-            foreach ([$row, ...$row['children']] as $listed) {
-                foreach ($listed['pullRequests'] as $pullRequest) {
-                    if (in_array($pullRequest['state'], ['open', 'draft'], true)) {
-                        $urls[$pullRequest['url']] = true;
-                    }
-                }
-            }
-        }
-
-        if ($urls === []) {
+        if ($openReviews === []) {
             return $rows;
         }
 
-        $held = ThreadRepository::query()
-            ->whereIn('pull_request_url', array_keys($urls))
-            ->where('role', '!=', RepositoryRole::Context->value)
-            ->orderBy('id')
-            ->get()
-            ->unique('pull_request_url');
-        $glyphs = [];
-
-        foreach (app(ThreadReviews::class)->forPullRequestRows($held) as $reviewRow) {
-            $glyphs[$reviewRow['pullRequest']['url']] = ThreadReviewsData::glyph($reviewRow);
-        }
+        $glyphs = array_map(fn (array $open): ?array => ThreadReviewsData::glyph($open['review']), $openReviews);
 
         $withGlyphs = fn (array $listed): array => [
             ...$listed,
@@ -1120,11 +1112,11 @@ class ThreadList
      *
      * @param  array<string, mixed>  $row
      * @param  array<int, ?Wait>  $waits
-     * @param  array<int, bool>  $yakReviewing  ids of pull request rows whose head Yak still reviews
+     * @param  array<int, ReviewWorkState>  $reviewWork  what is left of the review, by id of the pull request row
      * @param  list<ThreadState>  $childStates
      * @return array<string, mixed>
      */
-    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $yakReviewing, array $childStates, CarbonInterface $now): array
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now): array
     {
         $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
         $wait = $waits[$thread->id] ?? null;
@@ -1139,7 +1131,7 @@ class ThreadList
 
         foreach ($pullRequestRows as $repository) {
             if ($repository->pull_request_number !== null && $repository->pull_request_url !== null) {
-                $pullRequests[] = self::pullRequestFacts($repository, $login, isset($yakReviewing[$repository->id]));
+                $pullRequests[] = self::pullRequestFacts($repository, $login, $reviewWork[$repository->id] ?? null);
             }
         }
 
@@ -1173,9 +1165,10 @@ class ThreadList
     /**
      * What the state rule needs to know about one pull request, as the viewer sees it.
      *
+     * @param  ReviewWorkState|null  $reviewWork
      * @return PullRequestFacts
      */
-    private static function pullRequestFacts(ThreadRepository $repository, ?string $login, bool $isYakReviewRunning): array
+    private static function pullRequestFacts(ThreadRepository $repository, ?string $login, ?string $reviewWork): array
     {
         $head = $repository->pull_request_head_sha;
         $reviews = $repository->pull_request_reviews ?? [];
@@ -1189,39 +1182,14 @@ class ThreadList
             'ciStatus' => PullRequestLinkData::fromRow($repository)['ciStatus'],
             'mergeableState' => $repository->pull_request_mergeable_state,
             'hasRequiredChecks' => (bool) $repository->base_has_required_checks,
-            'isYakReviewRunning' => $isYakReviewRunning,
+            'isYakReviewRunning' => $reviewWork === 'reviewing',
+            'isYakFixing' => $reviewWork === 'fixing',
+            'hasOpenReviewFindings' => $reviewWork === 'left_open',
             'isReviewedByViewer' => $isApprovedOnHead || $isMarkedOnHead,
             'isReviewRequestedFromViewer' => $login !== null && in_array($login, $requested, true),
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
             'requestedReviewers' => $requested,
         ];
-    }
-
-    /**
-     * Pull request rows whose current head Yak's review still works on, keyed by row id.
-     *
-     * @param  Collection<int, ThreadRepository>  $repositories
-     * @return array<int, bool>
-     */
-    public static function yakReviewingRows(Collection $repositories): array
-    {
-        $open = $repositories->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_state === 'open' && $repository->pull_request_url !== null && $repository->pull_request_head_sha !== null);
-
-        if ($open->isEmpty()) {
-            return [];
-        }
-
-        $heads = YakTask::query()
-            ->where('mode', TaskMode::Review)
-            ->whereIn('status', [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying])
-            ->whereIn('pr_url', $open->pluck('pull_request_url')->unique()->all())
-            ->get(['pr_url', 'context'])
-            ->map(fn (YakTask $task): string => $task->pr_url . '@' . (json_decode((string) $task->getRawOriginal('context'), true)['head_sha'] ?? ''))
-            ->flip();
-
-        return $open->filter(fn (ThreadRepository $repository): bool => $heads->has($repository->pull_request_url . '@' . $repository->pull_request_head_sha))
-            ->mapWithKeys(fn (ThreadRepository $repository): array => [$repository->id => true])
-            ->all();
     }
 
     /**

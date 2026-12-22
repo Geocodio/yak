@@ -63,7 +63,7 @@ it('wakes the sandbox, prepares access and starts the turn in the job, reporting
     });
     $job->handle(app(ThreadTurns::class));
 
-    expect($steps)->toBe([ThreadTurns::STEP_SANDBOX, ThreadTurns::STEP_GITHUB, ThreadTurns::STEP_TURN])
+    expect($steps)->toBe([ThreadTurns::STEP_SANDBOX, ThreadTurns::STEP_TURN])
         ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Running)
         ->and($actionRun->refresh()->status)->toBe('done');
 });
@@ -82,6 +82,18 @@ it('marks the run failed and leaves the turn pending when the sandbox cannot wak
     expect($actionRun)->status->toBe('failed')->message->toBe('Yak could not wake the sandbox for this thread.')
         ->and(json_encode([$actionRun->message, $actionRun->result]))->not->toContain('ghs_secrettoken123')->not->toContain('10.0.3.7')
         ->and(TaskRun::query()->sole()->turn_state)->toBe(TurnState::Pending);
+});
+
+it('does not blame the sandbox when the turn fails after it woke', function () {
+    Queue::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->andThrow(new RuntimeException('No runner'));
+    [$thread] = threadWithTask();
+    sendMessageAs(User::factory()->create(), $thread, 'Cover the retry path', 'abababab-6d5c-4d7e-9b7a-2f5d1c6a9e11')->assertOk();
+
+    Queue::pushed(PrepareThreadTurnJob::class)->sole()->handle(app(ThreadTurns::class));
+
+    expect(ActionRun::query()->sole())->status->toBe('failed')->message->toBe('Yak could not start the turn.');
 });
 
 it('hands a second message sent while the turn is prepared to that turn once it starts', function () {

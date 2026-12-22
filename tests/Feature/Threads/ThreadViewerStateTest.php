@@ -7,17 +7,24 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Models\Artifact;
+use App\Models\PrReview;
+use App\Models\PrReviewFinding;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../Support/ReviewAddressHelpers.php';
 
 function openPullRequest(Thread $thread, array $overrides = []): ThreadRepository
 {
@@ -67,6 +74,137 @@ it('holds the review while Yak still reviews the head commit', function () {
 
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
 });
+
+it('is not ready to merge while Yak still works on its review', function (Closure $arrange, string $state, string $line) {
+    ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $head = $review->commit_sha_reviewed;
+    $repository = $thread->repositories()->whereNotNull('pull_request_url')->sole();
+    $repository->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $head]]);
+
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
+
+    $arrange($repository, $review);
+
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => $state, 'stateLine' => $line]);
+})->with([
+    'findings wait for the fix turn to start' => [fn (ThreadRepository $repository, PrReview $review) => addressFinding($review), 'working', 'Fixing review feedback'],
+    'the last fix turn is being finished' => [fn (ThreadRepository $repository) => $repository->update(['review_fix_run_id' => 1]), 'checks_running', 'Yak reviewing'],
+]);
+
+it('holds the main thread back while Yak fixes the pull request of a sub-thread', function () {
+    ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
+    addressFinding($review);
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed]]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $thread->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
+
+    $row = rowOf($jane, $main);
+
+    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
+        ->and($row['children'][0]['viewerState'])->toBe('working');
+});
+
+it('holds back the ask for your review while Yak fixes its findings', function () {
+    ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean']);
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('review_for_you');
+
+    $finding = addressFinding($review);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback']);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('review_for_you');
+});
+
+it('lets a finished sub-thread run again, and stops its clock, when findings are left open', function () {
+    ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();
+    addressFinding($review);
+    $child->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'review_stopped_for' => 'person']);
+    $child->tasks()->update(['status' => TaskStatus::Success]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'result_summary' => 'Added the export.']);
+    TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->sole()->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(9), 'finished_at' => now()->subMinutes(6)]);
+    $this->actingAs($jane);
+
+    $row = ThreadBoardData::for($main->fresh(), $jane)['rows'][0];
+
+    expect($row)->toMatchArray(['state' => 'waiting', 'stateText' => 'Review findings open', 'seconds' => 180])
+        ->and($row['actions'])->toMatchArray(['canRerun' => true, 'canStop' => false])
+        ->and(collect($row['spans'])->where('to', null)->all())->toBe([]);
+});
+
+it('waits for the review of new commits once the thread was quiet, and for a deep review on hold', function () {
+    ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $repository = $thread->repositories()->whereNotNull('pull_request_url')->sole();
+    $repository->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_head_sha' => 'def456', 'pull_request_reviewed_marks' => ['jane' => 'def456']]);
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
+
+    $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
+
+    $review->update(['commit_sha_reviewed' => 'def456']);
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
+
+    $review->update(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Team', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
+});
+
+it('shows a fix turn that runs in a sub-thread on the row of its main thread', function () {
+    ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();
+    addressFinding($review);
+    $child->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed]]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->sole()->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => 'system', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+
+    $row = rowOf($jane, $main);
+
+    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
+        ->and($row['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
+});
+
+it('does not call a sub-thread ready, in the sidebar or on the board, while Yak still works on its review', function () {
+    ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $repository = $child->repositories()->whereNotNull('pull_request_url')->sole();
+    $repository->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean']);
+    $child->tasks()->update(['status' => TaskStatus::Success]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'result_summary' => 'Added the export.']);
+    $states = function () use ($jane, $main): array {
+        $board = ThreadBoardData::for($main->fresh(), $jane);
+        $listed = rowOf($jane, $main)['children'][0];
+
+        return [[$listed['state'], $listed['stateText']], [$board['rows'][0]['state'], $board['rows'][0]['stateText']], $board['readyCount']];
+    };
+
+    expect($states())->toBe([['ready', 'Ready to merge'], ['ready', 'Ready to merge'], 1]);
+
+    $finding = addressFinding($review);
+
+    expect($states())->toBe([['checks', 'Fixing review feedback'], ['checks', 'Fixing review feedback'], 0]);
+
+    $repository->update(['review_stopped_for' => 'person']);
+
+    expect($states())->toBe([['waiting', 'Review findings open'], ['waiting', 'Review findings open'], 0]);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+    $repository->update(['review_stopped_for' => null, 'review_fix_run_id' => 1]);
+
+    expect($states())->toBe([['checks', 'Yak reviewing'], ['checks', 'Yak reviewing'], 0]);
+});
+
+it('is the turn of the owner when Yak stopped and left findings open, until they are settled', function (string $stop) {
+    ['thread' => $thread, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $finding = addressFinding($review);
+    $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop]);
+
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Review findings open']);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
+})->with(['person', 'rounds', 'usage_limit']);
 
 it('no longer waits for the walkthrough video before it asks for review', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);

@@ -6,7 +6,7 @@ process.env.TZ = 'UTC';
 
 const now = Date.parse('2026-12-15T14:52:00Z');
 const iso = (offsetMinutes) => new Date(now + offsetMinutes * 60_000).toISOString();
-const week = (index, peak, extra = {}) => ({ startsAt: iso(-(5 - index) * 7 * 1440 + 1440 * 2), endsAt: iso(-(4 - index) * 7 * 1440 + 1440 * 2), peak, isCurrent: index === 4, limitReached: peak >= 100, waitMinutes: 0, ...extra });
+const week = (index, used, extra = {}) => ({ startsAt: iso(-(5 - index) * 7 * 1440 + 1440 * 2), endsAt: iso(-(4 - index) * 7 * 1440 + 1440 * 2), used, isCurrent: index === 4, limitReached: used >= 100, waitMinutes: 0, ...extra });
 const windowAt = (offsetMinutes, peak, extra = {}) => ({ startsAt: iso(offsetMinutes), endsAt: iso(offsetMinutes + 300), lastReadAt: iso(offsetMinutes + 200), peak, limitReached: peak >= 100, waitMinutes: 0, weeklyAfter: 40, ...extra });
 const account = (extra = {}) => ({
     id: 1, name: 'Yak', icon: 'bot', color: 'slate', isShared: true, status: 'active', blockedThreads: 0, readAt: iso(-1), hasFiveHour: true,

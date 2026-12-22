@@ -8,7 +8,7 @@ An automation is work that Yak starts by itself: at a time, when another tool ca
 
 Two ways lead to the same draft:
 
-- Type what Yak should do, and when, in the box at the top of the Automations page and press **Set it up**.
+- Type what Yak should do, and when, in the box at the top of the Automations page and press **Draw it**. Not sure what to ask for? Pick one of the six yaks under the box. Each one stands for a kind of work and shows its ideas, and an idea writes its sentence into the box for you to change.
 - Ask for it in any thread ("check the error rate every hour and tell me when it jumps"). Yak proposes it with a card in the thread. Until somebody turns it on, you can ask for changes there and Yak changes the same draft.
 
 A draft shows when it starts, what Yak does, what it may do without asking, and who gets told. Nothing runs yet. If Yak could not read your sentence, the form opens empty with your words in it.

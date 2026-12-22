@@ -64,7 +64,8 @@
                     "viewerState": "working",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,
@@ -311,7 +312,13 @@
             ],
             "hasHiddenConnections": false,
             "connectionsOff": {
-                "text": "Started by a Sentry alert"
+                "text": "Started by a Sentry alert",
+                "isSentryOn": true
+            },
+            "connectionsSwitch": {
+                "turnedOnBy": null,
+                "isFromNextTurn": false,
+                "canPress": false
             }
         },
         "isLegacy": false,
@@ -576,7 +583,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "xzrmy2dk": "message-5945a0c8-7ac6-3d68-a484-9b43fb64b6fb"
+            "5tpj05sv": "message-5945a0c8-7ac6-3d68-a484-9b43fb64b6fb"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -632,7 +639,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "f60407f3a0225a481247e1418b8e29c4",
     "sharedProps": [
         "errors",
         "userActionRuns",

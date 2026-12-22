@@ -5,6 +5,7 @@ import type { ActionRun } from '@/types/async';
 /** The run kinds the thread page starts, matching the `kind` the server gives each run. */
 export const RUN_KIND = {
     rerunChecks: 'ci.rerun',
+    checkUsageLimit: 'thread.check-usage-limit',
     openPullRequest: 'pull-request.open',
     retry: 'task.retry',
     requestReview: 'task.request-review',

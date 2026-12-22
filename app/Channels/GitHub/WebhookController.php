@@ -72,6 +72,12 @@ class WebhookController extends Controller
     /** Events whose payload describes a state that a newer event can have replaced. */
     private const array EVENTS_THAT_AGE = ['pull_request', 'pull_request_review', 'push', 'delete'];
 
+    /**
+     * When a held pass is looked at again. The first wait is longer than GitHub's list of workflow runs lags behind its
+     * events; the others are for a GitHub that does not answer.
+     */
+    private const array LOOK_AGAIN_SECONDS = [60, 300, 900, 1800, 3600];
+
     public function __invoke(Request $request, AppService $github): JsonResponse
     {
         $this->verifyWebhookSignature(
@@ -483,7 +489,7 @@ class WebhookController extends Controller
     /**
      * @param  list<mixed>  $arguments
      */
-    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false, bool $isIdempotent = false): void
+    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false, bool $isIdempotent = false, ?int $delaySeconds = null): void
     {
         $event = (string) $request->header('X-GitHub-Event', '');
         $action = (string) $request->input('action', '');
@@ -500,7 +506,7 @@ class WebhookController extends Controller
                 'properties' => ['repo' => (string) $request->input('repository.full_name', '')],
             ] : null,
             $isIdempotent,
-        );
+        )->delay($delaySeconds);
     }
 
     private function pullRequestLockKey(Request $request, string $numberKey = 'pull_request.number'): string
@@ -663,11 +669,20 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
         }
 
-        return $this->queue($request, 'continueCheckSuite', [], 'github-check-suite:' . $request->input('repository.full_name', '') . ':' . $branch);
+        return $this->queue($request, 'continueCheckSuite', [], $this->checkSuiteLockKey($request));
     }
 
-    /** The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs. */
-    public function continueCheckSuite(Request $request): JsonResponse
+    private function checkSuiteLockKey(Request $request): string
+    {
+        return 'github-check-suite:' . $request->input('repository.full_name', '') . ':' . $request->input('check_suite.head_branch', '');
+    }
+
+    /**
+     * The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs.
+     *
+     * @param  int  $looks  how often this pass was held before
+     */
+    public function continueCheckSuite(Request $request, int $looks = 0): JsonResponse
     {
         $github = app(AppService::class);
 
@@ -689,6 +704,35 @@ class WebhookController extends Controller
 
         if ($hasNoCommit || ! app(CommitChecks::class)->isAboutBranchHead($routed?->row, (string) $request->input('check_suite.head_sha', ''))) {
             return response()->json(['ok' => true, 'skipped' => 'the branch has another commit now']);
+        }
+
+        // A failure counts at once; a pass counts only when it is the last answer.
+        if ($this->hasPassed($request) && $repository?->settings()->ciSystem() === 'github_actions') {
+            // The workflow of an old pass can have run again since, so a later look reads its run like the others.
+            $checkSuiteId = $looks > 0 ? null : (int) $request->input('check_suite.id');
+            $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), $checkSuiteId);
+
+            if (in_array($others, ['running', 'unknown'], true)) {
+                // Workflows that start with the pull request run on a commit that passed before it opened.
+                if ($routed?->row->ci_status === 'passing') {
+                    $routed->row->reopenChecks();
+                }
+
+                // GitHub's list lags behind its events, so two workflows that end together can each hold the other's pass.
+                // Without an answer no other event may come, and the CI timeout asks only about a row that waits.
+                $delaySeconds = $looks === 0 || $others === 'unknown' ? self::LOOK_AGAIN_SECONDS[$looks] ?? null : null;
+
+                if ($delaySeconds !== null) {
+                    $this->dispatchJob($request, 'continueCheckSuite', [$looks + 1], $this->checkSuiteLockKey($request), delaySeconds: $delaySeconds);
+                }
+
+                return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
+            }
+
+            // A workflow that skipped its work says nothing against the failure of another one, and neither does an old pass.
+            if ($others === 'failed' && ($looks > 0 || $request->input('check_suite.conclusion') !== 'success')) {
+                return response()->json(['ok' => true, 'skipped' => 'another workflow of the commit failed']);
+            }
         }
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
@@ -730,9 +774,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'the run has not pushed yet']);
         }
 
-        /** @var string $conclusion */
-        $conclusion = $request->input('check_suite.conclusion', 'failure');
-        $passed = $conclusion === 'success';
+        $passed = $this->hasPassed($request);
 
         $output = null;
         if (! $passed) {
@@ -758,6 +800,11 @@ class WebhookController extends Controller
         ProcessCIResultJob::dispatch($task, $passed, $output, $headSha);
 
         return response()->json(['ok' => true, 'dispatched' => true]);
+    }
+
+    private function hasPassed(Request $request): bool
+    {
+        return in_array($request->input('check_suite.conclusion'), AppService::PASSING_CONCLUSIONS, true);
     }
 
     private function isBranchHead(AppService $github, Repository $repository, string $branch, string $headSha): bool
@@ -893,7 +940,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'wrong CI system']);
         }
 
-        $passed = $request->input('check_suite.conclusion', 'failure') === 'success';
+        $passed = $this->hasPassed($request);
         $commitSha = (string) $request->input('check_suite.head_sha', '');
         $output = null;
 

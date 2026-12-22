@@ -25,12 +25,13 @@ use App\Services\Threads\PullRequests\OptionalCheckFailures;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\YakPersonality;
 use App\Support\TaskContext;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
-class ProcessCIResultJob implements ShouldQueue
+class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -45,6 +46,9 @@ class ProcessCIResultJob implements ShouldQueue
 
     public int $timeout = 30;
 
+    /** Long enough for every attempt; a worker that dies leaves the lock behind. */
+    public int $uniqueFor = 300;
+
     /** @var array<int, int> */
     public array $backoff = [1, 5, 10];
 
@@ -55,6 +59,12 @@ class ProcessCIResultJob implements ShouldQueue
         public readonly ?string $commitSha = null,
     ) {
         $this->onQueue('default');
+    }
+
+    /** Two workflows that end together report the same pass twice, and the second must not start while the first still opens the pull request. */
+    public function uniqueId(): string
+    {
+        return implode(':', [$this->task->id, $this->commitSha, $this->passed ? 'passed' : 'failed', md5((string) $this->output)]);
     }
 
     public function failed(?\Throwable $e): void

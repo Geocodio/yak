@@ -3,6 +3,7 @@ import { cn } from '@geocodio/console-ui';
 import { ChevronRight, Lock } from 'lucide-react';
 import { formatAgo } from '@/lib/format';
 import { show } from '@/routes/automations';
+import { HerdYak } from './HerdYak';
 import { RunStrip } from './RunStrip';
 import type { RowGroup } from './listGroups';
 import type { ListRow, RowStatus } from './listRows';
@@ -30,6 +31,7 @@ function RowBody({ row }: { row: ListRow }) {
 
     return (
         <>
+            <HerdYak kind={row.yak} className="-my-2 h-[60px] w-[53px] self-center" />
             <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="min-w-0 truncate text-[14px] font-medium text-body">{row.name}</span>
@@ -60,7 +62,7 @@ function lastText(row: ListRow): string | null {
     return row.last === null ? null : `${row.last.label}, ${formatAgo(row.last.at)}`;
 }
 
-const GRID = 'grid items-center gap-x-4 py-3 pl-3.5 pr-9 @2xl:grid-cols-[minmax(0,1fr)_120px_132px] @4xl:grid-cols-[minmax(0,1fr)_144px_120px_132px]';
+const GRID = 'grid grid-cols-[53px_minmax(0,1fr)] items-center gap-x-2.5 py-3 pl-1.5 pr-9 @2xl:grid-cols-[53px_minmax(0,1fr)_120px_132px] @2xl:gap-x-4 @2xl:pl-2.5 @4xl:grid-cols-[53px_minmax(0,1fr)_144px_120px_132px]';
 
 function Rows({ rows }: { rows: ListRow[] }) {
     return (
@@ -68,11 +70,11 @@ function Rows({ rows }: { rows: ListRow[] }) {
             {rows.map((row, index) => (
                 <li key={row.key} className="row-enter" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }} data-testid="automation-row" data-status={row.status}>
                     {row.id === null
-                        ? <div className={cn(GRID, 'grid-cols-1')}><RowBody row={row} /></div>
+                        ? <div className={GRID}><RowBody row={row} /></div>
                         : (
                             <Link
                                 href={show.url(row.id)}
-                                className={cn(GRID, 'group relative grid-cols-1 transition-colors duration-150 hover:bg-panel-2/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none')}
+                                className={cn(GRID, 'group relative transition-colors duration-150 hover:bg-panel-2/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none')}
                                 data-testid="automation-link"
                             >
                                 <RowBody row={row} />

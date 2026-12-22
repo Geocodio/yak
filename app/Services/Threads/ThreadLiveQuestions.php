@@ -51,10 +51,6 @@ class ThreadLiveQuestions
 
     public const TIMEOUT_MESSAGE = 'The person has not answered yet. Stop here and wait for their reply.';
 
-    public const MAX_ROUNDS_PER_TURN = 5;
-
-    public const TOO_MANY_MESSAGE = 'Ask the remaining questions in your reply instead.';
-
     public const NO_ANSWER = 'No answer given. Use your own judgment.';
 
     public const CANCEL_MESSAGE = 'The person cancelled these questions without answering. Do not ask them again. Stop here and wait for their next message.';
@@ -88,8 +84,9 @@ class ThreadLiveQuestions
         $refusal = match (true) {
             $task === null => 'No turn is waiting for an answer, so the question was not asked.',
             $questions === null => 'Ask 1 to ' . self::MAX_QUESTIONS . ' questions, each with 2 to ' . ClarificationQuestion::MAX_OPTIONS . ' options.',
-            self::roundsInTurn($run) >= self::MAX_ROUNDS_PER_TURN => self::TOO_MANY_MESSAGE,
             $task->liveClarificationRound() !== null => 'Another question is still open. Wait for its answer first.',
+            // Another question would hold the turn open for one more wait and hide the one the person can still answer.
+            self::hasParkMark($task) && ! CarbonImmutable::parse((string) self::latestRound($task)['asked_at'])->lt($run->started_at) => self::TIMEOUT_MESSAGE,
             default => null,
         };
 
@@ -413,7 +410,7 @@ class ThreadLiveQuestions
     }
 
     /**
-     * How many live questions this turn has asked; each can hold the wall clock for up to the wait limit.
+     * How many live questions this turn has asked.
      */
     public static function roundsInTurn(TaskRun $run): int
     {

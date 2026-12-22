@@ -49,6 +49,9 @@ test('only the person who is asked reads that a row asks them', () => {
     assert.equal(stateWord(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Needs you');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Asks Jane' })), 'Asks Jane');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waiting');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Fixing review feedback' })), 'Fixing review feedback');
+    assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Review findings open' })), 'Findings open');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Checks are running' })), 'Checks running');
 });
 
 test('a row says who took it over, until the work ended', () => {
@@ -61,6 +64,8 @@ test('a row says who took it over, until the work ended', () => {
 
 test('only a row that can still change is live', () => {
     assert.deepEqual(['planned', 'starting', 'waiting', 'working', 'needs_you', 'checks', 'ready', 'merged', 'closed', 'failed', 'stopped', 'done'].filter((state) => isLive({ state })), ['starting', 'waiting', 'working', 'needs_you', 'checks']);
+    assert.equal(isLive({ state: 'waiting', stateText: 'Asks Jane' }), true);
+    assert.equal(isLive({ state: 'waiting', stateText: 'Review findings open' }), false);
     assert.equal(toneOf('needs_you'), 'accent');
     assert.equal(toneOf('failed'), 'fail');
 });

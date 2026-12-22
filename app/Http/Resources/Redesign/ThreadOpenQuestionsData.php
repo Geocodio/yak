@@ -30,9 +30,9 @@ final class ThreadOpenQuestionsData
             ? Thread::query()->where('root_thread_id', $thread->id)->whereNotNull('open_questions')->orderBy('id')->get()
             : new Collection;
 
-        // Work that is over asks for nothing, also on the sub-thread's own page.
+        // Work that is over asks for nothing, also on the sub-thread's own page. Review work never makes it over, so it is not read.
         $asking = $subThreads->concat([$thread])->filter(fn (Thread $holder): bool => $holder->isChild() && filled($holder->open_questions));
-        $over = array_filter(SubThreadState::for($asking, $viewer), fn (array $subThread): bool => in_array($subThread['state'], SubThreadState::OVER_STATES, true));
+        $over = array_filter(SubThreadState::for($asking, $viewer, reviewWork: []), fn (array $subThread): bool => in_array($subThread['state'], SubThreadState::OVER_STATES, true));
         $holders = array_filter([$thread, ...$subThreads->all()], fn (Thread $holder): bool => ! isset($over[$holder->id]));
         $askedIds = collect($holders)->flatMap(fn (Thread $holder): array => array_column($holder->open_questions ?? [], 'userId'))->filter(fn (?int $id): bool => $id !== null && $id !== $viewer->id)->unique();
         $names = $askedIds->isEmpty() ? collect() : User::query()->whereKey($askedIds)->pluck('name', 'id');

@@ -490,11 +490,15 @@ class PromptFixtures
             'partials-public-repo' => [
                 [
                     'label' => 'A public repository',
-                    'data' => ['repo' => 'acme/open', 'connectionsOn' => false],
+                    'data' => ['repo' => 'acme/open', 'connectionsOn' => false, 'sentryOn' => false],
+                ],
+                [
+                    'label' => 'A public repository, started by a Sentry alert',
+                    'data' => ['repo' => 'acme/open', 'connectionsOn' => false, 'sentryOn' => true],
                 ],
                 [
                     'label' => 'A public repository with connections on',
-                    'data' => ['repo' => 'acme/open', 'connectionsOn' => true],
+                    'data' => ['repo' => 'acme/open', 'connectionsOn' => true, 'sentryOn' => false],
                 ],
             ],
             'partials-sensitive-connections' => [
