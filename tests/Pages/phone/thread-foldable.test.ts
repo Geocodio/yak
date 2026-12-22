@@ -87,4 +87,21 @@ test.describe('a large phone on its side', () => {
         await expect.poll(async () => (await boxOf(card)).x).toBeGreaterThanOrEqual(rail.x + rail.width);
         await expect.poll(async () => (await boxOf(card)).y + (await boxOf(card)).height).toBeLessThanOrEqual(420.5);
     });
+
+    test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
+        await yak.open('thread/questions/clarification');
+        const cards = page.getByTestId('thread-cards');
+
+        for (const button of ['questions-cancel', 'questions-next']) {
+            await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
+        }
+
+        await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await expect(page.getByTestId('questions-note')).toBeInViewport({ ratio: 1 });
+        const [note, next] = [await boxOf(page.getByTestId('questions-note')), await boxOf(page.getByTestId('questions-next'))];
+        expect(note.y + note.height).toBeLessThanOrEqual(next.y);
+        // The card reaches around everything in it.
+        const card = await boxOf(page.getByTestId('questions-form'));
+        expect(card.y + card.height).toBeGreaterThanOrEqual(next.y + next.height);
+    });
 });

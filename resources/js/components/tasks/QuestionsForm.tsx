@@ -109,7 +109,8 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     }
 
     return (
-        <section id="card-question" aria-labelledby="questions-title" className="@container flex min-h-0 flex-col rounded-card border border-hair-strong bg-panel shadow-card" data-testid="questions-form">
+        // A window as low as a phone on its side cannot hold the card, so the card keeps its height there and scrolls as a whole.
+        <section id="card-question" aria-labelledby="questions-title" className="@container flex min-h-0 flex-col [@media(max-height:500px)]:min-h-fit rounded-card border border-hair-strong bg-panel shadow-card" data-testid="questions-form">
             <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hair px-4 py-2 short:lg:py-1.5">
                 <h2 id="questions-title" className="flex items-center gap-2 text-[14px] font-semibold" data-testid={isLive ? 'questions-live' : undefined}>
                     <span aria-hidden className="size-2 flex-none rounded-full bg-warn" />
@@ -192,8 +193,8 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 {errors.note && <p role="alert" className="text-[12px] text-fail">{errors.note}</p>}
             </div>}
 
-            {/* Below desktop width the card scrolls with the conversation; its buttons stay at the bottom edge, past the 20 px of padding of the scroller. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-b-card border-t border-hair bg-app px-4 py-2 short:lg:py-1.5 max-lg:sticky max-lg:-bottom-5 max-lg:z-[1]">
+            {/* The card scrolls below desktop width, with the conversation, and in a low window; its buttons stay at the bottom edge, past the padding of the scroller. */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-b-card border-t border-hair bg-app px-4 py-2 short:lg:py-1.5 sticky -bottom-5 z-[1] lg:-bottom-3 short:lg:-bottom-1.5">
                 <Button variant="tertiary" onClick={cancel} pending={form.processing && isCancelling} disabled={form.processing} className="-ml-2 px-2" data-testid="questions-cancel">
                     Cancel questions
                 </Button>
