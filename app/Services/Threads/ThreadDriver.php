@@ -731,6 +731,11 @@ class ThreadDriver
 
         if ($type === 'result') {
             $run->setAttribute('last_result_event', $line);
+
+            // The session never started, for example because its file is missing. The runner exits next, without a reason.
+            if (isset($line['startup_failure_reason'])) {
+                app(RunnerFailures::class)->record($run, (string) ($line['errors'][0] ?? $line['startup_failure_reason']));
+            }
         }
 
         if ($type === 'system' && ($line['subtype'] ?? null) === 'init' && isset($line['session_id'])) {

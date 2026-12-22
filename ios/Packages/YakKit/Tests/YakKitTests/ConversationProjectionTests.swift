@@ -192,6 +192,12 @@ private func repositoryEvent(_ sequence: Int, _ repo: String, _ state: String) -
     #expect(fallback.items.map(\.kind) == [.result])
 }
 
+@Test func aResultWithoutTextShowsNoMessage() {
+    let withoutText = make(
+        3, "entry", #"{"role":"result","subtype":"error_during_execution","isError":true,"text":null}"#)
+    #expect(project(failedResultEntry(1, ""), failedResultEntry(2, " "), withoutText).items.isEmpty)
+}
+
 @Test func assistantTextCarriesItsServerRenderedHTML() {
     let items = project(assistant(1, "m1", text("## Hi", html: "<h2>Hi</h2>"))).items
     #expect(items[0].html == "<h2>Hi</h2>")

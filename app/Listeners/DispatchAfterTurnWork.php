@@ -55,6 +55,11 @@ class DispatchAfterTurnWork
             rescue(fn () => PrepareShellUserJob::dispatch($run->thread_id));
         }
 
+        // No work follows in a thread that goes away.
+        if ($event instanceof TurnFailed && $event->isRemoval) {
+            return;
+        }
+
         // Claude's reply to one finished agent while others still run is not announced; the last reply is.
         if (ThreadAgents::isQuietTurn($run)) {
             // Remembered so the last agent's end can announce it if no later reply comes.

@@ -176,7 +176,7 @@
     yak_app_network_members.rc == 0 and
     ((yak_worker_container_name ~ ' ') in yak_app_network_members.stdout
     or yak_worker_addresses | reject('in', yak_app_network_members.stdout | regex_findall('[0-9.]+(?=/)')) | list | length > 0)
-  retries: "{{ (yak_worker_address_wait_seconds | int / 10) | int }}"
+  retries: "{{ yak_worker_address_wait_retries }}"
   delay: 10
   changed_when: false
   # The task that fails the deploy below says which containers hold the addresses.

@@ -142,6 +142,7 @@ test('keeps an agent entry out of the transcript and tracks the agent from its e
     );
 
     assert.equal(state.entries.length, 1);
+    assert.deepEqual(state.agentEntries.a1.map(({ sequence, entry }) => [sequence, entry.messageId]), [[2, 'm2']]);
     assert.equal(state.agents.a1.status, 'completed');
     assert.equal(state.agents.a1.lastTool, 'Bash');
     assert.equal(state.lastSequence, 5);

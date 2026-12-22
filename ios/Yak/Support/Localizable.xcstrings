@@ -14504,13 +14504,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld agent running"
+                  "value" : "%lld subagent running"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld agents running"
+                  "value" : "%lld subagents running"
                 }
               }
             }
@@ -14533,7 +14533,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scrolls the conversation to the newest agent."
+            "value" : "Scrolls the conversation to the newest subagent."
           }
         }
       }
@@ -14543,7 +14543,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That agent is not on the page any more."
+            "value" : "That subagent is not on the page any more."
           }
         }
       }
@@ -14563,7 +14563,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks before stopping the running agents."
+            "value" : "Asks before stopping the running subagents."
           }
         }
       }
@@ -14583,7 +14583,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop all agents?"
+            "value" : "Stop all subagents?"
           }
         }
       }
@@ -14593,7 +14593,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude stops its %lld running agents. Claude itself keeps working on this turn."
+            "value" : "Claude stops its %lld running subagents. Claude itself keeps working on this turn."
           }
         }
       }
@@ -14606,13 +14606,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Stop %lld agent"
+                  "value" : "Stop %lld subagent"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Stop %lld agents"
+                  "value" : "Stop %lld subagents"
                 }
               }
             }
@@ -14635,7 +14635,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No agents running"
+            "value" : "No subagents running"
           }
         }
       }
@@ -14645,7 +14645,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No connection, so the agents were not stopped."
+            "value" : "No connection, so the subagents were not stopped."
           }
         }
       }
@@ -14655,7 +14655,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device is not signed in any more. Pair it again to stop the agents."
+            "value" : "This device is not signed in any more. Pair it again to stop the subagents."
           }
         }
       }
@@ -14665,7 +14665,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can read this thread but not stop its agents."
+            "value" : "You can read this thread but not stop its subagents."
           }
         }
       }
@@ -14675,7 +14675,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yak could not find agents to stop on this thread."
+            "value" : "Yak could not find subagents to stop on this thread."
           }
         }
       }
@@ -14695,7 +14695,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yak could not stop the agents. Try again."
+            "value" : "Yak could not stop the subagents. Try again."
           }
         }
       }
@@ -14705,7 +14705,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop the agent?"
+            "value" : "Stop the subagent?"
           }
         }
       }
@@ -14715,7 +14715,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude stops its running agent. Claude itself keeps working on this turn."
+            "value" : "Claude stops its running subagent. Claude itself keeps working on this turn."
           }
         }
       }
@@ -14725,7 +14725,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks the agents to stop again."
+            "value" : "Asks the subagents to stop again."
           }
         }
       }

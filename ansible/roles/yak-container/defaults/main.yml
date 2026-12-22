@@ -7,9 +7,6 @@ yak_drain_before_deploy: false
 yak_release_short: "{{ (yak_image_tag | default('latest'))[:12] }}"
 yak_worker_container_name: "yak-workers-{{ yak_release_short }}"
 
-# How long a deploy waits for one of the two worker addresses to come free before it fails.
-yak_worker_address_wait_seconds: 1200
-
 yak_container_base_volumes:
   - "{{ yak_data_path }}:/data"
   - "{{ yak_claude_path }}:/home/yak/.claude"
@@ -53,3 +50,8 @@ yak_container_healthcheck:
   timeout: 10s
   retries: 3
   start_period: 30s
+
+# How often a deploy looks for a free worker address, every 10 seconds: 40 minutes. The job that runs the deploy needs a
+# time limit above this wait plus the image pull, the migration and, on a run that drains, up to 40 minutes more.
+# A retiring worker with a longer job makes the deploy fail while the current containers keep running.
+yak_worker_address_wait_retries: 240

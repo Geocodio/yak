@@ -93,8 +93,9 @@ it('waits for a free worker address, and fails without one, before it changes an
         ->toContain('yak_current_worker_info')
         ->and($all[$failIndex]['when'])->toContain('yak_worker_address | length == 0')
         ->and($wait['until'])->toContain('yak_worker_addresses')->toContain('yak_worker_container_name')
-        ->and($wait['retries'])->toContain('yak_worker_address_wait_seconds')
-        ->and($defaults['yak_worker_address_wait_seconds'])->toBe(1200)
+        ->and($wait['retries'])->toContain('yak_worker_address_wait_retries')
+        ->and($defaults['yak_worker_address_wait_retries'])->toBe(240)
+        ->and($indexOf($all, 'Ensure the Yak app network exists'))->toBeLessThan($indexOf($all, 'Wait for a free worker address'))
         ->and($indexOf($all, 'Wait for a free worker address'))->toBeLessThan($failIndex)
         ->and($failIndex)->toBeLessThan($indexOf($all, 'Drain running tasks before the Yak container is replaced'))
         ->and($failIndex)->toBeLessThan($indexOf($all, 'Migrate the database from the new image'));

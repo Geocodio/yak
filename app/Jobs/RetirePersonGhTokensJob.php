@@ -45,8 +45,12 @@ class RetirePersonGhTokensJob implements ShouldBeUnique, ShouldQueue
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($this->threadId);
 
-        if ($thread !== null) {
-            $credentials->retryPersonTokens($thread);
+        if ($thread === null) {
+            $credentials->retryPersonTokensOfDeleted($this->threadId);
+
+            return;
         }
+
+        $credentials->retryPersonTokens($thread);
     }
 }

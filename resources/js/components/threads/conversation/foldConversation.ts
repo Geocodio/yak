@@ -19,7 +19,7 @@ export type FoldOptions = {
     /** The turns the person watched: their steps stay one line while the turn runs and after it ends. */
     watched?: ReadonlyArray<WatchedRange>;
     isWorking?: boolean;
-    /** Items that stay as they are, such as the card of a helper that still runs. */
+    /** Items that stay as they are, such as the card of a subagent that still runs. */
     keepShown?: ReadonlySet<string>;
 };
 
@@ -138,14 +138,14 @@ function stepsIn(item: ConversationItem): number {
 function describeSteps(members: ConversationItem[]): string {
     const counts: ActivityCounts = { command: 0, read: 0, edit: 0, search: 0, fetch: 0, thinking: 0 };
     const files = new Set(members.flatMap((member) => member.files ?? []));
-    const helpers = members.filter((member) => member.kind === 'agent').length;
+    const subagents = members.filter((member) => member.kind === 'agent').length;
     members.flatMap((member) => member.steps ?? []).forEach((step) => {
         counts[step.category] += 1;
     });
     const parts = [
         files.size > 0 ? `edited ${files.size} ${files.size === 1 ? 'file' : 'files'}` : '',
         describeCounts(counts).replace(/^./, (letter) => letter.toLowerCase()),
-        helpers > 0 ? `asked ${helpers} ${helpers === 1 ? 'helper' : 'helpers'}` : '',
+        subagents > 0 ? `asked ${subagents} ${subagents === 1 ? 'subagent' : 'subagents'}` : '',
     ].filter((part) => part !== '');
 
     return parts.length === 0 ? 'Thought it through' : parts.join(', ').replace(/^./, (letter) => letter.toUpperCase());
@@ -247,7 +247,7 @@ export function nextWatched(ranges: WatchedRange[], { isWorking, lastEndedSequen
     return isWorking && (!isOpen || leftAt !== null) ? [...kept, { after: lastEndedSequence, until: Infinity }] : kept;
 }
 
-/** The item an address fragment names, so a link to a folded message or helper opens what holds it; null when it names something else. `helpers` gives the element id of each helper's card. */
+/** The item an address fragment names, so a link to a folded message or subagent opens what holds it; null when it names something else. `helpers` gives the element id of each subagent's card. */
 export function keyOfFragment(fragment: string, helpers: ReadonlyArray<{ cardId: string; toolUseId: string | null }> = []): string | null {
     if (fragment.startsWith('message-')) {
         return fragment.slice('message-'.length);

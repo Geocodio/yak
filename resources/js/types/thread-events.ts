@@ -67,6 +67,9 @@ export type TranscriptEntry = (
     agentId?: string;
 };
 
+/** One entry an agent wrote, with its place and time in the thread's feed. */
+export type AgentEntry = { sequence: number; at: string; entry: TranscriptEntry };
+
 export type ChildCardState = 'starting' | 'queued' | 'working' | 'waiting' | 'done' | 'failed' | 'closed';
 
 /** The latest state of one sub-thread, as the parent's conversation shows it. */
@@ -292,6 +295,8 @@ export type ThreadEventState = {
     apiRequestCards: Record<string, { sequence: number; data: ApiRequestsCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
+    /** Every entry of each agent in order, keyed by the id its lines carry: the task id or the tool call id. */
+    agentEntries: Record<string, AgentEntry[]>;
     /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
