@@ -406,6 +406,23 @@ test('a failure on a branch behind a passing default branch is reported without 
     Queue::assertPushed(ProcessCIResultJob::class);
 });
 
+test('the reads that decide about the re-run give up before the webhook job does', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    $task = setUpFailingGitHubActionsTask();
+    $task->update(['default_branch_synced_sha' => 'abc123']);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2);
+    $timeouts = [];
+    Http::fake(function ($request, array $options) use (&$timeouts) {
+        if (preg_match('#/(check-runs|compare/|branches/main)#', $request->url()) === 1) {
+            $timeouts[] = $options['timeout'];
+        }
+    });
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+
+    expect($timeouts)->toBe([3, 3, 3, 3]);
+});
+
 test('a failure on a branch current with the default branch still gets its re-run', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
     setUpFailingGitHubActionsTask();

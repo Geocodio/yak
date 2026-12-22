@@ -34,13 +34,13 @@ class DefaultBranchCi
      *
      * @return array{failing: list<string>, passing: list<string>}
      */
-    public function checksOn(Repository $repository, string $ref): array
+    public function checksOn(Repository $repository, string $ref, bool $isTimeBounded = false): array
     {
         $installationId = (int) config('yak.channels.github.installation_id');
         $failing = [];
         $passing = [];
 
-        foreach ($this->gitHub->getCheckRunSummaries($installationId, $repository->github_full_name, $ref) as $check) {
+        foreach ($this->gitHub->getCheckRunSummaries($installationId, $repository->github_full_name, $ref, $isTimeBounded) as $check) {
             if ($check['conclusion'] === null) {
                 continue;
             }
@@ -60,10 +60,10 @@ class DefaultBranchCi
      *
      * @return array{branchFailing: list<string>, defaultFailing: list<string>, defaultPassing: list<string>, defaultHasChecks: bool}
      */
-    public function compare(Repository $repository, string $branch): array
+    public function compare(Repository $repository, string $branch, bool $isTimeBounded = false): array
     {
-        $onBranch = $this->checksOn($repository, $branch);
-        $onDefault = $this->checksOn($repository, $repository->default_branch);
+        $onBranch = $this->checksOn($repository, $branch, $isTimeBounded);
+        $onDefault = $this->checksOn($repository, $repository->default_branch, $isTimeBounded);
 
         return [
             'branchFailing' => $onBranch['failing'],
@@ -99,16 +99,17 @@ class DefaultBranchCi
      * and nowhere failed, each check failing on the branch. A check the default branch never ran or still runs
      * says nothing. False once the holder of the branch has used up
      * its one update for the default branch head, and when GitHub cannot say.
+     * The reads are time bounded: a webhook job asks, and it must still have time to re-run.
      */
     public function isFailureFromStaleBase(Repository $repository, string $branch, YakTask|ThreadRepository $holder): bool
     {
         try {
-            $comparison = $this->compare($repository, $branch);
+            $comparison = $this->compare($repository, $branch, isTimeBounded: true);
 
             return $comparison['branchFailing'] !== []
                 && array_diff($comparison['branchFailing'], $comparison['defaultPassing']) === []
                 && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
-                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0
+                && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch, isTimeBounded: true) > 0
                 && $this->isDefaultBranchHeadUnclaimed($repository, $holder);
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the branch failures come from a stale base', ['repository' => $repository->slug, 'branch' => $branch, 'error' => $e->getMessage()]);
@@ -308,7 +309,7 @@ class DefaultBranchCi
 
     private function isDefaultBranchHeadUnclaimed(Repository $repository, YakTask|ThreadRepository $holder): bool
     {
-        $head = $this->gitHub->getBranchHeadSha((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch);
+        $head = $this->gitHub->getBranchHeadSha((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, isTimeBounded: true);
 
         if ($head === null) {
             return false;
