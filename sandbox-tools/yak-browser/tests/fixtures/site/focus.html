@@ -26,6 +26,11 @@
     <script>
       const query = new URLSearchParams(location.search);
       const at = (name, change) => query.has(name) && setTimeout(change, Number(query.get(name)));
+      if (query.has('modal')) {
+        document.body.insertAdjacentHTML('beforeend', `<div id="modal" style="position:fixed;inset:150px 100px auto;height:400px;overflow:auto;background:#fff">
+          <div style="height:${query.get('above') ?? 0}px"></div><form id="tall" style="height:600px;background:rgb(255,0,0)"></form></div>`);
+        document.getElementById('modal').scrollTop = Number(query.get('modal'));
+      }
       document.getElementById('open').addEventListener('click', () => {
         document.getElementById('slot').innerHTML = '<div id="detail" class="red"></div>';
         at('push', () => { document.getElementById('late').style.height = '150px'; });

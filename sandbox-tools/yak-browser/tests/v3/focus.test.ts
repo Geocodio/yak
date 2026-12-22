@@ -129,3 +129,33 @@ test('a focus cut off at the top is scrolled clear of a sticky header', { skip: 
     await server.close();
   }
 });
+
+for (const [name, query, formTop] of [
+  ['keeps its visible top', 'modal=0', 150],
+  ['is scrolled to its top when it is out of view', 'modal=0&above=600', 150],
+  ['stays where it is when it fills the area', 'modal=100', 50],
+] as const) {
+  test(`a focus taller than its scroll area ${name}, with the cursor on it`, { skip: skipWithoutChromium }, async () => {
+    const server = await startStaticServer(siteRoot);
+    const seen = { formTop: 0, cursorTop: 0 };
+    try {
+      const manifest = await shoot({
+        script: {
+          version: 3, title: 'Modal', summary: ['Modal'], screenshots: [],
+          shots: [{ id: 'shot', chapter: 'Modal', say: 'The form is open.', do: [{ navigate: `/focus.html?${query}` }], focus: '#tall' }],
+        },
+        base: server.url, artifactsDir: mkdtempSync(join(tmpdir(), 'yak-focus-')), width: WIDTH, height: HEIGHT, skipPreflight: true,
+        inspect: async (_shot, page) => {
+          seen.formTop = await page.locator('#tall').evaluate((form) => form.getBoundingClientRect().top);
+          seen.cursorTop = await page.locator('#__yak_cursor').evaluate((cursor) => cursor.getBoundingClientRect().top);
+        },
+      });
+      assert.ok(Math.abs(seen.formTop - formTop) <= 1, `the form starts at y ${seen.formTop}, not ${formTop}`);
+      assert.ok(seen.cursorTop >= 150 && seen.cursorTop <= 550, `the cursor is at y ${seen.cursorTop}, outside the modal`);
+      const { y, h } = manifest.shots[0].rect!;
+      assert.deepStrictEqual([Math.round(y), Math.round(h)], [150, 400]);
+    } finally {
+      await server.close();
+    }
+  });
+}

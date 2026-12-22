@@ -58,19 +58,23 @@ export async function holdFocus(page: Page, selector: string): Promise<{ rect: R
   }
 }
 
-/** Scroll the focus into view, inside its own scroll areas too, when part of it is cut off. */
-export async function bringOnScreen(page: Page, selector: string, ctx?: ActionContext): Promise<void> {
+/** Scroll the focus into view, inside its own scroll areas too, when part of it is cut off. Returns the part that shows. */
+export async function bringOnScreen(page: Page, selector: string, ctx?: ActionContext): Promise<Rect> {
   await idle(ctx, requireVisible(page, selector));
-  const { ratio } = await visiblePart(page, selector);
-  if (ratio === 1) return;
+  const { rect, ratio } = await visiblePart(page, selector);
+  if (rect !== null && ratio === 1) return rect;
   await page.locator(selector).first().evaluate(
     (element, isOffScreen) => {
-      // The middle of the screen is clear of sticky headers and footers. A focus too tall for that only moves as far as it must.
-      const fits = element.getBoundingClientRect().height <= window.innerHeight;
-      element.scrollIntoView({ behavior: 'smooth', block: fits || isOffScreen ? 'center' : 'nearest' });
+      let room = window.innerHeight;
+      for (let area = element.parentElement; area !== null && area !== document.body; area = area.parentElement) {
+        if (getComputedStyle(area).overflowY !== 'visible') room = Math.min(room, area.getBoundingClientRect().height);
+      }
+      // The middle is clear of sticky headers and footers. A focus too tall for its scroll area shows its top, or only moves as far as it must.
+      const fits = element.getBoundingClientRect().height <= room;
+      element.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : isOffScreen ? 'start' : 'nearest' });
     },
     ratio === 0,
   );
   await new Promise((resolve) => setTimeout(resolve, SCROLL_MS));
-  await idle(ctx, holdFocus(page, selector));
+  return (await idle(ctx, holdFocus(page, selector))).rect;
 }

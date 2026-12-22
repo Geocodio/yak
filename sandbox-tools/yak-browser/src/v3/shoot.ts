@@ -10,7 +10,7 @@ import { readWalkthroughData } from './walkthroughData.ts';
 import { terminalViewHtml } from './views/terminal.ts';
 import { firstNavigate, needsBase } from './dryRun.ts';
 import { savedRun, scrubSecrets } from './terminalRuns.ts';
-import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts';
+import { ensureCursor, glideCursorTo, hideCursor, showCursor } from './cursor.ts';
 import { bringOnScreen, holdFocus } from './focus.ts';
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
@@ -246,8 +246,8 @@ async function filmShot(
   let rect: Rect | null = null;
   let endedAt: number | null = null;
   if (shot.focus !== undefined) {
-    await bringOnScreen(page, shot.focus, ctx);
-    if (take.isPageShot) await moveCursorTo(page, shot.focus);
+    const visible = await bringOnScreen(page, shot.focus, ctx);
+    if (take.isPageShot) await glideCursorTo(page, visible);
     // Measured last: the page can still change while the cursor glides.
     const held = await idle(ctx, holdFocus(page, shot.focus));
     rect = held.rect;
