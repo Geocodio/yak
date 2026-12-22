@@ -8,6 +8,7 @@ use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -1091,7 +1092,7 @@ class WebhookController extends Controller
                 && (int) $run['run_attempt'] === 1,
         );
 
-        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch, $row ?? $task)) {
+        if ($failedFirstAttempts !== [] && $this->updatesStaleBranchInstead($task, $row, $repository, $branch)) {
             return false;
         }
 
@@ -1127,6 +1128,24 @@ class WebhookController extends Controller
         $task->touch();
 
         return true;
+    }
+
+    /**
+     * Whether the handling of this failure updates the branch from the default branch, so it needs no re-run.
+     * A device-owned thread holds the failure instead. On the task path (no repo row), a run that still works
+     * the branch, or takes it over, gets the failure as feedback, and a settled run ignores it.
+     */
+    private function updatesStaleBranchInstead(YakTask $task, ?ThreadRepository $row, Repository $repository, string $branch): bool
+    {
+        if ($task->thread?->owner_side === ThreadOwnerSide::Device) {
+            return false;
+        }
+
+        if ($row === null && (! in_array($task->status, [TaskStatus::AwaitingCi, TaskStatus::Retrying], true) || $task->hasNewerCodeRun())) {
+            return false;
+        }
+
+        return app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch, $row ?? $task);
     }
 
     private function handleClosed(Request $request): JsonResponse

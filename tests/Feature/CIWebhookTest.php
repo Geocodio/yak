@@ -1,6 +1,8 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\SettleCiFailureJob;
@@ -477,6 +479,40 @@ test('a failure on a stale thread repository branch is not re-run', function () 
     Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
     Queue::assertPushed(SettleCiFailureJob::class);
 });
+
+test('a stale branch of a device-owned thread keeps its re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    $task = setUpFailingGitHubActionsTask();
+    $task->update(['thread_id' => Thread::factory()->create(['owner_side' => ThreadOwnerSide::Device])->id]);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+});
+
+test('a stale thread repository branch of a device-owned thread keeps its re-run', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    $row = staleThreadRepository();
+    Thread::query()->withoutGlobalScopes()->whereKey($row->thread_id)->update(['owner_side' => ThreadOwnerSide::Device]);
+
+    postFailedThreadRepositoryCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+});
+
+test('a stale branch keeps its re-run while a run still works it', function (array $newerRun, array $reporting) {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    $task = setUpFailingGitHubActionsTask();
+    YakTask::query()->whereKey($task->id)->update($reporting);
+
+    if ($newerRun !== []) {
+        YakTask::factory()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/fix-flake', 'parent_task_id' => $task->id, ...$newerRun]);
+    }
+
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 2);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
+})->with([
+    'the run that pushed' => [[], ['status' => TaskStatus::Running]],
+    'a newer run' => [['status' => TaskStatus::Running], []],
+]);
 
 test('a duplicate failure event while the re-run is pending is not reported', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
