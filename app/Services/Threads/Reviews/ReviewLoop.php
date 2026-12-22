@@ -433,8 +433,9 @@ class ReviewLoop
             }
 
             $this->recordWhenLoopEnds($thread);
-            // A loop that ends may change no row, and the sidebar held the thread back while it ran.
-            RecordThreadStatesJob::dispatchFor($row->thread_id);
+            // A loop that ends may change no row, and the sidebar held every thread with the pull request back while it ran.
+            ThreadRepository::query()->where('pull_request_url', $prUrl)->pluck('thread_id')->unique()
+                ->each(fn (int $threadId) => RecordThreadStatesJob::dispatchFor($threadId));
 
             return null;
         }
