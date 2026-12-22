@@ -109,3 +109,22 @@ test('log out in one tab makes the other tabs forget their messages', async ({ y
     await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
     expect(await keptIn(page)).toEqual([]);
 });
+
+test('a second tab leaves a message to the tab that sends it, and takes it once that tab is closed', async ({ yak, page, context, live }) => {
+    await yak.open('thread/composer/waiting');
+    yak.answer('POST', messages, noAnswer);
+    await send(page);
+    const first = await yak.waitForSent('POST', messages);
+
+    const second = await connect(context, live);
+    await second.open('home/start');
+    // A page takes messages over one at a time, so once this turn comes the tab is done with its own.
+    await second.page.evaluate(() => navigator.locks.request('yak-outbox', () => undefined));
+    expect(second.sentTo('POST', messages)).toHaveLength(0);
+
+    await page.close();
+    const third = await connect(context, live);
+    await third.open('home/start');
+    expect((await third.waitForSent('POST', messages)).body).toEqual(first.body);
+    expect(second.sentTo('POST', messages)).toHaveLength(0);
+});
