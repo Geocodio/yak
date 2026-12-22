@@ -34,13 +34,13 @@ class DefaultBranchCi
      *
      * @return array{failing: list<string>, passing: list<string>}
      */
-    public function checksOn(Repository $repository, string $ref): array
+    public function checksOn(Repository $repository, string $ref, bool $isTimeBounded = false): array
     {
         $installationId = (int) config('yak.channels.github.installation_id');
         $failing = [];
         $passing = [];
 
-        foreach ($this->gitHub->getCheckRunSummaries($installationId, $repository->github_full_name, $ref) as $check) {
+        foreach ($this->gitHub->getCheckRunSummaries($installationId, $repository->github_full_name, $ref, $isTimeBounded) as $check) {
             if ($check['conclusion'] === null) {
                 continue;
             }
@@ -58,16 +58,17 @@ class DefaultBranchCi
     /**
      * The branch's failing checks next to the default branch's. Throws when GitHub cannot be read.
      *
-     * @return array{branchFailing: list<string>, defaultFailing: list<string>, defaultHasChecks: bool}
+     * @return array{branchFailing: list<string>, defaultFailing: list<string>, defaultPassing: list<string>, defaultHasChecks: bool}
      */
-    public function compare(Repository $repository, string $branch): array
+    public function compare(Repository $repository, string $branch, bool $isTimeBounded = false): array
     {
-        $onBranch = $this->checksOn($repository, $branch);
-        $onDefault = $this->checksOn($repository, $repository->default_branch);
+        $onBranch = $this->checksOn($repository, $branch, $isTimeBounded);
+        $onDefault = $this->checksOn($repository, $repository->default_branch, $isTimeBounded);
 
         return [
             'branchFailing' => $onBranch['failing'],
             'defaultFailing' => $onDefault['failing'],
+            'defaultPassing' => $onDefault['passing'],
             'defaultHasChecks' => $onDefault['failing'] !== [] || $onDefault['passing'] !== [],
         ];
     }
@@ -88,6 +89,28 @@ class DefaultBranchCi
             return $comparison['branchFailing'] !== [] && array_diff($comparison['branchFailing'], $comparison['defaultFailing']) === [];
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not compare failing checks with the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Whether the branch's failures most likely come from a stale base: it is behind a default branch that passed,
+     * and nowhere failed, each check failing on the branch. A check the default branch never ran or still runs
+     * says nothing. False once the holder of the branch has used up
+     * its one update for the default branch head, and when GitHub cannot say.
+     * The reads are time bounded: a webhook job asks, and it must still have time to re-run.
+     */
+    public function isFailureFromStaleBase(Repository $repository, string $branch, YakTask|ThreadRepository $holder): bool
+    {
+        try {
+            $comparison = $this->compare($repository, $branch, isTimeBounded: true);
+
+            return array_diff($comparison['branchFailing'], $comparison['defaultPassing']) === []
+                && $this->isNewFailureOnStaleBranch($repository, $branch, $comparison, isTimeBounded: true)
+                && $this->isDefaultBranchHeadUnclaimed($repository, $holder);
+        } catch (Throwable $e) {
+            Log::channel('yak')->warning('Could not tell whether the branch failures come from a stale base', ['repository' => $repository->slug, 'branch' => $branch, 'error' => $e->getMessage()]);
 
             return false;
         }
@@ -200,16 +223,13 @@ class DefaultBranchCi
         try {
             $comparison = $this->compare($repository, $branch);
 
-            if ($comparison['branchFailing'] === []
-                || ! $comparison['defaultHasChecks']
-                || array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) !== []
-                || $this->gitHub->commitsBehind($installationId, $repository->github_full_name, $repository->default_branch, $branch) === 0) {
+            if (! $this->isNewFailureOnStaleBranch($repository, $branch, $comparison)) {
                 return null;
             }
 
             $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $repository->default_branch);
 
-            if ($head === null || ! Cache::add("default-branch-sync:{$row->id}:{$head}", true, now()->addWeek())) {
+            if ($head === null || ! Cache::add($this->threadSyncKey($row, $head), true, now()->addWeek())) {
                 return null;
             }
 
@@ -280,6 +300,37 @@ class DefaultBranchCi
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Whether the branch is behind a default branch that has checks and fails none of those failing on the branch.
+     *
+     * @param  array{branchFailing: list<string>, defaultFailing: list<string>, defaultHasChecks: bool}  $comparison
+     */
+    private function isNewFailureOnStaleBranch(Repository $repository, string $branch, array $comparison, bool $isTimeBounded = false): bool
+    {
+        return $comparison['branchFailing'] !== []
+            && $comparison['defaultHasChecks']
+            && array_intersect($comparison['branchFailing'], $comparison['defaultFailing']) === []
+            && $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch, $isTimeBounded) > 0;
+    }
+
+    private function isDefaultBranchHeadUnclaimed(Repository $repository, YakTask|ThreadRepository $holder): bool
+    {
+        $head = $this->gitHub->getBranchHeadSha((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, isTimeBounded: true);
+
+        if ($head === null) {
+            return false;
+        }
+
+        return $holder instanceof YakTask
+            ? $holder->default_branch_synced_sha !== $head
+            : ! Cache::has($this->threadSyncKey($holder, $head));
+    }
+
+    private function threadSyncKey(ThreadRepository $row, string $head): string
+    {
+        return "default-branch-sync:{$row->id}:{$head}";
     }
 
     /**

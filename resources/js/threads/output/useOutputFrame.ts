@@ -9,7 +9,8 @@ export type OutputFrame = {
     isReady: boolean;
     /** The framed page's path and query as its script last reported it; null before the first report. */
     location: string | null;
-    scroll: { x: number; y: number; maxY: number | null };
+    /** `pageHeight` is the full height of the framed page, which is never less than the frame. */
+    scroll: { x: number; y: number; maxY: number | null; pageHeight: number | null };
     rects: Record<string, FrameRect | null>;
     hover: FrameRect | null;
     setMode: (on: boolean) => void;
@@ -30,7 +31,7 @@ export type OutputFrame = {
  */
 export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, origin: string | null = null): OutputFrame {
     const [isReady, setIsReady] = useState(false);
-    const [scroll, setScroll] = useState<{ x: number; y: number; maxY: number | null }>({ x: 0, y: 0, maxY: null });
+    const [scroll, setScroll] = useState<OutputFrame['scroll']>({ x: 0, y: 0, maxY: null, pageHeight: null });
     const [rects, setRects] = useState<Record<string, FrameRect | null>>({});
     const [hover, setHover] = useState<FrameRect | null>(null);
     const [location, setLocation] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                 case 'yak.notes.ready':
                     readyRef.current = true;
                     setIsReady(true);
-                    setScroll({ x: 0, y: 0, maxY: null });
+                    setScroll({ x: 0, y: 0, maxY: null, pageHeight: null });
                     post({ type: 'yak.notes.mode', on: modeRef.current });
                     post({ type: 'yak.notes.share', pointer: pointerReportsRef.current });
                     post({ type: 'yak.notes.track', anchors: anchorsRef.current });
@@ -92,7 +93,7 @@ export function useOutputFrame(frame: HTMLIFrameElement | null, src: string, ori
                     setRects(Object.fromEntries(message.items.map((item) => [item.key, item.rect])));
                     break;
                 case 'yak.notes.scroll':
-                    setScroll({ x: message.x, y: message.y, maxY: message.maxY });
+                    setScroll({ x: message.x, y: message.y, maxY: message.maxY, pageHeight: message.pageHeight });
                     break;
                 case 'yak.notes.pointer':
                     pointerHandlers.current.forEach((handler) => handler({ anchor: message.anchor, x: message.x, y: message.y, mode: message.mode }));

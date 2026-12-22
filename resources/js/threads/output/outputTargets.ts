@@ -3,7 +3,7 @@ import type { SharedFile, ThreadPreviewTarget } from '../../types/threads.ts';
 /** One thing the Preview tab can show: the running app, a sub-thread's preview or a shared HTML file. */
 export type OutputTarget = {
     id: string;
-    kind: 'app' | 'thread' | 'file';
+    kind: 'app' | 'thread' | 'file' | 'choice';
     title: string;
     host: string | null;
     threadId: string | null;
@@ -57,6 +57,21 @@ export function outputTargets(threadId: string, previewTargets: ThreadPreviewTar
     }
 
     return targets;
+}
+
+/**
+ * What the picker lists while two pages wait for a pick: both open the same side by side view, so they are one entry
+ * above the other files, in the order the picker draws them. The files come back on their own after the pick.
+ */
+export function pickerTargets(targets: OutputTarget[], choiceFileIds: string[]): OutputTarget[] {
+    const isChoice = (target: OutputTarget): boolean => target.file !== null && choiceFileIds.includes(target.file.id);
+    const first = targets.find(isChoice);
+
+    if (first === undefined) {
+        return targets;
+    }
+
+    return [...targets.filter((target) => target.kind !== 'file'), { ...first, kind: 'choice', title: 'Compare 2 designs' }, ...targets.filter((target) => target.kind === 'file' && !isChoice(target))];
 }
 
 /** The target with this id, or the first one when it is gone. */

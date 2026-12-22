@@ -1,6 +1,6 @@
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useState } from 'react';
-import { STATE_LABELS } from '@/components/shell/threadStates';
+import { NEEDS_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
 type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
@@ -155,9 +155,9 @@ export function useChange(id: string | undefined, value: string): [boolean, () =
  * colour. Needs you pings, work spins, checks orbit; a change of state cross-fades the icon, and Merged pops once when
  * it arrives. A dusty row keeps the shape in grey. Every motion stops under reduced motion.
  */
-export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean }) {
+export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false, isClaimable = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean; isClaimable?: boolean }) {
     const shape = state === 'pull_request' ? 'pull_request' : shapeOf(state, isFailed, isQueued);
-    const label = state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
+    const label = isClaimable ? NEEDS_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
     const [isChanged, settle] = useChange(id === undefined ? undefined : `icon:${id}`, shape);
     const arrival = isChanged ? (shape === 'merged' ? 'pop' : 'fade') : null;
 

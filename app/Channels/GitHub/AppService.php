@@ -826,9 +826,9 @@ class AppService
      *
      * @return list<array{name: string, conclusion: ?string, durationSeconds: ?int}>
      */
-    public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha): array
+    public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100]);
 
         if (! $response->successful()) {
@@ -1079,9 +1079,9 @@ class AppService
      * The commit SHA a branch currently points at, or null when the branch
      * cannot be read.
      */
-    public function getBranchHeadSha(int $installationId, string $repoSlug, string $branch): ?string
+    public function getBranchHeadSha(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): ?string
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch));
 
         if (! $response->successful()) {
@@ -1508,9 +1508,9 @@ class AppService
     /**
      * How many commits the head branch is behind the base branch. Throws when GitHub cannot say.
      */
-    public function commitsBehind(int $installationId, string $repoSlug, string $base, string $head): int
+    public function commitsBehind(int $installationId, string $repoSlug, string $base, string $head, bool $isTimeBounded = false): int
     {
-        return (int) $this->installationClient($installationId)
+        return (int) $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/compare/" . rawurlencode($base) . '...' . rawurlencode($head))
             ->throw()->json('behind_by', 0);
     }

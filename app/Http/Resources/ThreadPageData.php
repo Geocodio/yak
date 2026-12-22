@@ -52,6 +52,8 @@ final class ThreadPageData
      *         pullRequestCount: int,
      *         isOwner: bool,
      *         canShare: bool,
+     *         canClaim?: true,
+     *         ownerName?: string,
      *         isStarred: bool,
      *         sharedWithCount: int,
      *         startedOnDevice: bool,
@@ -119,6 +121,17 @@ final class ThreadPageData
             'teleport' => app(TeleportPageState::class)->for($thread, $viewer),
             'capacity' => self::capacity($thread),
         ];
+
+        $owner = $thread->rootThread()->owner;
+
+        // Only for a thread that Yak started: any other names its starter, who owns it.
+        if ($thread->created_by_user_id === null && $owner !== null) {
+            $page['thread']['ownerName'] = $owner->name;
+        }
+
+        if ($access->canClaim($viewer, $thread)) {
+            $page['thread']['canClaim'] = true;
+        }
 
         if ($thread->hasPublicRepoLimits()) {
             $page['publicRepoLimits'] = PublicRepoLimitsData::for($thread->repo, $viewer, $thread);

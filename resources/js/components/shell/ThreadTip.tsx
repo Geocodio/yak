@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
 import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
-import { STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
+import { NEEDS_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
 import { stateWord, toneOf } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { StateIcon, TONE_TEXT } from '@/components/threads/board/StateIcon';
@@ -27,7 +27,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A sub-thread has its state on the plan board; a main thread has its state for the viewer. */
-function StateLine({ row }: { row: ThreadListRow }) {
+function StateLine({ row, isClaimable }: { row: ThreadListRow; isClaimable: boolean }) {
     const state = stateOf(row);
     const { icon, tone, label, detail } =
         row.reviewKind != null
@@ -37,7 +37,7 @@ function StateLine({ row }: { row: ThreadListRow }) {
               : {
                     icon: <ThreadStateIcon state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} />,
                     tone: state === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[state],
-                    label: STATE_LABELS[state],
+                    label: isClaimable ? NEEDS_OWNER_LABEL : STATE_LABELS[state],
                     detail: stateDetail(row),
                 };
 
@@ -69,7 +69,7 @@ function PullRequestLine({ pullRequest, repo }: { pullRequest: ThreadListRow['pu
     );
 }
 
-function ThreadTipContent({ row, here }: { row: ThreadListRow; here: string }) {
+function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here: string; isClaimable: boolean }) {
     const { source, starter, pullRequests } = row;
     const hiddenPullRequests = pullRequests.length - PULL_REQUESTS_SHOWN;
     const subThreads = subThreadSummary(row.children);
@@ -78,7 +78,7 @@ function ThreadTipContent({ row, here }: { row: ThreadListRow; here: string }) {
     return (
         <>
             <span className="[overflow-wrap:anywhere]"><TipTitle>{row.title}</TipTitle></span>
-            <StateLine row={row} />
+            <StateLine row={row} isClaimable={isClaimable} />
             {row.needsYouDetail ? <span className={cn('mt-1.5 block rounded-control px-2 py-1 text-body [overflow-wrap:anywhere]', row.isFailed ? 'bg-fail-soft' : 'bg-panel-2')}>{row.needsYouDetail}</span> : null}
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-[3px] border-t border-hair pt-2">
                 {row.repo === '' ? null : <Line label="Repository">{row.repo === WORKSPACE_SLUG ? 'No repository' : <span className="font-mono">{row.repo}</span>}</Line>}
@@ -102,9 +102,9 @@ function ThreadTipContent({ row, here }: { row: ThreadListRow; here: string }) {
 }
 
 /** Everything a row of the thread list knows, in full, beside the list: the narrow row cuts off the title and hides the repository behind the state. */
-export function ThreadTip({ row, here = '', children }: { row: ThreadListRow; /** The other people who have the thread open. */ here?: string; children: ReactElement }) {
+export function ThreadTip({ row, here = '', isClaimable = false, children }: { row: ThreadListRow; /** The other people who have the thread open. */ here?: string; isClaimable?: boolean; children: ReactElement }) {
     return (
-        <RichTooltip side="right" align="start" className="w-[320px] max-w-[calc(100vw-16px)]" content={<ThreadTipContent row={row} here={here} />}>
+        <RichTooltip side="right" align="start" className="w-[320px] max-w-[calc(100vw-16px)]" content={<ThreadTipContent row={row} here={here} isClaimable={isClaimable} />}>
             {children}
         </RichTooltip>
     );

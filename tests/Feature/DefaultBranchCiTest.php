@@ -321,6 +321,19 @@ describe('a thread branch', function () {
         Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->conflictingDefaultBranch === 'main');
     });
 
+    test('behind a default branch that fails the same check or has no checks is not updated', function (array $defaultChecks) {
+        Queue::fake();
+        fakeGitHubChecks(['Security Audit' => 'failure'], $defaultChecks, behindBy: 18);
+
+        app(RepositoryCiRetry::class)->handleResult($this->row, false, '## Security Audit', 'abc');
+
+        expect(sentTo('update-branch'))->toBeFalse();
+        Queue::assertPushed(RetryRepositoryCiJob::class);
+    })->with([
+        'fails the same check' => [['Security Audit' => 'failure']],
+        'has no checks' => [[]],
+    ]);
+
     test('that is current with the default branch goes straight to a fix turn', function () {
         Queue::fake();
         fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'success']);

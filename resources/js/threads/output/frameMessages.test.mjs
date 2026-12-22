@@ -12,7 +12,7 @@ test('accepts each message type', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.hover', rect }), { type: 'yak.notes.hover', rect });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.hover', rect: null }), { type: 'yak.notes.hover', rect: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.rects', items: [{ key: 'n1', rect }, { key: 'n2', rect: null }] }), { type: 'yak.notes.rects', items: [{ key: 'n1', rect }, { key: 'n2', rect: null }] });
-    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 300 }), { type: 'yak.notes.scroll', x: 0, y: 300, maxY: null });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 300 }), { type: 'yak.notes.scroll', x: 0, y: 300, maxY: null, pageHeight: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'n' }), { type: 'yak.notes.key', key: 'n' });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'Escape' }), { type: 'yak.notes.key', key: 'Escape' });
 });
@@ -61,10 +61,10 @@ test('reads a pointer message and drops one with a broken anchor or x outside 0 
 });
 
 test('reads a scroll message with and without maxY', () => {
-    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: 2400 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: 2400 });
-    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
-    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: 'tall' }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
-    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: -5 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: 2400, pageHeight: 3000 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: 2400, pageHeight: 3000 });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null, pageHeight: null });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: 'tall' }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null, pageHeight: null });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 40, maxY: -5 }), { type: 'yak.notes.scroll', x: 0, y: 40, maxY: null, pageHeight: null });
 });
 
 test('readFrameMessage drops unsafe locations', () => {
