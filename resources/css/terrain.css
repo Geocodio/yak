@@ -156,6 +156,53 @@
     animation: terrain-mark 1.6s ease-in-out infinite alternate;
 }
 
+/* While the sandbox sleeps only the innermost ring shows; the others rise once it wakes. */
+.terrain-mark ellipse {
+    transform-origin: 8px 8px;
+    transition:
+        transform 0.7s cubic-bezier(0.2, 1.5, 0.4, 1),
+        opacity 0.5s ease-out;
+}
+
+.terrain-mark ellipse:nth-child(3) {
+    transition-delay: 0.12s;
+}
+
+[data-asleep] .terrain-mark {
+    animation-duration: 3.2s;
+}
+
+[data-asleep] .terrain-mark ellipse:nth-child(n + 2) {
+    transform: scale(0.35);
+    opacity: 0;
+}
+
+/* Runs out from the mark along the waiting row, once. */
+.waiting-ripple {
+    position: absolute;
+    top: 50%;
+    left: 15px;
+    width: 170px;
+    height: 140px;
+    margin: -70px 0 0 -85px;
+    border: 1px solid var(--accent-text);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: waiting-ripple 1.5s cubic-bezier(0.25, 0.6, 0.4, 1) both;
+}
+
+@keyframes waiting-ripple {
+    from {
+        transform: scale(0.06);
+        opacity: 0.6;
+    }
+    to {
+        transform: scale(1.8);
+        opacity: 0;
+    }
+}
+
 @keyframes terrain-breathe {
     to {
         transform: scale(1.035);
@@ -215,7 +262,9 @@
 @media (prefers-reduced-motion: reduce) {
     .terrain-band,
     .terrain-band *,
-    .terrain-mark {
+    .terrain-mark,
+    .terrain-mark *,
+    .waiting-ripple {
         animation: none !important;
         transition: none !important;
     }

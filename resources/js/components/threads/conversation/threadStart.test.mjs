@@ -88,10 +88,13 @@ test('a reply is queued only behind a turn that began before it', () => {
     assert.deepEqual(view({ pending: { sentAt: sent }, working: true, runningSince: at(0.2) }), { kind: 'thinking', since: sent });
 });
 
-test('a reply to a sleeping sandbox names the wake only after a moment', () => {
-    assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'paused', now: Date.parse(sent) + 300 }), { kind: 'thinking', since: sent });
+test('a reply is quiet for a moment, then names the sleeping sandbox', () => {
+    assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'paused', now: Date.parse(sent) + 300 }), { kind: 'sent', since: sent });
+    assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'running', now: Date.parse(sent) + 300 }), { kind: 'sent', since: sent });
     assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'paused', now: Date.parse(sent) + 600 }), { kind: 'waking', since: sent });
     assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'running', now: Date.parse(sent) + 5000 }), { kind: 'thinking', since: sent });
+    // This computer's clock runs behind the server's.
+    assert.deepEqual(view({ pending: { sentAt: sent }, sandboxState: 'paused', now: Date.parse(sent) - 60_000 }), { kind: 'waking', since: sent });
 });
 
 test('a request that waits for a worker is not called queued', () => {
