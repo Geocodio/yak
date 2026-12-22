@@ -182,6 +182,18 @@ it('keeps the model summary of an agent from its progress lines', function () {
         ->and(ThreadAgent::query()->where('tool_uses', '>', 0)->exists())->toBeTrue();
 });
 
+it('starts a resumed agent without the summary and tool of its last run', function () {
+    $agent = ThreadAgent::factory()->finished()->create(['summary' => 'The import is safe.', 'last_tool' => 'Bash', 'last_tool_target' => 'npm test']);
+    $events = [];
+
+    app(ThreadAgents::class)->apply($agent->thread, null, ['type' => 'system', 'subtype' => 'task_started', 'task_id' => $agent->task_id, 'task_type' => 'local_agent'], $events);
+
+    expect($agent->refresh()->status)->toBe(ThreadAgentStatus::Running)
+        ->and($agent->summary)->toBeNull()
+        ->and($agent->last_tool)->toBeNull()
+        ->and($agent->last_tool_target)->toBeNull();
+});
+
 it('does not count an agent line as a step of the turn', function () {
     [$thread, $run] = agentFixtureTurn();
 
