@@ -39,7 +39,7 @@ test('does not chase a page that is as tall as its window', () => {
 
 test('takes content that arrives later, also in a page as tall as its window', () => {
     assert.equal(settle(() => 1500, 1100, settle(() => 1100, 600)).height, 1500);
-    assert.equal(settle((frame) => Math.max(900, frame) + 32, 632, settle((frame) => frame + 32, 600)).height, 932);
+    assert.equal(settle((frame) => Math.max(900, frame) + 32, 632, settle((frame) => frame + 32, 600)).height, 964);
 });
 
 test('does not mistake content that arrives while the frame grows for a page that follows its window', () => {
@@ -48,6 +48,22 @@ test('does not mistake content that arrives while the frame grows for a page tha
 
     assert.equal(late.height, 1250);
     assert.deepEqual(measurePage(late, { pageHeight: 1250, cutOff: 0 }), { height: 1250, cutOff: 0, frame: 900, rest: 0, fallback: null });
+});
+
+test('shows the last rows of a page that kept adding rows while its frame grew', () => {
+    let measure = UNMEASURED;
+
+    // Each taller frame is reported with one more row, so the page looks like one that follows its window.
+    for (const [frame, pageHeight] of [[600, 660], [660, 720], [720, 780]]) {
+        measure = measurePage(measure, { pageHeight, cutOff: pageHeight - frame });
+    }
+
+    assert.deepEqual([measure.height, measure.rest], [660, 60]);
+    // Back in the smaller frame more is cut off than before, and one last row of 60 px arrives while it grows again.
+    measure = measurePage(measure, { pageHeight: 780, cutOff: 120 });
+    measure = measurePage(measure, { pageHeight: 840, cutOff: 60 });
+    assert.equal(measure.height, 840);
+    assert.equal(measurePage(measure, { pageHeight: 840, cutOff: 0 }).height, 840);
 });
 
 test('goes back to the first height when a second taller frame does not help either, also after a repeated report', () => {

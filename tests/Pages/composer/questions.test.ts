@@ -398,6 +398,18 @@ test.describe('what Claude attaches to a question', () => {
         await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
     });
 
+    test('shows the last row of a shared page that keeps adding rows', async ({ yak, page }) => {
+        await openWithPage(yak, page, `<body style="margin:0"><script>
+            let count = 0;
+            const timer = setInterval(() => {
+                document.body.insertAdjacentHTML('beforeend', '<div style="height:60px" id="row' + (++count) + '">Row</div>');
+                if (count === 22) clearInterval(timer);
+            }, 30);
+        </script>`);
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#row22')).toBeInViewport({ ratio: 0.99 });
+    });
+
     test('shows all of a shared page whose own picture loads late', async ({ yak, page }) => {
         yak.answer('GET', '/files/tall.svg', async () => {
             await new Promise((resolve) => setTimeout(resolve, 400));

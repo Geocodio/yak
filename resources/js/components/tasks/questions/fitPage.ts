@@ -45,7 +45,8 @@ export function measurePage(measure: PageMeasure, { pageHeight, cutOff }: { page
     // Another report about the same frame says nothing about whether a taller one helps.
     const fallback = frame === measure.frame ? measure.fallback : isNoBetter ? measure.height : null;
 
-    return { ...measure, height: pageHeight, cutOff, frame, fallback };
+    // The page outgrew what was left alone, so that part is judged again.
+    return { height: pageHeight, cutOff, frame, rest: 0, fallback };
 }
 
 /** What still holds once the box has another size: the height of a page that fitted. One that follows its window, or is not settled yet, is measured again. */
