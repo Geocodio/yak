@@ -300,7 +300,7 @@ class ThreadList
             if ($isAsking || ($hasStarted && ! $isQuiet && ThreadState::from($row['viewerState'])->isImportant())) {
                 $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
                     $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
-                    $row['needsYouLabel'] === self::TOKEN_LABEL => 'Blocked',
+                    str_ends_with((string) $row['needsYouLabel'], self::TOKEN_LABEL) => 'Blocked',
                     $row['viewerState'] === ThreadState::ReviewForYou->value => 'To review',
                     default => $row['stateLine'] ?? 'Finished',
                 }];

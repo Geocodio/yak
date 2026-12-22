@@ -197,12 +197,12 @@ test('a claimed thread moves to the lists of its owner and leaves the group for 
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['needsYouCount'])->toBe(0);
 });
 
-test('a sub-thread from before the claim that failed or is blocked shows in the group, and then needs the new owner', function (array $child, ?TaskStatus $status, string $label) {
+test('a sub-thread from before the claim that failed or is blocked shows in the group, and then needs the new owner', function (array $child, ?TaskStatus $status, string $line) {
     $thread = alertThread();
     $sub = Thread::factory()->child($thread)->create(['name' => 'api', 'title' => 'Api', ...$child]);
     $status === null || YakTask::factory()->create(['thread_id' => $sub->id, 'started_by_user_id' => null, 'status' => $status]);
 
-    expect(needsOwnerLines($this->jane)[$thread->public_id])->toEndWith($label);
+    expect(needsOwnerLines($this->jane)[$thread->public_id])->toBe($line);
 
     $this->actingAs($this->jane)->post(route('threads.claim', $thread));
     $mine = ThreadList::for($this->jane, withSidebarExtras: true);
@@ -211,8 +211,9 @@ test('a sub-thread from before the claim that failed or is blocked shows in the 
         ->and($mine['needsYou'][0]['children'][0]['viewerState'])->toBe('needs_you')
         ->and(ThreadList::for($this->priya, ThreadListFilter::Everyone)['needsYouCount'])->toBe(0);
 })->with([
-    'failed' => [['failure_retries' => 2], TaskStatus::Failed, 'Failed'],
-    'blocked' => [['blocked_reason' => ThreadBlockReason::UsageLimit], null, 'Blocked'],
+    'failed' => [['failure_retries' => 2], TaskStatus::Failed, 'Api: Failed'],
+    'blocked' => [['blocked_reason' => ThreadBlockReason::UsageLimit], null, 'Api: Blocked'],
+    'blocked on its account' => [['blocked_reason' => ThreadBlockReason::AccountExpired], null, 'Blocked'],
 ]);
 
 test('a sub-thread that a teammate asked for stays theirs in the thread of its owner', function () {
