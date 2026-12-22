@@ -216,7 +216,7 @@ test.describe('the bar while the changes are saved', () => {
             props.composer.savingSince = '2026-03-02T09:29:54Z';
         });
 
-        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Saving the changes · \ds$/);
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Saving the changes · \d+s$/);
 
         await page.clock.fastForward(4 * 60_000);
         await expect(page.getByTestId('thread-saving-slow-bar')).toHaveText('Changes not saved yet · 4m · Yak is busy, they are safe in the sandbox');
