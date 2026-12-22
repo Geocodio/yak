@@ -31,11 +31,11 @@ class ThreadAgents
 {
     private const TASK_KINDS = ['local_agent' => ThreadAgentKind::Agent, 'local_workflow' => ThreadAgentKind::Workflow];
 
-    public const RUNNER_LOST = 'The runner stopped before this agent reported back.';
+    public const RUNNER_LOST = 'The runner stopped before this subagent reported back.';
 
-    public const SESSION_IDLE = 'The session went idle without this agent reporting back.';
+    public const SESSION_IDLE = 'The session went idle without this subagent reporting back.';
 
-    public const LEFT_TASK_LIST = 'Yak no longer lists this helper as running.';
+    public const LEFT_TASK_LIST = 'Yak no longer lists this subagent as running.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -418,8 +418,8 @@ class ThreadAgents
      */
     private function fail(int $threadId, ThreadAgent $agent, string $reason, array &$events): void
     {
-        // Claude was not told, so no reply to this agent will come.
-        $agent->forceFill(['status' => ThreadAgentStatus::Failed, 'finished_at' => now(), 'summary' => $agent->summary ?? $reason, 'needs_follow_up' => false])->save();
+        // Claude was not told, so no reply to this agent will come. The reason replaces the last progress line, which would read as a result.
+        $agent->forceFill(['status' => ThreadAgentStatus::Failed, 'finished_at' => now(), 'summary' => $reason, 'needs_follow_up' => false])->save();
         $this->publish($threadId, 'agent.finished', $agent, $events);
         $this->releaseQuietRun($threadId, $events);
     }

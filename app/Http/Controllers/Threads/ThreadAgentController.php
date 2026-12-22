@@ -40,12 +40,12 @@ class ThreadAgentController extends Controller
     public function stop(Thread $thread, ThreadAgent $agent, ThreadAgents $agents): RedirectResponse
     {
         if (! $agent->isRunning()) {
-            return back()->with('error', 'This agent has already finished.');
+            return back()->with('error', 'This subagent has already finished.');
         }
 
         $stopped = count($agents->stop($thread, $agent));
 
-        return back()->with('success', $stopped > 1 ? "Stopping the agent and {$stopped} others it started." : 'Stopping the agent.');
+        return back()->with('success', $stopped > 1 ? "Stopping the subagent and {$stopped} others it started." : 'Stopping the subagent.');
     }
 
     public function stopAll(Thread $thread, ThreadAgents $agents): RedirectResponse
@@ -53,8 +53,8 @@ class ThreadAgentController extends Controller
         $stopped = count($agents->stopAll($thread));
 
         return $stopped === 0
-            ? back()->with('error', 'No agents are running.')
-            : back()->with('success', $stopped === 1 ? 'Stopping the agent.' : "Stopping {$stopped} agents.");
+            ? back()->with('error', 'No subagents are running.')
+            : back()->with('success', $stopped === 1 ? 'Stopping the subagent.' : "Stopping {$stopped} subagents.");
     }
 
     /**
@@ -67,7 +67,7 @@ class ThreadAgentController extends Controller
         $text = (string) $request->validated('message');
 
         if (! $agent->isRunning()) {
-            return $this->refuse($request, 'This agent has finished, so it cannot take a message.');
+            return $this->refuse($request, 'This subagent has finished, so it cannot take a message.');
         }
 
         $record = $agent->messages()->create(['user_id' => $user->id, 'text' => $text]);
@@ -82,7 +82,7 @@ class ThreadAgentController extends Controller
 
         return $request->expectsJson()
             ? response()->json(['id' => $record->id, 'text' => $record->text, 'sentAt' => $record->created_at?->toIso8601String(), 'forwardedAt' => null])
-            : back()->with('success', 'Sent to Yak, who passes it on to the helper.');
+            : back()->with('success', 'Sent to Yak, who passes it on to the subagent.');
     }
 
     private function refuse(Request $request, string $reason): RedirectResponse|JsonResponse

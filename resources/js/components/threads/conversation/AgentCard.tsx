@@ -10,7 +10,7 @@ import { StopAgentButton } from '@/threads/panels/agents/StopControls';
 
 const TILE: Record<WorkflowPhase['state'], string> = { done: 'bg-ok-soft text-body', running: 'bg-brand-soft text-brand', waiting: 'bg-panel-2 text-muted' };
 
-function PhaseTiles({ agent }: { agent: AgentRowData }) {
+export function PhaseTiles({ agent }: { agent: AgentRowData }) {
     const phases = workflowPhases(agent.workflowProgress);
 
     if (phases.length === 0) {
@@ -55,7 +55,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
     }
 
     const isWorkflow = agent.kind === 'workflow';
-    const toggleLabel = isExpanded ? 'Collapse helper log' : 'Expand helper log';
+    const toggleLabel = isExpanded ? 'Collapse subagent log' : 'Expand subagent log';
 
     return (
         <div id={isNested ? undefined : agentCardId(agent.id)} className={cn('overflow-hidden rounded-card border border-hair bg-panel', !isNested && 'ml-9')} data-testid="agent-card" data-agent-id={agent.id} data-status={agent.status} data-kind={agent.kind}>
@@ -77,7 +77,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
             {isWorkflow && <PhaseTiles agent={agent} />}
             {agent.stopError !== null && isRunning(agent) && (
                 <p role="alert" className="px-3.5 pb-2.5 text-[12px] text-fail" data-testid="agent-card-stop-error">
-                    Yak could not stop this helper: {agent.stopError}
+                    Yak could not stop this subagent: {agent.stopError}
                 </p>
             )}
             {isExpanded && (
@@ -87,8 +87,8 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
                             Summary: {agent.summary}
                         </p>
                     )}
-                    <div className="max-h-80 overflow-y-auto" tabIndex={0} role="region" aria-label="Agent steps">
-                        <AgentLog agent={agent} size="compact" renderNested={(child) => <AgentCard agent={child} fallbackTitle={agentTitle(child)} isNested />} />
+                    <div className="max-h-80 overflow-y-auto" tabIndex={0} role="region" aria-label="Subagent steps">
+                        <AgentLog agent={agent} renderNested={(child) => <AgentCard agent={child} fallbackTitle={agentTitle(child)} isNested />} />
                     </div>
                     <div>
                         <Button variant="link" icon={<ScrollText size={13} aria-hidden />} onClick={() => agents.openFullLog(agent)} data-testid="agent-card-full-log">

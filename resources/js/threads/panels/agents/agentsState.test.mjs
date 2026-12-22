@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { needsAgentsReport, agentCardId, agentsForApp, agentsTabCount, buildTree, cardSubtitle, continuedByRun, countRunning, flattenTree, formatAgentDuration, formatTokens, matchChild, mergeAgents, nowLabel, rowSubtitle, runningSummary, workflowPhases } from './agentsState.ts';
+import { needsAgentsReport, agentCardId, agentsForApp, agentsTabCount, buildTree, cardSubtitle, continuedByRun, countRunning, detailLine, flattenTree, formatAgentDuration, formatTokens, matchChild, mergeAgents, nowLabel, rowSubtitle, runningSummary, workflowPhases } from './agentsState.ts';
 
 const agent = (id, extra = {}) => ({
     id, kind: 'agent', parentTaskId: null, toolUseId: null, depth: 1, agentType: 'general-purpose', description: id, workflowName: null, model: null, isBackground: true, status: 'running',
@@ -9,10 +9,10 @@ const agent = (id, extra = {}) => ({
 });
 
 test('the running summary pluralizes agents and workflows', () => {
-    assert.equal(runningSummary({ agents: 2, workflows: 1 }), '2 helpers and 1 workflow running');
-    assert.equal(runningSummary({ agents: 1, workflows: 0 }), '1 helper running');
+    assert.equal(runningSummary({ agents: 2, workflows: 1 }), '2 subagents and 1 workflow running');
+    assert.equal(runningSummary({ agents: 1, workflows: 0 }), '1 subagent running');
     assert.equal(runningSummary({ agents: 0, workflows: 3 }), '3 workflows running');
-    assert.equal(runningSummary({ agents: 1, workflows: 2 }), '1 helper and 2 workflows running');
+    assert.equal(runningSummary({ agents: 1, workflows: 2 }), '1 subagent and 2 workflows running');
     assert.equal(runningSummary({ agents: 0, workflows: 0 }), null);
 });
 
@@ -61,12 +61,21 @@ test('the card subtitle shows the live tool while collapsed and the totals other
     assert.equal(cardSubtitle(agent('a', { status: 'completed', durationMs: 544000, isBackground: false }), now, false), 'general-purpose · foreground · Finished after 9m 04s');
 });
 
-test('the row subtitle names who started the agent', () => {
-    const parent = agent('p', { description: 'Build mockups' });
+test('the row subtitle says what a running agent does, and how it ended', () => {
     const now = Date.now();
 
-    assert.equal(rowSubtitle(agent('c', { description: 'Check tokens', durationMs: 62000, startedAt: new Date(now - 62000).toISOString() }), parent, now), 'Helper · started by Build mockups · 1m 02s');
-    assert.equal(rowSubtitle(agent('s', { status: 'stopped', durationMs: 260000 }), null, now), 'Helper · stopped · 4m 20s · started by Yak');
+    assert.equal(rowSubtitle(agent('a', { summary: 'Checking the dark version', lastTool: 'Bash' }), now), 'Checking the dark version');
+    assert.equal(rowSubtitle(agent('a', { lastTool: 'Bash', lastToolTarget: 'ls' }), now), 'Bash ls');
+    assert.equal(rowSubtitle(agent('a'), now), 'Starting');
+    assert.equal(rowSubtitle(agent('w', { kind: 'workflow', workflowProgress: [{ type: 'workflow_agent' }] }), now), '1 subagent');
+    assert.equal(rowSubtitle(agent('s', { status: 'stopped', durationMs: 260000, summary: 'Halfway' }), now), 'Stopped after 4m 20s');
+});
+
+test('the line of an open agent leaves out what is not known yet', () => {
+    const ended = agent('a', { status: 'completed', durationMs: 62000, toolUses: 9, totalTokens: 41210, model: 'claude-sonnet-5-5' });
+
+    assert.equal(detailLine(ended, 0, { 'claude-sonnet-5-5': 'Sonnet 5.5' }), 'Finished after 1m 02s · 9 steps · 41k tokens · Sonnet 5.5');
+    assert.equal(detailLine(agent('b', { startedAt: '2026-11-20T10:00:00Z', toolUses: 0, totalTokens: 0, model: null }), Date.parse('2026-11-20T10:00:03Z'), {}), 'Running 3s');
 });
 
 test('workflow phases tile done, running and waiting', () => {
@@ -82,13 +91,13 @@ test('workflow phases tile done, running and waiting', () => {
 
     assert.deepEqual(workflowPhases(progress), [
         { title: 'Capture', state: 'done', label: 'done' },
-        { title: 'Review', state: 'running', label: '2 of 3 helpers' },
+        { title: 'Review', state: 'running', label: '2 of 3 subagents' },
         { title: 'Report', state: 'waiting', label: 'waiting' },
     ]);
     assert.deepEqual(workflowPhases(null), []);
 });
 
-test('the tab count is what runs, or every helper once nothing does, and leaves sub-threads out', () => {
+test('the tab count is what runs, or every subagent once nothing does, and leaves sub-threads out', () => {
     assert.equal(agentsTabCount([agent('a'), agent('b', { status: 'completed' })]), 1);
     assert.equal(agentsTabCount([agent('b', { status: 'completed' })]), 1);
     assert.equal(agentsTabCount([]), 0);

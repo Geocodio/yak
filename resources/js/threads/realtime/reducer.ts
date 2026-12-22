@@ -32,6 +32,7 @@ export function initialEventState(): ThreadEventState {
         repositories: {},
         apiRequestCards: {},
         agents: {},
+        agentEntries: {},
         notesVersion: 0,
         apiRequestsVersion: 0,
         diffVersion: 0,
@@ -79,9 +80,11 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
         case 'entry': {
             const entry = event.data as ThreadEventEnvelope<'entry'>['data'];
 
-            // An agent's own steps are read in its log, not in Claude's transcript.
+            // An agent's own steps show in its conversation, not in Claude's transcript.
             if (entry.agentId !== undefined) {
-                return next;
+                const known = state.agentEntries[entry.agentId] ?? [];
+
+                return { ...next, agentEntries: { ...state.agentEntries, [entry.agentId]: [...known, { sequence: event.sequence, at: event.createdAt, entry }] } };
             }
 
             if (entry.role !== 'assistant') {

@@ -52,7 +52,7 @@ import XCTest
 
     func testTheBarShowsTheCountAboveTheField() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         XCTAssertTrue(element("agents.view").exists && element("agents.stop").exists)
         XCTAssertLessThan(element("agents.bar").frame.maxY, app.textFields["composer.field"].frame.minY)
         try auditThreadScreen(app)
@@ -60,21 +60,21 @@ import XCTest
 
     func testOneAgentSaysAgentInTheSingular() throws {
         try open("agents-one")
-        waitForCount("1 agent running")
+        waitForCount("1 subagent running")
     }
 
     func testTheBarGoesWhenThePageReportsNoAgent() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setRunningAgents(1)
-        waitForCount("1 agent running")
+        waitForCount("1 subagent running")
         try stub.setRunningAgents(0)
         waitFor("exists == false", element("agents.bar"))
     }
 
     func testViewScrollsTheConversationToTheNewestAgent() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         waitForView()
         element("agents.view").tap()
         XCTAssertTrue(app.staticTexts["Focused agent-card-a0"].waitForExistence(timeout: Wait.appear))
@@ -83,7 +83,7 @@ import XCTest
     /// `agents-missing` names a newest card that the page does not draw.
     func testViewSaysSoWhenTheCardIsNotOnThePage() throws {
         try open("agents-missing")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         waitForView()
         element("agents.view").tap()
         XCTAssertTrue(element("thread.web.notice").waitForExistence(timeout: Wait.appear))
@@ -91,23 +91,23 @@ import XCTest
 
     func testStopAllAsksFirstAndCancelSendsNothing() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         element("agents.stop").tap()
-        XCTAssertTrue(app.alerts["Stop all agents?"].waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(app.alerts["Stop all subagents?"].waitForExistence(timeout: Wait.appear))
         XCTAssertTrue(
-            app.alerts.staticTexts["Claude stops its 2 running agents. Claude itself keeps working on this turn."]
+            app.alerts.staticTexts["Claude stops its 2 running subagents. Claude itself keeps working on this turn."]
                 .exists)
         app.alerts.buttons["Cancel"].tap()
-        waitFor("exists == false", app.alerts["Stop all agents?"])
+        waitFor("exists == false", app.alerts["Stop all subagents?"])
         XCTAssertEqual(try stub.agentStopRequests(), [])
         XCTAssertTrue(element("agents.stop").isEnabled)
     }
 
     func testConfirmingSendsOneRequestAndTheBarStaysUntilTheAgentsAreGone() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setAgentsMode("slow")
-        confirmStop("2 agents")
+        confirmStop("2 subagents")
         // While the request is held the button shows progress and cannot be pressed again.
         let stop = element("agents.stop")
         waitFor("label CONTAINS 'Stopping'", stop)
@@ -131,20 +131,20 @@ import XCTest
 
     func testAnIdleAnswerRemovesTheBarAtOnce() throws {
         try open("agents-one")
-        waitForCount("1 agent running")
+        waitForCount("1 subagent running")
         try stub.setAgentsMode("zero")
-        confirmStop("1 agent")
+        confirmStop("1 subagent")
         waitFor("exists == false", element("agents.bar"))
     }
 
     func testAFailureSaysSoAndTryAgainStopsTheAgents() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setAgentsMode("fail")
-        confirmStop("2 agents")
+        confirmStop("2 subagents")
         let failure = element("agents.failure")
         XCTAssertTrue(failure.waitForExistence(timeout: Wait.appear))
-        XCTAssertEqual(failure.label, "Yak could not stop the agents. Try again.")
+        XCTAssertEqual(failure.label, "Yak could not stop the subagents. Try again.")
         XCTAssertTrue(element("agents.retry").exists)
         try auditThreadScreen(app)
         try stub.setAgentsMode("ok")
@@ -156,9 +156,9 @@ import XCTest
 
     func testATooManyRequestsAnswerAsksForAMoment() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setAgentsMode("limited")
-        confirmStop("2 agents")
+        confirmStop("2 subagents")
         let failure = element("agents.failure")
         XCTAssertTrue(failure.waitForExistence(timeout: Wait.appear))
         XCTAssertEqual(failure.label, "Too many requests. Try again in a moment.")
@@ -167,9 +167,9 @@ import XCTest
     /// 404, 403 and 401 offer no Try again: asking again cannot change what the server said.
     func testANotFoundAnswerSaysSoAndOffersNoTryAgain() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setAgentsMode("notfound")
-        confirmStop("2 agents")
+        confirmStop("2 subagents")
         let failure = element("agents.failure")
         XCTAssertTrue(failure.waitForExistence(timeout: Wait.appear))
         XCTAssertEqual(failure.label, "Yak could not find agents to stop on this thread.")
@@ -178,7 +178,7 @@ import XCTest
 
     func testAViewerSeesTheCountAndViewButNoStopAll() throws {
         try open("agents-viewer", hasField: false)
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         XCTAssertTrue(element("agents.view").exists)
         XCTAssertFalse(element("agents.stop").exists)
         try auditThreadScreen(app)
@@ -186,7 +186,7 @@ import XCTest
 
     func testTheSlashMenuAndTheBarDoNotCoverEachOther() throws {
         try open("agents-slash")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         let field = app.textFields["composer.field"]
         field.tap()
         field.typeText("/")
@@ -207,12 +207,12 @@ import XCTest
 
     func testOfflineKeepsTheCountAndDisablesStopAll() throws {
         try open("agents-two")
-        waitForCount("2 agents running")
+        waitForCount("2 subagents running")
         try stub.setOnline(false)
         waitFor("isEnabled == false", element("agents.stop"))
         XCTAssertTrue(element("agents.offline").exists)
         try auditThreadScreen(app)
-        XCTAssertEqual(count.label, "2 agents running")
+        XCTAssertEqual(count.label, "2 subagents running")
         try stub.setOnline(true)
         waitFor("isEnabled == true", element("agents.stop"))
     }
@@ -220,7 +220,7 @@ import XCTest
     /// At the largest text size the bar wraps and still passes the audit.
     func testTheBarPassesTheAuditAtTheLargestTextSize() throws {
         try open("agents-one", contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
-        waitForCount("1 agent running")
+        waitForCount("1 subagent running")
         try auditThreadScreen(app)
     }
 }
