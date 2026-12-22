@@ -650,6 +650,24 @@ test('a commit where Yak found nothing to do is not worked on again, a newer one
     expect(YakTask::where('repo', 'settled-repo')->count())->toBe(3);
 });
 
+test('a commit whose task ended without a verdict is worked on again', function () {
+    Repository::factory()->create(['slug' => 'unsettled-repo', 'ci_system' => 'github_actions']);
+    fakeScannerWith(new CIBuildFailure(
+        testName: 'Tests\Feature\LoginTest > it logs in',
+        output: 'boom',
+        buildUrl: 'https://github.com/org/repo/actions/runs/79',
+        buildId: '79',
+        branch: 'main',
+        commitSha: 'sha-a',
+    ));
+    $this->artisan('yak:scan-ci', ['--repo' => 'unsettled-repo'])->assertSuccessful();
+    YakTask::query()->where('repo', 'unsettled-repo')->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+
+    $this->artisan('yak:scan-ci', ['--repo' => 'unsettled-repo'])->assertSuccessful();
+
+    expect(YakTask::where('repo', 'unsettled-repo')->count())->toBe(2);
+});
+
 test('a claim whose pull request closed unmerged is claimable again', function () {
     Repository::factory()->create(['slug' => 'closed-repo', 'ci_system' => 'github_actions']);
 
