@@ -20,10 +20,12 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSessionFileSync;
 
 beforeEach(function () {
@@ -233,6 +235,18 @@ it('holds a turn back while the restore of the parent failed, and starts it once
     app(ThreadTurns::class)->resumeWaiting();
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Running);
+});
+
+it('lets a person retry the restore of the parent while a research turn waits for it, but not while one runs', function () {
+    Queue::fake();
+    $run = researchTurnBehindFailedRestore($this);
+
+    expect(app(ThreadRecovery::class)->retryRestore($this->parent->fresh()))->toBeTrue();
+
+    $this->parent->fresh()->update(['restore_requested_at' => null]);
+    $run->update(['turn_state' => TurnState::Running]);
+
+    expect(app(ThreadRecovery::class)->retryRestore($this->parent->fresh()))->toBeFalse();
 });
 
 it('builds the worktree under the sandbox home, where the runner user can create directories', function () {

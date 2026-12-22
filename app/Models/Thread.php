@@ -834,13 +834,12 @@ class Thread extends Model
                 fn (Builder $query) => $query->whereKey($this->id),
             );
 
-        $isWaitingForRetry = $this->blocked_reason === ThreadBlockReason::RestoreFailed
-            && in_array(ThreadTurns::activeTurn($this)?->turn_state, ThreadTurns::WAITING_STATES, true);
+        $needsRetry = ($this->sandboxParent() ?? $this)->blocked_reason === ThreadBlockReason::RestoreFailed;
         $locked = (clone $sharing)
             ->where('lock_holder', '!=', ThreadLockHolder::None->value)
-            ->when($isWaitingForRetry, fn (Builder $query) => $query->whereKeyNot($this->id));
+            ->when($needsRetry, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
 
-        if (($this->lock_holder !== ThreadLockHolder::None && ! $isWaitingForRetry) || $locked->exists()) {
+        if (($this->lock_holder !== ThreadLockHolder::None && ! $needsRetry) || $locked->exists()) {
             return true;
         }
 
