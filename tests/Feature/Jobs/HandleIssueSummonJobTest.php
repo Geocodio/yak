@@ -237,3 +237,12 @@ it('never continues a private thread the person cannot see', function () {
     expect(PendingSteeringMessage::query()->count())->toBe(0)
         ->and(YakTask::query()->latest('id')->firstOrFail()->thread_id)->not->toBe($task->thread_id);
 });
+
+it('continues work that moved to another repository', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Running, 'repo' => 'acme/api']);
+
+    summonOnIssue('also the header row');
+
+    expect(YakTask::query()->sole()->is($task))->toBeTrue()
+        ->and(PendingSteeringMessage::query()->count())->toBe(1);
+});

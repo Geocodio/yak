@@ -15,9 +15,8 @@ class NotificationDriver implements NotificationDriverContract
     public function send(YakTask $task, NotificationType $type, string $message): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
-        $repo = Repository::githubNameFor((string) $task->repo);
 
-        if ($installationId === 0 || $repo === '') {
+        if ($installationId === 0 || (string) $task->repo === '') {
             return;
         }
 
@@ -25,7 +24,12 @@ class NotificationDriver implements NotificationDriverContract
         $comment = $issue === null ? null : IssueComment::for($task, $type, $message);
 
         if ($issue !== null && $comment !== null) {
-            $this->comment($installationId, $repo, $task, $issue->number, $this->withLink($comment, 'Open in Yak', TaskPageUrl::forGitHub($task, $type === NotificationType::Clarification ? 'questions' : null)));
+            // The readers of a public issue learn nothing about work that a person moved to another repository.
+            if (! $issue->isInRepositoryOf($task) && Repository::isPublicByName($issue->repo)) {
+                return;
+            }
+
+            $this->comment($installationId, $issue->repo, $issue->number, $this->withLink($comment, 'Open in Yak', TaskPageUrl::forGitHub($task, $type === NotificationType::Clarification ? 'questions' : null)));
 
             return;
         }
@@ -37,18 +41,18 @@ class NotificationDriver implements NotificationDriverContract
             return;
         }
 
-        $this->comment($installationId, $repo, $task, $prNumber, $this->withLink($message, 'View on Dashboard', $this->taskDashboardLink($task)));
+        $this->comment($installationId, (string) $task->repo, $prNumber, $this->withLink($message, 'View on Dashboard', $this->taskDashboardLink($task)));
     }
 
-    private function comment(int $installationId, string $repo, YakTask $task, int $number, string $body): void
+    private function comment(int $installationId, string $repo, int $number, string $body): void
     {
-        if (Repository::isPublicByName((string) $task->repo)) {
+        if (Repository::isPublicByName($repo)) {
             $body = $this->withoutPageLinks($body);
         }
 
         $this->gitHubAppService
             ->installationClient($installationId)
-            ->post("https://api.github.com/repos/{$repo}/issues/{$number}/comments", [
+            ->post('https://api.github.com/repos/' . Repository::githubNameFor($repo) . "/issues/{$number}/comments", [
                 'body' => $body,
             ]);
     }

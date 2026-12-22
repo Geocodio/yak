@@ -4,6 +4,7 @@ namespace App;
 
 use App\Agents\ClaudeCodeOutputParser;
 use App\Channels\ChannelRegistry;
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
@@ -316,13 +317,13 @@ class YakPromptBuilder
      * The other active repositories, offered to the agent so it can name the
      * right one when the checkout it was given is not where the change lives.
      * Empty when nobody guessed the repository: a thread without one adds it
-     * itself, and a thread with several or a sub-thread was given the right ones.
+     * itself, a thread with several or a sub-thread was given the right ones, and a GitHub issue names its own.
      *
      * @return list<array{slug: string, description: string}>
      */
     private static function otherRepositories(YakTask $task): array
     {
-        if ($task->repo === Repository::WORKSPACE_SLUG || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
+        if ($task->repo === Repository::WORKSPACE_SLUG || GitHubIssue::answeredOn($task) !== null || $task->thread?->hasPublicRepoLimits() || $task->buildsOnExistingBranch() || $task->thread?->isChild() || $task->thread?->repositories()->count() > 1) {
             return [];
         }
 

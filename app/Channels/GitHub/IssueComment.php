@@ -4,6 +4,7 @@ namespace App\Channels\GitHub;
 
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
+use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\WorkSummaryParser;
 use Illuminate\Support\Str;
@@ -43,10 +44,12 @@ class IssueComment
         $isFollowUp = $task->parent_task_id !== null;
         // The summary of new work is the body of the pull request; its first paragraph says what changed.
         $words = $isFollowUp ? $summary : Str::before(WorkSummaryParser::parse($summary)['summary'], "\n\n");
+        $isHere = GitHubIssue::of($task)?->isInRepositoryOf($task) ?? true;
+        $number = ($isHere ? '' : Repository::githubNameFor((string) $task->repo)) . "#{$task->pr_number}";
         $pullRequest = match (true) {
-            ! $isFollowUp => "Pull request: #{$task->pr_number}. Merging it closes this issue.",
+            ! $isFollowUp => "Pull request: {$number}." . ($isHere ? ' Merging it closes this issue.' : ''),
             $task->pushed_nothing => null,
-            default => "I pushed this to #{$task->pr_number}.",
+            default => "I pushed this to {$number}.",
         };
 
         return implode("\n\n", array_filter([$words, $pullRequest, 'Comment `/yak` here to ask for a change.']));

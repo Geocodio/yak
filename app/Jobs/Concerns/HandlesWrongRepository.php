@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Concerns;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\AgentRunResult;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
@@ -29,12 +30,17 @@ trait HandlesWrongRepository
     /**
      * Returns false, leaving the task untouched, when there is no other
      * active repository to offer or the task already has a pull request
-     * (which pins it to this repository).
+     * (which pins it to this repository), and for work that was asked for on a GitHub issue.
      */
     private function handleWrongRepository(Repository $repository, AgentRunResult $result, bool $countsAsNewTask = true): bool
     {
         // A person chose the branch, and with it the repository.
         if ($this->task->pr_url !== null || $this->task->buildsOnExistingBranch()) {
+            return false;
+        }
+
+        // The question lists every repository by name, and the readers of an issue may not know them all.
+        if (GitHubIssue::answeredOn($this->task) !== null) {
             return false;
         }
 

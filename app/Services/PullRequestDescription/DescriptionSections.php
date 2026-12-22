@@ -120,13 +120,14 @@ final class DescriptionSections
 
     /**
      * GitHub closes the issue when a pull request that says this merges, so only the one in the issue's own repository
-     * does: the pull request of an extra repository is one part of the work.
+     * does: the pull request of an extra repository is one part of the work, and in another repository the number is
+     * somebody else's issue.
      */
     private static function fixesSentence(YakTask $root, ?ThreadRepository $row): string
     {
         $issue = $row === null ? GitHubIssue::of($root) : null;
 
-        return $issue === null ? '' : " Fixes #{$issue->number}.";
+        return $issue === null || ! $issue->isInRepositoryOf($root) ? '' : " Fixes #{$issue->number}.";
     }
 
     /**

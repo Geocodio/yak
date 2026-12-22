@@ -153,3 +153,23 @@ it('closes the issue with the pull request of its own repository only', function
 it('closes nothing for work that did not start on an issue', function () {
     expect(DescriptionSections::header(issueAnswerTask(['external_url' => 'https://github.com/acme/web/pull/30', 'channel_card' => null])))->not->toContain('Fixes');
 });
+
+it('answers on the original issue after the work moved to another repository, and closes no issue there', function () {
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'github_visibility' => GitHubVisibility::Private]);
+    $task = issueAnswerTask(['repo' => 'acme/api', 'pr_url' => 'https://github.com/acme/api/pull/30', 'pr_number' => 30, 'author_name' => 'jane', 'result_summary' => 'The export works again.']);
+
+    app(NotificationDriver::class)->send($task, NotificationType::Result, 'PR created');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.github.com/repos/acme/web/issues/12/comments'
+        && str_starts_with($request['body'], "The export works again.\n\nPull request: acme/api#30.\n\nComment"));
+    expect(DescriptionSections::header($task))->not->toContain('Fixes');
+});
+
+it('says nothing on a public issue about work that moved to another repository', function () {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'github_visibility' => GitHubVisibility::Private]);
+
+    app(NotificationDriver::class)->send(issueAnswerTask(['repo' => 'acme/api', 'result_summary' => 'Fixed in acme/api.']), NotificationType::Result, 'x');
+
+    expect(issueAnswerComments())->toBe([]);
+});

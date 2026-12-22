@@ -194,6 +194,7 @@ Rules:
 - **Every comment for Yak starts with `/yak`**, also an answer to a question. People can discuss the issue without starting work. Editing a text later starts nothing.
 - **Who can ask.** People whose GitHub account is linked to a Yak user, and people with write access to the repository. Bots cannot.
 - **One conversation.** A later `/yak` comment continues the same thread: it follows up on the open pull request or on the answer. After the pull request is merged or closed, it starts new work.
+- **One repository.** Yak works in the repository of the issue and never asks on the issue to work in another one. If somebody moves the work to another repository in Yak, a private issue still gets the answers; a public one does not.
 - **Asked elsewhere, answered elsewhere.** A message in the dashboard or a comment on the pull request gets its answer there. Yak posts no progress on the issue.
 - **Public repositories.** Yak posts the same answers, without links to your Yak. See [Public repos](public-repos.md).
 - **Automations.** An automation that listens for new issues does not start on an issue that asks Yak itself.
