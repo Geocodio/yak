@@ -15,7 +15,10 @@ use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadReopener;
 use App\Support\ReplyTrailers;
 use App\YakPromptBuilder;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
 
@@ -117,6 +120,23 @@ it('keeps the thread open when the diff has changes', function () {
     runFinisher($run);
 
     expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
+});
+
+it('keeps the thread of a failed task open, whatever its reply says', function () {
+    // The agent left changes without a commit, which fails the task.
+    $shell = new class extends FakeSandboxManager
+    {
+        public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
+        {
+            return str_contains($command, 'git status --porcelain') ? Process::result(" M app/Foo.php\n") : parent::run($containerName, $command, $timeout, $asRoot, $input, $output);
+        }
+    };
+    fakeAfterTurnCollaborators(shell: $shell->setCommitCount(0))['sandbox']->shouldNotReceive('destroy');
+
+    $thread = endJobWithoutChanges(NOTHING_TO_DO);
+
+    expect($thread->tasks()->sole()->status)->toBe(TaskStatus::Failed)
+        ->and($thread->status)->toBe(ThreadStatus::Open);
 });
 
 it('keeps the thread open when the diff of this turn could not be read', function (bool $hasOlderDiff) {
