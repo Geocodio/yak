@@ -24,8 +24,9 @@ export function toneOf(state: BoardRowState): BoardTone {
     return TONES[state];
 }
 
-export function isLive(row: Pick<BoardRow, 'state'>): boolean {
-    return LIVE_STATES.includes(row.state);
+/** Whether the time of the row still runs. A row with findings left open waits for a person, but its own work has ended. */
+export function isLive(row: Pick<BoardRow, 'state' | 'stateText'>): boolean {
+    return LIVE_STATES.includes(row.state) && !hasFindingsOpen(row);
 }
 
 const plural = (count: number, one: string, many: string = `${one}s`): string => `${count} ${count === 1 ? one : many}`;

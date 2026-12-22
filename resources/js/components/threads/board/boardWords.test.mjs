@@ -64,6 +64,8 @@ test('a row says who took it over, until the work ended', () => {
 
 test('only a row that can still change is live', () => {
     assert.deepEqual(['planned', 'starting', 'waiting', 'working', 'needs_you', 'checks', 'ready', 'merged', 'closed', 'failed', 'stopped', 'done'].filter((state) => isLive({ state })), ['starting', 'waiting', 'working', 'needs_you', 'checks']);
+    assert.equal(isLive({ state: 'waiting', stateText: 'Asks Jane' }), true);
+    assert.equal(isLive({ state: 'waiting', stateText: 'Review findings open' }), false);
     assert.equal(toneOf('needs_you'), 'accent');
     assert.equal(toneOf('failed'), 'fail');
 });
