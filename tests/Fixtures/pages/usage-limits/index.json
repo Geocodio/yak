@@ -2542,7 +2542,7 @@
             ],
             "byModel": [
                 {
-                    "name": "claude-opus-5-5",
+                    "name": "Opus 5.5",
                     "costUsd": 30.6
                 },
                 {
