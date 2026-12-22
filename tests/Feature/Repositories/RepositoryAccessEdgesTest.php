@@ -375,7 +375,8 @@ test('the members of an internal repository are asked about once an hour, and at
     $answer = fn (int $id): array => ['user' => ['id' => $id, 'permissions' => ['pull' => true]]];
     $github = $this->mock(AppService::class);
     $github->shouldReceive('repositoryCollaborators')->andReturn([101 => RepositoryPermission::Write]);
-    $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'jane')->andReturn($answer(101));
+    // The list of collaborators names her already.
+    $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'jane')->never();
     $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'priya')->once()->andReturn($answer(102));
     $github->shouldReceive('collaboratorPermission')->with(42, 'acme/api', 'sam')->once()->andReturn($answer(103));
     askGitHubWhoOpensRepositories();

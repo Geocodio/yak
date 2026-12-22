@@ -340,7 +340,7 @@ class RepositoryPeople
         // Between two reads of the members everybody known stays. They may read: GitHub lists whoever may do more as a
         // collaborator, so what somebody could do as a collaborator never outlives the list.
         if ($isInternal) {
-            $members = $isMembersReadDue ? $this->membersOfInternal($installationId, $repository, User::query()->whereNotNull('github_id')->get()) : $before;
+            $members = $isMembersReadDue ? $this->membersOfInternal($installationId, $repository, User::query()->whereNotNull('github_id')->get()->reject(fn (User $user): bool => isset($people[(int) $user->github_id]))) : $before;
             $people += array_fill_keys(array_keys($members), RepositoryPermission::Read);
         }
 
