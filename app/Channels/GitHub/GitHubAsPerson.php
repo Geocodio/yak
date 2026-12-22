@@ -87,10 +87,11 @@ GRAPHQL;
     public function installationRepositories(User $user, int $installationId): array
     {
         $repositories = [];
-        $page = 1;
+        $page = 0;
 
         do {
-            $response = $this->send($user, fn (PendingRequest $client): Response => $client->get("https://api.github.com/user/installations/{$installationId}/repositories", ['per_page' => 100, 'page' => $page++]));
+            $page++;
+            $response = $this->send($user, fn (PendingRequest $client): Response => $client->get("https://api.github.com/user/installations/{$installationId}/repositories", ['per_page' => 100, 'page' => $page]));
 
             // GitHub hides an installation that the person cannot see at all behind a 403 or 404.
             if (in_array($response->status(), [403, 404], true) && $repositories === [] && $response->header('x-ratelimit-remaining') !== '0') {
