@@ -3,7 +3,6 @@
 namespace App\Services\CoOwner;
 
 use App\Enums\RepositoryPermission;
-use App\Enums\RepositoryRole;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -62,11 +61,13 @@ class PushHold
     }
 
     /**
+     * One git token serves every repository of the thread, so the ones it only reads as context count too.
+     *
      * @return list<Repository>
      */
     private function gatedRepositories(Thread $thread): array
     {
-        $slugs = [$thread->repo, ...$thread->repositories()->where('role', '!=', RepositoryRole::Context)->pluck('repo')->all()];
+        $slugs = [$thread->repo, ...$thread->repositories()->pluck('repo')->all()];
 
         return array_values(Repository::query()->withoutVisibilityScope()->selectable()->whereIn('slug', $slugs)->get()
             ->filter(fn (Repository $repository): bool => $repository->storedSettings()->coOwnerGateMode() === 'enforce')

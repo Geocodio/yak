@@ -14,6 +14,7 @@ use App\Jobs\SyncSandboxKeysJob;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\PushHold;
@@ -303,4 +304,15 @@ test('work that nobody asked for, and a repository without the gate, keep a toke
     expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
     config(['yak.co_owner_gate.default_mode' => 'off']);
     expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+});
+
+test('a context repository that somebody cannot write to counts, because the token covers it too', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Write);
+    $context = Repository::factory()->create(['slug' => 'acme/infrastructure', 'github_full_name' => 'acme/infrastructure']);
+    letOpen($context, RepositoryPermission::Read, $this->jane);
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+
+    ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/infrastructure']);
+
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
 });
