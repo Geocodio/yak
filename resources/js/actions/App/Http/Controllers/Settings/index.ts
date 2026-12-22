@@ -11,6 +11,7 @@ import AccountController from './AccountController'
 import LinearConnectionController from './LinearConnectionController'
 import AgentsMdController from './AgentsMdController'
 import WritingStyleController from './WritingStyleController'
+import LookController from './LookController'
 import NotificationController from './NotificationController'
 import ThreadListPreferenceController from './ThreadListPreferenceController'
 import PushDeviceController from './PushDeviceController'
@@ -37,6 +38,7 @@ const Settings = {
     LinearConnectionController: Object.assign(LinearConnectionController, LinearConnectionController),
     AgentsMdController: Object.assign(AgentsMdController, AgentsMdController),
     WritingStyleController: Object.assign(WritingStyleController, WritingStyleController),
+    LookController: Object.assign(LookController, LookController),
     NotificationController: Object.assign(NotificationController, NotificationController),
     ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),
