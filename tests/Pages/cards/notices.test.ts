@@ -35,12 +35,14 @@ test.describe('the rebuild card', () => {
         await yak.waitForSent('POST', '/threads/thread01/restore/retry');
     });
 
-    test('links the setup script of the repository that is rebuilt, when a sub-thread works in another one', async ({ yak, page }) => {
+    test('links the repository and the branch of the main thread when its sandbox is the one that failed', async ({ yak, page }) => {
         await yak.open('thread/cards/rebuild-failed', ({ notice }) => {
-            Object.assign(notice!, { repo: 'acme/main-thread' });
+            Object.assign(notice!, { repo: 'acme/main-thread', branch: 'yak/main-thread' });
         });
 
-        await expect(page.getByRole('link', { name: 'Open the script on GitHub' })).toHaveAttribute('href', /^https:\/\/github\.com\/acme\/main-thread\/blob\//);
+        await expect(page.getByRole('link', { name: 'Open the script on GitHub' })).toHaveAttribute('href', 'https://github.com/acme/main-thread/blob/yak/main-thread/.yak/setup.sh');
+        const newThreadUrl = new URL((await page.getByRole('link', { name: 'Start a new thread from this branch' }).getAttribute('href')) ?? '', 'https://yak.test');
+        expect(Object.fromEntries(newThreadUrl.searchParams)).toEqual({ repo: 'acme/main-thread', branch: 'yak/main-thread' });
     });
 
     test('renders a failed step that has no output tail and no exit code', async ({ yak, page }) => {

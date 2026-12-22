@@ -710,8 +710,10 @@ export type ThreadNotice = {
     failedSetupRunUrl?: string | null;
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
-    /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`. */
+    /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
+    /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */
+    branch?: string | null;
     threadId?: string | null;
     threadTitle?: string | null;
     waiting: ThreadWaiting | null;

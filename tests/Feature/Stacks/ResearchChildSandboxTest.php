@@ -258,7 +258,7 @@ it('shows the failed restore of the parent on the page of the research sub-threa
 
     $notice = ThreadNoticeData::for($this->child->fresh());
 
-    expect($notice)->toMatchArray(['kind' => 'restore_failed', 'title' => 'Rebuilding the sandbox stopped at step 3', 'repo' => $this->parent->repo])
+    expect($notice)->toMatchArray(['kind' => 'restore_failed', 'title' => 'Rebuilding the sandbox stopped at step 3', 'repo' => $this->parent->repo, 'branch' => 'yak/parent'])
         ->and($notice['body'])->toContain('main thread')
         ->and($notice['restoreSteps'][2]['status'])->toBe('failed')
         ->and($this->child->fresh()->page_revision)->toBeGreaterThan($revision);

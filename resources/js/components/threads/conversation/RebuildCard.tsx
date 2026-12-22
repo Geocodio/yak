@@ -13,8 +13,9 @@ export function RebuildCard({ notice, threadId, repo, branch, readonly }: { noti
     const failed = failedIndex === -1 ? null : steps[failedIndex];
     const doneCount = steps.filter((step) => step.status === 'done').length;
     const current = isFailed && failedIndex !== -1 ? failedIndex + 1 : Math.min(doneCount + 1, Math.max(steps.length, 1));
-    // The notice names the repository when the sandbox is another thread's.
-    const scriptUrl = `https://github.com/${notice.repo ?? repo}/blob/${branch ?? 'HEAD'}/.yak/setup.sh`;
+    // The notice names the repository and the branch when the sandbox is another thread's.
+    const rebuilt = { repo: notice.repo ?? repo, branch: notice.branch ?? branch };
+    const scriptUrl = `https://github.com/${rebuilt.repo}/blob/${rebuilt.branch ?? 'HEAD'}/.yak/setup.sh`;
 
     return (
         <div className={cn('rounded-card p-4', isFailed ? 'bg-fail-soft' : 'bg-info-soft')} data-testid="thread-notice" data-kind={notice.kind}>
@@ -56,7 +57,7 @@ export function RebuildCard({ notice, threadId, repo, branch, readonly }: { noti
                                 <a href={threadsDocsUrl} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">
                                     About .yak/setup.sh
                                 </a>
-                                <a href={newMethod.url({ query: branch === null ? { repo } : { repo, branch } })} className="text-accent-text hover:underline">
+                                <a href={newMethod.url({ query: rebuilt.branch === null ? { repo: rebuilt.repo } : { repo: rebuilt.repo, branch: rebuilt.branch } })} className="text-accent-text hover:underline">
                                     Start a new thread from this branch
                                 </a>
                             </div>
