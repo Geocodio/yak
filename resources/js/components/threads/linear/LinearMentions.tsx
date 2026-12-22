@@ -13,8 +13,10 @@ import { useLinearAnswer } from './useLinearAnswer';
 const OPEN_DELAY_MS = 300;
 const CLOSE_DELAY_MS = 200;
 const POLL_MS = 700;
+/** The room a card with every detail takes, with its gap to the link and to the edge of the window. */
+const FULL_CARD_PX = 290;
 
-type Target = { link: HTMLAnchorElement; identifier: string; anchor: { contextElement: Element; getBoundingClientRect: () => DOMRect } };
+type Target = { link: HTMLAnchorElement; identifier: string; side: 'top' | 'bottom'; anchor: { contextElement: Element; getBoundingClientRect: () => DOMRect } };
 
 function targetOf(link: HTMLAnchorElement): Target {
     let lastRect = link.getBoundingClientRect();
@@ -22,6 +24,8 @@ function targetOf(link: HTMLAnchorElement): Target {
     return {
         link,
         identifier: link.dataset.linearIssue ?? '',
+        // Chosen for the full card, so the small loading card does not change sides when the ticket arrives.
+        side: lastRect.top >= FULL_CARD_PX || lastRect.top >= window.innerHeight - lastRect.bottom ? 'top' : 'bottom',
         // Text that still streams in replaces its links; the card then stays where the link was.
         anchor: {
             contextElement: link,
@@ -117,7 +121,7 @@ function LinearIssueCard({ threadId }: { threadId: string }) {
     return (
         <PreviewCard.Root open={isOpen} onOpenChange={(open, details) => !open && (details.reason === 'escape-key' || details.reason === 'outside-press') && setIsOpen(false)}>
             <PreviewCard.Portal>
-                <PreviewCard.Positioner anchor={target?.anchor} side="top" align="start" sideOffset={6} collisionPadding={12} className="z-50 outline-none">
+                <PreviewCard.Positioner anchor={target?.anchor} side={target?.side} align="start" sideOffset={6} collisionPadding={12} className="z-50 outline-none">
                     <PreviewCard.Popup ref={popup} id={id} className="ui-floating w-[340px] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel px-3.5 py-3 text-[12.5px] leading-[19px] text-body shadow-overlay outline-none" data-testid="linear-issue-card">
                         {target !== null && <CardContent key={target.identifier} threadId={threadId} identifier={target.identifier} href={target.link.href} />}
                     </PreviewCard.Popup>

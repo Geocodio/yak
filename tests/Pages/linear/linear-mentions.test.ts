@@ -48,6 +48,24 @@ test('a ticket name is a link, and hovering it shows the ticket once Linear answ
     await expect(card).toBeHidden();
 });
 
+test('the card stays where it opened when the ticket arrives', async ({ yak, page }) => {
+    let isAnswered = false;
+    await openThread(yak);
+    yak.answer('GET', previewPath, () => (isAnswered ? answer('ready', ticket) : answer('loading')));
+
+    const link = page.getByTestId('thread-conversation-scroller').getByRole('link', { name: 'ENG-1612' }).first();
+    // The loading card fits above the link here, and the full card does not.
+    expect((await link.boundingBox())!.y).toBeLessThan(240);
+    await link.hover();
+    const card = page.getByTestId('linear-issue-card');
+    await expect(card.getByTestId('linear-issue-card-loading')).toBeVisible();
+    const isBelow = async () => (await card.boundingBox())!.y > (await link.boundingBox())!.y;
+    expect(await isBelow()).toBe(true);
+    isAnswered = true;
+    await expect(card).toContainText(ticket.title);
+    expect(await isBelow()).toBe(true);
+});
+
 test('keyboard focus opens the card and Escape closes it', async ({ yak, page }) => {
     await openThread(yak);
     yak.answer('GET', previewPath, answer('ready', { ...ticket, stateName: null, stateType: null, priorityLabel: null, assigneeName: null, estimate: null, labels: [], excerpt: '' }));
