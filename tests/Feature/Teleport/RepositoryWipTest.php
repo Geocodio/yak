@@ -6,6 +6,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Teleport\RepositoryWip;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -54,7 +55,7 @@ class RepositoryWipSandbox extends FakeSandboxManager
 
 beforeEach(function () {
     config()->set('yak.git_user_email', 'yak@trailer.test');
-    $this->thread = Thread::factory()->paused()->create(['repo' => 'acme/widgets', 'git_author_name' => 'Ada', 'git_author_email' => 'ada@example.com']);
+    $this->thread = Thread::factory()->paused()->create(['repo' => 'acme/widgets', 'created_by_user_id' => User::factory(), 'git_author_name' => 'Ada', 'git_author_email' => 'ada@example.com']);
     $this->sandboxes = new RepositoryWipSandbox;
     $this->extra = ThreadRepository::factory()->role(RepositoryRole::Changes)->create([
         'thread_id' => $this->thread->id, 'repo' => 'acme/api', 'sandbox_path' => '/home/yak/extras/api', 'branch' => 'yak/x',

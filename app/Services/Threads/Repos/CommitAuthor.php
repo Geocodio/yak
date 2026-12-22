@@ -4,13 +4,12 @@ namespace App\Services\Threads\Repos;
 
 use App\Channels\GitHub\PullRequestAuthor;
 use App\Channels\GitHub\YakPullRequests;
-use App\DataTransferObjects\TurnSpeaker;
-use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
 use App\Services\Ssh\ShellGitHubCredentials;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\ThreadTurns;
@@ -30,21 +29,10 @@ class CommitAuthor
     /** @return array{0: string, 1: string}|null the name and email, or null when the work is Yak's own */
     public static function for(Thread $thread): ?array
     {
-        // Work is also committed after its turn ended, so the latest turn counts when none is active.
-        $turn = ThreadTurns::activeTurn($thread) ?? TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
-        $requester = $turn === null ? TurnSpeaker::nobody() : TurnRequester::of($turn);
-
-        // Somebody without a Yak account asked, and nobody else gets that work under their name.
-        if ($requester->user === null && (filled($requester->name) || in_array($requester->source, TurnSpeaker::OUTSIDE_SOURCES, true))) {
-            return null;
-        }
-
-        // The turn of an automation names the person who owns it, who did not ask for this work.
-        $isYaksTurn = $requester->user === null || $requester->source === PendingSteeringMessage::AUTOMATION_SOURCE;
-        $person = $isYaksTurn ? PullRequestAuthor::forThread($thread) : $requester->user;
+        $person = self::person($thread);
 
         // A teleported thread knows the git identity its creator uses on their own computer. Its email address stays out of public repos.
-        if (($isYaksTurn || $person?->id === $thread->created_by_user_id) && filled($thread->git_author_name) && filled($thread->git_author_email) && ! $thread->hasPublicRepoLimits()) {
+        if ($person !== null && $person->id === $thread->created_by_user_id && filled($thread->git_author_name) && filled($thread->git_author_email) && ! $thread->hasPublicRepoLimits()) {
             return [$thread->git_author_name, $thread->git_author_email];
         }
 
@@ -85,5 +73,25 @@ class CommitAuthor
         } catch (Throwable $exception) {
             Log::warning('Setting the commit author in the sandbox failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
+    }
+
+    /** The person whose request the latest turn serves. Yak's own turns go on with the work of the person who started the thread or wrote the brief of the sub-thread. */
+    private static function person(Thread $thread): ?User
+    {
+        // Work is also committed after its turn ended, so the latest turn counts when none is active.
+        $turn = ThreadTurns::activeTurn($thread) ?? TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+
+        // The turn of an automation names the person who owns it, who did not ask for this work.
+        if ($turn !== null && TurnRequester::keepsAutomationLimits($turn)) {
+            return null;
+        }
+
+        if ($thread->isChild()) {
+            return ActiveRequester::ofSubThread($thread, $turn);
+        }
+
+        $starter = PullRequestAuthor::forThread($thread);
+
+        return $turn === null ? $starter : ActiveRequester::writerOf($turn, $starter);
     }
 }

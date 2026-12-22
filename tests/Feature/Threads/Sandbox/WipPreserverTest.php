@@ -95,7 +95,7 @@ test('unpushed commits with a clean tree are pushed', function () {
 });
 
 test('teleport threads commit as the person with the co author trailer', function () {
-    $thread = wipThread($this->git, ['git_author_name' => 'Ada Lovelace', 'git_author_email' => 'ada@example.com']);
+    $thread = wipThread($this->git, ['created_by_user_id' => User::factory()->create()->id, 'git_author_name' => 'Ada Lovelace', 'git_author_email' => 'ada@example.com']);
     file_put_contents("{$this->git->workspace}/work.txt", 'x');
 
     app(WipPreserver::class)->preserve($thread);
@@ -105,7 +105,7 @@ test('teleport threads commit as the person with the co author trailer', functio
 });
 
 test('a teleport commit uses the teleport subject, the person and the Yak trailer', function () {
-    $thread = wipThread($this->git, ['git_author_name' => 'Ada Lovelace', 'git_author_email' => 'ada@example.com']);
+    $thread = wipThread($this->git, ['created_by_user_id' => User::factory()->create()->id, 'git_author_name' => 'Ada Lovelace', 'git_author_email' => 'ada@example.com']);
     file_put_contents("{$this->git->workspace}/work.txt", 'x');
 
     app(WipPreserver::class)->preserveForTeleport($thread);

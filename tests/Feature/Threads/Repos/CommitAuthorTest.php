@@ -44,7 +44,26 @@ it('is the person who started the thread in a turn Yak started by itself', funct
     commitAuthorTurn($thread, ['source' => $source]);
 
     expect(CommitAuthor::for($thread)[0])->toBe('Jane');
-})->with(['system', 'ci', 'stack']);
+})->with(['system', 'ci']);
+
+it('is Yak when somebody else wrote into a turn Yak started by itself', function (Closure $writer) {
+    $thread = Thread::factory()->create(['created_by_user_id' => commitAuthorPerson('jane')->id]);
+    commitAuthorTurn($thread, ['source' => 'system']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => TaskRun::query()->sole()->id, 'kind' => TurnMessageKind::Steer, 'text' => 'And this', 'author_user_id' => null, ...$writer()]);
+
+    expect(CommitAuthor::for($thread))->toBeNull();
+})->with([
+    'without a Yak account' => [fn (): array => ['source' => 'slack', 'author_name' => 'Somebody']],
+    'a teammate' => [fn (): array => ['source' => 'thread', 'author_user_id' => commitAuthorPerson('alex')->id]],
+]);
+
+it('is the person who wrote the brief of a sub-thread, never the starter of the main thread', function (?string $login, ?string $name) {
+    $parent = Thread::factory()->create(['created_by_user_id' => commitAuthorPerson('jane')->id]);
+    $child = Thread::factory()->child($parent)->create(['created_by_user_id' => $parent->created_by_user_id, 'brief_by_user_id' => $login === null ? null : commitAuthorPerson($login)->id]);
+    commitAuthorTurn($child, ['source' => 'system']);
+
+    expect(CommitAuthor::for($child)[0] ?? null)->toBe($name);
+})->with([['alex', 'Alex'], [null, null]]);
 
 it('is Yak when a sender without a Yak account asked, not the person who started the thread', function (string $source, ?string $name) {
     $thread = Thread::factory()->create(['created_by_user_id' => commitAuthorPerson('jane')->id, 'git_author_name' => 'Jane C', 'git_author_email' => 'jane@example.com']);

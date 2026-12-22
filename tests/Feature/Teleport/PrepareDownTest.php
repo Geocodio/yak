@@ -20,6 +20,7 @@ use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Teleport\BranchHeadVerifier;
@@ -75,7 +76,7 @@ beforeEach(function () {
     [$this->device, $this->token] = makeDevice();
 
     $this->thread = Thread::factory()->paused()->create([
-        'repo' => 'acme/widgets', 'branch' => 'yak/fix-it', 'git_author_name' => 'Ada', 'git_author_email' => 'ada@example.com',
+        'repo' => 'acme/widgets', 'branch' => 'yak/fix-it', 'created_by_user_id' => User::factory(), 'git_author_name' => 'Ada', 'git_author_email' => 'ada@example.com',
     ]);
     ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/widgets', 'branch' => 'yak/fix-it']);
     ThreadSession::factory()->create(['thread_id' => $this->thread->id, 'session_id' => DOWN_SESSION]);
