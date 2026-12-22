@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryRole;
+use App\Enums\TaskMode;
 use App\Events\ThreadRepositoryChanged;
 use App\Exceptions\RepositoryRoleBlocked;
 use App\Models\Repository;
@@ -72,4 +73,16 @@ it('rejects role changes on the primary repository and no-op switches', function
         ->and(fn () => $this->roles->makeContextOnly($primary))->toThrow(RepositoryRoleBlocked::class)
         ->and(fn () => $this->roles->promoteToChanges(extraRepositoryRow($this->thread, 'changes', ['repo' => 'acme/a'])))->toThrow(RepositoryRoleBlocked::class)
         ->and(fn () => $this->roles->makeContextOnly(extraRepositoryRow($this->thread, 'context', ['repo' => 'acme/b'])))->toThrow(RepositoryRoleBlocked::class);
+});
+
+it('marks what a person chose as context before the flag existed', function () {
+    $chosen = extraRepositoryRow($this->thread, 'context', ['added_by' => 'start']);
+    $byClaude = extraRepositoryRow($this->thread, 'context', ['repo' => 'acme/docs', 'added_by' => 'claude']);
+    $research = extraRepositoryRow(YakTask::factory()->create(['mode' => TaskMode::Research, 'thread_id' => Thread::factory()])->thread, 'context', ['added_by' => 'start']);
+    $migration = require database_path('migrations/2027_01_16_000001_add_context_chosen_by_person_to_thread_repositories.php');
+
+    $migration->down();
+    $migration->up();
+
+    expect([$chosen->fresh()->is_context_by_person, $byClaude->fresh()->is_context_by_person, $research->fresh()->is_context_by_person])->toBe([true, false, false]);
 });
