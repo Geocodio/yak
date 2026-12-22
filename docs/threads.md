@@ -518,7 +518,7 @@ If an install turns on Reverb's rate limiting (`REVERB_APP_RATE_LIMITING_ENABLED
 
 ## Sandbox lifecycle and restore
 
-The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
+The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes, conversation and shared files are kept. Send a message and Yak rebuilds the sandbox, with the newest version of each shared file back in it. A file over the pull size limit (`YAK_THREADS_ARTIFACT_PULL_MAX_BYTES`, 256 MB by default) stays out of the sandbox; you can still open it on the thread.
 
 | Stage | When | Config |
 | --- | --- | --- |
