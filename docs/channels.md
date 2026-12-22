@@ -59,7 +59,7 @@ Examples:
 - **Skills.** An installed skill that covers the tool, such as your team's guide for writing issues, is used.
 - **Asking first.** The same rule holds in every run, not only in actions: if a request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first, and makes none of those changes without one. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
 - **Adding a tool.** Add its MCP server on the **Connections** page, see [Connections](connections.md). For example, a Slack connection lets Yak post to other channels. Linear is listed there automatically while it is connected.
-- **GitHub.** `gh` acts as the Yak GitHub App, never as you. It can comment on, label and close issues and pull requests in every repository the app is installed on. Its prompt forbids submitting or approving pull request reviews. Its contents access is read-only, so it cannot push or merge.
+- **GitHub.** `gh` acts as the Yak GitHub App, never as you. In a thread it reaches the thread's repositories, and the private ones on Yak that everyone who sees the thread can open on GitHub. It can comment on, label and close issues and pull requests there. Its prompt forbids submitting or approving pull request reviews. Its contents access is read-only, so it cannot push or merge.
 - **What it never does.** Merge pull requests, push code from an action, or act as a person.
 
 ## Channel Summary

@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -232,15 +233,28 @@ class RepositoryPeople
             || ($isOwner && ! in_array($slug, $this->knownSlugs(), true)));
     }
 
-    /** Whether everyone who can open the repositories of the thread can open this one too, and somebody can. */
-    public function isOpenToReadersOf(Thread $thread, Repository $repository): bool
+    /**
+     * The repositories that everyone who sees the thread can open: what Claude may read there without telling somebody more
+     * than GitHub does.
+     *
+     * @return list<string>
+     */
+    public function openToReadersOf(Thread $thread): array
     {
-        $readers = User::query();
-        $this->scopePeopleOfThread($readers, $thread);
-        $able = User::query();
-        $this->scopePeople($able, $repository);
+        $readerIds = app(ThreadAccess::class)->peopleWhoCanSee($thread)->pluck('github_id')->all();
 
-        return (clone $readers)->exists() && $readers->whereNotIn('users.id', $able->select('users.id'))->doesntExist();
+        if ($readerIds === []) {
+            return [];
+        }
+
+        return array_values(Repository::selectable()->withoutVisibilityScope()
+            ->where(fn (Builder $open) => $open
+                ->where('github_visibility', GitHubVisibility::Public)
+                ->orWhere(fn (Builder $private) => $private
+                    ->where('people_read_at', '>=', now()->subHours(self::VALID_HOURS))
+                    ->whereHas('people', fn (Builder $people) => $people->whereIn('github_id', $readerIds), '=', count($readerIds))))
+            ->orderBy('slug')
+            ->pluck('slug')->map(strval(...))->all());
     }
 
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */

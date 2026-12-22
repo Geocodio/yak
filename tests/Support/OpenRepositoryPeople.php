@@ -69,9 +69,9 @@ class OpenRepositoryPeople extends RepositoryPeople
 
     public function scopePeople(Builder $people, Repository $repository): void {}
 
-    public function isOpenToReadersOf(Thread $thread, Repository $repository): bool
+    public function openToReadersOf(Thread $thread): array
     {
-        return true;
+        return array_values(Repository::selectable()->pluck('slug')->map(strval(...))->all());
     }
 
     public function sync(Repository $repository): void {}

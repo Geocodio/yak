@@ -139,9 +139,7 @@ class RepositoryAccess
             return $repositoryPeople->entryForAll($asked, $slug);
         }
 
-        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first();
-
-        return $repository !== null && $repositoryPeople->isOpenToReadersOf($thread, $repository) ? RepositoryEntry::Open : RepositoryEntry::Closed;
+        return in_array($slug, $repositoryPeople->openToReadersOf($thread), true) ? RepositoryEntry::Open : RepositoryEntry::Closed;
     }
 
     /** The repository of this slug or GitHub name, whatever its case; an active one first. */

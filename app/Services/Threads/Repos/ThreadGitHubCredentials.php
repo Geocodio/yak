@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\PushHold;
 use App\Services\IncusSandboxManager;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -183,15 +184,29 @@ class ThreadGitHubCredentials
         return Cache::get($this->freshKey($holder)) === $this->preparedFor($holder);
     }
 
-    /** What a finished preparation records: the git access and whether the private access was lost. */
+    /** What a finished preparation records: the git access, whether the private access was lost, and whose and what `gh` reads. */
     private function preparedFor(Thread $thread): string
     {
-        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess(), ThreadGhIdentity::for($thread));
+        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess(), ThreadGhIdentity::for($thread), $this->readableSlugs($thread));
     }
 
-    private static function preparedMarker(string $access, bool $isAccessLost, GhIdentity $identity): string
+    /**
+     * What `gh` may read besides the repositories of the thread: only what everyone who sees the thread can open, because
+     * they all see what Claude found.
+     *
+     * @return list<string>
+     */
+    private function readableSlugs(Thread $thread): array
     {
-        return $access . ($isAccessLost ? ':private-access-lost' : '') . ':gh-' . $identity->key();
+        return $thread->hasPublicRepoLimits() ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
+    }
+
+    /**
+     * @param  list<string>  $readable
+     */
+    private static function preparedMarker(string $access, bool $isAccessLost, GhIdentity $identity, array $readable): string
+    {
+        return $access . ($isAccessLost ? ':private-access-lost' : '') . ':gh-' . $identity->key() . ':reads-' . md5(implode(' ', $readable));
     }
 
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
@@ -233,7 +248,8 @@ class ThreadGitHubCredentials
         $isAccessLost = $thread->lostPrivateAccess();
         // Recorded as read before minting: rights that change during the mint then no longer match, and the next check writes again.
         $identity = ThreadGhIdentity::for($thread);
-        $prepared = self::preparedMarker($access, $isAccessLost, $identity);
+        $readable = $this->readableSlugs($thread);
+        $prepared = self::preparedMarker($access, $isAccessLost, $identity, $readable);
 
         // The file goes first, so a failure later leaves no token of another person or Yak's write token behind: a sandbox
         // starts with the agent token, and a person's own file is rewritten below.
@@ -284,7 +300,7 @@ class ThreadGitHubCredentials
 
         // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo it names.
         if (! $isAccessLost) {
-            $ghNames = $isLimited ? $gitNames : $reach->nonPublicNames();
+            $ghNames = $isLimited ? $gitNames : array_values(array_unique([...$gitNames, ...array_uintersect($reach->nonPublicNames(), $reach->ownNames($this->fullNames($readable)), strcasecmp(...))]));
 
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
