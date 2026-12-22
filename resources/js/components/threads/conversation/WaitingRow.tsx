@@ -17,7 +17,7 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
  * One row that says what Yak does with the message now. The words change in place and the clock runs on. While the
  * sandbox sleeps the mark lies low; once it is awake the rings rise and a ripple runs along the row.
  */
-function WaitingRow({ kind, since }: WaitingRowView) {
+export function WaitingRow({ kind, since }: WaitingRowView) {
     const now = useNow();
     const isWaking = kind === 'waking';
     const [firstKind] = useState(kind);

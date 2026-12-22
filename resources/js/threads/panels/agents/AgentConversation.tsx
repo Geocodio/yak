@@ -1,7 +1,6 @@
 import { Button } from '@geocodio/console-ui';
 import { ArrowDown, Bot } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PendingStep } from '@/components/activity/CurrentStep';
 import { AgentItemCard, PhaseTiles } from '@/components/threads/conversation/AgentCard';
 import { ClaudeMessage, type MessageAuthor } from '@/components/threads/conversation/ClaudeMessage';
 import { ConversationSkeleton } from '@/components/threads/conversation/Conversation';
@@ -12,6 +11,7 @@ import { PersonMessage } from '@/components/threads/conversation/PersonMessage';
 import { RunLogButton } from '@/components/threads/conversation/RunLogButton';
 import { StepsLine } from '@/components/threads/conversation/StepsLine';
 import { useStickToBottom } from '@/components/threads/conversation/useStickToBottom';
+import { WaitingRow } from '@/components/threads/conversation/WaitingRow';
 import { renderMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { ThreadAgentMessage } from '@/types/thread-agents';
 import type { AgentEntry } from '@/types/thread-events';
@@ -141,8 +141,8 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
                     return item.kind === 'agent' && item.toolUseId !== undefined ? <AgentItemCard key={item.key} toolUseId={item.toolUseId} fallbackTitle={item.text ?? 'Subagent'} /> : <ClaudeMessage key={item.key} author={author} item={item} />;
                 })}
                 {status === 'ready' && isWorking && !hasLiveRow && (
-                    <div className="ml-9">
-                        <PendingStep since={last?.type === 'event' ? (last.item.at ?? null) : agent.startedAt} label="Thinking…" testId="agent-thinking" />
+                    <div className="ml-9" data-testid="agent-thinking">
+                        <WaitingRow kind="thinking" since={last?.type === 'event' ? (last.item.at ?? null) : agent.startedAt} />
                     </div>
                 )}
                 {status === 'ready' && !isWorking && <Ending agent={agent} author={author} hasReport={lastOwn?.item.kind === 'text'} hasSteps={lastOwn !== undefined} />}
