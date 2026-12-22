@@ -65,11 +65,8 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
 
     const updateAnswer = (question: QuestionData, answer: QuestionAnswer) => setAnswers({ ...answers, [question.id]: answer });
 
-    const onUnreachable = (message: string) => () => {
-        setSendError(message);
-
-        return false;
-    };
+    // Returns nothing, so the global handlers still run: they reload an ended session and tell the phone app that the send failed.
+    const onUnreachable = (message: string) => () => setSendError(message);
     const visit = {
         preserveScroll: true,
         onStart: () => setSendError(null),
