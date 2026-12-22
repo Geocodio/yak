@@ -69,6 +69,18 @@ test('shows that the pull request was merged while the panel stays open', async 
     await expect(page.getByTestId('environment-pull-request')).toContainText(/merged/i);
 });
 
+test('shows that the deployment came up while the panel stays open', async ({ yak, page }) => {
+    await yak.open(repositories, undefined, undefined, (saved) => {
+        saved.answers!['/threads/thread01/environment'].deployment = { url: 'https://x.preview.example.com', status: 'starting' };
+    });
+    await expect(page.getByTestId('environment-deployment')).toContainText('starting');
+
+    yak.answers['/threads/thread01/environment'].deployment.status = 'running';
+    await page.clock.runFor(3000);
+
+    await expect(page.getByTestId('environment-deployment')).toContainText('running');
+});
+
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
     await yak.open('thread/families/single-repository');
     await page.getByTestId('thread-dock-toggle-files').click();

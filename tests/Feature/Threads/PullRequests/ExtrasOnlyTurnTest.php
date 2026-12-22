@@ -299,3 +299,27 @@ it('leaves the pull requests to the click that opens them', function () {
 
     Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
 });
+
+it('queues each pull request of a click once when CI already passed', function () {
+    Queue::fake();
+    [, $thread, $web] = unchangedPrimaryWithPushedExtra();
+    sandboxWithCommitsAhead(1);
+    $web->forceFill(['last_pushed_sha' => '0123456789abcdef0123456789abcdef01234567', 'ci_status' => 'passing'])->save();
+
+    app(OpenPullRequest::class)->open($thread, User::factory()->create(), true);
+
+    Bus::assertBatchCount(1);
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+});
+
+it('opens a released extra repo that passed CI while the pull request of the primary opens', function () {
+    Queue::fake();
+    [$task, , $web] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $web->forceFill(['last_pushed_sha' => '0123456789abcdef0123456789abcdef01234567', 'ci_status' => 'passing'])->save();
+    app(PullRequestOpening::class)->claim($task->thread);
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($task->thread);
+
+    Queue::assertPushed(OpenRepositoryPullRequestJob::class, 1);
+});

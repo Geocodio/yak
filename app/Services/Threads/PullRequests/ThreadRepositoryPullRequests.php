@@ -121,7 +121,10 @@ class ThreadRepositoryPullRequests
 
         // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
         if ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) {
-            $this->openWhenPassing($thread, $row);
+            // Open PR claims the opening before it pushes, and then opens these pull requests itself.
+            if ($this->opening->flag($thread->id) !== 'opening') {
+                $this->openWhenPassing($row);
+            }
 
             return;
         }
@@ -153,17 +156,17 @@ class ThreadRepositoryPullRequests
         if ($repository?->settings()->ciSystem() === 'none') {
             $this->ciRetry->handleResult($row, true, null, null);
         } else {
-            $this->openWhenPassing($thread, $row);
+            $this->openWhenPassing($row);
         }
     }
 
     /**
      * GitHub has this commit already, so no new CI result comes to open a pull request that waited for the owner or failed to open.
-     * A commit that a co-owner was asked about is left to their answer, and one that a person is opening now to that click.
+     * A commit that a co-owner was asked about is left to their answer.
      */
-    private function openWhenPassing(Thread $thread, ThreadRepository $row): void
+    private function openWhenPassing(ThreadRepository $row): void
     {
-        if ($row->ci_status !== 'passing' || $row->pull_request_url !== null || $this->opening->flag($thread->id) === 'opening') {
+        if ($row->ci_status !== 'passing' || $row->pull_request_url !== null) {
             return;
         }
 
