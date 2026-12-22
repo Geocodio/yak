@@ -219,7 +219,7 @@ it('tells a limited thread its limits and leaves out the thread that it follows 
         ->and($prompt)->not->toContain('find_threads')
         ->and($prompt)->not->toContain('propose_automation')
         ->and($prompt)->not->toContain('add_repository')
-        ->and($prompt)->not->toContain('`gh` CLI reaches every repository');
+        ->and($prompt)->not->toContain('`gh` CLI reads the repositories of this thread');
 
     $openTask = YakTask::factory()->create(['thread_id' => $earlier->id, 'repo' => $private->slug]);
     expect(YakPromptBuilder::threadSystemPrompt($openTask, $earlier->fresh()))->not->toContain('request_details');
