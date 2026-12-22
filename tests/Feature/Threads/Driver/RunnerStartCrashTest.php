@@ -15,6 +15,7 @@ use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -107,7 +108,7 @@ it('fails the turn and releases the lock once a starting runner keeps crashing p
 
 it('names what kept a session from starting as the reason the turn failed', function () {
     config(['yak.threads.runner_restart_cap' => 3]);
-    [$thread, $run, $commands] = startingRunnerTurn(['restart_count' => 3, 'runner_errors' => [['at' => now()->toIso8601String(), 'error' => RunnerFailures::OUTDATED_RUNNER]]]);
+    [$thread, $run, $commands] = startingRunnerTurn(['restart_count' => 3, 'recorded_cost_usd' => 1.25, 'runner_errors' => [['at' => now()->toIso8601String(), 'error' => RunnerFailures::OUTDATED_RUNNER]]]);
     $commands->shouldNotReceive('startRunner');
     $result = ['type' => 'result', 'subtype' => 'error_during_execution', 'is_error' => true, 'num_turns' => 0, 'errors' => ['No conversation found with session ID: s-1'], 'startup_failure_reason' => 'resume_target_not_found'];
 
@@ -119,6 +120,12 @@ it('names what kept a session from starting as the reason the turn failed', func
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
         ->and($run->runner_failure['category'])->toBe('runner_error')
         ->and($run->runner_failure['summary'])->toContain('No conversation found with session ID: s-1');
+
+    $agentResult = TurnResult::toAgentRunResult($run);
+
+    expect($agentResult->failureMessage())->toContain('No conversation found with session ID: s-1')
+        ->and($agentResult->stop()->summary)->toBe($run->runner_failure['summary'])
+        ->and($agentResult->costUsd)->toBe(1.25);
 });
 
 it('recovers a thread left starting by a runner whose exit was never applied', function () {
