@@ -107,3 +107,10 @@ it('keeps the same Yak colors as the stylesheets', function (): void {
     expect(array_intersect_key($declared, YakColors::PAIRS))->toEqual(YakColors::PAIRS)
         ->and(array_keys(YakColors::PAIRS))->toEqualCanonicalizing(array_keys(referencePalettes()['slate']));
 });
+
+it('offers the same themes in the command palette', function (): void {
+    preg_match_all("/\['([a-z-]+)', '([A-Za-z ]+)'\]/", file_get_contents(__DIR__ . '/../../../resources/js/look/look.ts'), $matches, PREG_SET_ORDER);
+
+    expect(array_map(fn (array $match): array => [$match[1], $match[2]], $matches))
+        ->toBe(array_map(fn (ThemePreset $preset): array => [$preset->value, $preset->label()], ThemePreset::cases()));
+});

@@ -39,7 +39,7 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
                 {badge && badge > 0 ? (
                     <span
                         data-testid="rail-threads-badge"
-                        className="tnum absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-pill bg-brand px-1 text-[10px] font-medium text-white"
+                        className="tnum absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-pill bg-brand px-1 text-[10px] font-medium text-accent-ink"
                     >
                         {badge}
                     </span>

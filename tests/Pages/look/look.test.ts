@@ -1,0 +1,132 @@
+import { composeLook } from '../../../resources/js/look/look.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
+import { openPalette } from '../shell/helpers.ts';
+import type { LookChoice } from '../../../resources/js/types/look.ts';
+
+const { parts } = savedPage('settings/look').props;
+const look = (choice: Partial<LookChoice> = {}) => composeLook({ theme: 'yak', font: 'plex', mode: 'system', ...choice }, parts);
+const forest = look({ theme: 'forest' });
+const FOREST_BACKGROUND = 'rgb(10, 18, 12)';
+const TODAY = 'rgb(251, 251, 252)';
+
+/** The server saves a look: the answer carries the new one and the one before, and later pages carry the new one. */
+function answerSaves(yak: Yak): void {
+    let saved = look();
+    const save = (next: typeof saved) => {
+        const previous = saved;
+        saved = next;
+        yak.serve('settings/look', (props) => {
+            props.saved = next;
+        });
+
+        return { json: { look: next, previous } };
+    };
+    yak.answer('PATCH', '/settings/look', ({ body }) => save(look({ ...saved, ...body })));
+    yak.answer('DELETE', '/settings/look', () => save(look()));
+}
+
+test.describe('on a computer in light mode', () => {
+    // An emulated scheme would also reach into frames and hide what `color-scheme` on the page does there.
+    test.use({ colorScheme: null });
+
+    test('a dark theme makes the page, the terminal and a framed page dark', async ({ yak, page }) => {
+        yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
+        await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
+        yak.answer('GET', 'http://files.test/report.html', {
+            contentType: 'text/html',
+            body: '<style>body { background: #fff } @media (prefers-color-scheme: dark) { body { background: #000 } }</style><body>Report</body>',
+        });
+        await yak.open('thread/changes/terminal', (props) => {
+            props.look = forest;
+        });
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+        await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await expect(page.getByTestId('terminal-view').locator('.xterm-scrollable-element')).toHaveCSS('background-color', 'rgb(29, 38, 31)');
+
+        await page.evaluate(() => {
+            const frame = document.createElement('iframe');
+            frame.src = 'http://files.test/report.html';
+            frame.name = 'report';
+            document.body.append(frame);
+        });
+        await expect(page.frameLocator('iframe[name="report"]').locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    });
+});
+
+test('a look on trial stays in the tab until it is kept, and a failed save says so', async ({ yak, page }) => {
+    answerSaves(yak);
+    yak.serve('settings/profile');
+    await yak.open('settings/look');
+    const bar = page.getByTestId('look-bar');
+    const body = page.locator('body');
+    await expect(page.getByTestId('look-reset')).toBeDisabled();
+    await expect(body).toHaveCSS('background-color', TODAY);
+
+    // Trying: every page of the tab, nothing sent.
+    await page.getByTestId('look-theme-forest').click();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+    await expect(bar).toContainText('You are trying this look. Only this tab shows it.');
+    await expect(page.getByTestId('look-mode')).toHaveAttribute('inert', '');
+    await expect(page.getByText('Forest sets this: it is always dark. Your choice counts again with Yak.')).toBeVisible();
+    await page.getByRole('link', { name: 'Profile', exact: true }).click();
+    await expect(page.getByTestId('github-account-card')).toBeVisible();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+    await expect(bar).toBeVisible();
+    expect(yak.sentTo('PATCH', '/settings/look')).toHaveLength(0);
+
+    await page.getByTestId('look-keep').click();
+    await expect(bar).toContainText('This is your look now, on all your devices.');
+    expect((await yak.waitForSent('PATCH', '/settings/look')).body).toEqual({ theme: 'forest' });
+
+    // Go back, and a reload, bring the kept look back.
+    await page.goBack();
+    await page.getByTestId('look-theme-volt').click();
+    await expect(body).not.toHaveCSS('background-color', FOREST_BACKGROUND);
+    await bar.getByRole('button', { name: 'Go back' }).click();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+    await expect(bar).toHaveCount(0);
+    await page.getByRole('radio', { name: 'Inter', exact: true }).click();
+    await page.reload();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+    await expect(body).not.toHaveCSS('font-family', /Inter/);
+    await expect(bar).toHaveCount(0);
+
+    // Reset saves at once, and Undo brings the look back.
+    await page.getByTestId('look-reset').click();
+    await expect(bar).toContainText('Theme, font and light or dark are back to the start.');
+    await expect(body).toHaveCSS('background-color', TODAY);
+    await page.getByTestId('look-undo').click();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+    await expect(bar).toHaveCount(0);
+
+    // A failed save keeps the trial on screen. A refusal for a newer version says why.
+    yak.answer('PATCH', '/settings/look', { status: 500, json: { message: 'Server Error' } });
+    await page.getByTestId('look-theme-slate').click();
+    await page.getByTestId('look-keep').click();
+    await expect(bar.getByRole('alert')).toContainText('Yak could not save your look. You still see it in this tab.');
+    await expect(body).toHaveCSS('background-color', 'rgb(248, 251, 255)');
+    yak.answer('PATCH', '/settings/look', { status: 409, json: { message: 'A newer version of Yak saved your look. Reload the page and try again.' } });
+    await bar.getByRole('button', { name: 'Try again' }).click();
+    await expect(bar.getByRole('alert')).toContainText('A newer version of Yak saved your look. Reload the page and try again.');
+    await bar.getByRole('button', { name: 'Go back' }).click();
+    await expect(body).toHaveCSS('background-color', FOREST_BACKGROUND);
+});
+
+test('a theme picked in the command palette is saved at once, with Undo', async ({ yak, page }) => {
+    answerSaves(yak);
+    await yak.open('settings/look');
+
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('neon');
+    await page.getByTestId('palette-action-look-theme-neon').click();
+
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(page.getByTestId('look-bar')).toHaveCount(0);
+    expect((await yak.waitForSent('PATCH', '/settings/look')).body).toEqual({ theme: 'neon' });
+    await page.getByLabel('Notifications').getByRole('button', { name: 'Undo' }).click();
+    await yak.waitForSent('DELETE', '/settings/look');
+    await expect(page.locator('body')).toHaveCSS('background-color', TODAY);
+});

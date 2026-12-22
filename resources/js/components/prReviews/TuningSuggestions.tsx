@@ -55,7 +55,7 @@ function SuggestionCard({ suggestion }: { suggestion: ReviewTuningSuggestion }) 
             {suggestion.pullRequest?.status === 'failed' && <p className="m-0 text-[12px] text-fail">{suggestion.pullRequest.message ?? 'The pull request could not be opened.'}</p>}
             <div className="flex flex-wrap items-center gap-2">
                 {suggestion.kind === 'prompt' ? (
-                    <Link href={`${showPrompt.url(suggestion.promptSlug ?? '')}?suggestion=${suggestion.id}`} className="inline-flex h-8 items-center rounded-control bg-brand px-3 text-[13px] font-medium text-white hover:opacity-90" data-testid={`suggestion-apply-${suggestion.id}`}>
+                    <Link href={`${showPrompt.url(suggestion.promptSlug ?? '')}?suggestion=${suggestion.id}`} className="inline-flex h-8 items-center rounded-control bg-brand px-3 text-[13px] font-medium text-accent-ink hover:opacity-90" data-testid={`suggestion-apply-${suggestion.id}`}>
                         {suggestion.canPrefillPrompt ? 'Open in the prompt editor' : 'Open the prompt editor'}
                     </Link>
                 ) : suggestion.isLockedByFile ? (

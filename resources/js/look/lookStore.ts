@@ -1,0 +1,243 @@
+import type { Page } from '@inertiajs/core';
+import { router } from '@inertiajs/react';
+import { toast } from '@geocodio/console-ui';
+import { useSyncExternalStore } from 'react';
+import { DEFAULT_LOOK, changedParts, choiceOf, isSameChoice } from '@/look/look';
+import { csrfToken } from '@/lib/csrfToken';
+import { reportLook } from '@/lib/sentry';
+import { reset, update } from '@/routes/settings/look';
+import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import type { LookChoice, LookView } from '@/types/look';
+
+/*
+ * The look this tab shows. The server writes it into a full page load; from then on this module keeps the style block
+ * and `data-theme` right. A look on trial lives here only, so a reload brings the saved one back.
+ */
+
+export type LookState = {
+    /** The account's look as this tab knows it; null is the default. */
+    saved: LookView | null;
+    /** A look this tab tries, or one it is saving. */
+    trial: LookView | null;
+    /** What the bar says. */
+    status: 'idle' | 'trying' | 'saving' | 'failed' | 'kept' | 'reset';
+    /** A reason from the server for a failed save. */
+    error: string | null;
+    /** What the running save does, so the bar can name it and repeat it. */
+    action: 'keep' | 'reset' | 'undo';
+    /** The look before the last save. */
+    previous: LookView | null;
+};
+
+const DARK_QUERY = '(prefers-color-scheme: dark)';
+const NEWER_VERSION_STATUS = 409;
+export const RESET_TEXT = 'Theme, font and light or dark are back to the start.';
+
+let state: LookState = { saved: null, trial: null, status: 'idle', error: null, action: 'keep', previous: null };
+/** In the frame of the side panel: the look of the page around it, which wins over the frame's own. */
+let framed: LookView | undefined;
+/** Only a look that this tab changed is newer than what a fresh frame draws itself. */
+let hasSavedHere = false;
+let latestSave = 0;
+let revision = 0;
+const listeners = new Set<() => void>();
+
+function shownLook(): LookView | null {
+    if (framed !== undefined) {
+        return framed;
+    }
+
+    // The way out when a look breaks a page.
+    return new URLSearchParams(window.location.search).get('look') === 'classic' ? null : (state.trial ?? state.saved);
+}
+
+function draw(): void {
+    const look = shownLook();
+    const root = document.documentElement;
+    let style = document.getElementById('yak-look');
+
+    if (look !== null && look.css !== '') {
+        if (style === null) {
+            style = document.createElement('style');
+            style.id = 'yak-look';
+            document.head.append(style);
+        }
+        if (style.textContent !== look.css) {
+            style.textContent = look.css;
+        }
+    } else {
+        style?.remove();
+    }
+
+    if (look?.side) {
+        root.dataset.theme = look.side;
+    } else {
+        delete root.dataset.theme;
+    }
+
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+        meta.content = look?.themeColor ?? (meta.media.includes('dark') ? '#0f1011' : '#fbfbfc');
+    }
+
+    reportLook(look ?? DEFAULT_LOOK, state.trial !== null);
+    revision++;
+    listeners.forEach((listener) => listener());
+}
+
+function set(next: Partial<LookState>): void {
+    state = { ...state, ...next };
+    draw();
+}
+
+/** Runs after every change of what shows: the look, or the computer's light or dark. */
+export function onLookChange(listener: () => void): () => void {
+    listeners.add(listener);
+    const scheme = window.matchMedia(DARK_QUERY);
+    scheme.addEventListener('change', listener);
+
+    return () => {
+        listeners.delete(listener);
+        scheme.removeEventListener('change', listener);
+    };
+}
+
+/** The side that shows, whatever the setting says. */
+export function isDark(): boolean {
+    const side = document.documentElement.dataset.theme;
+
+    return side === undefined ? window.matchMedia(DARK_QUERY).matches : side === 'dark';
+}
+
+export function useIsDark(): boolean {
+    return useSyncExternalStore(onLookChange, isDark, () => false);
+}
+
+/** A number that grows with each change of what shows, for what must read the colors again. */
+export function useLookRevision(): string {
+    return useSyncExternalStore(onLookChange, () => `${revision}:${isDark()}`, () => '');
+}
+
+export function useLookState(): LookState {
+    return useSyncExternalStore(onLookChange, () => state);
+}
+
+export function tryLook(look: LookView): void {
+    const isSaved = isSameChoice(look, state.saved ?? DEFAULT_LOOK);
+    set({ trial: isSaved ? null : look, status: isSaved ? 'idle' : 'trying', error: null, action: 'keep' });
+}
+
+export function goBack(): void {
+    set({ trial: null, status: 'idle', error: null });
+}
+
+type Saved = { look: LookView; previous: LookView };
+
+async function request(change: Partial<LookChoice> | null): Promise<Saved> {
+    const response = await fetch(change === null ? reset.url() : update.url(), {
+        method: change === null ? 'DELETE' : 'PATCH',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
+        body: change === null ? undefined : JSON.stringify(change),
+    });
+    const body = (await response.json().catch(() => null)) as (Saved & { message?: string }) | null;
+
+    if (!response.ok || body?.look === undefined) {
+        throw new Error(response.status === NEWER_VERSION_STATUS ? body?.message : undefined);
+    }
+
+    hasSavedHere = true;
+    // A page fetched ahead of a click still carries the old look.
+    router.flushAll();
+
+    return body;
+}
+
+/** Shows `target` at once, saves it, and says so in the bar. */
+async function save(target: LookView, action: LookState['action']): Promise<void> {
+    const attempt = ++latestSave;
+    const change = action === 'reset' || isSameChoice(target, DEFAULT_LOOK) ? null : action === 'keep' ? changedParts(state.saved ?? DEFAULT_LOOK, target) : choiceOf(target);
+    set({ trial: target, status: 'saving', error: null, action });
+
+    try {
+        const { look, previous } = await request(change);
+        if (attempt === latestSave) {
+            set({ saved: look, trial: null, status: action === 'keep' ? 'kept' : action === 'reset' ? 'reset' : 'idle', previous });
+        }
+    } catch (error) {
+        if (attempt === latestSave) {
+            set({ status: 'failed', error: (error as Error).message || null });
+        }
+    }
+}
+
+export const keepLook = (): void => void (state.trial && save(state.trial, 'keep'));
+export const resetLook = (): void => void save(DEFAULT_LOOK, 'reset');
+export const undoLook = (): void => void (state.previous && save(state.previous, 'undo'));
+export const retrySave = (): void => void (state.trial && save(state.trial, state.action));
+
+/** A save from the command palette: it applies with the server's answer and offers Undo in a toast. */
+async function saveFromPalette(change: Partial<LookChoice> | null, message: string | null): Promise<void> {
+    const attempt = ++latestSave;
+
+    try {
+        const { look, previous } = await request(change);
+        if (attempt !== latestSave) {
+            return;
+        }
+        set({ saved: look, trial: null, status: 'idle', error: null });
+        if (message !== null) {
+            toast.success(message, { action: { label: 'Undo', onClick: () => void saveFromPalette(isSameChoice(previous, DEFAULT_LOOK) ? null : choiceOf(previous), null) } });
+        }
+    } catch (error) {
+        toast.error((error as Error).message || 'Yak could not save your look.');
+    }
+}
+
+export const pickTheme = (theme: string, label: string): void => void saveFromPalette({ theme }, `${label} is your theme now.`);
+export const resetFromPalette = (): void => void saveFromPalette(null, RESET_TEXT);
+
+/** Shows the look of the page around it in a frame of the side panel, also while it is on trial. */
+export function passLookTo(frame: Window | null | undefined): void {
+    const look = state.trial ?? (hasSavedHere ? (state.saved ?? DEFAULT_LOOK) : undefined);
+    frame?.postMessage({ source: 'yak-look', look }, window.location.origin);
+}
+
+/** The look a server page carries: the settings page has the stored one, also under `?look=classic`. */
+function lookOfPage(page: Page): LookView | null {
+    const props = page.props as { look?: LookView; saved?: LookView };
+
+    return (page.component === 'Settings/Look' ? props.saved : props.look) ?? null;
+}
+
+/** Called once, before the first page draws. */
+export function startLook(initialPage: Page): void {
+    state = { ...state, saved: lookOfPage(initialPage) };
+    draw();
+
+    // Only a whole page carries the look: a partial reload keeps what the page had before, which may be old by now.
+    const partialVisits = new Set<string>();
+    router.on('start', (event) => {
+        const { id, only, except } = event.detail.visit;
+        if (only.length > 0 || except.length > 0) {
+            partialVisits.add(id);
+        }
+    });
+    router.on('success', (event) => {
+        if (partialVisits.delete(event.detail.visitId ?? '')) {
+            return;
+        }
+        const isOver = state.status === 'kept' || state.status === 'reset';
+        set({ saved: lookOfPage(event.detail.page), ...(isOver ? { status: 'idle' as const } : {}) });
+    });
+    // Also back and forward, which may arrive on an address with `?look=classic` or leave one.
+    router.on('navigate', draw);
+
+    if (window.parent !== window && isPanelFrameUrl(window.location.href)) {
+        window.addEventListener('message', (event) => {
+            if (event.source === window.parent && event.origin === window.location.origin && event.data?.source === 'yak-look') {
+                framed = event.data.look;
+                draw();
+            }
+        });
+    }
+}
