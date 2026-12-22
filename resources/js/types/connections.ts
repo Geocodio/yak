@@ -12,7 +12,7 @@ export type ConnectionRow = {
   name: string;
   slug: string;
   description: string | null;
-  kind: 'mcp' | 'linear' | 'telemetry';
+  kind: 'mcp' | 'linear';
   url: string | null;
   auth: 'none' | 'token' | 'oauth';
   accountMode: 'shared' | 'personal';

@@ -22,7 +22,6 @@ use App\Models\User;
 use App\Services\Connections\ConnectionAccess as ConnectionAccessCheck;
 use App\Services\Connections\LinearConnectionRow;
 use App\Services\Connections\SafeAddress;
-use App\Services\Connections\TelemetryConnectionRow;
 use App\Services\LegacyMcpServers;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
@@ -46,7 +45,6 @@ class ConnectionController extends Controller
     {
         $viewer = $request->user() ?? abort(401);
         app(LinearConnectionRow::class)->ensure();
-        app(TelemetryConnectionRow::class)->ensure();
 
         return Inertia::render('Settings/Connections', [
             'connections' => ConnectionsPageData::rows($viewer),
@@ -153,11 +151,6 @@ class ConnectionController extends Controller
             $connection->users()->sync($data['user_ids']);
         }
 
-        // Its row has no tools until a check, so the first thread after "Turn on" would get none.
-        if ($connection->kind === ConnectionKind::Telemetry && $connection->wasChanged('is_active') && $connection->is_active) {
-            $this->queueCheck($connection, $viewer);
-        }
-
         // A switch on the page already shows its new state; only the form, a token, lost sign-ins and earlier reads need a sentence.
         return $movesSignIns || $earlierReads > 0 || array_key_exists('name', $data) || array_key_exists('token', $data)
             ? back()->with('success', $connection->name . ' is saved.'
@@ -172,10 +165,6 @@ class ConnectionController extends Controller
 
         if ($connection->kind === ConnectionKind::Linear) {
             return back()->with('error', 'Linear stays in the list. Turn it off, or disconnect it in the Linear settings.');
-        }
-
-        if ($connection->kind === ConnectionKind::Telemetry) {
-            return back()->with('error', $connection->name . ' stays in the list. Turn it off if threads must not read it.');
         }
 
         DB::transaction(function () use ($connection): void {

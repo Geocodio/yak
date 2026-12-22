@@ -907,8 +907,6 @@ return [
     */
 
     'connections' => [
-        // Whether this server knows where its own traces, logs and metrics are. Settings, Connections then lists them.
-        'own_telemetry' => filled(env('TELEMETRY_UI_METRICS_URL')) && filled(env('TELEMETRY_UI_TEMPO_URL')) && filled(env('TELEMETRY_UI_LOKI_URL')),
         // Comma separated host names that may resolve to private addresses.
         'private_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('YAK_CONNECTIONS_PRIVATE_HOSTS', ''))))),
         'call_timeout_seconds' => (int) env('YAK_CONNECTIONS_CALL_TIMEOUT_SECONDS', 25),

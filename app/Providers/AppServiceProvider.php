@@ -9,7 +9,6 @@ use App\Events\RepositoryKnownNotPublic;
 use App\Models\Device;
 use App\Models\User;
 use App\Services\AppDiskUsage;
-use App\Services\Connections\TelemetryTransport;
 use App\Services\IncusSandboxManager;
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\SandboxPoolUsage;
@@ -33,8 +32,6 @@ use App\Support\ThreadUnavailablePage;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Client\Events\RequestSending;
-use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
@@ -127,9 +124,6 @@ class AppServiceProvider extends ServiceProvider
         app(AppDiskUsage::class)->registerGauges();
         app(SandboxPoolUsage::class)->registerGauges();
         $this->configureTelemetryUi();
-        // The time limit and the refusal reason of a call of the telemetry connection. Both do nothing outside one.
-        Event::listen(RequestSending::class, TelemetryTransport::assertInTime(...));
-        Event::listen(ResponseReceived::class, TelemetryTransport::keepRefusal(...));
         $this->configureCliRateLimiters();
 
         // Flux previously registered this namespace so `<x-layouts::auth.simple>`
