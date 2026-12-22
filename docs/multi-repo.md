@@ -25,7 +25,7 @@ A thread can use up to 6 repositories, the primary one included. At the limit th
 
 Yak must be able to reach every repository through its GitHub App. If it cannot, the picker shows "Yak cannot reach acme/docs" with the reason, and you can remove the repository from the thread before you start.
 
-After you start the thread, the page shows each repository as Queued, Cloning, Running setup, Ready or Setup failed. The first start takes longer with several repositories.
+The thread opens as soon as you start it. Until an extra repository is ready, the Environment panel shows it as Queued, Cloning, Running setup or Setup failed. The first start takes longer with several repositories.
 
 ![The new thread form with a primary repository and two extra repositories, one Changes and one Context](screenshot-multi-repo-picker.png)
 
@@ -49,7 +49,7 @@ Each extra repository runs the same setup as a primary one. The Environment pane
 
 ## Pull requests
 
-When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread pushes nothing until its owner publishes it. See [private threads](threads.md#sharing-and-private-threads). A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges on its own: you review each one, then merge it yourself or ask Yak to merge it once its checks pass (see [Merge a pull request](threads.md#merge-a-pull-request)).
+When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request, and neither does the first repository when nothing changed in it. **Open PR** then opens the pull requests of the repositories that did change. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread pushes nothing until its owner publishes it. See [private threads](threads.md#sharing-and-private-threads). A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges on its own: you review each one, then merge it yourself or ask Yak to merge it once its checks pass (see [Merge a pull request](threads.md#merge-a-pull-request)).
 
 The PRs panel appears when a thread has more than one repository or more than one pull request. For each pull request it shows:
 

@@ -506,6 +506,16 @@ it('saves a thread without a repository, and the same with a page that it shared
     savePage('thread/families/no-repository-with-page', $thread);
 });
 
+it('saves a thread that started without a repository and only reads one', function (): void {
+    $thread = named(Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG, 'title' => 'Map the channels', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->create(['repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'additions' => 0, 'deletions' => 0, 'files_count' => 0]);
+
+    savePage('thread/families/read-only-repository', $thread, [route('threads.pull-requests.show', $thread)]);
+});
+
 it('saves the board inside the app', function (): void {
     [$phoneUser, $device] = embedPhone();
     $phoneUser->forceFill(['name' => 'Jane Cooper', 'email' => 'jane.phone@example.com'])->save();

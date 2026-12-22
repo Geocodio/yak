@@ -72,7 +72,6 @@ it('opens the thread page, events and broadcasting auth', function (string $name
     'local turns' => ['threads.local-turns', '/threads/{thread}/local-turns', false],
     'run log' => ['threads.runs.log', '/threads/{thread}/runs/1/log', false],
     'task log' => ['threads.tasks.log', '/threads/{thread}/tasks/zzzzzzzz/log', false],
-    'repositories' => ['threads.repositories.progress', '/threads/{thread}/repositories', true],
     'candidates' => ['threads.co-owner.candidates', '/threads/{thread}/co-owner/candidates', false],
     'stack' => ['threads.stack.show', '/threads/{thread}/stack', true],
 ]);

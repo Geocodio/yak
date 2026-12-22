@@ -116,7 +116,6 @@ class HandleInertiaRequests extends Middleware
                     'link' => $request->session()->get('flashLink'),
                     'connectedAccount' => $request->session()->get('connectedAccount'),
                     ...($request->session()->has('claudeAccountRunKind') ? ['claudeAccountRunKind' => $request->session()->get('claudeAccountRunKind')] : []),
-                    'startedThreadId' => $request->session()->get('startedThreadId'),
                     ...($request->session()->has('startedRunId') ? ['startedRunId' => $request->session()->get('startedRunId')] : []),
                     'id' => ($success !== null || $error !== null) ? (string) Str::uuid() : null,
                 ];

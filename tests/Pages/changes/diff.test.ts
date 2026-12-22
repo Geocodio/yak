@@ -121,3 +121,14 @@ test('shows the totals, the pull request and the brief of a sub-thread in its he
     await expect(page.getByTestId('child-brief-body')).toContainText('From Ship the importer');
     await expect(page.getByTestId('child-brief-body')).toContainText('Works on yak/imp/client');
 });
+
+test('offers no pull request for edits in a thread that only reads its repositories', async ({ yak, page }) => {
+    await yak.open('thread/changes/diff', (props) => {
+        props.thread.repo = 'workspace';
+        props.thread.repositories = [{ repo: 'workspace', role: 'primary', setupStatus: 'ready' }, { repo: 'acme/app', role: 'context', setupStatus: 'ready' }];
+    });
+    await page.getByTestId('thread-dock-toggle-files').click();
+
+    await expect(page.getByTestId('changes-review-bar')).toContainText('Check the result in the preview.');
+    await expect(page.getByTestId('changes-review-bar').getByRole('button', { name: 'Open PR' })).toHaveCount(0);
+});

@@ -162,6 +162,8 @@ class ThreadStarter
                     'thread_id' => $thread->id,
                     'repo' => $extra['repo'],
                     'role' => $role,
+                    // Research makes every repository context, which is nobody's choice.
+                    'is_context_by_person' => $role === RepositoryRole::Context && $mode !== TaskMode::Research,
                     'sandbox_path' => $sandboxPath,
                     'added_by' => 'start',
                 ]);
