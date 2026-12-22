@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadSource;
 use App\Enums\TurnState;
+use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -86,6 +88,22 @@ test('a quiet thread leaves the group at the dust setting of the viewer, but a q
     expect(array_keys(needsOwnerLines($this->jane)))->toBe([$asks->public_id])
         ->and(array_keys(needsOwnerLines($this->priya->refresh())))->toEqualCanonicalizing([$asks->public_id, $finished->public_id]);
 });
+
+test('a quiet thread stays while a sub-thread asks a question, and leaves once that is answered', function (string $kind) {
+    $thread = alertThread(thread: ['last_activity_at' => now()->subDays(8)]);
+    $child = Thread::factory()->child($thread)->create(['last_activity_at' => now()->subDays(8), 'open_questions' => $kind === 'open question' ? [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]] : null]);
+    $task = YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => null, 'status' => $kind === 'parked question' ? TaskStatus::AwaitingClarification : TaskStatus::Success]);
+    $message = $kind === 'message' ? StackThreadMessage::factory()->create(['root_thread_id' => $thread->id, 'from_thread_id' => $child->id, 'to_thread_id' => $thread->id, 'kind' => StackThreadMessageKind::Question, 'created_at' => now()->subDays(8)]) : null;
+
+    expect(needsOwnerLines($this->jane))->toBe([$thread->public_id => 'Asks a question']);
+
+    $child->update(['open_questions' => null]);
+    YakTask::query()->whereKey($task->id)->toBase()->update(['status' => TaskStatus::Success->value]);
+    $message === null || TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $child->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subDays(7), 'finished_at' => now()->subDays(7)]);
+    DB::table('threads')->update(['last_activity_at' => now()->subDays(8)]);
+
+    expect(needsOwnerLines($this->jane))->toBe([]);
+})->with(['open question', 'parked question', 'message']);
 
 test('the counts and the lists of the apps leave out the threads without an owner', function () {
     alertThread(task: ['status' => TaskStatus::AwaitingClarification]);

@@ -8,6 +8,7 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
+use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadAccessRequestStatus;
@@ -28,6 +29,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
@@ -153,7 +155,7 @@ class ThreadList
             default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user), $user))),
         };
         // They wait for anybody, so neither count includes them.
-        $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots) : [];
+        $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
         $facets = self::withPickedKeys(self::facets([...$rows, ...$needsOwner], $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
         $isWithoutOwnerOnly = in_array(self::NO_OWNER_KEY, $starters, true);
         $starters = array_values(array_diff($starters, [self::NO_OWNER_KEY]));
@@ -232,8 +234,8 @@ class ThreadList
     /**
      * The open threads that nobody owns and the list does not have yet, each with the viewer as its owner: a row then
      * says what its thread would ask of the viewer after a claim. That owner is never saved. A thread that is quiet
-     * longer than the viewer's dust setting is left out, unless it asks a question. The database decides that, as this
-     * runs for every page and nobody closes these threads.
+     * longer than the viewer's dust setting is left out here, before its row is built, as this runs for every page and
+     * nobody closes these threads. One that may ask a question, itself or in a sub-thread, stays: its row decides.
      *
      * @param  Collection<int, Thread>  $listed
      * @return Collection<int, Thread>
@@ -242,13 +244,18 @@ class ThreadList
     {
         $dustAfterDays = (int) ($user->dust_after_days ?? 7);
         $quietSince = now()->subDays($dustAfterDays);
+        $mayAsk = function (Builder $threads): void {
+            $threads->whereNotNull('open_questions')
+                ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('status', TaskStatus::AwaitingClarification));
+        };
 
         return self::withoutClosing(self::rootsQuery($user, 'open'))
             ->when($dustAfterDays > 0, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw('coalesce(threads.last_activity_at, threads.created_at) > ?', [$quietSince])
                 ->orWhere('last_pull_request_event_at', '>', $quietSince)
-                ->orWhereNotNull('open_questions')
-                ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('status', TaskStatus::AwaitingClarification))))
+                ->orWhere($mayAsk)
+                ->orWhereHas('children', fn (Builder $children) => $children->where($mayAsk))
+                ->orWhereIn('threads.id', StackThreadMessage::query()->where('kind', StackThreadMessageKind::Question)->select('root_thread_id'))))
             ->whereNull('owner_user_id')
             ->whereNull('created_by_user_id')
             // A review ends on its pull request, and that has an author.
@@ -266,21 +273,23 @@ class ThreadList
 
     /**
      * The rows of the threads that nobody owns and that wait for a person: they ask something, failed, have a pull
-     * request to review or are finished.
+     * request to review or are finished. All but the ones that ask something leave once they are quiet.
      *
      * @param  list<array<string, mixed>>  $rows  one per root
      * @param  Collection<int, Thread>  $roots
      * @return list<array<string, mixed>>
      */
-    private static function needsOwnerRows(array $rows, Collection $roots): array
+    private static function needsOwnerRows(array $rows, Collection $roots, User $user): array
     {
+        $dustAfterDays = (int) ($user->dust_after_days ?? 7);
         $waiting = [];
 
         foreach ($rows as $index => $row) {
             $isAsking = $row['needsYouReason'] !== null && $row['needsYouReason'] !== NeedsYouReason::Blocked->value;
+            $isQuiet = $dustAfterDays > 0 && ($row['idleDays'] ?? 0) >= $dustAfterDays;
             $hasStarted = $roots[$index]?->getAttribute('latest_run_id') !== null;
 
-            if ($isAsking || ($hasStarted && ThreadState::from($row['viewerState'])->isImportant())) {
+            if ($isAsking || ($hasStarted && ! $isQuiet && ThreadState::from($row['viewerState'])->isImportant())) {
                 $waiting[] = [...$row, 'hasNoOwner' => true, 'stateLine' => match (true) {
                     $row['needsYouReason'] === NeedsYouReason::Question->value => 'Asks a question',
                     $row['needsYouLabel'] === self::TOKEN_LABEL => 'Blocked',
