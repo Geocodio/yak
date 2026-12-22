@@ -163,6 +163,17 @@ it('gives nobody the answer that was worked out for a person who sees other thre
     expect(reviewWorkOf($this->row)[0])->toBe([$this->row->id => 'reviewing']);
 });
 
+it('leaves nothing open when the review stopped without any finding', function (Closure $stop, string $key): void {
+    $this->row->update(['pull_request_head_sha' => 'def456']);
+    $stop($this->row, $this->url);
+
+    expect(ReviewStatusData::for($this->row->fresh())['key'])->toBe($key)
+        ->and(reviewWorkOf($this->row)[0])->toBe([]);
+})->with([
+    'a person stopped it' => [fn (ThreadRepository $row) => $row->update(['review_stopped_for' => 'person']), 'blocked'],
+    'the review failed' => [fn (ThreadRepository $row, string $url) => YakTask::factory()->create(['mode' => TaskMode::Review, 'thread_id' => null, 'repo' => 'acme/app', 'pr_url' => $url, 'status' => TaskStatus::Failed]), 'failed'],
+]);
+
 it('forgets its answer as soon as something behind it changes', function (): void {
     $finding = addressFinding($this->review);
     $state = fn (): ?string => reviewWorkOf($this->row)[0][$this->row->id] ?? null;
