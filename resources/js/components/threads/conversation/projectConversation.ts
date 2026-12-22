@@ -361,12 +361,12 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         } else if (entry.role === 'system' && entry.subtype === 'init' && entry.model) {
             model = entry.model;
         } else if (entry.role === 'result') {
-            // The result repeats the final assistant text; it is shown only when the turn had no such text.
+            // The result repeats the final assistant text; it is shown only when the turn had no such text. One without text, as of a session that failed to start, says nothing.
             const resultText = entry.text?.trim() ?? '';
-            const isRepeat = resultText !== '' && lastAssistantText.includes(resultText);
+            const isRepeat = lastAssistantText.includes(resultText);
             lastAssistantText = '';
 
-            if (!isRepeat) {
+            if (resultText !== '' && !isRepeat) {
                 items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text, ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}), ...(entry.workSummary ? { workSummary: entry.workSummary } : {}) });
             }
         } else if (entry.role === 'user') {

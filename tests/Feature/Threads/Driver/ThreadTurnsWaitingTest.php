@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
@@ -10,6 +11,7 @@ use App\Enums\TurnState;
 use App\Events\TurnFailed;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
@@ -89,6 +91,40 @@ it('moves a run waiting for an account on to the sandbox wait', function () {
     app(ThreadTurns::class)->resumeWaiting();
 
     expect($run->refresh()->turn_state)->toBe(TurnState::WaitingForSandbox);
+});
+
+it('holds a run back from a half-built sandbox until the failed restore is retried', function () {
+    $run = waitingRun(TurnState::WaitingForAccount, 'go');
+    $sandboxIsRestored = false;
+    $fakes = fakeTurnCollaborators();
+    $fakes['concurrency']->shouldReceive('acquire')->twice()->andReturnUsing(function ($account, TaskRun $acquiring): bool {
+        return $acquiring->forceFill(['account_slot_held_at' => now()])->save();
+    });
+    $fakes['concurrency']->shouldReceive('releaseRun')->once();
+    $fakes['sandbox']->shouldReceive('ensureAwake')->andReturnUsing(function (Thread $thread) use (&$sandboxIsRestored): SandboxWake {
+        if ($sandboxIsRestored) {
+            return SandboxWake::ready();
+        }
+
+        $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now(), 'sandbox_state' => ThreadSandboxState::Running]);
+
+        return new SandboxWake(false, false, false);
+    });
+    $fakes['commands']->shouldReceive('startRunner')->once();
+    $fakes['commands']->shouldReceive('turn')->once();
+
+    app(ThreadTurns::class)->resumeWaiting();
+    $this->travel(1)->minutes();
+    app(ThreadTurns::class)->resumeWaiting();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Pending)
+        ->and($run->thread->refresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed);
+
+    $sandboxIsRestored = true;
+    $run->thread->update(['blocked_reason' => null, 'blocked_at' => null]);
+    app(ThreadTurns::class)->resumeWaiting();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running);
 });
 
 it('starts a pending run once its thread is unblocked', function () {

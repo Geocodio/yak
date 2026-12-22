@@ -20,8 +20,8 @@ export function AgentsBar() {
             <span className="min-w-0 flex-1" role="status" data-testid="agents-bar-summary">
                 {summary}
             </span>
-            <Button variant="link" onClick={() => agents.openPanel()} data-testid="agents-bar-view">
-                View agents
+            <Button variant="link" aria-label="View subagents" onClick={() => agents.openPanel()} data-testid="agents-bar-view">
+                View
             </Button>
             {agents.canDrive && <StopAllControl threadId={agents.threadId} runningCount={agents.running.agents + agents.running.workflows} />}
         </div>

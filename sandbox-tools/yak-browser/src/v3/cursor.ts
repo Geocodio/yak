@@ -1,4 +1,5 @@
 import type { Page } from 'playwright-core';
+import type { Rect } from './types.ts';
 
 const CURSOR_GLIDE_MS = 650;
 const SCROLL_MIN_MS = 500;
@@ -84,12 +85,16 @@ export async function smoothScrollTo(page: Page, selector: string): Promise<void
   );
 }
 
-/** Glide the synthetic cursor onto an element, wait for the transition, and return where its tip landed. */
+/** Glide the synthetic cursor onto an element and return where its tip landed, or null when the element has no box. */
 export async function moveCursorTo(page: Page, selector: string): Promise<{ x: number; y: number } | null> {
   const locator = page.locator(selector).first();
   const box = await locator.boundingBox();
-  if (box === null) return null;
-  const point = { x: box.x + Math.min(box.width * 0.35, 220), y: box.y + Math.min(box.height / 2, 24) };
+  return box === null ? null : glideCursorTo(page, { x: box.x, y: box.y, w: box.width, h: box.height });
+}
+
+/** Glide the synthetic cursor onto `rect`, wait for the transition, and return where its tip landed. */
+export async function glideCursorTo(page: Page, rect: Rect): Promise<{ x: number; y: number }> {
+  const point = { x: rect.x + Math.min(rect.w * 0.35, 220), y: rect.y + Math.min(rect.h / 2, 24) };
   await page.evaluate(
     ([x, y]) => (window as unknown as { __yakMoveCursor: (x: number, y: number) => void }).__yakMoveCursor(x, y),
     [point.x, point.y],

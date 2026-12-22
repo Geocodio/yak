@@ -8,6 +8,7 @@ use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Facades\Telemetry;
 use App\Models\CoOwnerRequest;
 use App\Models\PreviewRepair;
@@ -53,7 +54,8 @@ class CreatePullRequestJob implements ShouldQueue
 
     public function failed(?\Throwable $e): void
     {
-        Log::channel('yak')->error(self::class . ' failed', [
+        // An empty branch is an expected end of a run, so it is no error to look into.
+        Log::channel('yak')->log($e instanceof PullRequestHasNoChanges ? 'info' : 'error', self::class . ' failed', [
             'task_id' => $this->task->id,
             'error' => $e?->getMessage() ?? 'Job failed without exception',
             'exception_class' => $e !== null ? get_class($e) : null,

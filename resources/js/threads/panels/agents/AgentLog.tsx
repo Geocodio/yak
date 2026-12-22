@@ -32,7 +32,7 @@ function StepRow({ entry, isLast, isLive }: { entry: TranscriptEntry; isLast: bo
  * One agent's own steps, read in pages from the agent log route. A step where the agent started another agent shows
  * that agent as a card of its own, so nested agents nest. While the agent runs the log reads itself again.
  */
-export function AgentLog({ agent, renderNested, heading, size = 'comfortable' }: { agent: AgentRowData; renderNested?: (child: AgentRowData) => ReactNode; /** A heading above the steps. */ heading?: string; size?: 'compact' | 'comfortable' }) {
+export function AgentLog({ agent, renderNested }: { agent: AgentRowData; renderNested: (child: AgentRowData) => ReactNode }) {
     const agents = useAgents();
     const url = agents === null ? null : log.url({ thread: agents.threadId, agent: agent.id });
     const { entries, status, hasMore, isLoadingMore, moreFailed, loadMore, retry } = useRunLog(url, isRunning(agent));
@@ -64,19 +64,18 @@ export function AgentLog({ agent, renderNested, heading, size = 'comfortable' }:
     if (steps.length === 0) {
         return (
             <p className="text-[13px] text-muted" data-testid="agent-log-empty">
-                {isRunning(agent) ? 'No steps yet. They show here as the helper works.' : 'This helper left no steps.'}
+                {isRunning(agent) ? 'No steps yet. They show here as the subagent works.' : 'This subagent left no steps.'}
             </p>
         );
     }
 
     return (
         <>
-        <div className={cn('flex flex-col text-[13px] text-body', size === 'compact' ? 'gap-2' : 'gap-3')} data-testid="agent-log">
-            {heading !== undefined && <h3 className="text-[12px] font-semibold text-muted">{heading}</h3>}
+        <div className="flex flex-col gap-2 text-[13px] text-body" data-testid="agent-log">
             {steps.map((entry, index) => {
-                const nested = renderNested !== undefined && entry.kind === 'tool' && entry.tool !== undefined && SUBAGENT_TOOLS.has(entry.tool) ? matchChild(entry, unusedChildren, used) : undefined;
+                const nested = entry.kind === 'tool' && entry.tool !== undefined && SUBAGENT_TOOLS.has(entry.tool) ? matchChild(entry, unusedChildren, used) : undefined;
 
-                if (nested !== undefined && renderNested !== undefined) {
+                if (nested !== undefined) {
                     used.add(nested.id);
 
                     return <div key={entry.id}>{renderNested(nested)}</div>;
