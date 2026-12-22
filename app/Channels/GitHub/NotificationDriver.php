@@ -50,11 +50,24 @@ class NotificationDriver implements NotificationDriverContract
             $body = $this->withoutPageLinks($body);
         }
 
-        $this->gitHubAppService
+        $response = $this->gitHubAppService
             ->installationClient($installationId)
             ->post('https://api.github.com/repos/' . Repository::githubNameFor($repo) . "/issues/{$number}/comments", [
                 'body' => $body,
             ]);
+
+        $exception = $response->toException();
+
+        if ($exception === null) {
+            return;
+        }
+
+        // A refusal, such as a locked issue, stays one. Anything else is worth the job's next try.
+        if (! $response->clientError()) {
+            throw $exception;
+        }
+
+        report($exception);
     }
 
     private function withLink(string $message, string $label, ?string $url): string

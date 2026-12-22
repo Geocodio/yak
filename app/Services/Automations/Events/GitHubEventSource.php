@@ -144,6 +144,18 @@ class GitHubEventSource
         ], (string) $request->input('after', ''));
     }
 
+    /** Whether nobody knows yet if the author of a new issue that asks Yak itself may do that. */
+    public function mustAskGitHub(Request $request): bool
+    {
+        return $this->isNewIssueForYak($request)
+            && app(AllowedPeople::class)->knownToPermit((string) $request->input('repository.full_name', ''), (array) $request->input('issue.user', [])) === null;
+    }
+
+    private function isNewIssueForYak(Request $request): bool
+    {
+        return $request->input('action') === 'opened' && app(FollowUpCommentParser::class)->parse((string) $request->input('issue.body', '')) !== null;
+    }
+
     private function issue(Request $request, string $action, Repository $repository): void
     {
         $kind = match ($action) {
@@ -157,7 +169,7 @@ class GitHubEventSource
         }
 
         // A new issue that asks Yak itself starts its own work, so an automation does not start on it as well.
-        if ($kind === AutomationEventKind::IssueOpened && app(FollowUpCommentParser::class)->parse((string) $request->input('issue.body', '')) !== null
+        if ($this->isNewIssueForYak($request)
             && app(AllowedPeople::class)->permits((string) $request->input('repository.full_name', ''), (array) $request->input('issue.user', []))) {
             return;
         }

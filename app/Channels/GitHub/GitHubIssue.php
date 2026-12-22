@@ -59,7 +59,10 @@ final readonly class GitHubIssue
     {
         $externalId = self::externalId($repo, $number);
 
+        $followUp = "{$externalId}-followup-";
+
+        // A `_` in a repository's name matches any character in LIKE, so the start is compared as well.
         return YakTask::query()
-            ->where(fn (Builder $query) => $query->where('external_id', $externalId)->orWhere('external_id', 'like', "{$externalId}-followup-%"));
+            ->where(fn (Builder $query) => $query->where('external_id', $externalId)->orWhere(fn (Builder $query) => $query->where('external_id', 'like', "{$followUp}%")->whereRaw('substr(external_id, 1, ?) = ?', [strlen($followUp), $followUp])));
     }
 }

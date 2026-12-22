@@ -9,6 +9,7 @@ use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventPublisher;
+use App\Support\ChannelCard;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -155,4 +156,20 @@ it('rewrites the early warning in place from the stored state', function () {
     Http::assertSent(fn (Request $sent) => str_ends_with($sent->url(), 'chat.update') && $sent['channel'] === 'C9' && $sent['ts'] === '9.9'
         && str_contains($sent['blocks'][0]['text']['text'], 'if the change is held.') && count($sent['blocks']) === 2);
     Http::assertSent(fn (Request $sent) => $sent['channel'] === 'C1' && $sent['ts'] === '1.1');
+});
+
+it('tells a GitHub issue about a held change and its end, without names or risks', function () {
+    Queue::fake();
+    $sam = User::factory()->create(['name' => 'Sam Lee']);
+    $issue = ['source' => 'github', 'external_id' => 'acme/web#12', 'external_url' => 'https://github.com/acme/web/issues/12', 'channel_card' => ChannelCard::gitHubIssue(12, 'CSV export stops', 'https://github.com/acme/web/issues/12')];
+    $request = heldRequest(['asked_user_ids' => [$sam->id]], $issue);
+
+    app(CoOwnerMessenger::class)->held($request);
+    $request->update(['status' => CoOwnerRequestStatus::Rejected, 'decided_by_user_id' => $sam->id, 'decided_at' => now()]);
+    app(CoOwnerMessenger::class)->resolved($request->refresh());
+
+    expect(Queue::pushed(SendNotificationJob::class)->map(fn (SendNotificationJob $job): array => [$job->type, $job->message])->all())->toBe([
+        [NotificationType::Reminder, 'Your change is built and CI passed. It needs a co-owner before I open a PR.'],
+        [NotificationType::Reminder, 'A co-owner rejected this change, so no PR was opened. The branch was deleted.'],
+    ]);
 });

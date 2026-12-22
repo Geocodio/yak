@@ -6,6 +6,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadLiveQuestions;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -42,7 +43,9 @@ class OpenWork
         $tasks = fn (): Builder => $conversation()
             ->when($isAddressed, fn (Builder $query) => $query->where('status', '!=', TaskStatus::Cancelled));
 
-        $clarification = $tasks()->where('status', TaskStatus::AwaitingClarification)->first();
+        // A later turn of a finished task can ask too, and the task keeps its status.
+        $clarification = $tasks()->where('status', TaskStatus::AwaitingClarification)->first()
+            ?? $tasks()->latest('id')->get()->first(fn (YakTask $task): bool => ThreadLiveQuestions::isOpen($task));
 
         if ($clarification !== null) {
             return ['kind' => self::CLARIFICATION, 'task' => $clarification];

@@ -95,6 +95,18 @@ class RenameRepositorySlug
         }
     }
 
+    /** Work asked for on a GitHub issue keeps the slug in its external id (`acme/app#12`), also after it moved to another repository. */
+    private function renameInIssueTasks(string $oldSlug, string $newSlug): void
+    {
+        $prefix = "{$oldSlug}#";
+
+        foreach (DB::table('tasks')->where('source', 'github')->where('external_id', 'like', "{$prefix}%")->pluck('external_id', 'id') as $id => $externalId) {
+            if (str_starts_with($externalId, $prefix)) {
+                DB::table('tasks')->where('id', $id)->update(['external_id' => $newSlug . substr($externalId, strlen($oldSlug))]);
+            }
+        }
+    }
+
     /**
      * Rename the repository's slug everywhere it is stored and keep the old
      * slug as an alias. Returns false, changing nothing, when the new slug is
@@ -124,6 +136,7 @@ class RenameRepositorySlug
                 DB::table($table)->where('repo', $oldSlug)->update(['repo' => $newSlug]);
             }
 
+            $this->renameInIssueTasks($oldSlug, $newSlug);
             DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
             $this->renameInAutomations($oldSlug, $newSlug);
             ThreadListView::renameRepo($oldSlug, $newSlug);

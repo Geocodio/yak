@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\GitHubIssue;
 use App\Enums\HeldEventKind;
@@ -23,6 +24,7 @@ use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadLiveQuestions;
+use App\Services\YakCommenterAccess;
 use App\Support\ChannelCard;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,13 +45,15 @@ class HandleIssueSummonJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 60;
+    /** Longer than the wait for an earlier comment and the classifier's own limit together. */
+    public int $timeout = 90;
 
     public int $tries = 1;
 
     private const int REPEAT_HOURS = 24;
 
     /**
+     * @param  int  $githubRepoId  0 when the delivery had none
      * @param  Issue  $issue
      * @param  Person  $person
      * @param  string  $instructions  the text after the prefix
@@ -58,6 +62,7 @@ class HandleIssueSummonJob implements ShouldQueue
      */
     public function __construct(
         public readonly string $repoFullName,
+        public readonly int $githubRepoId,
         public readonly array $issue,
         public readonly array $person,
         public readonly string $instructions,
@@ -95,6 +100,10 @@ class HandleIssueSummonJob implements ShouldQueue
 
     private function answer(AppService $github, int $installationId): void
     {
+        if (! app(AllowedPeople::class)->permits($this->repoFullName, $this->person)) {
+            return;
+        }
+
         if ($this->commentId === null) {
             $github->addIssueReaction($installationId, $this->repoFullName, $this->issue['number'], 'eyes');
         } else {
@@ -102,7 +111,7 @@ class HandleIssueSummonJob implements ShouldQueue
         }
 
         $say = fn (string $text): bool => $github->commentOnPullRequest($installationId, $this->repoFullName, $this->issue['number'], $text);
-        $repository = Repository::resolveFromGitHub(null, $this->repoFullName);
+        $repository = Repository::resolveFromGitHub($this->githubRepoId, $this->repoFullName);
 
         if ($repository === null || ! $repository->is_active) {
             $say("I can't work on this issue: this repository is not set up in Yak.");
@@ -111,7 +120,8 @@ class HandleIssueSummonJob implements ShouldQueue
         }
 
         $user = User::query()->where('github_id', $this->person['id'])->first();
-        $work = app(OpenWork::class)->find(fn (): Builder => $this->conversation($repository, $user), isAddressed: true);
+        $conversation = $this->conversation($repository, $user);
+        $work = app(OpenWork::class)->find(fn (): Builder => clone $conversation, isAddressed: true);
 
         if ($work !== null && app(HeldEvents::class)->holdIfDeviceOwned($work['task'], HeldEventKind::Summon, "{$this->person['login']} asked Yak on the issue", Str::limit($this->instructions, 500))) {
             return;
@@ -119,7 +129,7 @@ class HandleIssueSummonJob implements ShouldQueue
 
         // An answer cannot turn into a code change, so a request for one is new work on the same issue.
         $mode = $work === null || $work['kind'] === OpenWork::RESEARCH
-            ? app(TaskIntentClassification::class)->classify("{$this->instructions}\n\n{$this->issue['title']}")
+            ? app(TaskIntentClassification::class)->classify("{$this->instructions}\n\n{$this->issue['title']}", $work === null ? TaskMode::Fix : TaskMode::Research)
             : null;
 
         if ($work === null || ($work['kind'] === OpenWork::RESEARCH && $mode === TaskMode::Fix)) {
@@ -136,8 +146,8 @@ class HandleIssueSummonJob implements ShouldQueue
     }
 
     /**
-     * The work on this issue that the person may take part in. A private thread they cannot see is not continued, and
-     * nothing says that it exists.
+     * The work on this issue that the person may take part in. A private thread they cannot see, and work that moved to
+     * a repository where they may not start Yak, is not continued, and nothing says that it exists.
      *
      * @return Builder<YakTask>
      */
@@ -147,8 +157,13 @@ class HandleIssueSummonJob implements ShouldQueue
         $hidden = Thread::query()->withoutGlobalScopes()->whereKey($threadIds)->get()
             ->filter(fn (Thread $thread): bool => $thread->isPrivate() && ! app(ThreadAccess::class)->canSee($user, $thread))
             ->modelKeys();
+        $repositories = Repository::query()->where('is_active', true)
+            ->whereIn('slug', GitHubIssue::tasks($repository->slug, $this->issue['number'])->distinct()->pluck('repo'))->get()
+            ->filter(fn (Repository $worked): bool => $worked->is($repository) || app(AllowedPeople::class)->permits($worked->github_full_name, $this->person))
+            ->pluck('slug');
 
         return GitHubIssue::tasks($repository->slug, $this->issue['number'])
+            ->whereIn('repo', $repositories)
             ->where(fn (Builder $query) => $query->whereNull('thread_id')->orWhereNotIn('thread_id', $hidden));
     }
 
@@ -198,18 +213,33 @@ class HandleIssueSummonJob implements ShouldQueue
         }
 
         if ($work['kind'] === OpenWork::ACTIVE) {
-            $this->queue($task, $name, $user);
+            $this->queueMessage($task, $name, $user);
 
             return null;
         }
 
         if ($work['kind'] === OpenWork::STOPPED) {
-            return app(StoppedTaskReplies::class)->handle($task, $this->instructions, 'github', $name, authorUserId: $user?->id, channelCard: $this->card());
+            return app(StoppedTaskReplies::class)->handle($task, $this->instructions, 'github_review', $name, authorUserId: $user?->id, channelCard: $this->card());
         }
 
-        $followUp = app(FollowUpTaskFactory::class)->create($task, $this->instructions, 'github', authorName: $name, replier: $user, channelCard: $this->card());
+        $isAnswerOnly = $work['kind'] !== OpenWork::RESEARCH && ! $this->mayChange($task, $user);
+        $followUp = app(FollowUpTaskFactory::class)->create($task, $this->instructions, 'github', authorName: $name, replier: $user, channelCard: $this->card(), answerOnly: $isAnswerOnly);
 
         return $followUp === null ? 'That work just ended. Comment `/yak` again and I start new work.' : null;
+    }
+
+    /** The person who asked for the work may have it changed; anybody else only with words that clearly ask for that. */
+    private function mayChange(YakTask $task, ?User $user): bool
+    {
+        $root = $task->rootTask();
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        return app(YakCommenterAccess::class)->mayChange(
+            $user->github_login ?? $this->person['login'],
+            $root->author_user_id === null ? $root->author_name : User::query()->whereKey($root->author_user_id)->value('github_login'),
+            $thread,
+            $this->instructions,
+        );
     }
 
     /** One question takes an option's number or name; several take the text as the answer to all of them. */
@@ -219,7 +249,7 @@ class HandleIssueSummonJob implements ShouldQueue
 
         // A held step keeps the text from Claude for now, so it waits in the queue like any other message.
         if (! ThreadLiveQuestions::mayReachClaude($task, $user, 'github')) {
-            $this->queue($task, $name, $user);
+            $this->queueMessage($task, $name, $user);
 
             return;
         }
@@ -229,11 +259,11 @@ class HandleIssueSummonJob implements ShouldQueue
 
         // Somebody else answered first: the text still reaches Yak as the next message.
         if (! $isAnswered) {
-            $this->queue($task, $name, $user);
+            $this->queueMessage($task, $name, $user);
         }
     }
 
-    private function queue(YakTask $task, string $name, ?User $user): void
+    private function queueMessage(YakTask $task, string $name, ?User $user): void
     {
         PendingSteeringMessage::queueFor($task, $this->instructions, 'github_review', authorName: $name, authorUserId: $user?->id, channelCard: $this->card());
     }

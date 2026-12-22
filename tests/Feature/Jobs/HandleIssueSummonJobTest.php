@@ -1,38 +1,47 @@
 <?php
 
 use App\Ai\Agents\TaskIntentClassifier;
+use App\Ai\Agents\YakRequestIntent;
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\ClarificationQuestion;
+use App\Enums\HeldEventKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Http\Resources\ThreadMessagesData;
 use App\Jobs\HandleIssueSummonJob;
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Models\GitHubInstallationToken;
+use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Tasks\OpenWork;
 use App\YakPromptBuilder;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 99);
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
-    $this->repository = Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true]);
+    $this->repository = Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'github_repo_id' => 501, 'is_active' => true]);
     $this->person = linkGitHubPerson();
     Queue::fake();
     Http::fake(['api.github.com/*' => Http::response(['id' => 1], 201)]);
 });
 
-function summonOnIssue(string $instructions = 'please fix this', ?int $commentId = 42, int $githubId = TEST_GITHUB_PERSON_ID, int $number = 12): void
+function summonOnIssue(string $instructions = 'please fix this', ?int $commentId = 42, int $githubId = TEST_GITHUB_PERSON_ID, int $number = 12, int $githubRepoId = 501): void
 {
     app()->call([new HandleIssueSummonJob(
         repoFullName: 'acme/web',
+        githubRepoId: $githubRepoId,
         issue: ['number' => $number, 'title' => 'CSV export stops', 'body' => 'It ends in the middle.', 'url' => "https://github.com/acme/web/issues/{$number}"],
         person: ['id' => $githubId, 'login' => 'jane'],
         instructions: $instructions,
@@ -103,6 +112,7 @@ it('marks the issue itself as seen when its text holds the request', function ()
 });
 
 it('starts work for a person without a Yak account under their GitHub name', function () {
+    Cache::put('allowed-people:acme/web:5', true);
     summonOnIssue(githubId: 5);
 
     expect(YakTask::query()->sole())->author_name->toBe('jane')->started_by_user_id->toBeNull();
@@ -133,7 +143,8 @@ it('handles one delivery once', function () {
     summonOnIssue();
     summonOnIssue();
 
-    expect(YakTask::query()->count())->toBe(1);
+    expect(YakTask::query()->count())->toBe(1)
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
 it('says so when the repository is not set up', function () {
@@ -176,6 +187,44 @@ it('follows up on the open pull request', function () {
     Queue::assertPushed(RunFollowUpJob::class, 1);
 });
 
+it('only answers a question from somebody who did not ask for the work', function (string $intent, bool $isAnswerOnly) {
+    issueSummonWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/30', 'pr_number' => 30, 'branch_name' => 'yak/csv']);
+    linkGitHubPerson(2002, 'sam');
+    YakRequestIntent::fake([$intent]);
+
+    summonOnIssue('why this way?', githubId: 2002);
+
+    expect(YakTask::query()->latest('id')->firstOrFail()->answer_only)->toBe($isAnswerOnly);
+})->with(['a question' => ['question', true], 'a clear request' => ['change', false]]);
+
+it('answers a question that a later turn of finished work asks', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Success]);
+    $task->recordClarificationRound([new ClarificationQuestion('rows', 'Rows', 'Include archived rows?', [['label' => 'Leave them out', 'description' => '', 'preview' => '']])], '', ['live' => true, 'runner_question_id' => 'rq-1']);
+
+    expect(app(OpenWork::class)->find(fn () => YakTask::query()->whereKey($task->id), isAddressed: true)['kind'])->toBe(OpenWork::CLARIFICATION);
+});
+
+it('does nothing for a person who may not start Yak', function () {
+    summonOnIssue(githubId: 5);
+
+    expect(YakTask::query()->count())->toBe(0)->and(issueSummonComments())->toBe([]);
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/reactions'));
+});
+
+it('never works in a renamed repository for a new one that took its old name', function () {
+    summonOnIssue(githubRepoId: 777);
+
+    expect(YakTask::query()->count())->toBe(0);
+});
+
+it('shows the message in the thread as one from GitHub', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    summonOnIssue('also cover empty files');
+
+    $cards = collect(ThreadMessagesData::for($task->thread))->pluck('channelCard')->filter();
+    expect($cards)->not->toBeEmpty()->and($cards->pluck('channel')->unique()->all())->toBe(['github']);
+});
+
 it('starts new work on the issue after the pull request was merged', function () {
     $task = issueSummonWork(['status' => TaskStatus::Success, 'pr_url' => 'https://github.com/acme/web/pull/30', 'pr_number' => 30, 'pr_merged_at' => now()]);
 
@@ -213,10 +262,60 @@ it('waits behind work that runs', function () {
 
 it('retries stopped work and says so on the issue', function () {
     issueSummonWork(['status' => TaskStatus::Failed, 'completed_at' => now()]);
+    // A fresh retry takes the note into the request and deletes it, so its source is read when it is queued.
+    $sources = [];
+    PendingSteeringMessage::created(function (PendingSteeringMessage $note) use (&$sources): void {
+        $sources[] = $note->source;
+    });
 
     summonOnIssue('the password is set now');
 
-    expect(issueSummonComments())->toBe(['Trying again with your note.']);
+    expect(issueSummonComments())->toBe(['Trying again with your note.'])
+        ->and($sources)->toBe(['github_review']);
+});
+
+it('goes on with an answer when nobody can tell what was asked', function () {
+    config()->set('yak.intent_classifier.enabled', false);
+    $task = issueSummonWork();
+    $task->forceFill(['mode' => TaskMode::Research, 'status' => TaskStatus::Success, 'session_id' => 's1'])->saveQuietly();
+
+    summonOnIssue('and for refunds?');
+
+    expect(YakTask::query()->latest('id')->firstOrFail()->parent_task_id)->toBe($task->id);
+});
+
+it('continues work that moved to another repository only for a person who may start Yak there', function (bool $isPermitted, bool $isActive, bool $isContinued) {
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => $isActive]);
+    issueSummonWork(['status' => TaskStatus::Running, 'repo' => 'acme/api']);
+    Cache::put('allowed-people:acme/web:5', true);
+    Cache::put('allowed-people:acme/api:5', $isPermitted);
+
+    summonOnIssue('change the auth check', githubId: 5);
+
+    expect(PendingSteeringMessage::query()->count())->toBe($isContinued ? 1 : 0)
+        ->and(YakTask::query()->latest('id')->firstOrFail()->repo)->toBe($isContinued ? 'acme/api' : 'acme/web')
+        ->and(issueSummonComments())->toBe([]);
+})->with([
+    'may' => [true, true, true],
+    'may not' => [false, true, false],
+    'the other repository is off' => [true, false, false],
+]);
+
+it('waits while a person works on the thread on their own computer', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    $task->thread->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
+
+    summonOnIssue('also cover empty files');
+
+    expect(PendingSteeringMessage::query()->count())->toBe(0)
+        ->and(HeldThreadEvent::query()->sole()->kind)->toBe(HeldEventKind::Summon);
+});
+
+it('does not mix up repositories whose names look alike to a search', function () {
+    $task = issueSummonWork(['external_id' => 'acme/my-app#12-followup-9']);
+
+    expect(GitHubIssue::tasks('acme/my_app', 12)->count())->toBe(0)
+        ->and(GitHubIssue::tasks('acme/my-app', 12)->sole()->id)->toBe($task->id);
 });
 
 it('does not mix up issues whose numbers start the same', function () {
@@ -239,6 +338,7 @@ it('never continues a private thread the person cannot see', function () {
 });
 
 it('continues work that moved to another repository', function () {
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true]);
     $task = issueSummonWork(['status' => TaskStatus::Running, 'repo' => 'acme/api']);
 
     summonOnIssue('also the header row');

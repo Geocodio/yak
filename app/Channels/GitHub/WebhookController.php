@@ -263,7 +263,7 @@ class WebhookController extends Controller
 
         if ($event === 'issues') {
             return $request->input('action') === 'opened'
-                ? $this->dispatchIssueSummon($request, $github, (array) $request->input('issue', []), commentId: null)
+                ? $this->dispatchIssueSummon($request, (array) $request->input('issue', []), commentId: null)
                 : response()->json(['ok' => true, 'skipped' => 'not a new issue']);
         }
 
@@ -413,7 +413,12 @@ class WebhookController extends Controller
      */
     private function recordPullRequestActivity(Request $request, string $event): void
     {
-        app(GitHubEventSource::class)->fromWebhook($request, $event);
+        // Whether a new issue is for Yak itself or for an automation can take a question to GitHub.
+        if ($event === 'issues' && app(GitHubEventSource::class)->mustAskGitHub($request)) {
+            $this->dispatchJob($request, 'runAutomationEvent', [$event]);
+        } else {
+            app(GitHubEventSource::class)->fromWebhook($request, $event);
+        }
 
         $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
             $action = (string) $request->input('action');
@@ -512,6 +517,14 @@ class WebhookController extends Controller
     private function pullRequestLockKey(Request $request, string $numberKey = 'pull_request.number'): string
     {
         return 'github-pr:' . $request->input('repository.full_name', '') . ':' . $request->input($numberKey, '');
+    }
+
+    /** Starts the automations of an event whose sender GitHub has to be asked about. Runs in a queued job. */
+    public function runAutomationEvent(Request $request, string $event): JsonResponse
+    {
+        app(GitHubEventSource::class)->fromWebhook($request, $event);
+
+        return response()->json(['ok' => true]);
     }
 
     /** Runs a comment, review or review thread event whose author checks and replies call GitHub. */
@@ -1435,7 +1448,7 @@ class WebhookController extends Controller
         if (! isset($issue['pull_request'])) {
             $comment = (array) $request->input('comment', []);
 
-            return $this->dispatchIssueSummon($request, $github, $comment, commentId: (int) ($comment['id'] ?? 0));
+            return $this->dispatchIssueSummon($request, $comment, commentId: (int) ($comment['id'] ?? 0));
         }
 
         $routed = $this->routeThreadRepository($request, [(int) $request->input('issue.number')]);
@@ -1519,27 +1532,26 @@ class WebhookController extends Controller
      *
      * @param  array<string, mixed>  $written  the issue or the comment that holds the text
      */
-    private function dispatchIssueSummon(Request $request, AppService $github, array $written, ?int $commentId): JsonResponse
+    private function dispatchIssueSummon(Request $request, array $written, ?int $commentId): JsonResponse
     {
-        /** @var array<string, mixed> $author */
-        $author = (array) ($written['user'] ?? []);
-
-        if ($this->isBotAuthor($author, $github)) {
-            return response()->json(['ok' => true, 'skipped' => 'yak authored comment']);
-        }
-
         $instructions = app(FollowUpCommentParser::class)->parse((string) ($written['body'] ?? ''));
 
         if ($instructions === null) {
             return response()->json(['ok' => true, 'skipped' => 'no yak prefix']);
         }
 
-        if (! $this->mayStartYak($request, $author)) {
+        /** @var array<string, mixed> $author */
+        $author = (array) ($written['user'] ?? []);
+        $repoFullName = (string) $request->input('repository.full_name', '');
+
+        // A bot is a no here, which covers Yak itself. The job asks GitHub about a person nobody asked about yet.
+        if (app(AllowedPeople::class)->knownToPermit($repoFullName, $author) === false) {
             return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
         }
 
         HandleIssueSummonJob::dispatch(
-            repoFullName: (string) $request->input('repository.full_name', ''),
+            repoFullName: $repoFullName,
+            githubRepoId: (int) $request->input('repository.id', 0),
             issue: [
                 'number' => (int) $request->input('issue.number'),
                 'title' => (string) $request->input('issue.title', ''),

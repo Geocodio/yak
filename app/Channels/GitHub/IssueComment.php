@@ -22,7 +22,7 @@ class IssueComment
     public static function for(YakTask $task, NotificationType $type, string $message): ?string
     {
         $text = match ($type) {
-            NotificationType::Result => self::result($task) ?? $message,
+            NotificationType::Result => self::withReport($task, self::result($task), $message),
             NotificationType::Clarification, NotificationType::Reminder, NotificationType::Cancelled, NotificationType::Expiry => $message,
             // A walkthrough that could not be recorded after the work succeeded is about the pull request.
             NotificationType::Error => $task->status === TaskStatus::Success ? null : $message,
@@ -30,6 +30,16 @@ class IssueComment
         };
 
         return $text === null ? null : Str::limit($text, self::MAXIMUM_LENGTH);
+    }
+
+    /** The agent's words with the link to the research report, which only the notification has. The report needs a sign-in, so a public issue does not name it. */
+    private static function withReport(YakTask $task, ?string $result, string $message): string
+    {
+        if ($result === null) {
+            return $message;
+        }
+
+        return ! Repository::isPublicByName((string) $task->repo) && preg_match('~^📑 \*\*\[.*$~mu', $message, $matches) === 1 ? "{$result}\n\n{$matches[0]}" : $result;
     }
 
     /** The agent's own words instead of the short notification, so a question on the issue gets its whole answer there. */
@@ -41,7 +51,8 @@ class IssueComment
             return $summary === '' ? null : $summary;
         }
 
-        $isFollowUp = $task->parent_task_id !== null;
+        // A follow-up on work that a co-owner held opens the pull request itself.
+        $isFollowUp = $task->parent?->pr_number !== null;
         // The summary of new work is the body of the pull request; its first paragraph says what changed.
         $words = $isFollowUp ? $summary : Str::before(WorkSummaryParser::parse($summary)['summary'], "\n\n");
         $isHere = GitHubIssue::of($task)?->isInRepositoryOf($task) ?? true;
@@ -51,6 +62,10 @@ class IssueComment
             $task->pushed_nothing => null,
             default => "I pushed this to {$number}.",
         };
+
+        if ($words === '' && $pullRequest === null) {
+            $words = 'Nothing needed to change.';
+        }
 
         return implode("\n\n", array_filter([$words, $pullRequest, 'Comment `/yak` here to ask for a change.']));
     }

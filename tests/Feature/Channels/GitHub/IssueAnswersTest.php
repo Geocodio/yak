@@ -18,7 +18,10 @@ use App\Services\PullRequestDescription\DescriptionSections;
 use App\Services\PullRequestFinisher;
 use App\Services\Tasks\StopMessage;
 use App\Support\ChannelCard;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -70,16 +73,58 @@ it('posts the whole answer to a question', function () {
     expect(issueAnswerComments()[0][1])->toStartWith("The API rounds each line.\n\nThe website rounds the sum.\n\n[Open in Yak](");
 });
 
-it('says on the issue what a follow-up from the issue pushed', function (bool $pushedNothing, string $expected) {
+it('keeps the link to a research report under the answer, but not on a public issue', function (GitHubVisibility $visibility, bool $hasLink) {
+    $this->repository->update(['github_visibility' => $visibility]);
+
+    app(NotificationDriver::class)->send(issueAnswerTask(['mode' => TaskMode::Research, 'result_summary' => 'The API rounds each line.']), NotificationType::Result, "Short 🐃\n\n📑 **[View research report](https://yak.example.com/report)**");
+
+    expect(str_contains(issueAnswerComments()[0][1], "The API rounds each line.\n\n📑 **[View research report](https://yak.example.com/report)**"))->toBe($hasLink)
+        ->and(str_contains(issueAnswerComments()[0][1], '📑'))->toBe($hasLink);
+})->with(['private' => [GitHubVisibility::Private, true], 'public' => [GitHubVisibility::Public, false]]);
+
+it('posts a question and a stop reason on the issue', function (NotificationType $type, TaskStatus $status) {
+    app(NotificationDriver::class)->send(issueAnswerTask(['status' => $status]), $type, 'What Yak says');
+
+    expect(issueAnswerComments()[0][0])->toBe(12)->and(issueAnswerComments()[0][1])->toStartWith('What Yak says');
+})->with([
+    'a question' => [NotificationType::Clarification, TaskStatus::AwaitingClarification],
+    'a stop' => [NotificationType::Error, TaskStatus::Failed],
+]);
+
+it('tries again when GitHub is down, and reports a refusal', function (int $status, bool $isTriedAgain) {
+    Exceptions::fake();
+    Http::swap(new Factory);
+    Http::fake(['api.github.com/*' => Http::response([], $status)]);
+    $send = fn () => app(NotificationDriver::class)->send(issueAnswerTask(['result_summary' => 'Done.']), NotificationType::Result, 'x');
+
+    if ($isTriedAgain) {
+        expect($send)->toThrow(RequestException::class);
+    } else {
+        $send();
+        Exceptions::assertReported(RequestException::class);
+    }
+})->with(['down' => [502, true], 'a locked issue' => [403, false]]);
+
+it('names the pull request that a follow-up on held work opened', function () {
+    $held = issueAnswerTask();
+    $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'parent_task_id' => $held->id, 'external_id' => 'acme/web#12-followup-9', 'result_summary' => 'Null works too.']);
+
+    app(NotificationDriver::class)->send($followUp, NotificationType::Result, 'PR created');
+
+    expect(issueAnswerComments()[0][1])->toContain('Pull request: #30.');
+});
+
+it('says on the issue what a follow-up from the issue pushed', function (bool $pushedNothing, ?string $summary, string $expected) {
     $root = issueAnswerTask(ISSUE_ANSWER_PULL_REQUEST);
-    $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'parent_task_id' => $root->id, 'external_id' => 'acme/web#12-followup-9', 'result_summary' => 'Empty files work too.', 'pushed_nothing' => $pushedNothing]);
+    $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'parent_task_id' => $root->id, 'external_id' => 'acme/web#12-followup-9', 'result_summary' => $summary, 'pushed_nothing' => $pushedNothing]);
 
     app(NotificationDriver::class)->send($followUp, NotificationType::Result, 'PR created');
 
     expect(issueAnswerComments()[0])->toMatchArray([0 => 12])->and(issueAnswerComments()[0][1])->toStartWith($expected);
 })->with([
-    'a push' => [false, "Empty files work too.\n\nI pushed this to #30.\n\nComment"],
-    'an answer' => [true, "Empty files work too.\n\nComment"],
+    'a push' => [false, 'Empty files work too.', "Empty files work too.\n\nI pushed this to #30.\n\nComment"],
+    'an answer' => [true, 'Empty files work too.', "Empty files work too.\n\nComment"],
+    'nothing to say' => [true, null, "Nothing needed to change.\n\nComment"],
 ]);
 
 it('keeps progress away from the issue', function (NotificationType $type) {
@@ -91,7 +136,7 @@ it('keeps progress away from the issue', function (NotificationType $type) {
 it('answers a comment on the pull request there, not on the issue', function () {
     $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'channel_card' => null]);
 
-    app(NotificationDriver::class)->send($followUp, NotificationType::Error, 'It failed');
+    app(NotificationDriver::class)->send($followUp, NotificationType::Result, 'Done');
 
     expect(issueAnswerComments()[0][0])->toBe(30);
 });

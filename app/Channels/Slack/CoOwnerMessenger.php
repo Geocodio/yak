@@ -2,6 +2,7 @@
 
 namespace App\Channels\Slack;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
 use App\Jobs\SendNotificationJob;
@@ -29,7 +30,7 @@ class CoOwnerMessenger
 
         if ($request->thread_message_ts === null) {
             $paragraphs = CoOwnerBlocks::threadHeldParagraphs($request, shouldEscape: false);
-            $ts = $this->postToThread($request, CoOwnerBlocks::threadHeld($request), implode("\n\n", $paragraphs));
+            $ts = $this->postToThread($request, CoOwnerBlocks::threadHeld($request), implode("\n\n", $paragraphs), $paragraphs[0]);
 
             if ($ts !== null) {
                 $request->update(['thread_message_ts' => $ts]);
@@ -139,7 +140,7 @@ class CoOwnerMessenger
         $note = CoOwnerBlocks::resolvedNoteText($request, shouldEscape: false);
 
         if ($note !== null) {
-            $this->postToThread($request, CoOwnerBlocks::threadResolved($request), $note);
+            $this->postToThread($request, CoOwnerBlocks::threadResolved($request), $note, CoOwnerBlocks::resolvedNoteText($request, shouldEscape: false, shouldName: false));
         }
     }
 
@@ -212,10 +213,17 @@ class CoOwnerMessenger
      * for a task that did not come from Slack. Returns the posted message's ts.
      *
      * @param  list<array<string, mixed>>  $blocks
+     * @param  string|null  $issueText  what the readers of the GitHub issue that asked for the work are told: no names, no risk; null for nothing
      */
-    private function postToThread(CoOwnerRequest $request, array $blocks, string $text): ?string
+    private function postToThread(CoOwnerRequest $request, array $blocks, string $text, ?string $issueText = null): ?string
     {
         $task = $request->task;
+
+        if ($issueText !== null && GitHubIssue::answeredOn($task) !== null) {
+            SendNotificationJob::dispatch($task, NotificationType::Reminder, $issueText, personalize: false);
+
+            return null;
+        }
 
         if ($task->source !== 'slack') {
             SendNotificationJob::dispatch($task, NotificationType::Progress, $text, personalize: false);
