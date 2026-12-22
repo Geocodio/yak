@@ -218,7 +218,7 @@ class ThreadSandbox
 
                 if ($isWoken) {
                     try {
-                        $this->sessions->syncFromSandbox($thread);
+                        $this->syncSession($thread);
                     } catch (Throwable $exception) {
                         Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
                     }
@@ -289,7 +289,7 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->blocked_reason === ThreadBlockReason::RestoreFailed) {
+            if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
             }
 
@@ -414,6 +414,25 @@ class ThreadSandbox
         return SandboxWake::ready();
     }
 
+    /**
+     * Builds the first sandbox of a sub-thread, whose starter took its place already. A terminal that opens meanwhile waits
+     * for the lock instead of restoring too. False when a step failed or something else holds the lock.
+     */
+    public function build(Thread $child): bool
+    {
+        $lock = Cache::lock($this->lockName($child), self::LOCK_SECONDS);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            return $this->restorer->restore($child);
+        } finally {
+            $lock->release();
+        }
+    }
+
     /** Rebuilds the sandbox, or resumes a restore that failed part way. */
     public function restore(Thread $thread): bool
     {
@@ -447,13 +466,24 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            $needed = $thread->blocked_reason === ThreadBlockReason::RestoreFailed
+            $needed = $this->isRestoreUnfinished($thread)
                 || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
 
             return $needed ? $this->restoreAwake($thread) : SandboxWake::ready();
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * The first restore step already records the sandbox as running, and a wait for a place can replace the block of a
+     * failed restore, so the steps say whether the rest was done. The steps use private credentials, so they stay undone
+     * for a thread that was stopped because its repository became public.
+     */
+    private function isRestoreUnfinished(Thread $thread): bool
+    {
+        return ($thread->blocked_reason === ThreadBlockReason::RestoreFailed || $thread->hasUnfinishedRestore())
+            && ! $thread->repositoryBecamePublic();
     }
 
     private function restoreAwake(Thread $thread): SandboxWake
@@ -637,6 +667,14 @@ class ThreadSandbox
         $this->previewServer->ensureStarted($thread);
     }
 
+    /** A half-built sandbox has none of the stored session files, or a template's copies of them, which must not replace the stored ones. */
+    private function syncSession(Thread $thread): void
+    {
+        if (! $thread->hasUnfinishedRestore()) {
+            $this->sessions->syncFromSandbox($thread);
+        }
+    }
+
     private function stopLocked(Thread $thread, bool $preserveWork): void
     {
         $thread->refresh();
@@ -660,7 +698,7 @@ class ThreadSandbox
         $this->waitForRunnerExit($thread, $timeout);
 
         try {
-            $this->sessions->syncFromSandbox($thread);
+            $this->syncSession($thread);
         } catch (Throwable $exception) {
             Log::warning('Session sync failed while stopping a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }

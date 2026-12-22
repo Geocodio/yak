@@ -8,6 +8,7 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\HeldEventKind;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Facades\Telemetry;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -327,6 +328,14 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
 
     private function handleGreenPath(): void
     {
+        // An answer opens no pull request: the change it is about still waits, for a co-owner for example.
+        if ($this->task->answer_only && $this->task->pr_url === null) {
+            $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+            $this->notifyUnlessGitHubStarted(NotificationType::Result, $this->task->result_summary ?? 'Nothing needed to change.');
+
+            return;
+        }
+
         $repository = Repository::where('slug', $this->task->repo)->firstOrFail();
 
         // Artifacts are persisted upstream in RunYakJob/RetryYakJob/
@@ -338,7 +347,13 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
         $loc = $this->countLinesOfCode($repository);
         $isLargeChange = $loc > $repository->settings()->largeChangeLines();
 
-        CreatePullRequestJob::dispatchSync($this->task, $isLargeChange);
+        try {
+            CreatePullRequestJob::dispatchSync($this->task, $isLargeChange);
+        } catch (PullRequestHasNoChanges $exception) {
+            $this->finishWithoutPullRequest($exception);
+
+            return;
+        }
 
         $this->task->refresh();
 
@@ -353,6 +368,16 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
         }
 
         app(PullRequestFinisher::class)->finish($this->task);
+    }
+
+    /** A branch without changes is a finished answer, not a failure: the person gets the summary and why no pull request follows. */
+    private function finishWithoutPullRequest(PullRequestHasNoChanges $exception): void
+    {
+        $this->task->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+
+        TaskLogger::info($this->task, 'No pull request opened, the branch has no changes', ['branch' => $this->task->branch_name]);
+
+        SendNotificationJob::dispatch($this->task, NotificationType::Result, trim("{$this->task->result_summary}\n\n{$exception->getMessage()}"));
     }
 
     /**

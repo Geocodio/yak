@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
 import type { ThreadAgent, ThreadAgentsData } from '@/types/thread-agents';
 import type { ThreadEventState } from '@/types/thread-events';
+import type { AgentFeed } from './buildAgentConversation';
 import { childrenSignature, countRunning, mergeAgents, type AgentRowData } from './agentsState';
 
 export type AgentsContextValue = {
@@ -16,7 +17,9 @@ export type AgentsContextValue = {
     now: number;
     selectedId: string | null;
     select: (id: string | null) => void;
-    /** Opens the Agents panel, on one agent when an id is given. */
+    /** What every agent wrote, as the live feed of the thread holds it. */
+    feed: AgentFeed;
+    /** Opens the Subagents panel, on one agent when an id is given. */
     openPanel: (agentId?: string) => void;
     /** Opens the full log of one agent in the log overlay. */
     openFullLog: (agent: ThreadAgent) => void;
@@ -79,6 +82,7 @@ export function AgentsProvider({
     canDrive,
     loaded = EMPTY,
     live,
+    feed,
     liveChildren = {},
     selectedId,
     onSelect,
@@ -90,6 +94,7 @@ export function AgentsProvider({
     canDrive: boolean;
     loaded?: ThreadAgentsData;
     live: Record<string, ThreadAgent>;
+    feed: AgentFeed;
     liveChildren?: ThreadEventState['children'];
     selectedId: string | null;
     onSelect: (id: string | null) => void;
@@ -117,8 +122,8 @@ export function AgentsProvider({
     useReloadAgents(`${threadId}|${signature}|${childrenSignature(liveChildren)}`, rows.some((agent) => agent.status === 'running' && agent.messages.some((message) => message.forwardedAt === null)));
 
     const value = useMemo<AgentsContextValue>(
-        () => ({ threadId, canDrive, rows, main: loaded.main, running, now, selectedId, select: onSelect, openPanel, openFullLog }),
-        [threadId, canDrive, rows, loaded.main, running, now, selectedId, onSelect, openPanel, openFullLog],
+        () => ({ threadId, canDrive, rows, main: loaded.main, running, now, selectedId, select: onSelect, feed, openPanel, openFullLog }),
+        [threadId, canDrive, rows, loaded.main, running, now, selectedId, onSelect, feed, openPanel, openFullLog],
     );
 
     return <AgentsContext.Provider value={value}>{children}</AgentsContext.Provider>;

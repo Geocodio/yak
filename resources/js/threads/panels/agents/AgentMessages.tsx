@@ -1,44 +1,24 @@
-import { Button, TextInput } from '@geocodio/console-ui';
-import { useState, type FormEvent } from 'react';
+import { Button } from '@geocodio/console-ui';
+import { useState } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
-import { formatWhen } from '@/lib/format';
 import { store } from '@/routes/threads/agents/messages';
 import type { ThreadAgentMessage } from '@/types/thread-agents';
-import { isRunning, type AgentRowData } from './agentsState';
-
-type SentMessage = ThreadAgentMessage & { isLocal: boolean };
+import type { AgentRowData } from './agentsState';
 
 const MAX_LENGTH = 5000;
 
 /** What the agent was told: the page's messages, then any sent since the page was read that it does not list yet. */
-function sentMessages(agent: AgentRowData, local: ThreadAgentMessage[]): SentMessage[] {
+export function sentMessages(agent: AgentRowData, local: ThreadAgentMessage[]): ThreadAgentMessage[] {
     const known = new Set(agent.messages.map((message) => message.id));
 
-    return [...agent.messages.map((message) => ({ ...message, isLocal: false })), ...local.filter((message) => !known.has(message.id)).map((message) => ({ ...message, isLocal: true }))];
+    return [...agent.messages, ...local.filter((message) => !known.has(message.id))];
 }
 
-/** The messages sent to one agent, each with whether Claude has passed it on yet. */
-export function AgentMessageList({ agent, local }: { agent: AgentRowData; local: ThreadAgentMessage[] }) {
-    const messages = sentMessages(agent, local);
-
-    if (messages.length === 0) {
-        return null;
-    }
-
-    return (
-        <ul className="flex flex-col gap-2" aria-label="Messages sent to this agent" data-testid="agent-messages">
-            {messages.map((message) => (
-                <li key={message.id} className="rounded-card border border-hair bg-panel-2 px-3 py-2 text-[13px]" data-testid="agent-message" data-forwarded={message.forwardedAt !== null}>
-                    <p className="whitespace-pre-wrap break-words text-body">{message.text}</p>
-                    <p className="mt-1 text-[12px] text-muted">
-                        {message.authorName ?? 'You'} · {formatWhen(message.sentAt)} ·{' '}
-                        {message.forwardedAt === null ? <span data-testid="agent-message-waiting">Waiting for Yak to pass it on</span> : <span data-testid="agent-message-passed">Yak passed it on</span>}
-                    </p>
-                </li>
-            ))}
-        </ul>
-    );
-}
+const ENDED = {
+    completed: 'has finished. Write to Yak in the thread to go on with its work.',
+    failed: 'has stopped working. Write to Yak in the thread to try again.',
+    stopped: 'was stopped. Write to Yak in the thread to go on with its work.',
+} as const;
 
 /** Sends a message to one agent through Claude. The box stays disabled while it sends and says so when it fails. */
 export function AgentMessageBox({ threadId, agent, onSent }: { threadId: string; agent: AgentRowData; onSent: (message: ThreadAgentMessage) => void }) {
@@ -46,16 +26,15 @@ export function AgentMessageBox({ threadId, agent, onSent }: { threadId: string;
     const [isSending, setIsSending] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    if (!isRunning(agent)) {
+    if (agent.status !== 'running') {
         return (
-            <p className="border-t border-hair px-5 py-3 text-[12px] text-muted" data-testid="agent-message-closed">
-                This agent has ended, so it cannot take a message.
+            <p className="border-t border-hair px-5 py-3 text-[12.5px] text-muted" data-testid="agent-message-closed">
+                This {agent.kind === 'workflow' ? 'workflow' : 'subagent'} {ENDED[agent.status]}
             </p>
         );
     }
 
-    const submit = async (event: FormEvent) => {
-        event.preventDefault();
+    const submit = async () => {
         const message = text.trim();
 
         if (message === '' || isSending) {
@@ -96,31 +75,48 @@ export function AgentMessageBox({ threadId, agent, onSent }: { threadId: string;
     };
 
     return (
-        <form onSubmit={submit} className="flex flex-col gap-1.5 border-t border-hair px-5 pb-4 pt-3" data-testid="agent-message-form">
-            <label htmlFor={`agent-message-${agent.id}`} className="text-[12px] text-muted">
-                Message this helper (Yak passes it on)
-            </label>
-            <div className="flex gap-2">
-                <TextInput
-                    id={`agent-message-${agent.id}`}
-                    type="text"
+        <form
+            onSubmit={(event) => {
+                event.preventDefault();
+                void submit();
+            }}
+            className="px-5 pt-1 pb-4"
+            data-testid="agent-message-form"
+        >
+            <div className="mx-auto max-w-[760px] rounded-[12px] border border-hair-strong bg-panel focus-within:border-accent">
+                <textarea
+                    rows={2}
                     value={text}
                     onChange={(event) => setText(event.target.value)}
-                    disabled={isSending}
+                    onKeyDown={(event) => {
+                        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                            event.preventDefault();
+                            void submit();
+                        }
+                    }}
+                    readOnly={isSending}
+                    placeholder={`Message this ${agent.kind === 'workflow' ? 'workflow' : 'subagent'}`}
+                    aria-label={`Message this ${agent.kind === 'workflow' ? 'workflow' : 'subagent'}`}
                     aria-invalid={error !== null || undefined}
-                    aria-describedby={error === null ? undefined : `agent-message-error-${agent.id}`}
-                    className="min-w-0 flex-1"
+                    aria-describedby={`agent-message-note-${agent.id}`}
+                    className="block w-full resize-none bg-transparent px-3.5 pt-3 text-[13.5px] text-body outline-none placeholder:text-faint max-sm:text-[16px]"
                     data-testid="agent-message-input"
                 />
-                <Button type="submit" variant="primary" className="h-9" pending={isSending} disabled={text.trim() === ''} data-testid="agent-message-send">
-                    Send
-                </Button>
+                <div className="flex items-center gap-2 px-3 pb-2.5">
+                    {error === null ? (
+                        <p id={`agent-message-note-${agent.id}`} className="flex-1 text-[12px] text-muted">
+                            Yak passes your message on.
+                        </p>
+                    ) : (
+                        <p id={`agent-message-note-${agent.id}`} role="alert" className="flex-1 text-[12px] text-fail" data-testid="agent-message-error">
+                            {error}
+                        </p>
+                    )}
+                    <Button type="submit" variant="primary" className="h-8" pending={isSending} disabled={text.trim() === ''} data-testid="agent-message-send">
+                        Send
+                    </Button>
+                </div>
             </div>
-            {error !== null && (
-                <p id={`agent-message-error-${agent.id}`} role="alert" className="text-[12px] text-fail" data-testid="agent-message-error">
-                    {error}
-                </p>
-            )}
         </form>
     );
 }

@@ -187,6 +187,7 @@ use App\Http\Middleware\ClientProtocol;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
+use Cbox\TelemetryUi\Mcp\Servers\TelemetryServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
 
@@ -828,6 +829,12 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 // Yak tools for Claude Code on a person's computer, over MCP.
 Mcp::web('api/cli/v1/mcp', YakServer::class)
     ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
+    ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
+// The telemetry of this Yak, for a connection in Settings. The caller is a connection and not the yak command, so it
+// sends no protocol version.
+Mcp::web('api/telemetry/mcp', TelemetryServer::class)
+    ->middleware('auth.device')
     ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
 
 // App discovery: public and outside the protocol check, so an app that is too old can still read the supported range.

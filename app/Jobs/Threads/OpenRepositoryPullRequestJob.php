@@ -34,6 +34,9 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
     /** Long enough for every attempt; a worker that dies leaves the lock behind. */
     public int $uniqueFor = 300;
 
+    /** @var list<int> Seconds before each new attempt, so a short GitHub outage does not use them all up. */
+    public array $backoff = [10, 60];
+
     public function __construct(public readonly int $threadRepositoryId, public readonly bool $isApprovedByCoOwner = false)
     {
         $this->onQueue('default');

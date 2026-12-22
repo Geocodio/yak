@@ -104,7 +104,7 @@ it('opens the controls to a person the private thread is shared with and keeps t
 
 it('records an agent message and hands Claude the steering text', function () {
     $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()
-        ->withArgs(fn (Thread $thread, User $user, ThreadMessageInput $input): bool => $thread->is($this->thread) && $user->is($this->owner) && $input->delivery === MessageDelivery::Steer && $input->text === 'Pass this to the agent Research agent (aparent): Also check the config.')
+        ->withArgs(fn (Thread $thread, User $user, ThreadMessageInput $input): bool => $thread->is($this->thread) && $user->is($this->owner) && $input->delivery === MessageDelivery::Steer && $input->text === 'Pass this to the subagent Research agent (aparent): Also check the config.')
         ->andReturn(new ThreadMessageResult('steered', 'u-1', null));
 
     $this->actingAs($this->owner)->postJson(route('threads.agents.messages.store', [$this->thread, 'aparent']), ['message' => 'Also check the config.'])

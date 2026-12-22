@@ -181,7 +181,7 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 The header shows the title, a **Private** badge when it applies, the status, the share button and the dock toggles. Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation and has **Preview**, **Terminal** and **Files**. Toggle each in the header.
+- The dock opens beside the conversation and has **Preview**, **Files**, **Terminal** and **Subagents**. Toggle each in the header.
 
 ### The side panel
 
@@ -189,7 +189,7 @@ The overview rail reads in this order: **Now** and next (the plan, when there is
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
-A sub-thread opens beside its main thread from 900 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the helpers of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 900 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
+A sub-thread opens beside its main thread from 900 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the subagents of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 900 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
 
 ### Environment
 
@@ -233,6 +233,12 @@ Browse the sandbox files and edit text files in the browser. Switch between **Re
 ### Terminal
 
 A shell in the sandbox, in tabs. You need to be able to drive the thread. Opening a terminal wakes a paused sandbox, and an awake sandbox counts toward the awake limits. If every slot is taken, the terminal says **Waiting for a free sandbox** and opens when one frees up. It is unavailable while the thread is on your computer, closed or destroyed. The shell runs as a user of your own, without `sudo`, and git and `gh` act as your linked GitHub account while it is open (see [SSH](ssh.md#pushing-to-github)). To use your own terminal or editor, see [SSH](ssh.md).
+
+### Subagents
+
+Shows the subagents Yak started in this thread, as a tree. A subagent works on the same branch and the same files as the thread. A sub-thread is something else: see [Subagent or sub-thread](concepts.md#subagent-or-sub-thread).
+
+Select one to follow its work as a conversation: the task Yak gave it, its steps as they happen, what it says, and its report. **Full log** opens every step with its output. **Stop subagent** also stops the subagents it started. While it runs you can send it a message, which Yak passes on. After it has ended, write to Yak in the thread instead.
 
 ## Open a pull request
 

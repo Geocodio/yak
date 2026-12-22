@@ -5,12 +5,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { launchChromium } from './playwright.ts';
-import { runAction, type ActionContext } from './actions.ts';
+import { idle, runAction, type ActionContext } from './actions.ts';
 import { readWalkthroughData } from './walkthroughData.ts';
 import { terminalViewHtml } from './views/terminal.ts';
 import { firstNavigate, needsBase } from './dryRun.ts';
 import { savedRun, scrubSecrets } from './terminalRuns.ts';
-import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts';
+import { ensureCursor, glideCursorTo, hideCursor, showCursor } from './cursor.ts';
+import { bringOnScreen, holdFocus } from './focus.ts';
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
 
@@ -20,6 +21,7 @@ const TAIL_MS = 400;
 const FILM_SCALE = 2;
 const SETTLE_AFTER_LOAD_MS = 400;
 const STORAGE_STATE_FILE = '.storage-state.json';
+const TAKE_FILE = 'take.webm';
 
 export class ShotFailedError extends Error {
   constructor(
@@ -131,6 +133,7 @@ type Take = {
   context: BrowserContext;
   page: Page;
   videoDir: string;
+  /** Wall-clock ms of the recording's first frame, which is second 0 of the clip. */
   startedAt: number;
   isPageShot: boolean;
   kind: ShotKind;
@@ -159,7 +162,6 @@ async function openTake(browser: Browser, shot: Shot, opts: ShootOptions, carry:
   const context: BrowserContext = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
     deviceScaleFactor: FILM_SCALE,
-    recordVideo: { dir: videoDir, size: { width: opts.width * FILM_SCALE, height: opts.height * FILM_SCALE } },
     ...(existsSync(statePath) ? { storageState: statePath } : {}),
   });
   const page = await context.newPage();
@@ -169,6 +171,16 @@ async function openTake(browser: Browser, shot: Shot, opts: ShootOptions, carry:
   });
 
   try {
+    // The clip starts at its first frame, up to a second after the page opens, so the clock has to start there too.
+    let firstFrame = true;
+    await page.screencast.start({
+      path: join(videoDir, TAKE_FILE),
+      size: { width: opts.width * FILM_SCALE, height: opts.height * FILM_SCALE },
+      onFrame: ({ timestamp }) => {
+        if (firstFrame) take.startedAt = timestamp;
+        firstFrame = false;
+      },
+    });
     ctx.shotId = shot.id;
     ctx.runIndex = 0;
     const first = shot.do[0];
@@ -232,15 +244,18 @@ async function filmShot(
   }
 
   let rect: Rect | null = null;
+  let endedAt: number | null = null;
   if (shot.focus !== undefined) {
-    if (take.isPageShot) await moveCursorTo(page, shot.focus);
-    const box = await page.locator(shot.focus).first().boundingBox();
-    if (box === null) throw new Error(`focus selector did not resolve: ${shot.focus}`);
-    rect = { x: box.x, y: box.y, w: box.width, h: box.height };
+    const visible = await bringOnScreen(page, shot.focus, ctx);
+    if (take.isPageShot) await glideCursorTo(page, visible);
+    // Measured last: the page can still change while the cursor glides.
+    const held = await idle(ctx, holdFocus(page, shot.focus));
+    rect = held.rect;
+    endedAt = held.at;
   }
 
   // The edit ends on the result; the cut holds it, so the clip only needs a short tail.
-  const end = clipSeconds(Date.now());
+  const end = clipSeconds(endedAt ?? Date.now());
   const inEdit = (at: number): boolean => at >= start && at <= end;
   const gaps = ctx.gaps
     .map(([from, to]): [number, number] => [Math.max(start, clipSeconds(from)), Math.min(end, clipSeconds(to))])
@@ -288,11 +303,10 @@ async function filmShot(
 async function closeTake(take: Take, opts: ShootOptions): Promise<void> {
   try {
     await take.context.storageState({ path: join(opts.artifactsDir, STORAGE_STATE_FILE) });
-    const video = take.page.video();
+    await take.page.screencast.stop();
     await take.context.close();
     if (take.shotIds.length === 0) return;
-    if (video === null) throw new Error('Playwright recorded no video for this shot');
-    const recorded = await video.path();
+    const recorded = join(take.videoDir, TAKE_FILE);
     mkdirSync(join(opts.artifactsDir, 'shots'), { recursive: true });
     const [last, ...others] = [...take.shotIds].reverse();
     for (const id of others) copyFileSync(recorded, join(opts.artifactsDir, 'shots', `${id}.webm`));

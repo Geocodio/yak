@@ -45,6 +45,21 @@ class YakPullRequests
             || $tasks->contains(fn (YakTask $task): bool => PullRequestAuthor::forTask($task) === null);
     }
 
+    /**
+     * Whether Yak wrote the commit. A person may be its author; Yak is then the committer or a co-author.
+     *
+     * @param  array<string, mixed>  $commit  as GitHub lists it
+     */
+    public static function isYakCommit(array $commit, string $botLogin): bool
+    {
+        $yakEmail = strtolower((string) config('yak.git_user_email'));
+
+        return strcasecmp((string) ($commit['author']['login'] ?? ''), $botLogin) === 0
+            || strtolower((string) ($commit['commit']['author']['email'] ?? '')) === $yakEmail
+            || strtolower((string) ($commit['commit']['committer']['email'] ?? '')) === $yakEmail
+            || str_contains(strtolower((string) ($commit['commit']['message'] ?? '')), "co-authored-by: yak <{$yakEmail}>");
+    }
+
     /** @return Builder<YakTask> */
     private static function openingTasks(string $url): Builder
     {

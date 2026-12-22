@@ -13,10 +13,13 @@ use Illuminate\Support\Facades\Log;
  */
 class YakChangeDecision
 {
+    /** One word of answer; the jobs that ask have to outlive a call that hangs. */
+    private const int TIMEOUT_SECONDS = 20;
+
     public function asksForChange(string $text): bool
     {
         try {
-            $response = (new YakRequestIntent)->prompt("Message:\n\n{$text}");
+            $response = (new YakRequestIntent)->prompt("Message:\n\n{$text}", timeout: self::TIMEOUT_SECONDS);
 
             return strtolower(trim((string) $response)) === 'change';
         } catch (\Throwable $e) {

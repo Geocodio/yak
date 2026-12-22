@@ -164,7 +164,7 @@ it('lets a later reply speak for the held back ones', function () {
 
 it('fails a running agent that the session no longer reports', function () {
     $thread = Thread::factory()->create();
-    $background = ThreadAgent::factory()->create(['thread_id' => $thread->id]);
+    $background = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'summary' => 'Checking the dark version']);
     $listed = ThreadAgent::factory()->create(['thread_id' => $thread->id]);
     $foreground = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'is_background' => false]);
     $events = [];

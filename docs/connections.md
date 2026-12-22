@@ -83,6 +83,18 @@ The prompt of such a thread, and the instructions for pull request descriptions,
 
 Yak always offers two read-only tools for other threads: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) or by its issue key, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
 
+## Yak's own telemetry
+
+Add Yak's own traces, logs and metrics as a connection, and ask in a thread "which routes of Yak are slow, and why?".
+
+- Address: `https://<your Yak>/api/telemetry/mcp`.
+- Sign in with a token, choose **One shared account** and turn **Sensitive data** on, because a trace can hold the address of a private thread.
+- The token: run `yak login` on a computer, then read it from the keychain. There is one entry per Yak address, so give the address as `yak whoami` shows it under Server.
+  - macOS: `security find-generic-password -s yak-cli -a https://<your Yak> -w`
+  - Linux: `secret-tool lookup service yak-cli account https://<your Yak>`
+- That token can also do what the `yak` command can do as that person. Removing the computer in Yak, or `yak logout`, ends the connection too.
+- The package marks most of its tools as not read-only, so an admin turns them on by name. They all only read. The exception is `monitor`, which is listed only when the server has `TELEMETRY_UI_MCP_WRITE` on: it places and removes monitors, so leave it off.
+
 ## Servers outside connections
 
 Servers from the host's MCP file or from the command line tool still work, but their tokens are in every sandbox and Yak cannot say who used them. The bottom of the page lists every server whose token still reaches sandboxes.

@@ -47,6 +47,7 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Walkthroughs\WalkthroughExport;
@@ -564,6 +565,7 @@ class ThreadTurns
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        app(CommitAuthor::class)->install($thread);
 
         // The turn is recorded as running before the command goes out: the broker can answer no_runner within
         // milliseconds, and the driver only recovers a lost runner for a turn that is already running.
@@ -638,7 +640,7 @@ class ThreadTurns
                 ->where('turn_state', $state)
                 ->when($state === TurnState::Pending, fn ($query) => $query
                     ->where('started_at', '<=', now()->subSeconds(10))
-                    ->whereHas('thread', fn ($thread) => $thread->whereNull('blocked_reason')))
+                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id')))
                 ->oldest('id')
                 ->get()
                 ->each(function (TaskRun $waiting): void {
@@ -1117,6 +1119,25 @@ class ThreadTurns
 
         $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
+
+        // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
+        // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
+        $parent = $thread->sandboxParent();
+
+        if (($parent ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
+            if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
+                $this->concurrency->releaseRun($run);
+            }
+
+            $this->leaveLine($thread)->save();
+
+            // Nothing on the sub-thread itself changed, so its open page would not show the notice.
+            if ($parent !== null) {
+                ThreadPageRevision::bump($thread->id);
+            }
+
+            return;
+        }
 
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {
             // A sandbox that cannot be cloned until its repository template is rebuilt is a repository wait.
