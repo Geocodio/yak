@@ -1,4 +1,4 @@
-import type { TemplateGroup } from './templates.ts';
+import type { TemplateGroup } from './templateList.ts';
 
 /** The yaks: one for each kind of work, `plain` for work that fits none of them, and `sleep` for an automation that is not on. */
 export type YakKind = TemplateGroup | 'plain' | 'sleep';

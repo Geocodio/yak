@@ -2,6 +2,7 @@ import { Badge, cn } from '@geocodio/console-ui';
 import { GitBranch, GitPullRequest, Globe } from 'lucide-react';
 import { CopyButton, OpenLink } from '@/components/threads/environment/LinkActions';
 import type { PanelProps } from '@/threads/panels';
+import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
 import { PullRequestsPanel } from '@/threads/panels/pull-requests/PullRequestsPanel';
 import type { ThreadEnvironment } from '@/types/thread-changes';
 import { OverviewGroup, OverviewList, OverviewRow, RowNote } from './OverviewRow';
@@ -116,7 +117,7 @@ export function LinksGroup({ thread, canDrive, environment, milestones = [], run
             {repositories.length > 1 && (
                 <section className="mt-4 border-t border-hair pt-3" data-testid="environment-repositories">
                     <h4 className="mb-1 text-[12px] text-muted">Repositories</h4>
-                    <RepositoryRows threadId={thread.id} repositories={repositories} canDrive={canDrive} onChanged={onChanged} />
+                    <RepositoryRows threadId={thread.id} repositories={repositories.filter((repository) => repository.repo !== WORKSPACE_SLUG)} canDrive={canDrive} onChanged={onChanged} />
                 </section>
             )}
         </OverviewGroup>
