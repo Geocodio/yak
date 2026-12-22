@@ -326,6 +326,24 @@ test('a terminal does not finish a failed restore once the repository became pub
         ->and(stepStatuses($thread)['run_setup_script'])->toBe(RestoreStepStatus::Failed);
 })->with(['the stop reached the thread' => ThreadBlockReason::RepositoryBecamePublic, 'the stop is still to come' => ThreadBlockReason::RestoreFailed]);
 
+test('a half-built sandbox never replaces the stored session files when it is stopped or destroyed', function (string $end) {
+    $thread = destroyedThread();
+    $sandbox = app(SandboxManager::class);
+    queueThroughSetupCheck($sandbox);
+    $sandbox->queueExecResult(Process::result('', 'boom', 2));
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    app(ThreadSandbox::class)->{$end}($thread->fresh());
+
+    expect($this->sync->synced)->toBe([])
+        ->and($thread->fresh()->sandbox_state)->not->toBe(ThreadSandboxState::Running);
+
+    app(ThreadSandbox::class)->restore($thread->fresh());
+    app(ThreadSandbox::class)->{$end}($thread->fresh());
+
+    expect($this->sync->synced)->toBe([$thread->id]);
+})->with(['stop', 'destroy']);
+
 test('ensure awake during a restore reports restoring', function () {
     $thread = destroyedThread();
     $lock = Cache::lock("thread-sandbox:{$thread->id}", 60);

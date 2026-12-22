@@ -218,7 +218,7 @@ class ThreadSandbox
 
                 if ($isWoken) {
                     try {
-                        $this->sessions->syncFromSandbox($thread);
+                        $this->syncSession($thread);
                     } catch (Throwable $exception) {
                         Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
                     }
@@ -667,6 +667,14 @@ class ThreadSandbox
         $this->previewServer->ensureStarted($thread);
     }
 
+    /** A half-built sandbox has none of the stored session files, or a template's copies of them, which must not replace the stored ones. */
+    private function syncSession(Thread $thread): void
+    {
+        if (! $thread->hasUnfinishedRestore()) {
+            $this->sessions->syncFromSandbox($thread);
+        }
+    }
+
     private function stopLocked(Thread $thread, bool $preserveWork): void
     {
         $thread->refresh();
@@ -690,7 +698,7 @@ class ThreadSandbox
         $this->waitForRunnerExit($thread, $timeout);
 
         try {
-            $this->sessions->syncFromSandbox($thread);
+            $this->syncSession($thread);
         } catch (Throwable $exception) {
             Log::warning('Session sync failed while stopping a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
         }
