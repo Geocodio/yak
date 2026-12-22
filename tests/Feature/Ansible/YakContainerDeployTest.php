@@ -108,6 +108,15 @@ it('stops the workers a cut-off deploy left beside the current ones before it wa
         ->and($stop)->toBeLessThan($indexOf($all, 'Wait for a free worker address'));
 });
 
+it('sets aside a worker container of the same release that was told to stop, so it is never taken for the new one', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $setAside = $indexOf($all, 'Set aside this release\'s worker container that was told to stop');
+
+    expect($all[$setAside]['ansible.builtin.command']['cmd'])->toStartWith('docker rename {{ yak_worker_container_name }} {{ yak_worker_container_name }}-')
+        ->and($all[$setAside]['when'])->toBe("yak_own_worker.stdout is match('true no ')")
+        ->and($setAside)->toBeLessThan($indexOf($all, 'List the running worker containers, newest first'));
+});
+
 it('checks that the new queue workers run, and takes their container out of service when they do not', function () use ($workerTasks) {
     $check = $workerTasks()[1];
     $workersRun = collect($check['block'])->firstWhere('name', 'Wait until the queue workers of this release run');

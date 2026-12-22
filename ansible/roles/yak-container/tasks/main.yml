@@ -113,6 +113,22 @@
     ipam_config:
       - subnet: "{{ yak_app_network_subnet }}"
 
+# A worker container of this release that was told to stop, by a deploy that failed or was followed by another release, takes no
+# job any more. Under another name it finishes its last job like any old one, and this deploy starts a new container.
+- name: Read whether this release's worker container was told to stop
+  ansible.builtin.command:
+    cmd: docker inspect --format {% raw %}'{{.State.Running}} {{.HostConfig.RestartPolicy.Name}} {{.Id}}'{% endraw %} {{ yak_worker_container_name }}
+  register: yak_own_worker
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Set aside this release's worker container that was told to stop
+  ansible.builtin.command:
+    cmd: docker rename {{ yak_worker_container_name }} {{ yak_worker_container_name }}-{{ yak_own_worker.stdout.split()[2][:12] }}
+  when: yak_own_worker.stdout is match('true no ')
+  changed_when: true
+
 # A deploy that was cut off between the start of its workers and the stop of the earlier ones leaves both running, so no
 # address would ever come free. A worker container that no deploy has stopped yet still restarts by itself.
 - name: List the running worker containers, newest first
