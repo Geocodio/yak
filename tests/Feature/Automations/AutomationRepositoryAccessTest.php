@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\AutomationVersions;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -112,4 +113,19 @@ it('names only the repositories and runs that the person of the digest can open'
     $digest = json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay()));
 
     expect($digest)->not->toContain('secret');
+});
+
+it('keeps closed repositories out of the versions of an automation', function () {
+    $this->jane->forceFill(['is_admin' => true])->save();
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $versions = app(AutomationVersions::class);
+    $versions->save($automation, ['repository_notes' => ['acme/open' => 'Open note']], $this->jane);
+    $versions->save($automation, ['repository_notes' => ['acme/open' => 'Other note', 'acme/secret' => 'Hidden note']], $this->jane);
+    $read = fn (User $viewer): string => json_encode([
+        $this->actingAs($viewer)->getJson(route('automations.versions.index', $automation))->assertOk()->json(),
+        $this->actingAs($viewer)->get(route('automations.show', $automation))->assertOk()->inertiaProps('versions'),
+    ], JSON_UNESCAPED_SLASHES);
+
+    expect($read($this->jane))->toContain('acme/secret')->toContain('Hidden note')
+        ->and($read($this->priya))->toContain('Other note')->not->toContain('acme/secret')->not->toContain('Hidden note');
 });

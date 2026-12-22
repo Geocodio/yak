@@ -66,6 +66,26 @@ class AutomationAccess
     }
 
     /**
+     * The card of a version without the repositories that the viewer cannot open.
+     *
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    public function openCard(array $card, User $viewer): array
+    {
+        $open = fn (mixed $slugs): array => is_array($slugs) ? array_intersect_key($slugs, array_flip($this->openAmong(array_map(strval(...), array_keys($slugs)), $viewer))) : [];
+        $guardrails = is_array($card['guardrails'] ?? null) ? $card['guardrails'] : null;
+
+        return [
+            ...$card,
+            ...(is_string($card['repository'] ?? null) && ! $this->mayOpenRepository($viewer, $card['repository']) ? ['repository' => null] : []),
+            ...(is_array($card['repositories'] ?? null) ? ['repositories' => $this->openAmong(array_values(array_filter($card['repositories'], is_string(...))), $viewer)] : []),
+            ...(is_array($card['repository_notes'] ?? null) ? ['repository_notes' => $open($card['repository_notes'])] : []),
+            ...($guardrails !== null && isset($guardrails['repositories']) ? ['guardrails' => [...$guardrails, 'repositories' => $open($guardrails['repositories'])]] : []),
+        ];
+    }
+
+    /**
      * Keeps the rows of a repository that the person can open. Rows without a repository stay.
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model

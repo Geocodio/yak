@@ -6,6 +6,7 @@ use App\Http\Concerns\AuthorizesAutomation;
 use App\Http\Controllers\Controller;
 use App\Models\Automation;
 use App\Models\AutomationVersion;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationVersions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -20,10 +21,12 @@ class AutomationVersionController extends Controller
     /**
      * The newest versions first, each with what it changed from the one before.
      */
-    public function index(Request $request, Automation $automation, AutomationVersions $versions): JsonResponse
+    public function index(Request $request, Automation $automation, AutomationVersions $versions, AutomationAccess $access): JsonResponse
     {
-        $this->authorizeRead($request, $automation);
-        $rows = $automation->versions()->with('createdBy')->orderByDesc('number')->limit(self::LIMIT + 1)->get()->values();
+        $viewer = $this->authorizeRead($request, $automation);
+        $rows = $automation->versions()->with('createdBy')->orderByDesc('number')->limit(self::LIMIT + 1)->get()->values()
+            // The diff names whatever changed, so the hidden repositories leave the cards first.
+            ->each(fn (AutomationVersion $version) => $version->setAttribute('card', $access->openCard($version->card, $viewer)));
 
         return response()->json([
             'versions' => $rows->take(self::LIMIT)->map(fn (AutomationVersion $version, int $index): array => [
