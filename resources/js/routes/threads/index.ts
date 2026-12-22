@@ -17,6 +17,7 @@ import repositoryAnswer from './repository-answer'
 import continueWork from './continue-work'
 import ci from './ci'
 import settings from './settings'
+import usageLimit from './usage-limit'
 import clarificationAnswers from './clarification-answers'
 import holds from './holds'
 import allowances from './allowances'
@@ -1572,7 +1573,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:815
+* @see routes/web.php:817
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1586,7 +1587,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:815
+* @see routes/web.php:817
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1612,7 +1613,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:815
+* @see routes/web.php:817
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1621,7 +1622,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:815
+* @see routes/web.php:817
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1651,6 +1652,7 @@ const threads = {
     continueWork: Object.assign(continueWork, continueWork),
     ci: Object.assign(ci, ci),
     settings: Object.assign(settings, settings),
+    usageLimit: Object.assign(usageLimit, usageLimit),
     runNext: Object.assign(runNext, runNext),
     cancel: Object.assign(cancel, cancel),
     move: Object.assign(move, move),

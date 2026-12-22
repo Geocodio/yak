@@ -29,8 +29,7 @@ class ThreadBlockClearer
             ->whereIn('id', $this->blockedAccountIds([ThreadBlockReason::UsageLimit]))
             ->get()
             ->each(function (ClaudeAccount $account) use (&$cleared): void {
-                $cleared += $this->clearThreads($account, [ThreadBlockReason::UsageLimit], 'resumed after the usage limit reset');
-                $account->forceFill(['usage_limit_resets_at' => null])->save();
+                $cleared += $this->clearUsageLimit($account);
             });
 
         ClaudeAccount::query()
@@ -39,6 +38,17 @@ class ThreadBlockClearer
             ->each(function (ClaudeAccount $account) use (&$cleared): void {
                 $cleared += $account->isUsable() ? $this->clearThreads($account, self::ACCOUNT_REASONS, self::RECONNECTED_NOTE) : 0;
             });
+
+        return $cleared;
+    }
+
+    /**
+     * Forgets the account's usage limit and lifts the block on every thread it stopped.
+     */
+    public function clearUsageLimit(ClaudeAccount $account): int
+    {
+        $cleared = $this->clearThreads($account, [ThreadBlockReason::UsageLimit], 'resumed after the usage limit reset');
+        $account->forceFill(['usage_limit_resets_at' => null])->save();
 
         return $cleared;
     }
