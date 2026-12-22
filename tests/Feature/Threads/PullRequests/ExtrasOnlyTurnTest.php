@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
@@ -13,6 +14,7 @@ use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
+use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
@@ -271,4 +273,29 @@ it('gives the opening back when the jobs of the extra repos cannot be queued', f
 
     expect(fn () => app(OpenPullRequest::class)->open($thread, User::factory()->create(), true))->toThrow(HttpException::class)
         ->and(app(PullRequestOpening::class)->flag($thread->id))->toBeNull();
+});
+
+it('leaves a commit that a co-owner was asked about to their answer', function (CoOwnerRequestStatus $status) {
+    Queue::fake();
+    [$task, , $web] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $sha = '0123456789abcdef0123456789abcdef01234567';
+    $web->forceFill(['last_pushed_sha' => $sha, 'ci_status' => 'passing'])->save();
+    CoOwnerRequest::factory()->create(['task_id' => $task->id, 'thread_repository_id' => $web->id, 'judged_commit_sha' => $sha, 'status' => $status]);
+
+    app(UnpushedCommits::class)->push($task->thread);
+
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
+})->with([CoOwnerRequestStatus::Pending, CoOwnerRequestStatus::ChangesRequested, CoOwnerRequestStatus::Rejected]);
+
+it('leaves the pull requests to the click that opens them', function () {
+    Queue::fake();
+    [$task, , $web] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $web->forceFill(['last_pushed_sha' => '0123456789abcdef0123456789abcdef01234567', 'ci_status' => 'passing'])->save();
+    app(PullRequestOpening::class)->claim($task->thread);
+
+    app(UnpushedCommits::class)->push($task->thread);
+
+    Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
 });

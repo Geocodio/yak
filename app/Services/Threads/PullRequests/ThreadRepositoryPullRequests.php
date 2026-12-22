@@ -2,10 +2,12 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\TaskMode;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
+use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -33,6 +35,7 @@ class ThreadRepositoryPullRequests
     public function __construct(
         private readonly SandboxManager $sandboxes,
         private readonly RepositoryCiRetry $ciRetry,
+        private readonly PullRequestOpening $opening,
     ) {}
 
     public function publishForTask(YakTask $task): void
@@ -118,7 +121,7 @@ class ThreadRepositoryPullRequests
 
         // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
         if ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) {
-            $this->openWhenPassing($row);
+            $this->openWhenPassing($thread, $row);
 
             return;
         }
@@ -150,16 +153,27 @@ class ThreadRepositoryPullRequests
         if ($repository?->settings()->ciSystem() === 'none') {
             $this->ciRetry->handleResult($row, true, null, null);
         } else {
-            $this->openWhenPassing($row);
+            $this->openWhenPassing($thread, $row);
         }
     }
 
     /**
      * GitHub has this commit already, so no new CI result comes to open a pull request that waited for the owner or failed to open.
+     * A commit that a co-owner was asked about is left to their answer, and one that a person is opening now to that click.
      */
-    private function openWhenPassing(ThreadRepository $row): void
+    private function openWhenPassing(Thread $thread, ThreadRepository $row): void
     {
-        if ($row->ci_status === 'passing' && $row->pull_request_url === null) {
+        if ($row->ci_status !== 'passing' || $row->pull_request_url !== null || $this->opening->flag($thread->id) === 'opening') {
+            return;
+        }
+
+        $wasJudged = CoOwnerRequest::query()
+            ->where('thread_repository_id', $row->id)
+            ->where('judged_commit_sha', $row->last_pushed_sha)
+            ->where('status', '!=', CoOwnerRequestStatus::Superseded)
+            ->exists();
+
+        if (! $wasJudged) {
             OpenRepositoryPullRequestJob::dispatch($row->id);
         }
     }

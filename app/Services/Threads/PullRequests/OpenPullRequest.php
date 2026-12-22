@@ -324,10 +324,6 @@ final class OpenPullRequest
      */
     private function startExtras(Thread $thread): string
     {
-        if (app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
-            app(UnpushedCommits::class)->push($thread);
-        }
-
         $claimedAt = now()->startOfSecond();
 
         if (! $this->opening->claim($thread, $claimedAt)) {
@@ -335,6 +331,10 @@ final class OpenPullRequest
         }
 
         try {
+            if (app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                app(UnpushedCommits::class)->push($thread);
+            }
+
             if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
                 return 'opening';
             }
