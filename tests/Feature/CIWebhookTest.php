@@ -299,6 +299,7 @@ test('GitHub check_suite.completed with failure fetches check_run output from AP
 
 function setUpFailingGitHubActionsTask(): YakTask
 {
+    Http::preventStrayRequests();
     config()->set('yak.channels.github.webhook_secret', 'github-webhook-secret');
     config()->set('yak.channels.github.installation_id', 12345);
     bootGitHubRoutes();
@@ -358,6 +359,7 @@ test('a first failed attempt re-runs the failed jobs instead of reporting the fa
     Http::fake([
         'https://api.github.com/repos/org/my-repo/actions/runs/77/rerun-failed-jobs' => Http::response([], 201),
         'https://api.github.com/repos/org/my-repo/actions/runs*' => Http::response(workflowRunsResponse(runAttempt: 1)),
+        'https://api.github.com/repos/org/my-repo/commits/*/check-runs*' => Http::response(['check_runs' => []]),
     ]);
 
     postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
@@ -553,6 +555,7 @@ test('a duplicate failure event while the re-run is pending is not reported', fu
     Http::fake([
         'https://api.github.com/repos/org/my-repo/actions/runs/77/rerun-failed-jobs' => Http::response([], 201),
         'https://api.github.com/repos/org/my-repo/actions/runs*' => Http::response(workflowRunsResponse(runAttempt: 1)),
+        'https://api.github.com/repos/org/my-repo/commits/*/check-runs*' => Http::response(['check_runs' => []]),
     ]);
 
     postFailedCheckSuite()->assertOk();
@@ -606,7 +609,7 @@ test('a re-run GitHub refuses falls through to reporting the failure', function 
     Http::fake([
         'https://api.github.com/repos/org/my-repo/actions/runs/77/rerun-failed-jobs' => Http::response(['message' => 'Forbidden'], 403),
         'https://api.github.com/repos/org/my-repo/actions/runs*' => Http::response(workflowRunsResponse(runAttempt: 1)),
-        'https://api.github.com/repos/org/my-repo/commits/abc123/check-runs*' => Http::response(['check_runs' => []]),
+        'https://api.github.com/repos/org/my-repo/commits/*/check-runs*' => Http::response(['check_runs' => []]),
     ]);
 
     postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
