@@ -194,3 +194,11 @@ it('shows the question of a sub-thread on its main thread, with the thread to an
         ->and($itemsOf($this->thread)[0])->toMatchArray(['key' => "finding:{$again->id}", 'state' => 'decide', 'question' => ['text' => 'Which name?', 'threadId' => $child->public_id]])
         ->and($itemsOf($child)[0]['question'])->toBe(['text' => 'Which name?', 'threadId' => null]);
 });
+
+it('lists findings of one severity in the order the review found them, also when their ids grow a digit', function (): void {
+    $review = addressReview(214);
+    $ninth = addressFinding($review, 'should_fix', ['id' => 999_999_999]);
+    $tenth = addressFinding($review, 'should_fix', ['id' => 1_000_000_000]);
+
+    expect(array_column(reviewTabOf()['items'], 'key'))->toBe(["finding:{$ninth->id}", "finding:{$tenth->id}"]);
+});

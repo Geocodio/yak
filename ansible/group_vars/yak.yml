@@ -101,8 +101,9 @@ yak_sandbox_base_marker: "base-version-{{ yak_sandbox_base_version }}{{ ('-' ~ y
 # Hard ceiling for yak:drain before a container recreate: every in-flight
 # one-shot task (a review or repository setup) is force-failed once this
 # many seconds have elapsed, regardless of activity. Thread turns run on
-# their sandbox runners and are not waited on. With the drain's last step
-# (up to 300 s) the drain stays well inside the deploy job's 45 minutes.
+# their sandbox runners and are not waited on. A deploy that drains can
+# take this long, plus the drain's last step (up to 300 s), plus the wait
+# for a worker address (yak_worker_address_wait_retries).
 # --wait keeps its shorter meaning: the minimum patience for a task that's
 # gone silent.
 yak_drain_max_wait_seconds: 2100

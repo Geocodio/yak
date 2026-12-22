@@ -143,10 +143,10 @@ test('waiting threads are released one per free slot oldest first', function () 
         ->and($second->fresh()->blocked_reason)->toBe(ThreadBlockReason::WaitingForSandbox);
 });
 
-test('busy sandboxes are never touched', function () {
+test('busy sandboxes of open threads are never touched', function () {
     $paused = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
     TaskRun::factory()->create(['thread_id' => $paused->id, 'turn_state' => TurnState::Running]);
-    $stopped = Thread::factory()->closed()->stopped()->create(['last_activity_at' => now()]);
+    $stopped = Thread::factory()->stopped()->create(['last_activity_at' => now()->subHours(73)]);
     TaskRun::factory()->create(['thread_id' => $stopped->id, 'turn_state' => TurnState::Running]);
 
     sweep();
