@@ -257,7 +257,11 @@ class ThreadList
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get()
-            ->each(fn (Thread $root) => $root->owner_user_id = $user->id);
+            ->each(function (Thread $root) use ($user): void {
+                $root->owner_user_id = $user->id;
+                // A sub-thread asks its main thread who the owner is, and must hear of this one.
+                $root->children->each(fn (Thread $child) => $child->setRelation('root', $root));
+            });
     }
 
     /**
@@ -1324,7 +1328,7 @@ class ThreadList
             return [null, null];
         }
 
-        $isOwnedByViewer = ($thread->owner_user_id ?? $thread->created_by_user_id) === $viewer->id;
+        $isOwnedByViewer = ($thread->owner_user_id ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId()) === $viewer->id;
 
         if ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed) {
             return $isOwnedByViewer ? [NeedsYouReason::Blocked, 'Repository setup failed'] : [null, null];

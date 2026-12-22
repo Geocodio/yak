@@ -71,13 +71,13 @@ class ActiveRequester
     /**
      * Whom a thread asks, and who hears that it failed, when the question or the failure names nobody itself: the author
      * of the brief of a sub-thread, else the person who asked for the latest task, else the person who took on a thread
-     * that Yak started.
+     * that Yak started, also for the sub-threads it had by then.
      *
      * @param  Collection<int, YakTask>  $tasks  the tasks of the thread, oldest first
      */
     public static function personIdFor(Thread $thread, Collection $tasks): ?int
     {
-        return ($thread->isChild() ? self::briefAuthorId($thread, $tasks) : $tasks->last()?->started_by_user_id) ?? $thread->created_by_user_id ?? $thread->owner_user_id;
+        return ($thread->isChild() ? self::briefAuthorId($thread, $tasks) : $tasks->last()?->started_by_user_id) ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId();
     }
 
     /**
