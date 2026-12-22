@@ -185,7 +185,7 @@ test.describe('the Subagents panel', () => {
         await openPanel(page);
         await row(page, 'achild').click();
 
-        await expect(page.getByTestId('agent-thinking')).toContainText('Thinking…');
+        await expect(page.getByTestId('agent-conversation').getByTestId('thread-thinking')).toContainText('Thinking…');
     });
 
     test('says when the steps did not load, and loads them on Try again', async ({ yak, page }) => {
