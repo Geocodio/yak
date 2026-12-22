@@ -24,6 +24,7 @@ const (
 	// unknownStartWindow is how far back a subagent counts as running when Claude Code does not say when it started.
 	unknownStartWindow = 10 * time.Minute
 	worktreeRefPrefix  = "refs/yak/worktrees/"
+	dropRefsTimeout    = 30 * time.Second
 )
 
 // agentMove is what a teleport up does with the subagents of the session.
@@ -197,15 +198,26 @@ func (m *agentMove) worktreeRefs() []string {
 	return refs
 }
 
-func (m *agentMove) dropWorktreeRefs(ctx context.Context, repo gitx.Repo, remote string) {
-	if len(m.worktrees) == 0 {
-		return
-	}
+// dropWorktreeRefs removes the refs once Yak no longer needs them. While Yak may still fetch them, or when removing
+// them fails, it names them, because GitHub shows them nowhere.
+func (m *agentMove) dropWorktreeRefs(ctx context.Context, d Deps, repo gitx.Repo, remote, teleportID string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropRefsTimeout)
+	defer cancel()
+	var refs []string
 	args := []string{"push", "--quiet", remote}
 	for _, w := range m.worktrees {
-		args = append(args, ":"+worktreeRefPrefix+w.Branch)
+		refs = append(refs, worktreeRefPrefix+w.Branch)
+		// Forced, so a ref that a failed push never made does not keep the others from being removed.
+		args = append(args, "+:"+worktreeRefPrefix+w.Branch)
 	}
-	_, _ = repo.RunNetwork(ctx, args...)
+	var now api.Teleport
+	if err := d.API.Do(ctx, "GET", "/teleports/"+teleportID, nil, &now); err != nil || now.State == "preparing" {
+		d.say("! Yak may still need the work of the subagent worktrees, so it stays on GitHub outside the branches: %s. Once Yak has the thread, remove it with git push %s --delete <ref>.", strings.Join(refs, ", "), remote)
+		return
+	}
+	if _, err := repo.RunNetwork(ctx, args...); err != nil {
+		d.say("! Could not remove the work of the subagent worktrees from GitHub, where it lies outside the branches: %s. Remove it with git push %s --delete <ref>.", strings.Join(refs, ", "), remote)
+	}
 }
 
 func (m *agentMove) moved() []api.MovedAgent {

@@ -105,7 +105,7 @@ Subagents move with the session. The command pauses them first, so their last fi
 2. Everything moves as usual.
 3. On Yak, Claude gets a message with the list and continues each subagent where it stopped. This starts a turn, also when you gave no message.
 
-A subagent can work in its own git worktree, normally under `.claude/worktrees/`. That worktree moves too, with its uncommitted work in a WIP commit, and Yak rebuilds it at the same path. The worktree of a finished subagent moves when it holds work that is not in your branch yet. Worktrees travel through refs under `refs/yak/worktrees/`, which do not show as branches on GitHub, and the command removes them afterwards. On Yak a worktree exists only in the sandbox, so its work is safe once Claude brings it into the thread's branch. Your own copy of the worktree stays on your computer.
+A subagent can work in its own git worktree, normally under `.claude/worktrees/`. That worktree moves too, with its uncommitted work in a WIP commit, and Yak rebuilds it at the same path. The worktree of a finished subagent moves when it holds work that is not in your branch yet. Worktrees travel through refs under `refs/yak/worktrees/`, which do not show as branches on GitHub, and the command removes them afterwards, also when the teleport fails. If it cannot, or if Yak may still need them, it names the refs and how to remove them. On Yak a worktree exists only in the sandbox, so its work is safe once Claude brings it into the thread's branch. Your own copy of the worktree stays on your computer.
 
 Nothing moves, and the command says why, when:
 

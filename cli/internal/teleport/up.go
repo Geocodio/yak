@@ -273,6 +273,8 @@ func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 		d.say("Pushed %s to github.com/%s", r.prepared.Branch, r.slug)
 	}
 	if refs := agents.worktreeRefs(); len(refs) > 0 {
+		// Also after a failure or Ctrl-C: the refs hold uncommitted work and show up nowhere on GitHub.
+		defer agents.dropWorktreeRefs(ctx, d, primaryRepo, repos[0].remote, started.TeleportID)
 		args := append([]string{"push", "--quiet", repos[0].remote}, refs...)
 		if err := d.working("Pushing the subagent worktrees", func() error { return d.gitNetwork(ctx, primaryRepo, args...) }); err != nil {
 			d.cancel(ctx, started.TeleportID, "error", "push failed")
@@ -346,7 +348,6 @@ func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 	}
 	d.say("Yak has the thread. This session is now read-only.")
 	reportUpRepos(d, repos, done.Sandbox.Repos, missing)
-	agents.dropWorktreeRefs(ctx, primaryRepo, repos[0].remote)
 	agents.report(d, repos[0].prepared.LeftUntracked)
 	if name := started.Thread.ClaudeAccount.Name; name != "" {
 		d.say("Yak runs it under the %s Claude account; turns you run here use your local Claude login.", name)

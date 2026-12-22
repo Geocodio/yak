@@ -1,6 +1,7 @@
 package teleport
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -162,6 +163,36 @@ func TestUpMovesSubagentWorktreesWithoutASubmoduleLink(t *testing.T) {
 			}
 			if !strings.Contains(h.out.String(), "Not uploaded, still on this computer:\n  .claude/worktrees/agent-a3") {
 				t.Fatal(h.out.String())
+			}
+		})
+	}
+}
+
+func TestUpLeavesNoWorktreeRefBehindUnseen(t *testing.T) {
+	cases := map[string]struct {
+		arrange  func(h *harness, stop context.CancelFunc)
+		wantKept bool
+	}{
+		"Yak fails":        {func(h *harness, _ context.CancelFunc) { h.srv.FailNextComplete("sandbox_failed", "no") }, false},
+		"the upload fails": {func(h *harness, _ context.CancelFunc) { h.srv.FailAppendsAfter(0, 500) }, false},
+		"Ctrl-C while Yak works": {func(h *harness, stop context.CancelFunc) {
+			h.srv.SlowCompleteForPolls(5)
+			h.deps.Sleep = func(time.Duration) { stop() }
+		}, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := openSession(t, "feat")
+			h.agent("a1", "Refactor", h.worktree("a1"), true, agentCall+agentStopped)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			tc.arrange(h, stop)
+			if _, err := Up(ctx, h.deps, UpInput{Cwd: h.cwd, SessionID: testSession, Options: PrepareOptions{Interactive: true}}); err == nil {
+				t.Fatal("expected a failure")
+			}
+			const ref = "refs/yak/worktrees/worktree-agent-a1"
+			if isKept := h.originRef(ref) != ""; isKept != tc.wantKept || strings.Contains(h.out.String(), "outside the branches: "+ref) != tc.wantKept {
+				t.Fatalf("kept %v, output:\n%s", isKept, h.out)
 			}
 		})
 	}
