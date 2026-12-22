@@ -112,8 +112,14 @@ class ThreadRepositoryPullRequests
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
+        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
+            return;
+        }
+
         // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
-        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row))) || ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row))) {
+        if ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) {
+            $this->openWhenPassing($row);
+
             return;
         }
 
@@ -143,8 +149,17 @@ class ThreadRepositoryPullRequests
 
         if ($repository?->settings()->ciSystem() === 'none') {
             $this->ciRetry->handleResult($row, true, null, null);
-        } elseif ($row->ci_status === 'passing' && $row->pull_request_url === null) {
-            // GitHub had this commit already, so no new result comes to open the pull request that waited for the owner.
+        } else {
+            $this->openWhenPassing($row);
+        }
+    }
+
+    /**
+     * GitHub has this commit already, so no new CI result comes to open a pull request that waited for the owner or failed to open.
+     */
+    private function openWhenPassing(ThreadRepository $row): void
+    {
+        if ($row->ci_status === 'passing' && $row->pull_request_url === null) {
             OpenRepositoryPullRequestJob::dispatch($row->id);
         }
     }

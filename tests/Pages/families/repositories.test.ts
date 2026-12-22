@@ -54,6 +54,21 @@ test('fetches the environment again when the thread changes, and not on a timer'
     await expect(page.getByTestId('environment-repository-acme/web')).toContainText('Cloning');
 });
 
+test('shows that the pull request was merged while the panel stays open', async ({ yak, page }) => {
+    await yak.open(repositories, (props) => {
+        props.pullRequest = { number: 42, url: 'https://github.com/acme/app/pull/42', state: 'open' };
+    }, undefined, (saved) => {
+        saved.answers!['/threads/thread01/environment'].pullRequest = { number: 42, url: 'https://github.com/acme/app/pull/42', state: 'open' };
+    });
+    await expect(page.getByTestId('environment-pull-request')).toContainText(/open/i);
+
+    yak.answers['/threads/thread01/environment'].pullRequest.state = 'merged';
+    yak.props.pullRequest.state = 'merged';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'pull-request-merged' });
+
+    await expect(page.getByTestId('environment-pull-request')).toContainText(/merged/i);
+});
+
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
     await yak.open('thread/families/single-repository');
     await page.getByTestId('thread-dock-toggle-files').click();

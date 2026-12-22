@@ -334,8 +334,15 @@ final class OpenPullRequest
             return 'opening';
         }
 
-        if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
-            return 'opening';
+        try {
+            if (app(ThreadRepositoryPullRequests::class)->openRequested($thread)) {
+                return 'opening';
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->opening->release($thread, $claimedAt);
+
+            throw new HttpException(503, 'Yak could not start the pull request. Try again in a moment.');
         }
 
         $this->opening->release($thread, $claimedAt);

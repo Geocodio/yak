@@ -31,6 +31,7 @@ use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\Support\FakeSandboxManager;
 
 beforeEach(function (): void {
@@ -232,4 +233,42 @@ it('ends the opening once every extra repo has its pull request', function () {
     app(ThreadRepositoryPullRequests::class)->openRequested($thread);
 
     expect($web->refresh()->pull_request_number)->toBe(9)->and(app(PullRequestOpening::class)->flag($thread->id))->toBeNull();
+});
+
+it('leaves loose files alone when it retries a failed push', function () {
+    Queue::fake();
+    [$task] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $task->thread->forceFill(['unpushed_commits_error' => 'Could not push acme/web: nope', 'unpushed_commits_at' => now()])->save();
+
+    app(UnpushedCommits::class)->push($task->thread);
+
+    $commands = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']));
+    expect($commands->filter(fn (string $command): bool => str_contains($command, ' push ')))->toHaveCount(1)
+        ->and($commands->filter(fn (string $command): bool => str_contains($command, 'ls-files')))->toBeEmpty()
+        ->and($task->thread->refresh()->unpushed_commits_error)->toBeNull();
+});
+
+it('tries a missing pull request again after the next turn, once the pushed commit passed CI', function (?string $status, int $jobs) {
+    Queue::fake();
+    [$task, , $web] = extraAheadOfOrigin();
+    sandboxWithCommitsAhead(1);
+    $web->forceFill(['last_pushed_sha' => '0123456789abcdef0123456789abcdef01234567', 'ci_status' => $status])->save();
+
+    app(UnpushedCommits::class)->push($task->thread);
+
+    Queue::assertPushed(OpenRepositoryPullRequestJob::class, $jobs);
+})->with([
+    'green' => ['passing', 1],
+    'red' => ['failing', 0],
+    'running' => ['running', 0],
+]);
+
+it('gives the opening back when the jobs of the extra repos cannot be queued', function () {
+    Queue::fake();
+    [, $thread] = unchangedPrimaryWithPushedExtra();
+    Bus::shouldReceive('batch')->andThrow(new RuntimeException('Redis is away'));
+
+    expect(fn () => app(OpenPullRequest::class)->open($thread, User::factory()->create(), true))->toThrow(HttpException::class)
+        ->and(app(PullRequestOpening::class)->flag($thread->id))->toBeNull();
 });
