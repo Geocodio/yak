@@ -16,6 +16,8 @@ use Carbon\CarbonInterface;
  *     mergeableState: string|null,
  *     hasRequiredChecks: bool,
  *     isYakReviewRunning: bool,
+ *     isYakFixing: bool,
+ *     hasOpenReviewFindings: bool,
  *     isReviewedByViewer: bool,
  *     isReviewRequestedFromViewer: bool,
  *     hasChangesRequested: bool,
@@ -126,6 +128,11 @@ class ThreadStateRule
             return [ThreadState::Working, 'Fixing merge conflicts'];
         }
 
+        // Between two turns of the review loop nothing runs, but the next fix is about to change the head commit.
+        if (array_filter($live, fn (array $pr): bool => $pr['isYakFixing']) !== []) {
+            return [ThreadState::Working, 'Fixing review feedback'];
+        }
+
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
         $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
@@ -152,6 +159,7 @@ class ThreadStateRule
             $isEveryOneReady = $live === $ready && array_filter($ready, fn (array $pr): bool => ! (
                 $pr['isReviewedByViewer']
                 && ! $pr['hasChangesRequested']
+                && ! $pr['hasOpenReviewFindings']
                 && self::hasPassedRequiredChecks($pr)
                 && in_array($pr['mergeableState'], self::MERGEABLE, true)
             )) === [];
@@ -177,6 +185,7 @@ class ThreadStateRule
 
         $hasChangesRequested = array_filter($live, fn (array $pr): bool => $pr['hasChangesRequested']) !== [];
         $hasFailingChecks = array_filter($live, fn (array $pr): bool => ! self::hasPassedRequiredChecks($pr)) !== [];
+        $hasOpenFindings = array_filter($live, fn (array $pr): bool => $pr['hasOpenReviewFindings']) !== [];
         $hasDraft = count($ready) < count($live);
         $hasConflicts = array_filter($live, fn (array $pr): bool => $pr['mergeableState'] === 'dirty') !== [];
         $isBehind = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'behind') !== [];
@@ -186,6 +195,7 @@ class ThreadStateRule
             $hasChangesRequested => [ThreadState::YourTurn, 'Changes requested'],
             $hasConflicts => [ThreadState::YourTurn, 'Conflicts'],
             $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
+            $hasOpenFindings => [ThreadState::YourTurn, 'Review findings open'],
             $isBehind => [ThreadState::YourTurn, 'Branch behind'],
             $hasDraft => [ThreadState::YourTurn, 'Draft · checks passed'],
             $isUnknownToGitHub => [ThreadState::ChecksRunning, 'Checking with GitHub'],

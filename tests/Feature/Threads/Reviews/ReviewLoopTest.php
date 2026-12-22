@@ -12,6 +12,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ReviewStatusData;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishFixTurnJob;
@@ -30,6 +31,7 @@ use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -226,6 +228,24 @@ it('releases the backlog one pull request at a time, newest first, and skips clo
 
     Queue::assertPushed(AdvanceReviewLoopJob::class, 1);
     Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === 'https://github.com/acme/app/pull/302');
+});
+
+it('has the state of every thread that holds the pull request worked out again when nothing is left to do', function (): void {
+    $this->finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+    $other = Thread::factory()->create(['repo' => 'acme/app']);
+    addressPullRequest($other, 214);
+
+    foreach ([$this->thread, $other] as $holder) {
+        Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $holder->id)->forceRelease();
+    }
+
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    ($this->loop)()->advance($this->url);
+
+    foreach ([$this->thread, $other] as $holder) {
+        Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $holder->id);
+    }
 });
 
 it('looks again when a review task ends', function (): void {
