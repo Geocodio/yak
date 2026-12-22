@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Locator } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 const LONG_QUESTION = "Who needs a second reviewer before a pull request opens? The check is off today unless a repository turns it on. A risky change is one that touches an area listed in the repository's risk profile.";
@@ -348,6 +349,20 @@ test.describe('what Claude attaches to a question', () => {
 
         return () => page.frameLocator('[data-testid="question-context"] iframe').locator('body').evaluate(() => window.innerHeight);
     };
+
+    test('opens with the picture beside the answers in view in a window as low as a phone on its side', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 440 });
+        await yak.open('thread/questions/attachments');
+        const picture = context(page).getByTestId('question-picture');
+        await expect(picture).toHaveAttribute('data-state', 'shown');
+        // The footer of the card covers the end of it until the person scrolls.
+        await expect(picture).toBeInViewport({ ratio: 0.6 });
+
+        // In a narrow card the picture stands above the answers, as wide as they are.
+        await page.setViewportSize({ width: 956, height: 440 });
+        const widthOf = async (element: Locator) => (await element.boundingBox())?.width ?? 0;
+        await expect.poll(async () => (await widthOf(page.getByTestId('questions-form'))) - (await widthOf(picture))).toBeLessThan(40);
+    });
 
     test('opens a shared page at full size, and downloads the page itself', async ({ yak, page }) => {
         await openWithPage(yak, page, '<h1>Proposed flow</h1>');

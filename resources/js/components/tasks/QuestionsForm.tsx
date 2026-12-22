@@ -182,7 +182,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                                 />
                             </div>
                         </div>
-                        {hasContext && <QuestionPictures attachments={question.context} className="p-4 @max-[720px]:h-60 @max-[720px]:flex-none @max-[720px]:py-3 @min-[720px]:min-h-80 @min-[720px]:border-l @min-[720px]:border-hair @min-[720px]:bg-app @min-[720px]:p-3 short:@min-[720px]:min-h-0" />}
+                        {hasContext && <QuestionPictures attachments={question.context} className="p-4 @max-[720px]:h-60 @max-[720px]:flex-none @max-[720px]:py-3 @min-[720px]:min-h-80 @min-[720px]:border-l @min-[720px]:border-hair @min-[720px]:bg-app @min-[720px]:p-3 short:@min-[720px]:min-h-0 @min-[720px]:[@media(max-height:500px)]:self-start" />}
                     </fieldset>
                 );
             })}
