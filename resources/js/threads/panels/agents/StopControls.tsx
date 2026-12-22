@@ -70,7 +70,7 @@ export function StopAllControl({ threadId, runningCount, className }: { threadId
                 }}
                 data-testid="agents-stop-all-confirm"
             >
-                <span className="text-[12px] text-muted">Stop {runningCount === 1 ? '1 running helper' : `all ${runningCount}`}?</span>
+                <span className="text-[12px] text-muted">Stop {runningCount === 1 ? '1 running subagent' : `all ${runningCount}`}?</span>
                 <Button
                     ref={confirm}
                     variant="primary"

@@ -31,11 +31,11 @@ class ThreadAgents
 {
     private const TASK_KINDS = ['local_agent' => ThreadAgentKind::Agent, 'local_workflow' => ThreadAgentKind::Workflow];
 
-    public const RUNNER_LOST = 'The runner stopped before this agent reported back.';
+    public const RUNNER_LOST = 'The runner stopped before this subagent reported back.';
 
-    public const SESSION_IDLE = 'The session went idle without this agent reporting back.';
+    public const SESSION_IDLE = 'The session went idle without this subagent reporting back.';
 
-    public const LEFT_TASK_LIST = 'Yak no longer lists this helper as running.';
+    public const LEFT_TASK_LIST = 'Yak no longer lists this subagent as running.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -172,7 +172,7 @@ class ThreadAgents
      */
     public static function steeringText(ThreadAgent $agent, string $text): string
     {
-        return 'Pass this to the agent ' . $agent->label() . ' (' . $agent->task_id . '): ' . $text;
+        return 'Pass this to the subagent ' . $agent->label() . ' (' . $agent->task_id . '): ' . $text;
     }
 
     /**
@@ -215,6 +215,13 @@ class ThreadAgents
 
         // A finished agent that Claude resumes starts again under the same id.
         $agent = ThreadAgent::query()->firstOrNew(['thread_id' => $thread->id, 'task_id' => $taskId]);
+        $prompt = is_string($line['prompt'] ?? null) ? $line['prompt'] : null;
+
+        // The task stays what the agent was first asked; what it is asked now stands between its steps.
+        if ($prompt !== null && $agent->prompt !== null && $prompt !== $agent->prompt) {
+            $events[] = fn () => $this->publisher->append($thread->id, 'entry', ['role' => 'user', 'agentId' => $taskId, 'kind' => 'steer', 'text' => $prompt]);
+        }
+
         $agent->fill([
             'task_run_id' => $run->id ?? $agent->task_run_id,
             'follow_up_run_id' => null,
@@ -224,8 +231,13 @@ class ThreadAgents
             'kind' => $kind,
             'agent_type' => $line['subagent_type'] ?? $agent->agent_type,
             'description' => $line['description'] ?? $agent->description,
-            'prompt' => is_string($line['prompt'] ?? null) ? $line['prompt'] : $agent->prompt,
+            'prompt' => $agent->prompt ?? $prompt,
+            'last_tool' => null,
             'last_tool_target' => null,
+            'summary' => null,
+            'total_tokens' => 0,
+            'tool_uses' => 0,
+            'duration_ms' => 0,
             'workflow_name' => $line['workflow_name'] ?? null,
             'model' => $line['model'] ?? $agent->model,
             'is_background' => (bool) ($line['is_backgrounded'] ?? $kind === ThreadAgentKind::Workflow),
@@ -418,8 +430,8 @@ class ThreadAgents
      */
     private function fail(int $threadId, ThreadAgent $agent, string $reason, array &$events): void
     {
-        // Claude was not told, so no reply to this agent will come.
-        $agent->forceFill(['status' => ThreadAgentStatus::Failed, 'finished_at' => now(), 'summary' => $agent->summary ?? $reason, 'needs_follow_up' => false])->save();
+        // Claude was not told, so no reply to this agent will come. The reason replaces the last progress line, which would read as a result.
+        $agent->forceFill(['status' => ThreadAgentStatus::Failed, 'finished_at' => now(), 'summary' => $reason, 'needs_follow_up' => false])->save();
         $this->publish($threadId, 'agent.finished', $agent, $events);
         $this->releaseQuietRun($threadId, $events);
     }

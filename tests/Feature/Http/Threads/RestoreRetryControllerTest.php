@@ -4,7 +4,9 @@ use App\DataTransferObjects\SandboxWake;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnState;
 use App\Jobs\RetryThreadRestoreJob;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadSandbox;
@@ -63,6 +65,20 @@ it('refuses a double click while a restore runs', function () {
 
     Queue::assertNothingPushed();
 });
+
+it('retries while a turn waits for the sandbox, but not while one runs', function (TurnState $state, string $flash, int $jobs) {
+    Queue::fake();
+    $thread = failedRestoreThread();
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => $state, 'finished_at' => null]);
+    $thread->update(['lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => (string) $run->id]);
+
+    $this->actingAs(User::factory()->create())->post(route('threads.restore.retry', $thread))->assertSessionHas($flash);
+
+    Queue::assertPushed(RetryThreadRestoreJob::class, $jobs);
+})->with([
+    'waiting' => [TurnState::Pending, 'success', 1],
+    'running' => [TurnState::Running, 'error', 0],
+]);
 
 it('refuses on a closed thread', function () {
     Queue::fake();

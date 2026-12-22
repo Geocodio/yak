@@ -31,6 +31,7 @@ use App\Models\ThreadComment;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Push\ThreadPush;
 use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -43,9 +44,11 @@ use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\Reviews\ReviewReplyBody;
+use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadSandbox;
 use Illuminate\Http\Client\Request;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Http;
@@ -528,6 +531,26 @@ it('finishes a fix turn that was stopped at once', function (TurnState $state): 
 
     Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
 })->with([TurnState::Interrupted, TurnState::StoppedByGuard]);
+
+it('finishes a fix turn whose thread was closed, so the thread can ask for a review once it is open again', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    $this->run->update(['turn_state' => TurnState::Running]);
+    // The job must not run while the thread still counts as open: the person who closes it would get a notice.
+    app(ThreadSandbox::class)->shouldReceive('destroy')->once()->andReturnUsing(function (): void {
+        Queue::assertNotPushed(FinishFixTurnJob::class);
+    });
+    $this->mock(ThreadPush::class)->shouldNotReceive('send');
+
+    app(ThreadCloser::class)->close($this->thread->refresh(), 'manual');
+
+    Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
+    (new FinishFixTurnJob($this->run->id))->handle(app(AppService::class), app(ReviewAddressRounds::class), app(ThreadReviews::class), app(PullRequestFacts::class));
+
+    app(ReviewLoop::class)->advance($this->url);
+
+    expect(($this->row)()->review_fix_run_id)->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->count())->toBe(1);
+});
 
 it('keeps a pressed revert on the plan when a teammate writes during the turn', function (): void {
     $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);

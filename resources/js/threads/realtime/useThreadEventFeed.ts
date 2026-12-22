@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ThreadEventEnvelope, ThreadEventPointer } from '../../types/thread-events';
 import { fetchEvent, fetchEventsAfter } from './catchUp';
 import { reduceHeldFeed, type ThreadEventFeed } from './feedReducer.ts';
@@ -12,7 +12,7 @@ import { findGap, initialEventState, type EventAction } from './reducer';
 export { initialFeed, reduceFeed, type ThreadEventFeed } from './feedReducer.ts';
 
 /** Live thread state plus the sequence of each transcript entry. */
-export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: LinkState } {
+export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: LinkState; /** Asks for the missing events now, in place of at the next poll. */ retry: () => void } {
     const [held, dispatchHeld] = useReducer(reduceHeldFeed, threadId, (id) => ({ threadId: id, feed: startingFeed(id) }));
     // Right after a move to another thread the reducer still holds the old thread's feed; that render shows the new one's.
     const feed = held.threadId === threadId ? held.feed : startingFeed(threadId);
@@ -20,6 +20,8 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
     const state = feed.state;
     const lastSequence = useRef(0);
     lastSequence.current = state.lastSequence;
+    const catchUp = useRef<() => void>(() => {});
+    const retry = useCallback(() => catchUp.current(), []);
 
     useEffect(() => {
         if (held.threadId === threadId && held.feed.state.connection === 'live') {
@@ -87,6 +89,8 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
                 }
             },
         });
+
+        catchUp.current = () => void runner.request();
 
         const onEvent = async (incoming: ThreadEventEnvelope | ThreadEventPointer): Promise<void> => {
             const current = { ...initialEventState(), lastSequence: lastSequence.current };
@@ -172,5 +176,5 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
         };
     }, [threadId]);
 
-    return { ...feed, link };
+    return { ...feed, link, retry };
 }

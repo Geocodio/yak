@@ -33,7 +33,7 @@ import XCTest
     func testStopAllAlert() throws {
         try open("agents-two")
         element("agents.stop").tap()
-        XCTAssertTrue(app.alerts["Stop all agents?"].waitForExistence(timeout: Wait.appear))
+        XCTAssertTrue(app.alerts["Stop all subagents?"].waitForExistence(timeout: Wait.appear))
         try shoot("agents-stop-alert", audits: false)
     }
 
@@ -41,7 +41,7 @@ import XCTest
         try open("agents-two")
         try stub.post("agents/mode", "slow")
         element("agents.stop").tap()
-        app.alerts.buttons["Stop 2 agents"].firstMatch.tap()
+        app.alerts.buttons["Stop 2 subagents"].firstMatch.tap()
         let stopping = NSPredicate(format: "label CONTAINS 'Stopping'")
         wait(
             for: [XCTNSPredicateExpectation(predicate: stopping, object: element("agents.stop"))], timeout: Wait.appear)
@@ -54,7 +54,7 @@ import XCTest
         try open("agents-two")
         try stub.post("agents/mode", "fail")
         element("agents.stop").tap()
-        app.alerts.buttons["Stop 2 agents"].firstMatch.tap()
+        app.alerts.buttons["Stop 2 subagents"].firstMatch.tap()
         XCTAssertTrue(element("agents.failure").waitForExistence(timeout: Wait.appear))
         try shoot("agents-failure", audits: false)
     }

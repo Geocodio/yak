@@ -20,14 +20,18 @@ final class TurnResult
             ? (int) $run->agent_started_at->diffInMilliseconds($run->finished_at, true)
             : 0;
 
-        if (! is_array($run->last_result_event) && $run->runner_failure !== null) {
-            return AgentRunResult::classifiedFailure(
+        $event = $run->last_result_event;
+        $result = self::fromEvent($event, (int) $run->assistant_turns, $durationMs, (float) $run->recorded_cost_usd);
+
+        // The result line of a session that never started has no text, so what Yak recorded about its runner says why.
+        if ($run->runner_failure !== null && (! is_array($event) || isset($event['startup_failure_reason']))) {
+            return $result->stoppedBy(
                 new TaskStop(StopKind::YakStopped, $run->runner_failure['summary'], $run->runner_failure['detail']),
                 $run->runner_failure['category'],
             );
         }
 
-        return self::fromEvent($run->last_result_event, (int) $run->assistant_turns, $durationMs, (float) $run->recorded_cost_usd);
+        return $result;
     }
 
     /**

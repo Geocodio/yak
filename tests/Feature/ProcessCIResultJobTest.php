@@ -1328,6 +1328,27 @@ test('green path leaves a held task awaiting a co-owner', function () {
     Bus::assertNotDispatched(SendNotificationJob::class, fn ($job) => $job->type === NotificationType::Result);
 });
 
+test('green path ends the task as done when the branch changes nothing', function (?string $summary) {
+    Queue::fake([SendNotificationJob::class]);
+    Http::fake([
+        'api.github.com/repos/*/compare/*' => Http::response(['files' => []]),
+        'api.github.com/repos/*/pulls?*' => Http::response([]),
+    ]);
+    Repository::factory()->create(['slug' => 'org/my-repo', 'default_branch' => 'main']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/EMPTY-1', 'source' => 'github', 'result_summary' => $summary, 'attempts' => 1]);
+
+    ProcessCIResultJob::dispatchSync($task, true);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Success)
+        ->and($task->fresh()->completed_at)->not->toBeNull()
+        ->and($task->fresh()->pr_url)->toBeNull();
+    Http::assertNotSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'));
+    Queue::assertPushed(SendNotificationJob::class, 1);
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Result
+        && str_starts_with($job->message, $summary ?? 'The branch')
+        && str_contains($job->message, 'yak/EMPTY-1 has no changes against main'));
+})->with(['with a summary' => 'The config was already right.', 'without a summary' => null]);
+
 test('green path does not finish a task that still has no PR', function () {
     Bus::fake([CreatePullRequestJob::class, SendNotificationJob::class]);
     Process::fake([

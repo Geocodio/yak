@@ -44,7 +44,7 @@ function LiveWords({ item }: { item: ConversationItem }) {
         );
     }
 
-    return newest?.kind === 'agent' ? `Asked a helper: ${newest.text ?? ''}` : 'Thinking…';
+    return newest?.kind === 'agent' ? `Asked a subagent: ${newest.text ?? ''}` : 'Thinking…';
 }
 
 /**

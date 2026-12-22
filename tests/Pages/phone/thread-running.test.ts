@@ -47,7 +47,7 @@ test.describe('a running thread on a phone', () => {
         await yak.open('thread/phone/changes');
         await expect(page.getByTestId('thread-phone-tab-overview')).toBeVisible();
         const tabs = page.locator('[data-testid^="thread-phone-tab-"]:not([data-testid$="dot"]):not([data-testid$="count"])');
-        await expect(tabs).toHaveText(['Chat', 'Overview', 'Preview', 'Files1', 'Terminal', 'Helpers']);
+        await expect(tabs).toHaveText(['Chat', 'Overview', 'Preview', 'Files1', 'Terminal', 'Subagents']);
 
         for (const tab of ['files', 'terminal', 'agents', 'overview', 'preview', 'chat']) {
             await page.getByTestId(`thread-phone-tab-${tab}`).click();

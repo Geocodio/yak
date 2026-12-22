@@ -318,6 +318,8 @@ printf '%s' {$config} > "\$tmp"
 chmod 644 "\$tmp"
 if ! cmp -s "\$tmp" "\$conf"; then
     mv -f "\$tmp" "\$conf"
+    # sshd refuses to check anything without this folder, which systemd makes only when it starts sshd.
+    install -d -m 755 /run/sshd
     sshd -t || { rm -f "\$conf"; exit 1; }
 else
     rm -f "\$tmp"
