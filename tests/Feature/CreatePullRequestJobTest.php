@@ -845,10 +845,12 @@ test('PR text comes from the turn that reported the work, not from a later answe
         && str_contains($request['body'], 'Added a tooltip to the thread list.')
         && str_contains($request['body'], 'One tooltip per row')
         && ! str_contains($request['body'], 'An older report.')
+        && ! str_contains($request['body'], 'clarification')
         && ! str_contains($request['body'], 'Yes, Jane'));
     PullRequestTitleWriter::assertPrompted(fn ($prompt): bool => $prompt->contains('Added a tooltip to the thread list.') && ! $prompt->contains('Yes, Jane'));
 })->with([
     'the report of a first turn' => ["## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row"],
+    'a report that ended with a question' => ["## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row\n\n```clarification\n{\"questions\": [{\"question\": \"Which colour?\"}]}\n```"],
     'the description a follow-up wrote' => ["## What changed in this run\n\n- Renamed it\n\n## PR description\n\n## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row"],
 ]);
 

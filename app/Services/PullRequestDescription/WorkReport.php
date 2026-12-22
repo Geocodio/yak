@@ -2,6 +2,7 @@
 
 namespace App\Services\PullRequestDescription;
 
+use App\Agents\ClaudeCodeOutputParser;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskRunKind;
 use App\Enums\TurnState;
@@ -45,7 +46,7 @@ final class WorkReport
             ->lazyByIdDesc(20);
 
         foreach ($runs as $run) {
-            $answer = $run->endedInError() ? null : TurnResult::toAgentRunResult($run)->resultSummary;
+            $answer = $run->endedInError() ? null : ClaudeCodeOutputParser::stripClarificationBlock(TurnResult::toAgentRunResult($run)->resultSummary);
             $report = $answer === null ? null : app(FollowUpSummaryParser::class)->parse($answer)->description ?? $answer;
 
             if (self::isReport($report)) {
