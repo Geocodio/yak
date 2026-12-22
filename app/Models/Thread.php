@@ -328,7 +328,8 @@ class Thread extends Model
         return $this->hasRepository() ? Repository::query()->where('slug', $this->repo)->first() : null;
     }
 
-    private function sandboxParent(): ?self
+    /** The thread whose sandbox a research sub-thread works in, read anew. Null for any other thread. */
+    public function sandboxParent(): ?self
     {
         return $this->isResearchChild() ? self::query()->withoutGlobalScopes()->find($this->parent_thread_id) : null;
     }
@@ -388,6 +389,19 @@ class Thread extends Model
     public function scopeWithoutVisibilityScope(Builder $query): Builder
     {
         return $query->withoutGlobalScope(VisibleThreadScope::class);
+    }
+
+    /**
+     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent needs a Retry.
+     *
+     * @param  Builder<covariant Thread>  $query
+     * @return Builder<covariant Thread>
+     */
+    public function scopeUnblocked(Builder $query): Builder
+    {
+        return $query->whereNull('blocked_reason')->whereNot(fn (Builder $waiting) => $waiting
+            ->where('kind', ThreadKind::Research)
+            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->where('blocked_reason', ThreadBlockReason::RestoreFailed)));
     }
 
     /**

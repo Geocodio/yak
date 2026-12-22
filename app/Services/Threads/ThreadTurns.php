@@ -638,7 +638,7 @@ class ThreadTurns
                 ->where('turn_state', $state)
                 ->when($state === TurnState::Pending, fn ($query) => $query
                     ->where('started_at', '<=', now()->subSeconds(10))
-                    ->whereHas('thread', fn ($thread) => $thread->whereNull('blocked_reason')))
+                    ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->unblocked()->select('id')))
                 ->oldest('id')
                 ->get()
                 ->each(function (TaskRun $waiting): void {
@@ -1119,11 +1119,13 @@ class ThreadTurns
         $wake = $this->wake($thread, $run);
 
         // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
-        // without its account slot.
-        if ($thread->blocked_reason === ThreadBlockReason::RestoreFailed) {
+        // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
+        if (($thread->sandboxParent() ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
             if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
                 $this->concurrency->releaseRun($run);
             }
+
+            $this->leaveLine($thread)->save();
 
             return;
         }

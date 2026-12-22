@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Exceptions\TurnStuck;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -20,6 +22,7 @@ use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
 
@@ -194,6 +197,43 @@ it('waits for a place when the parent of a later turn cannot wake', function (in
     expect($run->turn_state)->toBe($state)
         ->and($this->child->fresh()->queued_for_slot_at)->toBeNull();
 })->with(['every place taken' => [1, TurnState::WaitingForSandbox], 'a free place' => [2, TurnState::Running]]);
+
+/** A later turn of the research child, started while the setup script of the parent's sandbox fails. */
+function researchTurnBehindFailedRestore($test): TaskRun
+{
+    $test->runner->prepare($test->child);
+    $test->parent->update(['branch' => 'yak/parent', 'sandbox_state' => ThreadSandboxState::Destroyed]);
+    $test->sandbox->destroy($test->parent);
+    foreach ([Process::result(), Process::result(), Process::result(), Process::result('', 'boom', 2)] as $result) {
+        $test->sandbox->queueExecResult($result);
+    }
+    $task = YakTask::factory()->create(['thread_id' => $test->child->id, 'source' => YakTask::SOURCE_STACK, 'mode' => TaskMode::Research]);
+    TaskRun::factory()->create(['thread_id' => $test->child->id, 'yak_task_id' => $task->id, 'claude_account_id' => $test->account->id, 'turn_state' => TurnState::Completed]);
+
+    return app(ThreadTurns::class)->start($task, 'Look at the export again.', null, null);
+}
+
+it('holds a turn back while the restore of the parent failed, and starts it once that was retried', function () {
+    Exceptions::fake();
+    $run = researchTurnBehindFailedRestore($this);
+    $execCount = count($this->sandbox->calls);
+
+    $this->travel(5)->minutes();
+    app(ThreadTurns::class)->resumeWaiting();
+    $this->artisan('yak:report-stuck-turns');
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Pending)
+        ->and($run->account_slot_held_at)->toBeNull()
+        ->and($this->child->fresh()->blocked_reason)->toBeNull()
+        ->and($this->parent->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+        ->and($this->sandbox->calls)->toHaveCount($execCount);
+    Exceptions::assertNotReported(TurnStuck::class);
+
+    app(ThreadSandbox::class)->restore($this->parent->fresh());
+    app(ThreadTurns::class)->resumeWaiting();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running);
+});
 
 it('builds the worktree under the sandbox home, where the runner user can create directories', function () {
     expect(ResearchChildRunner::worktreePath($this->child))->toStartWith('/home/yak/');
