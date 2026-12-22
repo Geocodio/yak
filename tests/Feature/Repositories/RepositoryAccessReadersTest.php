@@ -9,6 +9,7 @@ use App\Models\ReviewTuningSuggestion;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ObservationQuery;
 use App\Services\Threads\ExistingWork\ExistingWorkThreads;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -83,4 +84,18 @@ it('shows a shared saved view only to people who can open every repository it fi
 
 it('tells nothing about the work in a repository that the person cannot open', function () {
     expect(app(ExistingWorkThreads::class)->find($this->priya, 'acme/secret', [1], ['main']))->toBe(['pullRequests' => [], 'branches' => []]);
+});
+
+it('lists the follow-ups of an opened thread for somebody whose repositories are checked', function () {
+    foreach (['acme/open', 'acme/secret'] as $slug) {
+        $task = YakTask::factory()->create(['repo' => $slug]);
+        Observation::factory()->create(['repo' => $slug, 'yak_task_id' => $task->id, 'outcome' => Observation::OUTCOME_ACTED, 'created_at' => now()->subHour()]);
+        Observation::factory()->create(['repo' => $slug, 'yak_task_id' => $task->id, 'outcome' => Observation::OUTCOME_DECLINED]);
+    }
+
+    $this->actingAs($this->priya)->get(route('observations'))->assertOk();
+    $openings = Observation::query()->where('outcome', Observation::OUTCOME_ACTED)->get();
+
+    expect($openings)->toHaveCount(1)
+        ->and(ObservationQuery::followUps($openings)[$openings[0]->id]['total'])->toBe(1);
 });
