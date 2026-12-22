@@ -7,6 +7,7 @@ use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\Repository;
+use App\Models\RepositoryPerson;
 use App\Models\ReviewTuningSuggestion;
 use App\Models\Thread;
 use App\Models\User;
@@ -240,6 +241,25 @@ describe('what an admin of Yak reads and gets about a repository', function () {
 
         Mail::assertSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->admin->email));
         Mail::assertNotSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->outside->email));
+    });
+
+    it('tells who administers the repository on GitHub when no admin of Yak can open it, and tries again when nobody can', function () {
+        Mail::fake();
+        RepositoryPerson::query()->where('github_id', $this->admin->github_id)->delete();
+        $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id]);
+        letOpen($this->repository, RepositoryPermission::Read, $this->member);
+
+        app(DatasetNotifier::class)->problem($dataset, 'It stopped.');
+        Mail::assertNothingSent();
+        expect($dataset->fresh()->admins_notified_at)->toBeNull();
+
+        letOpen($this->repository, RepositoryPermission::Admin, $this->member);
+        app()->forgetScopedInstances();
+        app(DatasetNotifier::class)->problem($dataset->fresh(), 'It stopped.');
+
+        Mail::assertSent(DatasetProblemMail::class, 1);
+        Mail::assertSent(DatasetProblemMail::class, fn (DatasetProblemMail $mail): bool => $mail->hasTo($this->member->email));
+        expect($dataset->fresh()->admins_notified_at)->not->toBeNull();
     });
 
     it('asks only the admins who can open it to turn a repository back on, and all of them to connect a new one', function () {
