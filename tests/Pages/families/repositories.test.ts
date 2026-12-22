@@ -38,6 +38,22 @@ test('shows the Environment rows, with the role of each repository', async ({ ya
     await expect(page.getByTestId('environment-repository-acme/docs')).toContainText('dataset not attached');
 });
 
+test('fetches the environment again when the thread changes, and not on a timer', async ({ yak, page }) => {
+    await yak.open(repositories);
+    await expect(page.getByTestId('environment-repository-acme/web')).toBeVisible();
+    const fetches = () => yak.sentTo('GET', '/threads/thread01/environment').length;
+    const before = fetches();
+
+    await page.clock.runFor(10_000);
+    expect(fetches()).toBe(before);
+
+    yak.answers['/threads/thread01/environment'].repositories[1].setupStatus = 'cloning';
+    yak.props.thread.repositories[1].setupStatus = 'cloning';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'repository-cloning' });
+
+    await expect(page.getByTestId('environment-repository-acme/web')).toContainText('Cloning');
+});
+
 test('a thread with one repository has no repository tabs', async ({ yak, page }) => {
     await yak.open('thread/families/single-repository');
     await page.getByTestId('thread-dock-toggle-files').click();
