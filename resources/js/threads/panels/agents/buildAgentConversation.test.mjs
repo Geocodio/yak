@@ -42,6 +42,16 @@ test('a message sits where Yak passed it on, and one that waits is last', () => 
     assert.deepEqual(shape(entries), ['steps:Ran 1 command', 'person:Message 1', 'steps:live:Ran 1 command', 'person:Message 2:waiting']);
 });
 
+test('a follow-up of Yak stands where the agent went on', () => {
+    const followUp = { sequence: 4, at: at(4), entry: { role: 'user', kind: 'steer', text: 'Also check **empty** owners.' } };
+    const prompt = { sequence: 1, at: at(1), entry: { role: 'user', kind: 'prompt', uuid: 'u1', text: 'Review the import.' } };
+    const entries = build([prompt, runs(2, 'a'), says(3, 'It is safe.'), followUp, runs(5, 'b'), says(6, 'Owners are fine too.')]);
+
+    assert.deepEqual(shape(entries), ['steps:Ran 1 command', 'text:It is safe.', 'person:Also check **empty** owners.', 'steps:Ran 1 command', 'text:Owners are fine too.']);
+    assert.equal(entries[2].message.authorName, 'Yak');
+    assert.match(entries[2].message.bodyHtml, /<strong>empty<\/strong>/);
+});
+
 test('the card of an agent it started stays out of the steps line', () => {
     assert.deepEqual(shape(build([runs(1, 'a'), runs(2, 'child', 'Agent', { description: 'Check tokens' }), says(3, 'Done.')])), ['steps:Ran 1 command', 'agent:Check tokens', 'text:Done.']);
 });

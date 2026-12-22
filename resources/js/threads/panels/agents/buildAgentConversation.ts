@@ -29,9 +29,10 @@ export function agentFeedStatus(feed: AgentFeed, entries: AgentEntry[]): 'loadin
     return feed.connection === 'offline' ? (entries.length > 0 ? 'ready' : 'error') : 'loading';
 }
 
-function asThreadMessage(message: ThreadAgentMessage): ThreadMessage {
-    const id = `agent-message-${message.id}`;
+/** The message id of a follow-up starts with this, so the view knows it is Yak that speaks. */
+export const FOLLOW_UP_PREFIX = 'agent-follow-up-';
 
+function asThreadMessage(id: string, message: Pick<ThreadAgentMessage, 'text' | 'authorName' | 'sentAt'>): ThreadMessage {
     return {
         id,
         uuid: id,
@@ -60,6 +61,7 @@ function asThreadMessage(message: ThreadAgentMessage): ThreadMessage {
 /**
  * One agent's conversation, built and folded by the rules of the thread: its steps are one line with the live step, and
  * its words and the messages of people stand around it. A message sits where Yak passed it on; one that still waits is last.
+ * What Yak asked when it resumed the agent stands where the agent went on.
  */
 export function buildAgentConversation(entries: AgentEntry[], messages: ThreadAgentMessage[], { isWorking, openKeys }: { isWorking: boolean; openKeys: ReadonlySet<string> }): ConversationEntry[] {
     const passedOn = messages.flatMap((message): AgentEntry[] => {
@@ -74,6 +76,7 @@ export function buildAgentConversation(entries: AgentEntry[], messages: ThreadAg
     });
     // Each block of an agent's message arrives as an entry of its own under the same message id, so the sequence keeps their keys apart.
     const source = [...entries.map((each) => (each.entry.role === 'assistant' ? { ...each, entry: { ...each.entry, messageId: `${each.entry.messageId}:${each.sequence}` } satisfies TranscriptEntry } : each)), ...passedOn].sort((a, b) => a.sequence - b.sequence);
+    const followUps = entries.flatMap((each) => (each.entry.role === 'user' && each.entry.kind === 'steer' ? [{ id: `${FOLLOW_UP_PREFIX}${each.sequence}`, sequence: each.sequence, text: each.entry.text, authorName: 'Yak', sentAt: each.at }] : []));
     const { items: projected, readSequences } = projectConversation(
         { entries: source.map((each) => each.entry), streamingBlocks: {}, lastSequence: source.at(-1)?.sequence ?? 0 },
         source.map((each) => each.sequence),
@@ -83,7 +86,7 @@ export function buildAgentConversation(entries: AgentEntry[], messages: ThreadAg
     // A step without a result ended with its agent, such as when the runner stopped in the middle of it.
     const items = isWorking ? projected : projected.map((item) => (item.steps === undefined ? item : { ...item, running: false, steps: item.steps.map((step) => ({ ...step, running: false })) }));
 
-    return foldConversation(mergeConversation(messages.map(asThreadMessage), Object.keys(readSequences), items, readSequences), {
+    return foldConversation(mergeConversation([...messages.map((message) => asThreadMessage(`agent-message-${message.id}`, message)), ...followUps.map((followUp) => asThreadMessage(followUp.id, followUp))], [...Object.keys(readSequences), ...followUps.map((followUp) => followUp.id)], items, { ...readSequences, ...Object.fromEntries(followUps.map((followUp) => [followUp.id, followUp.sequence])) }), {
         lastReadSequence: null,
         openKeys,
         watched: [{ after: 0, until: Infinity }],

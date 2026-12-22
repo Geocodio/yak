@@ -247,6 +247,26 @@ test.describe('the Subagents panel', () => {
         await expect(page.getByTestId('agent-conversation').getByText('Company pages are done.')).toHaveCount(1);
     });
 
+    test('keeps the first task of a resumed subagent on top, with the time it was given', async ({ yak, page }) => {
+        await yak.open('thread/conversation/agents', (props) => {
+            // Yak resumed it a day after its first steps.
+            props.agents.agents[0].startedAt = '2026-03-03T14:15:00+00:00';
+        });
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await openPanel(page);
+        await row(page, 'aone').click();
+        const conversation = page.getByTestId('agent-conversation');
+        await expect(conversation.getByText('Company pages are done.')).toBeVisible();
+        const times = conversation.locator('time');
+        await expect(times.first()).toHaveAttribute('datetime', (await times.nth(1).getAttribute('datetime'))!);
+
+        writes(yak, 'aone', { role: 'user', kind: 'steer', text: 'Also add a search field.' });
+
+        await expect(page.getByTestId('agent-follow-up')).toContainText('Yak');
+        await expect(page.getByTestId('agent-follow-up')).toContainText('Also add a search field.');
+        await expect(page.getByTestId('agent-detail-task')).toContainText('Build the company list page.');
+    });
+
     test('sends a message to an agent and says Claude has not passed it on yet', async ({ yak, page }) => {
         await yak.open('thread/conversation/agents');
         yak.answer('POST', '/threads/thread01/agents/aone/messages', { json: { id: 7, text: 'Use the compact table style', sentAt: '2026-03-02T09:31:00+00:00', forwardedAt: null } });

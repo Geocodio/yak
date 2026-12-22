@@ -215,6 +215,13 @@ class ThreadAgents
 
         // A finished agent that Claude resumes starts again under the same id.
         $agent = ThreadAgent::query()->firstOrNew(['thread_id' => $thread->id, 'task_id' => $taskId]);
+        $prompt = is_string($line['prompt'] ?? null) ? $line['prompt'] : null;
+
+        // The task stays what the agent was first asked; what it is asked now stands between its steps.
+        if ($prompt !== null && $agent->prompt !== null && $prompt !== $agent->prompt) {
+            $events[] = fn () => $this->publisher->append($thread->id, 'entry', ['role' => 'user', 'agentId' => $taskId, 'kind' => 'steer', 'text' => $prompt]);
+        }
+
         $agent->fill([
             'task_run_id' => $run->id ?? $agent->task_run_id,
             'follow_up_run_id' => null,
@@ -224,7 +231,7 @@ class ThreadAgents
             'kind' => $kind,
             'agent_type' => $line['subagent_type'] ?? $agent->agent_type,
             'description' => $line['description'] ?? $agent->description,
-            'prompt' => is_string($line['prompt'] ?? null) ? $line['prompt'] : $agent->prompt,
+            'prompt' => $agent->prompt ?? $prompt,
             'last_tool' => null,
             'last_tool_target' => null,
             'summary' => null,

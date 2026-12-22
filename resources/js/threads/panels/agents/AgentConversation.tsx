@@ -15,7 +15,7 @@ import { useStickToBottom } from '@/components/threads/conversation/useStickToBo
 import { renderMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { ThreadAgentMessage } from '@/types/thread-agents';
 import type { AgentEntry } from '@/types/thread-events';
-import { buildAgentConversation } from './buildAgentConversation';
+import { buildAgentConversation, FOLLOW_UP_PREFIX } from './buildAgentConversation';
 import type { AgentsContextValue } from './AgentsContext';
 import { agentTitle, isRunning, type AgentRowData } from './agentsState';
 
@@ -80,7 +80,12 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
     const toggle = (key: string) => setOpenKeys((keys) => (keys.has(key) ? new Set([...keys].filter((each) => each !== key)) : new Set([...keys, key])));
 
     const author: MessageAuthor = { name: agent.kind === 'workflow' ? 'Workflow' : 'Subagent', avatar: botAvatar };
-    const task = useMemo(() => (agent.prompt ? written(`${TASK_KEY}-${agent.id}`, agent.prompt, agent.startedAt, { fold: 'conclusion' }) : null), [agent.id, agent.prompt, agent.startedAt]);
+    const firstAt = entries[0]?.at;
+    // A resumed agent started again after its first steps; its task is as old as those.
+    const taskAt = firstAt !== undefined && (agent.startedAt === null || Date.parse(firstAt) < Date.parse(agent.startedAt)) ? firstAt : agent.startedAt;
+    const task = useMemo(() => (agent.prompt ? written(`${TASK_KEY}-${agent.id}`, agent.prompt, taskAt, { fold: 'conclusion' }) : null), [agent.id, agent.prompt, taskAt]);
+    /** Who gave the agent its task: Yak, or the agent that started it. */
+    const giver: MessageAuthor = parent === null ? { name: 'Yak' } : { name: agentTitle(parent), avatar: botAvatar };
     const last = rows.at(-1);
     /** The last row the agent itself wrote; a message of a person can come after it. */
     const lastOwn = rows.filter((row) => row.type === 'event').at(-1);
@@ -91,7 +96,7 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
             <div ref={content} className="@container mx-auto flex max-w-[760px] flex-col gap-4">
                 {task !== null && (
                     <div data-testid="agent-detail-task">
-                        <ClaudeMessage author={{ name: parent === null ? 'Yak' : agentTitle(parent), ...(parent === null ? {} : { avatar: botAvatar }), note: `gave this ${agent.kind === 'workflow' ? 'workflow' : 'subagent'} its task` }} item={{ ...task, isOpen: openKeys.has(TASK_KEY) }} onToggle={() => toggle(TASK_KEY)} />
+                        <ClaudeMessage author={{ ...giver, note: `gave this ${agent.kind === 'workflow' ? 'workflow' : 'subagent'} its task` }} item={{ ...task, isOpen: openKeys.has(TASK_KEY) }} onToggle={() => toggle(TASK_KEY)} />
                     </div>
                 )}
                 {agent.kind === 'workflow' && <PhaseTiles agent={agent} />}
@@ -105,6 +110,14 @@ export function AgentConversation({ agents, agent, parent, entries, status, mess
                     </div>
                 )}
                 {rows.map((row) => {
+                    if (row.type === 'person' && row.message.id.startsWith(FOLLOW_UP_PREFIX)) {
+                        return (
+                            <div key={row.message.id} data-testid="agent-follow-up">
+                                <ClaudeMessage author={giver} item={{ kind: 'text', key: row.message.id, sequence: 0, role: 'assistant', at: row.message.sentAt, html: row.message.bodyHtml }} />
+                            </div>
+                        );
+                    }
+
                     if (row.type === 'person') {
                         return (
                             <div key={row.message.id} data-testid="agent-message">
