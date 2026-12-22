@@ -2,6 +2,7 @@
 
 namespace App\Services\CoOwner;
 
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageKind;
 use App\Models\AutomationRun;
 use App\Models\PendingSteeringMessage;
@@ -45,25 +46,52 @@ class OutsideText
             return false;
         }
 
-        $messages = fn (array $threadIds): Builder => ThreadTurnMessage::query()
-            ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
-            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $threadIds));
-
-        // The text of a run can wait in the queue while a person writes, and reaches Claude after them.
-        $isWaiting = PendingSteeringMessage::query()
-            ->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)
-            ->whereIn('root_task_id', YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $familyIds)->select('id'))
-            ->exists();
-
         // Only a person who wrote here takes the work up, not one in another part of the family.
         $here = array_values(array_filter([$thread->id, $thread->root_thread_id, $thread->continued_from_thread_id]));
 
-        return $isWaiting || $messages($here)
+        if ($this->isTextWaiting($familyIds, $here)) {
+            return true;
+        }
+
+        $messages = fn (): Builder => ThreadTurnMessage::query()
+            ->whereIn('kind', [TurnMessageKind::Prompt, TurnMessageKind::Steer])
+            ->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('thread_id', $here));
+
+        // Whatever no person wrote here can carry the outside text on: a run, an alert, or a message between threads. Only
+        // Yak's own notes do not, unless they are the first text of an alert, which Yak writes as its own.
+        $newestOther = (int) $messages()
+            ->where(fn (Builder $other) => $other
+                ->where(fn (Builder $written) => $written
+                    ->where(fn (Builder $nobody) => $nobody->whereNull('source')->orWhereNotIn('source', PendingSteeringMessage::YAK_SOURCES))
+                    ->where(fn (Builder $nobody) => $nobody->whereNull('author_user_id')->orWhereNull('source')->orWhereIn('source', self::NOT_WRITTEN_HERE)))
+                ->orWhere(fn (Builder $alert) => $alert->whereNull('author_user_id')->whereHas('taskRun', fn (Builder $run) => $run->withoutGlobalScopes()->whereIn('source', self::ALERT_SOURCES))))
+            ->max('id');
+
+        return $messages()
             ->whereNotNull('author_user_id')
             ->whereNotIn('source', self::NOT_WRITTEN_HERE)
             ->where('created_at', '>', $arrivedAt)
-            ->where('id', '>', (int) $messages($familyIds)->whereIn('source', [PendingSteeringMessage::AUTOMATION_SOURCE, ...self::ALERT_SOURCES])->max('id'))
+            ->where('id', '>', $newestOther)
             ->doesntExist();
+    }
+
+    /**
+     * Whether a text that no person wrote here has yet to reach Claude. It can wait in the queue while a person writes, and
+     * is read after them.
+     *
+     * @param  list<int>  $familyIds
+     * @param  list<int>  $here
+     */
+    private function isTextWaiting(array $familyIds, array $here): bool
+    {
+        $tasksIn = fn (array $threadIds): Builder => YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threadIds);
+
+        return PendingSteeringMessage::query()
+            ->where(fn (Builder $waiting) => $waiting
+                ->where(fn (Builder $run) => $run->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->whereIn('root_task_id', $tasksIn($familyIds)->select('id')))
+                ->orWhere(fn (Builder $relayed) => $relayed->whereIn('source', [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE])->whereIn('root_task_id', $tasksIn($here)->select('id'))))
+            ->exists()
+            || $tasksIn($here)->whereIn('source', self::ALERT_SOURCES)->where('status', TaskStatus::Pending)->exists();
     }
 
     /**
