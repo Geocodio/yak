@@ -6,18 +6,23 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadShowChanged;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
@@ -233,6 +238,21 @@ test('a claim makes the open pages of the thread and its sub-threads load again,
     expect(array_intersect($before, $after))->toBe([])
         ->and($told)->toHaveCount(2)
         ->and($keys())->toBe($after);
+});
+
+test('a claim queues a state pass, which records the thread for its new owner', function () {
+    $thread = alertThread(task: ['status' => TaskStatus::AwaitingClarification]);
+    // Making the thread already queued a pass, which holds the unique lock.
+    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id)->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    $this->actingAs($this->jane)->post(route('threads.claim', $thread));
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
+
+    app()->call([new RecordThreadStatesJob($thread->id), 'handle']);
+
+    expect(ThreadViewerState::query()->where('thread_id', $thread->id)->pluck('state', 'user_id')->all())->toBe([$this->jane->id => ThreadState::NeedsYou]);
 });
 
 test('a second claim changes nothing and says who was faster', function () {
