@@ -5,6 +5,7 @@ namespace App\Services\Threads\Reviews;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TeleportState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\ThreadRepository;
@@ -26,8 +27,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReviewWork
 {
-    /** How long an answer may outlive a change that its facts do not name, such as a thread that moves to a computer. */
-    private const int REMEMBER_MINUTES = 5;
+    /** How long an answer is kept while its facts stay the same. */
+    private const int REMEMBER_MINUTES = 60;
+
+    /** How long an answer is kept that can change by the clock alone: the quiet time before a review, or a round that ends. */
+    private const int REMEMBER_TIMED_MINUTES = 5;
 
     /**
      * What is left of the review of each open pull request, by id of its row. {@see ReviewStatusData} reads one
@@ -87,14 +91,15 @@ final class ReviewWork
         foreach ($openReviews as $url => $open) {
             $answer = $kept[self::key($url)] ?? null;
 
-            if (is_array($answer) && $answer['facts'] === $facts[$url]) {
+            if (is_array($answer) && $answer['facts'] === $facts[$url] && $answer['until'] > now()->getTimestamp()) {
                 $states[$url] = $answer['state'];
 
                 continue;
             }
 
-            $states[$url] = self::stateOf($open['holders']->firstOrFail(), $open['review']);
-            $new[self::key($url)] = ['facts' => $facts[$url], 'state' => $states[$url]];
+            $states[$url] = $state = self::stateOf($open['holders']->firstOrFail(), $open['review']);
+            $isTimed = $state === 'reviewing' || ($state === null && $open['review']['isBehindHead']);
+            $new[self::key($url)] = ['facts' => $facts[$url], 'state' => $state, 'until' => now()->addMinutes($isTimed ? self::REMEMBER_TIMED_MINUTES : self::REMEMBER_MINUTES)->getTimestamp()];
         }
 
         if ($new !== []) {
@@ -125,8 +130,8 @@ final class ReviewWork
 
     /**
      * One short string per pull request that changes whenever what {@see ReviewStatusData} reads about it changes, in
-     * three queries for all of them. The page revision of a thread counts every change its header shows, so it stands
-     * for the plan, the questions and the presses.
+     * six queries for all of them. The page revision of a thread counts most changes its header shows, so it stands for
+     * the plan, the question cards and the presses.
      *
      * @param  array<string, array{holders: Collection<int, ThreadRepository>, review: ReviewRow}>  $openReviews
      * @return array<string, string> by pull request URL
@@ -137,11 +142,14 @@ final class ReviewWork
         $threads = DB::table('threads')->whereIn('id', $threadIds)->get(['id', 'status', 'page_revision', 'blocked_reason', 'queue_paused_reason', 'open_questions', 'owner_side'])->keyBy('id');
         $turns = DB::table('task_runs')->whereIn('thread_id', $threadIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->groupBy('thread_id')->selectRaw('thread_id, max(id) as run_id')->pluck('run_id', 'thread_id');
         $items = DB::table('review_address_items')->whereIn('pr_url', array_keys($openReviews))->groupBy('pr_url')->selectRaw('pr_url, count(*) as total, max(id) as latest, max(updated_at) as changed_at')->get()->keyBy('pr_url');
+        $tasks = DB::table('tasks')->whereIn('id', DB::table('tasks')->whereIn('thread_id', $threadIds)->groupBy('thread_id')->selectRaw('max(id)'))->get(['id', 'thread_id', 'status', 'updated_at'])->keyBy('thread_id');
+        $messages = DB::table('pending_steering_messages')->join('tasks', 'tasks.id', '=', 'pending_steering_messages.root_task_id')->whereIn('tasks.thread_id', $threadIds)->groupBy('tasks.thread_id')->selectRaw('tasks.thread_id, count(*) as total, max(pending_steering_messages.id) as latest')->get()->keyBy('thread_id');
+        $moving = DB::table('teleports')->whereIn('thread_id', $threadIds)->whereIn('state', TeleportState::nonTerminal())->pluck('id', 'thread_id');
 
         return array_map(fn (array $open): string => md5(serialize([
             $open['review'],
             $items->get($open['review']['pullRequest']['url']),
-            $open['holders']->map(fn (ThreadRepository $row): array => [$row->getAttributes(), $threads->get($row->thread_id), $turns->get($row->thread_id)])->all(),
+            $open['holders']->map(fn (ThreadRepository $row): array => [$row->getAttributes(), ...array_map(fn (Collection $known): mixed => $known->get($row->thread_id), [$threads, $turns, $tasks, $messages, $moving])])->all(),
         ])), $openReviews);
     }
 

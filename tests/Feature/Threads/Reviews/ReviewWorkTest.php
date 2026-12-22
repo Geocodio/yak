@@ -3,6 +3,7 @@
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
@@ -10,6 +11,7 @@ use App\Http\Resources\ReviewStatusData;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
 use App\Models\ReviewAddressItem;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -107,7 +109,7 @@ it('reads any number of pull requests with open findings in the same number of q
 
     expect($work)->toHaveCount(4)->each->toBe('fixing')
         ->and($queries)->toBe($few[1])
-        ->and($queries)->toBeLessThan(15);
+        ->and($queries)->toBeLessThan(20);
 });
 
 it('stays open after a pushed fix whose review never came', function (Closure $stop, string $key): void {
@@ -129,6 +131,17 @@ it('stays open after a pushed fix whose review never came', function (Closure $s
     'a person stopped it' => [fn (ThreadRepository $row) => $row->update(['review_stopped_for' => 'person']), 'blocked'],
 ]);
 
+it('keeps its answer longer than a poll while nothing changes, also where Yak stopped', function (?string $stop, string $state): void {
+    addressFinding($this->review);
+    $this->row->update(['review_stopped_for' => $stop]);
+    reviewWorkOf($this->row);
+    [, $kept] = reviewWorkOf($this->row);
+
+    $this->travel(30)->minutes();
+
+    expect(reviewWorkOf($this->row))->toBe([[$this->row->id => $state], $kept]);
+})->with([[null, 'fixing'], ['person', 'left_open']]);
+
 it('forgets its answer as soon as something behind it changes', function (): void {
     $finding = addressFinding($this->review);
     $state = fn (): ?string => reviewWorkOf($this->row)[0][$this->row->id] ?? null;
@@ -142,6 +155,12 @@ it('forgets its answer as soon as something behind it changes', function (): voi
     expect($state())->toBe('left_open');
 
     $this->thread->update(['blocked_reason' => null]);
+    expect($state())->toBe('fixing');
+
+    $teleport = Teleport::factory()->create(['thread_id' => $this->thread->id, 'state' => TeleportState::Preparing]);
+    expect($state())->toBe('left_open');
+
+    $teleport->delete();
     expect($state())->toBe('fixing');
 
     ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'wont_fix']);
