@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
@@ -9,9 +10,11 @@ use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationEffect;
 use App\Models\AutomationEvent;
+use App\Models\AutomationFollowUp;
 use App\Models\AutomationMemoryVersion;
 use App\Models\AutomationRun;
 use App\Models\AutomationSuggestion;
+use App\Models\AutomationVersion;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -23,6 +26,7 @@ use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationEventDrain;
 use App\Services\Automations\AutomationEvents;
+use App\Services\Automations\AutomationFollowUps;
 use App\Services\Automations\AutomationHandOff;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationVersions;
@@ -105,11 +109,11 @@ it('runs with the access of the person it acts for', function () {
 
     // A repository that the card names is not left out silently: its run says why it did not start.
     expect(array_map(fn (AutomationRun $run): array => [$run->repository, $run->state === AutomationRunState::Skipped], $runs))->toBe([[null, true], ['acme/open', false]])
-        ->and($runs[0]->headline)->toBe('The person it acts for cannot open acme/secret on GitHub.');
+        ->and($runs[0]->headline)->toBe('The person it acts for cannot open the repository of this run on GitHub.');
 
     $skipped = app(AutomationRunner::class)->start($automation, AutomationRunReason::Time, repository: 'acme/secret');
 
-    expect($skipped->state)->toBe(AutomationRunState::Skipped)->and($skipped->headline)->toContain('acme/secret');
+    expect($skipped->state)->toBe(AutomationRunState::Skipped)->and($skipped->headline)->not->toContain('acme/secret');
 });
 
 it('starts every repository of the person for an automation on all repositories, and keeps built-ins whole', function () {
@@ -216,6 +220,86 @@ it('keeps a listed repository that its maker cannot open now when they change th
     $this->actingAs($this->priya)->patch(route('automations.update', $automation), ['repository_mode' => 'list', 'repositories' => ['acme/more']])->assertSessionHasNoErrors();
 
     expect($automation->refresh()->repositories)->toBe(['acme/more', 'acme/secret']);
+});
+
+it('drops a listed repository that Yak no longer has', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/gone', 'acme/open'], 'repository_notes' => ['acme/gone' => 'Old note']]);
+    letOpen(Repository::factory()->create(['slug' => 'acme/more']), RepositoryPermission::Write, $this->priya);
+
+    app(AutomationVersions::class)->save($automation, ['repositories' => ['acme/more'], 'repository_notes' => []], $this->priya);
+
+    expect($automation->refresh()->repositories)->toBe(['acme/more'])->and($automation->repository_notes ?? [])->toBe([]);
+});
+
+it('hides a suggested repository and what a run wrote about a version from who cannot open the repository', function () {
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $closed = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret']);
+    AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'setting' => 'repositories', 'from' => ['acme/open'], 'to' => ['acme/open', 'acme/secret']]);
+    AutomationVersion::factory()->create(['automation_id' => $automation->id, 'number' => 50, 'note' => 'Found it in payroll', 'source_run_id' => $closed->id]);
+    $notes = fn (User $viewer): array => array_column($this->actingAs($viewer)->getJson(route('automations.versions.index', $automation))->assertOk()->json('versions'), 'note');
+    $page = fn (User $viewer) => $this->actingAs($viewer)->get(route('automations.show', $automation))->assertOk();
+
+    expect($page($this->jane)->inertiaProps('suggestions.0.to'))->toBe(['acme/open', 'acme/secret'])
+        ->and($page($this->priya)->inertiaProps('suggestions.0.to'))->toBe(['acme/open'])
+        ->and($page($this->priya)->inertiaProps('suggestions.0.from'))->toBe(['acme/open'])
+        ->and($notes($this->jane))->toContain('Found it in payroll')
+        ->and($notes($this->priya))->not->toContain('Found it in payroll')
+        ->and(array_column($page($this->jane)->inertiaProps('versions'), 'note'))->toContain('Found it in payroll')
+        ->and(array_column($page($this->priya)->inertiaProps('versions'), 'note'))->not->toContain('Found it in payroll');
+});
+
+it('lets nobody undo an effect in a repository that they cannot open', function (Closure $effect) {
+    $this->priya->forceFill(['is_admin' => true])->save();
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open']);
+    $effect = AutomationEffect::factory()->undoable()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, ...$effect()]);
+    $shown = fn (User $viewer): array => array_column($this->actingAs($viewer)->get(route('automations.show', $automation))->inertiaProps('effects'), 'id');
+
+    expect($shown($this->jane))->toBe([$effect->id])->and($shown($this->priya))->toBe([]);
+    $this->actingAs($this->priya)->post(route('automations.effects.undo', [$automation, $effect]))->assertNotFound();
+    $this->actingAs($this->jane)->post(route('automations.effects.undo', [$automation, $effect]))->assertRedirect();
+})->with([
+    'a thread' => [fn (): array => ['subject_type' => 'thread', 'subject_ref' => Thread::factory()->create(['repo' => 'acme/secret'])->public_id]],
+    'a pull request' => [fn (): array => ['kind' => AutomationEffectKind::PullRequestOpened, 'subject_type' => 'pull_request', 'subject_ref' => 'https://github.com/acme/secret/pull/7']],
+]);
+
+it('waits with a run and a follow-up until Yak has read who can open the repository', function () {
+    $this->open->update(['people_read_at' => null]);
+    $this->secret->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open'], 'next_run_at' => now()->subMinute()]);
+    $all = ($this->automation)($this->priya, ['name' => 'Everywhere', 'repository_mode' => RepositoryMode::All, 'next_run_at' => now()->subMinute()]);
+    $followUp = AutomationFollowUp::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'due_at' => now()->subMinute()]);
+    $work = function (): void {
+        app()->forgetScopedInstances();
+        $this->artisan('yak:run-automations')->assertSuccessful();
+        app(AutomationFollowUps::class)->startDue();
+    };
+
+    $work();
+    expect(AutomationRun::query()->count())->toBe(0)->and($followUp->fresh()->started_at)->toBeNull();
+
+    $this->open->update(['people_read_at' => now()]);
+    $work();
+
+    // The second repository is still unread, and holds nobody back who can work in the first.
+    expect(AutomationRun::query()->whereIn('automation_id', [$automation->id, $all->id])->pluck('repository')->unique()->all())->toBe(['acme/open'])
+        ->and(AutomationRun::query()->where('state', AutomationRunState::Skipped)->where('headline', 'like', '%GitHub%')->count())->toBe(0);
+});
+
+it('does not wait for GitHub for ever, and says why it did not run', function () {
+    $this->open->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open'], 'next_run_at' => now()->subHours(2)]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    expect($automation->runs()->sole())->state->toBe(AutomationRunState::Skipped)
+        ->headline->toBe('Yak could not read on GitHub yet which repositories the person it acts for can open.');
+});
+
+it('does not say that a person can open nothing when one repository is closed', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All]);
+
+    expect(app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Time, repository: 'acme/secret')[0]->headline)->toBe('The person it acts for cannot open the repository of this run on GitHub.');
 });
 
 it('starts no thread in a repository that the maker of the automation cannot open', function () {

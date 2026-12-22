@@ -24,7 +24,7 @@ class AutomationVersionController extends Controller
     public function index(Request $request, Automation $automation, AutomationVersions $versions, AutomationAccess $access): JsonResponse
     {
         $viewer = $this->authorizeRead($request, $automation);
-        $rows = $automation->versions()->with('createdBy')->orderByDesc('number')->limit(self::LIMIT + 1)->get()->values()
+        $rows = $automation->versions()->with(['createdBy', 'sourceRun.thread'])->orderByDesc('number')->limit(self::LIMIT + 1)->get()->values()
             // The diff names whatever changed, so the hidden repositories leave the cards first.
             ->each(fn (AutomationVersion $version) => $version->setAttribute('card', $access->openCard($version->card, $viewer)));
 
@@ -33,7 +33,7 @@ class AutomationVersionController extends Controller
                 'id' => $version->id,
                 'number' => $version->number,
                 'author' => $version->createdBy?->name,
-                'note' => $version->note,
+                'note' => $access->openNote($version, $viewer),
                 'created_at' => $version->created_at?->toIso8601String(),
                 'source_run_id' => $version->source_run_id,
                 'is_current' => $version->id === $automation->current_version_id,

@@ -83,11 +83,12 @@ class AutomationRunner
             $reading = $isOutdated ? null : $reading;
             $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason, $repository);
             $isClosed = ! $this->automationAccess->actorCanOpen($locked, $repository, $pressedBy);
-            // The card names the repository itself, or it asks for all and the person can open none.
+            // Everybody who sees the automation reads this, so it names no repository.
             $skipped ??= match (true) {
                 ! $isClosed => null,
-                $locked->repository_mode === RepositoryMode::All => 'The person it acts for can open no repository on GitHub.',
-                default => "The person it acts for cannot open {$repository} on GitHub.",
+                $this->automationAccess->isNotReadForActor($locked, $repository) => 'Yak could not read on GitHub yet which repositories the person it acts for can open.',
+                $locked->repository_mode === RepositoryMode::All && ! $this->opensAny($locked, $pressedBy) => 'The person it acts for can open no repository on GitHub.',
+                default => 'The person it acts for cannot open the repository of this run on GitHub.',
             };
             $run = $locked->runs()->create([
                 'reason' => $reason,
@@ -289,6 +290,23 @@ class AutomationRunner
         $slugs = $this->repositoriesOf($automation, null);
 
         return array_find($slugs, fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy)) ?? $slugs[0] ?? null;
+    }
+
+    /**
+     * Whether a run has to wait, because Yak has not read yet who can open the repository, as right after the release that
+     * began to ask. An automation on all repositories waits only while its person can open none.
+     */
+    public function waitsForGitHub(Automation $automation, ?string $repository = null): bool
+    {
+        $isEach = $automation->repository_mode === RepositoryMode::All && $repository === null;
+
+        return ! ($isEach && $this->opensAny($automation, null))
+            && array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->isNotReadForActor($automation, $slug));
+    }
+
+    private function opensAny(Automation $automation, ?User $pressedBy): bool
+    {
+        return array_any($this->repositoriesOf($automation, null), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
     }
 
     /**

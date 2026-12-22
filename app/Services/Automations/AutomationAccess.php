@@ -4,9 +4,13 @@ namespace App\Services\Automations;
 
 use App\Enums\RepositoryEntry;
 use App\Enums\RepositoryMode;
+use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
+use App\Models\AutomationEffect;
 use App\Models\AutomationRun;
+use App\Models\AutomationVersion;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
@@ -54,6 +58,30 @@ class AutomationAccess
     public function mayOpenRepository(User $user, ?string $slug): bool
     {
         return $slug === null || $this->people->canSeeSlug($user, $slug);
+    }
+
+    /**
+     * An effect belongs to the repository of its run and to the one it touched: a thread, a pull request or a label there.
+     *
+     * @param  Thread|null  $thread  the thread that the effect is about, when it is about one
+     */
+    public function mayOpenEffect(User $user, AutomationEffect $effect, ?Thread $thread): bool
+    {
+        if (! $this->mayOpenRepository($user, $effect->run?->repository) || ($thread !== null && ! $this->people->canSeeThread($user, $thread))) {
+            return false;
+        }
+
+        $slugs = Repository::query()->withoutVisibilityScope()->where('github_full_name', AutomationLedger::repositoryNameOf($effect))->pluck('slug');
+
+        return $slugs->every(fn (string $slug): bool => $this->mayOpenRepository($user, $slug));
+    }
+
+    /** What a run wrote about a version of the card stays with the people who may read that run. */
+    public function openNote(AutomationVersion $version, User $viewer): ?string
+    {
+        $run = $version->sourceRun;
+
+        return $this->mayOpenRepository($viewer, $run?->repository) && BoardRunsData::mayRead($run, $viewer) ? $version->note : null;
     }
 
     /** A draft belongs to the repository of its run and to the one it would start a thread in. */

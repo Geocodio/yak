@@ -358,7 +358,7 @@ test('an automation says that its maker cannot open the repository it names', fu
 
     expect($runs)->toHaveCount(1)
         ->and($runs[0]->state)->toBe(AutomationRunState::Skipped)
-        ->and($runs[0]->headline)->toBe('The person it acts for cannot open acme/secret on GitHub.');
+        ->and($runs[0]->headline)->toBe('The person it acts for cannot open the repository of this run on GitHub.');
 });
 
 test('a change of an automation keeps what it has for repositories that the editor cannot open', function () {

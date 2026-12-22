@@ -63,9 +63,11 @@ class AutomationVersions
      */
     private function withHiddenRepositories(Automation $automation, array $changes, User $actor): array
     {
+        // One that Yak no longer has is hidden from everybody, so it goes with the next change.
         $hidden = fn (mixed $stored): array => array_filter(
             is_array($stored) ? $stored : [],
-            fn (int|string $slug): bool => ! app(AutomationAccess::class)->mayOpenRepository($actor, (string) $slug),
+            fn (int|string $slug): bool => ! app(AutomationAccess::class)->mayOpenRepository($actor, (string) $slug)
+                && Repository::query()->withoutVisibilityScope()->where('slug', (string) $slug)->exists(),
             ARRAY_FILTER_USE_KEY,
         );
 

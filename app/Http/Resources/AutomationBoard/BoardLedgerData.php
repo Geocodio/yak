@@ -12,6 +12,7 @@ use App\Models\AutomationVersion;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -33,11 +34,13 @@ final class BoardLedgerData
     public static function effects(Automation $automation, bool $canChange, User $viewer): array
     {
         $access = app(AutomationAccess::class);
-        $effects = $automation->effects()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $access->openRuns($automation, $viewer)->select('id')))->latest('id')->limit(self::EFFECTS_SHOWN)->get();
+        $effects = $automation->effects()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $access->openRuns($automation, $viewer)->select('id')))->with('run')->latest('id')->limit(self::EFFECTS_SHOWN)->get();
         $threadAccess = app(ThreadAccess::class);
+        $threads = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()->keyBy('public_id');
+        app(RepositoryPeople::class)->readFamilies($threads);
+        $effects = $effects->filter(fn (AutomationEffect $effect): bool => $access->mayOpenEffect($viewer, $effect, $threads->get($effect->subject_ref)))->values();
         // The subject of an effect on a thread only shows to a person who may open that thread.
-        $hidden = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()
-            ->reject(fn (Thread $thread): bool => $threadAccess->canSee($viewer, $thread))->pluck('public_id')->all();
+        $hidden = $threads->reject(fn (Thread $thread): bool => $threadAccess->canSee($viewer, $thread))->keys()->all();
         $runs = ActionRun::query()->where('subject_type', (new AutomationEffect)->getMorphClass())->whereIn('subject_id', $effects->pluck('id'))->where('kind', 'like', '%undo%')->orderBy('id')->get()->keyBy('subject_id');
 
         return array_values($effects->map(fn (AutomationEffect $effect): array => [
@@ -60,13 +63,18 @@ final class BoardLedgerData
      */
     public static function suggestions(Automation $automation, User $viewer): array
     {
-        $openRuns = app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id');
+        $access = app(AutomationAccess::class);
+        $openRuns = $access->openRuns($automation, $viewer)->select('id');
+        // A suggested list of repositories leaves out the closed ones, as the card does.
+        $open = fn (AutomationSuggestion $suggestion, mixed $value): mixed => $suggestion->setting === 'repositories' && is_array($value)
+            ? $access->openAmong(array_values(array_filter($value, is_string(...))), $viewer)
+            : $value;
 
         return array_values($automation->suggestions()->where('state', AutomationSuggestionState::Open)->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $openRuns))->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationSuggestion $suggestion): array => [
             'id' => $suggestion->public_id,
             'setting' => $suggestion->setting,
-            'from' => $suggestion->from,
-            'to' => $suggestion->to,
+            'from' => $open($suggestion, $suggestion->from),
+            'to' => $open($suggestion, $suggestion->to),
             'why' => BoardRunsData::mayRead($suggestion->run, $viewer) ? $suggestion->why : 'It came from a private thread you cannot open.',
             'evidence' => BoardRunsData::mayRead($suggestion->run, $viewer) ? $suggestion->evidence : null,
             'runId' => $suggestion->automation_run_id,
@@ -81,7 +89,7 @@ final class BoardLedgerData
     {
         $access = app(AutomationAccess::class);
 
-        $versions = $automation->versions()->latest('number')->limit(self::VERSIONS_SHOWN)->get();
+        $versions = $automation->versions()->with('sourceRun.thread')->latest('number')->limit(self::VERSIONS_SHOWN)->get();
         $people = User::query()->whereIn('id', $versions->pluck('created_by_user_id')->filter())->pluck('name', 'id');
 
         return array_values($versions->map(fn (AutomationVersion $version): array => [
@@ -89,7 +97,7 @@ final class BoardLedgerData
             'number' => $version->number,
             'at' => $version->created_at?->toIso8601String() ?? '',
             'by' => $people->get($version->created_by_user_id),
-            'note' => $version->note,
+            'note' => $access->openNote($version, $viewer),
             'parentNumber' => $version->parent_number,
             'sourceRunId' => $version->source_run_id,
             'isCurrent' => $version->id === $automation->current_version_id,
