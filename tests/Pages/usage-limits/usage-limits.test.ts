@@ -239,7 +239,7 @@ test.describe('where the usage of an account goes', () => {
         const detail = section.getByTestId('usage-detail');
         await expect(detail).toContainText('By part');
         await expect(detail).toContainText('Proving findings');
-        await expect(detail).toContainText('Opus 5.5');
+        await expect(detail).toContainText('Opus 5.6');
         await expect(detail.getByTestId('usage-item')).toHaveCount(10);
         await expect(detail.getByTestId('usage-item').first()).toContainText('Pull request 12');
         await expect(detail.getByRole('link', { name: 'Pull request 12' })).toHaveAttribute('href', /^\/pr-reviews\/for\/acme\/api\/812/);
