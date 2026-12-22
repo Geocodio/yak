@@ -18,6 +18,8 @@ import ThreadTaskActionController from './ThreadTaskActionController'
 import RetryExistingWorkController from './RetryExistingWorkController'
 import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadSettingsResetController from './ThreadSettingsResetController'
+import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import StepHoldAnswerController from './StepHoldAnswerController'
@@ -86,6 +88,8 @@ const Threads = {
     RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
     SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
+    ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),

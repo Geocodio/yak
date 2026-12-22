@@ -172,7 +172,7 @@ class ThreadAgents
      */
     public static function steeringText(ThreadAgent $agent, string $text): string
     {
-        return 'Pass this to the agent ' . $agent->label() . ' (' . $agent->task_id . '): ' . $text;
+        return 'Pass this to the subagent ' . $agent->label() . ' (' . $agent->task_id . '): ' . $text;
     }
 
     /**

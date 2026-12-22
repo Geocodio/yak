@@ -58,7 +58,7 @@ class ThreadAgentController extends Controller
     }
 
     /**
-     * Claude receives "Pass this to the agent <description> (<task id>): <text>" as a steering message and
+     * Claude receives "Pass this to the subagent <description> (<task id>): <text>" as a steering message and
      * forwards it with SendMessage; the message is kept against the agent until Claude has.
      */
     public function message(SendAgentMessageRequest $request, Thread $thread, ThreadAgent $agent, ThreadMessageSender $sender): RedirectResponse|JsonResponse
