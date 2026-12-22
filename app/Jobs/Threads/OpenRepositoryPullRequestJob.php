@@ -68,11 +68,11 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         if ($pull === null) {
             try {
-                // The task's summary speaks for the task's own repository only, and only when it is the "## Summary" report the prompt asks for: a turn can end on a
+                // The report of the work speaks for the task's own repository only, and only when it is the "## Summary" report the prompt asks for: a turn can end on a
                 // wrap-up line after waiting on background work. Otherwise the pull request is described by the subjects of its own commits.
-                $isTaskReport = $task !== null && $task->repo === $row->repo && WorkReport::isReport($task->result_summary);
-                $subjects = $isTaskReport ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
-                $summary = $subjects === null ? $task->result_summary : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
+                $report = $task !== null && $task->repo === $row->repo ? WorkReport::forTask($task) : null;
+                $subjects = WorkReport::isReport($report) ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
+                $summary = $subjects === null ? $report : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
                 $prData = [
                     'title' => $this->title($thread, $task, $row->repo, $subjects),
                     'head' => $branch,
@@ -136,7 +136,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
             return $generated;
         }
 
-        $firstLine = (string) Str::of((string) $task?->result_summary)->explode("\n")
+        $firstLine = (string) Str::of((string) ($task === null ? null : WorkReport::forTask($task)))->explode("\n")
             ->map(fn (string $line): string => trim($line))
             ->first(fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#'));
         $firstLine = Str::of($firstLine)->replaceMatches('/^[>*\-\s]+/', '')->trim()->limit(100)->toString();
