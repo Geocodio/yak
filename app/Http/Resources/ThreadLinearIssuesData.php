@@ -8,21 +8,30 @@ use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadAccess;
+use App\Support\Markdown;
 use Illuminate\Database\Eloquent\Collection;
 use RuntimeException;
 
 /**
  * The Linear tickets of a thread family as the page shows them. The array shapes are the source of truth for
- * `LinearIssueLink`, `LinearIssueCheck` and `LinearIssueSearchResult` in resources/js/types/threads.ts. Reads rows
+ * `LinearIssueLink`, `LinearIssueCheck`, `LinearIssueSearchResult`, `LinearMentions` and `LinearIssuePreview` in resources/js/types/threads.ts. Reads rows
  * only; a stale row queues a refresh that Linear answers later.
  *
  * @phpstan-type LinearIssueLink array{rowId: int, identifier: string, title: string, url: string, stateName: ?string, stateType: ?string, assigneeName: ?string}
  * @phpstan-type LinearIssueCheck array{rowId: int, identifier: string, stateName: ?string, assigneeName: ?string}
  * @phpstan-type LinearIssueSearchResult array{identifier: string, title: string, url: string, stateName: ?string, stateType: ?string}
+ * @phpstan-type LinearMentions array{issueUrl: string, teamKeys: list<string>}
+ * @phpstan-type LinearIssuePreview array{identifier: string, title: string, stateName: ?string, stateType: ?string, priorityLabel: ?string, assigneeName: ?string, estimate: int|float|null, labels: list<string>, excerpt: string, createdAt: string, updatedAt: string}
  */
 final class ThreadLinearIssuesData
 {
+    private const MENTIONS_FRESH_SECONDS = 3600;
+
+    private const EXCERPT_CHARACTERS = 280;
+
     /**
      * @param  Collection<int, ThreadLinearIssue>  $rows  The family's rows, as ThreadLinearIssues::forThread returns them
      * @return array{canEdit: bool, canCreate: bool, issues: list<LinearIssueLink>}
@@ -92,5 +101,54 @@ final class ThreadLinearIssuesData
             'stateName' => $issue->stateName,
             'stateType' => $issue->stateType,
         ], $snapshots);
+    }
+
+    /**
+     * What turns a ticket name in the thread's text into a link; null while no team key is known. Without the keys, a
+     * name such as UTF-8 would become a link too.
+     *
+     * @return LinearMentions|null
+     */
+    public static function mentions(Thread $thread): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        if ($connection === null) {
+            return null;
+        }
+
+        $names = RemoteRead::read(
+            "linear-ticket-names:{$connection->workspace_id}",
+            self::MENTIONS_FRESH_SECONDS,
+            static fn (): array => app(LinearIssueClient::class)->ticketNamesOrFail(),
+            RemoteAudience::forThread($thread),
+        )['data'];
+
+        return $names === null ? null : ['issueUrl' => "https://linear.app/{$names['urlKey']}/issue/", 'teamKeys' => $names['teamKeys']];
+    }
+
+    /**
+     * Runs in the queued fetcher of a hover card. Null when Linear has no such ticket, or Yak may not see it.
+     *
+     * @return LinearIssuePreview|null
+     */
+    public static function preview(string $identifier): ?array
+    {
+        $issue = app(LinearIssueClient::class)->detailsOrFail($identifier);
+
+        return $issue === null ? null : [
+            'identifier' => $issue['identifier'],
+            'title' => $issue['title'],
+            'stateName' => $issue['state']['name'] ?? null,
+            'stateType' => $issue['state']['type'] ?? null,
+            'priorityLabel' => ($issue['priority'] ?? 0) > 0 ? $issue['priorityLabel'] : null,
+            'assigneeName' => $issue['assignee']['name'] ?? null,
+            'estimate' => $issue['estimate'] ?? null,
+            'labels' => array_column($issue['labels']['nodes'] ?? [], 'name'),
+            // Linear starts a callout with a marker such as [!NOTE], which is not text to read.
+            'excerpt' => Markdown::toPlainText(preg_replace('/\[!\w+\]/', '', (string) ($issue['description'] ?? '')), self::EXCERPT_CHARACTERS),
+            'createdAt' => $issue['createdAt'],
+            'updatedAt' => $issue['updatedAt'],
+        ];
     }
 }

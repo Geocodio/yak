@@ -122,6 +122,7 @@ class ThreadController extends Controller
             'reviews' => ThreadReviewsData::for($thread, $viewer),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
+            ...(($linearMentions = ThreadLinearIssuesData::mentions($thread)) === null ? [] : ['linearMentions' => $linearMentions]),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

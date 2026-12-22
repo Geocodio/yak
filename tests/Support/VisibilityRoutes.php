@@ -54,6 +54,7 @@ class VisibilityRoutes
         'threads.runs.log' => ['GET', '/threads/{thread}/runs/{run}/log'],
         'threads.tasks.log' => ['GET', '/threads/{thread}/tasks/{task}/log', [], 404],
         'threads.linear-issues.search' => ['GET', '/threads/{thread}/linear-issues/search?query=login'],
+        'threads.linear-issues.preview' => ['GET', '/threads/{thread}/linear-issues/ENG-1/preview', [], 404],
         'threads.linear-issues.store' => ['POST', '/threads/{thread}/linear-issues', ['issue' => 'ENG-1']],
         'threads.linear-issues.create' => ['POST', '/threads/{thread}/linear-issues/create', []],
         'threads.linear-issues.destroy' => ['DELETE', '/threads/{thread}/linear-issues/5', [], 404],

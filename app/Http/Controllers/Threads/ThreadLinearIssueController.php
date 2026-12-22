@@ -21,6 +21,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadMessageSender;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,12 +30,16 @@ use Illuminate\Support\Facades\Gate;
 /**
  * Links Linear tickets to a thread family and starts the ticket-creating turn. Nothing here waits on Linear: the
  * search is a remote read and each change is a queued job whose run the page shows.
+ *
+ * @phpstan-import-type FetchedData from RemoteRead
  */
 class ThreadLinearIssueController extends Controller
 {
     public const CREATE_MESSAGE = 'Create a Linear ticket from this work.';
 
     private const SEARCH_FRESH_SECONDS = 60;
+
+    private const PREVIEW_FRESH_SECONDS = 60;
 
     public function search(Request $request, Thread $thread): JsonResponse
     {
@@ -46,11 +51,30 @@ class ThreadLinearIssueController extends Controller
             return response()->json(['state' => 'ready', 'data' => [], 'updatedAt' => null, 'error' => null]);
         }
 
-        return response()->json(RemoteRead::read(
+        return response()->json($this->read(
             "linear-issue-search:{$thread->id}:" . md5(mb_strtolower($query)),
             self::SEARCH_FRESH_SECONDS,
             static fn (): array => ThreadLinearIssuesData::search($query),
             RemoteAudience::forThread($thread),
+            $request->boolean('retry'),
+        ));
+    }
+
+    /**
+     * The hover card of a ticket named in the thread, for everyone who can read the thread.
+     */
+    public function preview(Request $request, Thread $thread, string $identifier): JsonResponse
+    {
+        // A hidden thread answers exactly like a missing one.
+        abort_unless(Gate::allows('view', $thread), 404);
+        $connection = LinearOauthConnection::active() ?? abort(404);
+
+        return response()->json($this->read(
+            "linear-issue-preview:{$connection->workspace_id}:{$identifier}",
+            self::PREVIEW_FRESH_SECONDS,
+            static fn (): ?array => ThreadLinearIssuesData::preview($identifier),
+            RemoteAudience::forUser($request->user() ?? abort(401), ['linearIssuePreview']),
+            $request->boolean('retry'),
         ));
     }
 
@@ -100,6 +124,24 @@ class ThreadLinearIssueController extends Controller
         ActionRuns::startAndDispatch($thread, AnswerThreadLinearIssueJob::kindFor($row->id), $request->user(), fn (ActionRun $run) => AnswerThreadLinearIssueJob::dispatch($run->id, $row->id, $moveIt));
 
         return back();
+    }
+
+    /**
+     * A read whose last attempt failed waits a minute before the next one, unless a person pressed Try again.
+     *
+     * @param  Closure(): mixed  $fetch
+     * @return FetchedData
+     */
+    private function read(string $key, int $freshSeconds, Closure $fetch, RemoteAudience $audience, bool $isRetry): array
+    {
+        $fetched = RemoteRead::read($key, $freshSeconds, $fetch, $audience);
+
+        if ($isRetry && $fetched['state'] === 'unreachable') {
+            RemoteRead::retry($key, $fetched);
+            $fetched = RemoteRead::read($key, $freshSeconds, $fetch, $audience);
+        }
+
+        return $fetched;
     }
 
     private function authorizeDriving(Thread $thread): void
