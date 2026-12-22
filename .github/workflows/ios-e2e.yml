@@ -1,10 +1,8 @@
 name: iOS end-to-end
 
-# The nightly journeys: the real app against a real Yak started on the runner in its e2e mode. It runs on a schedule
-# and on demand, never on a push or a pull request, and it holds no secrets.
+# The journeys: the real app against a real Yak started on the runner in its e2e mode. It runs only
+# on demand, never on a schedule, a push or a pull request, and it holds no secrets.
 on:
-  schedule:
-    - cron: '23 2 * * *'
   workflow_dispatch: {}
   workflow_call: {}
 

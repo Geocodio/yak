@@ -13,7 +13,7 @@ async function addRepository(page: Page, slug: string): Promise<void> {
     await page.getByRole('option', { name: slug }).click();
 }
 
-test('adds a context repository, shows the note and the count, and the progress after starting', async ({ yak, page }) => {
+test('adds a context repository, shows the note and the count, and sends its role', async ({ yak, page }) => {
     allowAccessExcept(yak);
     await yak.open(start);
     await page.getByTestId('start-thread-description').fill('Move invoices to cursor pagination');
@@ -26,20 +26,10 @@ test('adds a context repository, shows the note and the count, and the progress 
     await expect(page.getByTestId('expected-pr-count')).toContainText('1 pull request expected');
     await expect(page.getByTestId('repo-note')).toContainText('Yak only reads acme/docs.');
 
-    yak.answer('POST', '/threads', () => {
-        yak.props.flash.startedThreadId = 'thread99';
-    });
-    yak.answer('GET', '/threads/thread99/repositories', {
-        json: { isReady: false, repositories: [{ repo: 'acme/api', role: 'primary', status: 'cloning' }, { repo: 'acme/docs', role: 'context', status: 'queued' }] },
-    });
     await page.getByTestId('start-thread-submit').click();
 
     const sent = await yak.waitForSent('POST', '/threads');
     expect(sent.body.repositories).toEqual([{ repo: 'acme/docs', role: 'context' }]);
-    await expect(page.getByTestId('repo-progress')).toBeVisible();
-    await expect(page.getByTestId('repo-progress-row')).toHaveCount(2);
-    await expect(page.getByTestId('repo-progress')).toContainText('acme/docs');
-    await expect(page.getByTestId('repo-progress')).not.toContainText('Running setup');
 });
 
 test('shows avatar chips, a Repositories label and a primary menu that switches the primary repository', async ({ yak, page }) => {
@@ -96,6 +86,22 @@ test('shows an unreachable chip and callout, blocks the submit, and Remove it cl
     await expect(page.getByTestId('start-thread-blocked')).toHaveCount(0);
     await expect(page.getByTestId('repo-chip')).toHaveCount(1);
     await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+});
+
+test('removes an added repository from its chip and keeps the others', async ({ yak, page }) => {
+    allowAccessExcept(yak);
+    await yak.open(start);
+    await page.getByTestId('start-thread-description').fill('Move invoices to cursor pagination');
+    await addRepository(page, 'acme/docs');
+    await addRepository(page, 'acme/web');
+    await expect(page.getByTestId('repo-chip')).toHaveCount(3);
+
+    await page.getByRole('button', { name: 'Remove acme/docs' }).click();
+    await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+    await expect(page.getByTestId('expected-pr-count')).toContainText('2 pull requests expected');
+
+    await page.getByTestId('start-thread-submit').click();
+    expect((await yak.waitForSent('POST', '/threads')).body.repositories).toEqual([{ repo: 'acme/web', role: 'changes' }]);
 });
 
 test('starts a thread without a repository from the first choice of the picker', async ({ yak, page }) => {

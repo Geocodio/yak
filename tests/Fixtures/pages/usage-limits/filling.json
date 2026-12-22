@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -372,7 +371,7 @@
         ]
     },
     "url": "/usage",
-    "version": "15d25312827c9470d1e0e4d87a8e03db",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
         "userActionRuns",

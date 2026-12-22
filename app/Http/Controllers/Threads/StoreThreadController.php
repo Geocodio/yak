@@ -65,11 +65,6 @@ class StoreThreadController extends Controller
             ResolveExistingWork::start($thread, $continues, $request->user());
         }
 
-        // With extra repositories the dialog stays open to show per-repo progress.
-        if (! empty($validated['repositories'])) {
-            return back()->with('startedThreadId', $thread->public_id);
-        }
-
         return redirect()->route('threads.show', $thread);
     }
 
