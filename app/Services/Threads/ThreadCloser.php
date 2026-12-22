@@ -3,7 +3,6 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
-use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
@@ -49,7 +48,9 @@ class ThreadCloser
             report($exception);
         }
 
+        app(ThreadTurns::class)->endForRemoval($thread);
         $this->sandbox->destroy($thread);
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
 
         $thread->forceFill([
             'status' => ThreadStatus::Closed,
@@ -58,15 +59,6 @@ class ThreadCloser
         ])->save();
         app(PublicTextChecks::class)->closeWaitingFor($thread);
         app(ThreadEventSource::class)->closed($thread, $reason);
-
-        // A run that waits for an answer ends when a person closes its thread instead of answering; a move took the run along.
-        $askingRun = $thread->isRoot() && $thread->automation_run_id !== null
-            ? AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
-            : null;
-
-        if ($askingRun !== null) {
-            app(AutomationOutcomes::class)->closedWithoutAnswer($askingRun);
-        }
 
         try {
             app(LiveActivities::class)->threadClosed($thread);

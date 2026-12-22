@@ -74,7 +74,9 @@ it('never wakes the parent inside the request', function (string $action) {
     $sandbox = $this->mock(ThreadSandbox::class);
     $sandbox->shouldNotReceive('ensureAwake');
     $sandbox->shouldReceive('destroy');
-    $this->mock(ThreadTurns::class)->shouldNotReceive('start');
+    $turns = $this->mock(ThreadTurns::class);
+    $turns->shouldReceive('endForRemoval')->times($action === 'drop' ? 1 : 0);
+    $turns->shouldNotReceive('start');
     $root = Thread::factory()->create();
     $child = failedChildOf($root);
 

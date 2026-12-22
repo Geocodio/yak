@@ -16,5 +16,8 @@ class TurnFailed
 {
     use Dispatchable;
 
-    public function __construct(public readonly TaskRun $run) {}
+    /**
+     * @param  bool  $isRemoval  the turn was cut short because its thread is closed or deleted: listeners only tidy up, and start nothing
+     */
+    public function __construct(public readonly TaskRun $run, public readonly bool $isRemoval = false) {}
 }
