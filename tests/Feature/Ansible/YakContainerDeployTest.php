@@ -129,6 +129,24 @@ it('checks that the new queue workers run, and takes their container out of serv
         ->and($fail)->toHaveKey('ansible.builtin.fail');
 });
 
+it('takes a worker for running only once it has lived for ten seconds', function (string $process, bool $isRunning) use ($workerTasks) {
+    $until = collect($workerTasks()[1]['block'])->firstWhere('name', 'Wait until the queue workers of this release run')['until'];
+    preg_match("/ is search\\('(.+)'\\)$/", $until, $match);
+    // Jinja reads a doubled backslash in its string as one.
+    $pattern = '~' . str_replace('\\\\', '\\', $match[1]) . '~';
+
+    // What `docker top <container> -eo pid,etimes,args` prints.
+    $output = "PID                 ELAPSED             COMMAND\n105974              103                 cbox-init\n{$process}\n107329              0                   sleep 1";
+
+    expect(preg_match($pattern, $output) === 1)->toBe($isRunning);
+})->with([
+    'ten seconds' => ['106001              10                  php /app/artisan queue:work redis --queue=default --timeout=30', true],
+    'an hour' => ['106001              3600                php /app/artisan queue:work redis --queue=yak-claude', true],
+    'just started again' => ['106001              9                   php /app/artisan queue:work redis --queue=default', false],
+    'only its wrapper' => ['106001              40                  /bin/bash /usr/local/bin/run-logged --worker default-worker.log - php /app/artisan queue:work redis', false],
+    'the entrypoint' => ['106001              40                  php artisan route:cache --no-interaction', false],
+]);
+
 it('starts the worker container before the web container, except when moving off the all-in-one container', function () use ($tasks, $indexOf) {
     $all = $tasks();
     $before = $indexOf($all, 'Start the worker container of this release');
