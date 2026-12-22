@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Resources\WalkthroughPageData;
 use App\Models\Artifact;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Support\ServedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -38,7 +39,7 @@ class WalkthroughController extends Controller
 
     /**
      * A viewer who may see the task gets its walkthrough. For any other signed-in viewer the task from a private
-     * thread is served only once it has a pull request, because the video then shows code the pull request already
+     * thread is served only once it has a pull request, and to people who can open its repository, because the video then shows code the pull request already
      * exposes; without one it answers 404, the same as for a task that does not exist. A task without a cut
      * answers 404 as well.
      *
@@ -48,6 +49,12 @@ class WalkthroughController extends Controller
     {
         $visibleTask = YakTask::query()->where('public_id', $publicId)->first();
         $task = $visibleTask ?? YakTask::query()->withoutVisibilityScope()->where('public_id', $publicId)->whereNotNull('pr_url')->firstOrFail();
+        // The pull request shows the code only to people who can open its repository.
+        $people = app(RepositoryPeople::class);
+        $viewer = auth()->user() ?? abort(401);
+        $thread = $task->thread()->withoutGlobalScopes()->first();
+        abort_unless($thread === null ? $people->canSeeSlug($viewer, (string) $task->repo) : $people->canSeeThread($viewer, $thread), 404);
+
         $cut = $task->artifacts()->cut()->latest('id')->firstOrFail();
 
         return [$task, $visibleTask !== null, $cut];

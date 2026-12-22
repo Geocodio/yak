@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryPermission;
+use App\Models\Artifact;
 use App\Models\Observation;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -200,4 +201,18 @@ it('keeps the preview of a branch without a thread among people who can open the
         ->and($access->mayEnter(VisibilityWorld::HOSTNAME, $this->world->other->id))->toBeFalse()
         ->and($access->mayEnter(VisibilityWorld::HOSTNAME, $this->world->admin->id))->toBeFalse();
     $this->actingAs($this->world->other)->get("/deployments/{$deployment->public_id}")->assertNotFound();
+});
+
+it('keeps the walkthrough of a pull request among people who can open the repository', function () {
+    $task = $this->world->task;
+    Artifact::factory()->for($task, 'task')->create(['type' => 'video_cut', 'role' => 'cut', 'filename' => 'cut.mp4', 'disk_path' => "{$task->id}/cut.mp4"]);
+    Storage::disk('artifacts')->put("{$task->id}/cut.mp4", '0123456789');
+
+    foreach (['walkthroughs.show', 'walkthroughs.video'] as $route) {
+        $this->actingAs($this->world->owner)->get(route($route, $task))->assertOk();
+
+        foreach (['other', 'admin', 'unlinked', 'sharedViewer'] as $stranger) {
+            $this->actingAs(stranger($this, $stranger))->get(route($route, $task))->assertNotFound();
+        }
+    }
 });
