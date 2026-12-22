@@ -13,7 +13,7 @@ import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
-import { shownRepository } from '@/threads/workspaceRepository';
+import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
 import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
@@ -140,7 +140,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isOpen = thread.status === 'open';
     const canStar = thread.parentThreadId === null;
     // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
-    const canOpenPullRequest = canDrive && isOpen && pullRequest === null && diffTotals !== null && composer.state !== 'disabled_computer' && (!publishWarning || thread.isOwner);
+    // A thread that only reads has nothing of its own to publish, but the main thread's click also publishes its sub-threads.
+    const hasNothingToPublish = readOnlyRepositories(thread).length > 0 && subThreadCount === 0;
+    const canOpenPullRequest = !hasNothingToPublish && canDrive && isOpen && pullRequest === null && diffTotals !== null && composer.state !== 'disabled_computer' && (!publishWarning || thread.isOwner);
     const showOpenPullRequest = isDesktop && canOpenPullRequest;
     const isHeldForCoOwner = pullRequest === null && (coOwner?.status === 'pending' || thread.pullRequestOpening?.state === 'held');
     const actions = useMemo(
