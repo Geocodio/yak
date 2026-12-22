@@ -122,7 +122,8 @@ test('the commit of a thread a person started is theirs, with Yak as the committ
 
     app(WipPreserver::class)->preserve($thread);
 
-    expect($this->git->git(['log', '-1', '--format=%an <%ae> %ce', $this->git->branch]))->toBe('Jane Cooper <4711+jane@users.noreply.github.com> yak@trailer.test');
+    expect($this->git->git(['log', '-1', '--format=%an <%ae> %ce', $this->git->branch]))->toBe('Jane Cooper <4711+jane@users.noreply.github.com> yak@trailer.test')
+        ->and($this->git->git(['log', '-1', '--format=%B', $this->git->branch]))->toContain('Co-authored-by: Yak <yak@trailer.test>');
 });
 
 test('threads without a person commit as Yak', function () {

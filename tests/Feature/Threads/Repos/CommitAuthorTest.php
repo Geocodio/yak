@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -12,6 +14,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
@@ -36,11 +39,42 @@ it('is the person the turn works for, also after the turn ended', function (Turn
     expect(CommitAuthor::for($thread))->toBe(['Alex', crc32('alex') . '+alex@users.noreply.github.com']);
 })->with([TurnState::Running, TurnState::Completed]);
 
-it('is the person who started the thread in a turn Yak started by itself', function () {
+it('is the person who started the thread in a turn Yak started by itself', function (string $source) {
     $thread = Thread::factory()->create(['created_by_user_id' => commitAuthorPerson('jane')->id]);
-    commitAuthorTurn($thread, ['source' => 'system']);
+    commitAuthorTurn($thread, ['source' => $source]);
 
     expect(CommitAuthor::for($thread)[0])->toBe('Jane');
+})->with(['system', 'ci', 'stack']);
+
+it('is Yak when a sender without a Yak account asked, not the person who started the thread', function (string $source, ?string $name) {
+    $thread = Thread::factory()->create(['created_by_user_id' => commitAuthorPerson('jane')->id, 'git_author_name' => 'Jane C', 'git_author_email' => 'jane@example.com']);
+    commitAuthorTurn($thread, ['source' => $source, 'author_name' => $name]);
+
+    expect(CommitAuthor::for($thread))->toBeNull();
+})->with([['slack', 'Somebody'], ['github', 'Somebody'], ['linear', null], ['thread', 'Somebody']]);
+
+it('keeps the local git email of a teleported thread out of a public repo', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'created_by_user_id' => commitAuthorPerson('jane')->id, 'git_author_name' => 'Jane C', 'git_author_email' => 'jane@example.com']);
+
+    expect(CommitAuthor::for($thread))->toBe(['Jane', crc32('jane') . '+jane@users.noreply.github.com']);
+});
+
+it('leaves the author of the parent alone when a research sub-thread shares its sandbox', function () {
+    $child = Thread::factory()->child(Thread::factory()->create(['sandbox_container' => 'box']))->create(['kind' => ThreadKind::Research, 'sandbox_container' => 'box']);
+    app()->instance(SandboxManager::class, Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing());
+    $this->mock(IncusSandboxManager::class)->shouldNotReceive('configureGitIdentity');
+
+    expect($child->sharesParentSandbox())->toBeTrue();
+    app(CommitAuthor::class)->install($child);
+});
+
+it('logs when the author could not be set', function () {
+    Process::fake(['*' => Process::result(errorOutput: 'could not lock config file', exitCode: 255)]);
+    Log::shouldReceive('channel')->with('yak')->once()->andReturnSelf();
+    Log::shouldReceive('warning')->once()->withArgs(fn (string $message, array $context): bool => $context['error'] === 'could not lock config file');
+
+    app(IncusSandboxManager::class)->configureGitIdentity('yak-task-1');
 });
 
 it('is Yak when no person is behind the work', function (Closure $thread) {

@@ -264,12 +264,16 @@ class IncusSandboxManager implements SandboxShell
 
         [$authorName, $authorEmail] = $author ?? [$gitName, $gitEmail];
 
-        $this->run($containerName, implode(' && ', [
+        $result = $this->run($containerName, implode(' && ', [
             'git config --global user.name ' . escapeshellarg($authorName),
             'git config --global user.email ' . escapeshellarg($authorEmail),
             'git config --global committer.name ' . escapeshellarg($gitName),
             'git config --global committer.email ' . escapeshellarg($gitEmail),
         ]), timeout: 10);
+
+        if ($result->failed()) {
+            Log::channel('yak')->warning('Could not set the commit author in the sandbox', ['container' => $containerName, 'error' => trim($result->errorOutput())]);
+        }
     }
 
     /**
