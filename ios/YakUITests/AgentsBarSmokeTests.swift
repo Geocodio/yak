@@ -172,7 +172,7 @@ import XCTest
         confirmStop("2 subagents")
         let failure = element("agents.failure")
         XCTAssertTrue(failure.waitForExistence(timeout: Wait.appear))
-        XCTAssertEqual(failure.label, "Yak could not find agents to stop on this thread.")
+        XCTAssertEqual(failure.label, "Yak could not find subagents to stop on this thread.")
         XCTAssertFalse(element("agents.retry").exists)
     }
 
