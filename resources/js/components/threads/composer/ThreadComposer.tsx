@@ -425,7 +425,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <div className="min-w-0 rounded-t-[inherit] empty:hidden max-lg:basis-full *:first:rounded-t-[inherit]">
                         <ConnectionsLine threadId={thread.id} />
                         {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
-                        {bar?.kind === 'saving' && !isCollapsed && <SavingBar since={bar.since} />}
+                        {bar?.kind === 'saving' && <SavingBar since={bar.since} isCollapsed={isCollapsed} />}
                         {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     </div>
                     <AgentsBar />

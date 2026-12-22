@@ -224,6 +224,20 @@ test.describe('the bar while the changes are saved', () => {
         await expect(page.getByTestId('thread-send')).toHaveText('Send');
     });
 
+    test('shows the warning above the closed message box of a phone, and nothing in the first minute', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await yak.open('thread/composer/idle', (props) => {
+            props.composer.savingSince = '2026-03-02T09:29:54Z';
+        });
+
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+
+        await page.clock.fastForward(4 * 60_000);
+        await expect(page.getByTestId('thread-saving-slow-bar')).toBeVisible();
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+    });
+
     test('says during the next turn that earlier changes are not saved', async ({ yak, page }) => {
         await yak.open('thread/composer/running', (props) => {
             props.composer.savingSince = '2026-03-02T09:20:00Z';

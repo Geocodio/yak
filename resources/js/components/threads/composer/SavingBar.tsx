@@ -2,12 +2,12 @@ import { useNow } from '@/components/activity/Elapsed';
 import { WorkingBar } from './WorkingBar';
 import { savingWait } from './saving';
 
-/** The row on top of the composer between the end of a turn and the push of its changes. */
-export function SavingBar({ since }: { since: string }) {
+/** The row on top of the composer between the end of a turn and the push of its changes. A closed composer shows only the warning. */
+export function SavingBar({ since, isCollapsed }: { since: string; isCollapsed: boolean }) {
     const { isSlow, waited } = savingWait(since, useNow());
 
     if (!isSlow) {
-        return <WorkingBar label="Saving the changes" since={since} />;
+        return isCollapsed ? null : <WorkingBar label="Saving the changes" since={since} />;
     }
 
     return (
