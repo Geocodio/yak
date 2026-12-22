@@ -1,4 +1,5 @@
 import { as, expect, jane, priya, test } from '../support/yak.ts';
+import { keptIn } from './helpers.ts';
 
 const messages = '/threads/thread01/messages';
 const drafts = '/threads/thread01/draft';
@@ -100,6 +101,7 @@ test.describe('sending', () => {
         const second = await yak.waitForSent('POST', messages, 2);
         expect(second.body).toEqual(first.body);
         expect(second.body.message).toBe('Hello');
+        await expect.poll(() => keptIn(page)).toEqual([]);
 
         await yak.open('thread/composer/waiting');
         await expect(page.getByTestId('thread-composer-input')).toBeVisible();

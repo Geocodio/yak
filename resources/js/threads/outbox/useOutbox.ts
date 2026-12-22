@@ -1,12 +1,12 @@
 import { toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { logout } from '@/routes';
 import { store as storeComment } from '@/routes/threads/comments';
 import { store as storeMessage } from '@/routes/threads/messages';
 import type { SharedProps } from '@/types/shared';
-import { createOutbox, SESSION_ENDED, type PostOutcome, type UnsentMessage } from './outbox';
+import { createOutbox, needsPerson, SESSION_ENDED, type PostOutcome, type UnsentMessage } from './outbox';
 import { openOutboxStore, type OutboxStore } from './outboxStore';
 
 /** A stalled link holds a request open without failing it; past this the send counts as unreachable and is repeated. */
@@ -95,15 +95,40 @@ function onDelivered(threadId: string, outcome: { redirect?: string }): Promise<
     });
 }
 
-let store: OutboxStore | null = null;
+type PagesMessage = { type: 'left' };
 
-export const outbox = createOutbox({ post, onDelivered, save: (threadId, messages) => store?.save(threadId, messages) });
+let store: OutboxStore | null = null;
+/** The threads whose conversation this page draws, where a person can see and retry an unsent message. */
+const shownThreads = new Set<string>();
+/** Reaches Yak's other pages in this browser: its tabs, and the frame of a docked sub-thread. */
+const pages = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('yak-outbox');
+
+export const outbox = createOutbox({
+    post,
+    onDelivered,
+    save(threadId, messages) {
+        // This page sent it for a page that is gone, and has no place to show why it was refused. A message that only met an
+        // ended session stays: other open pages have the same session.
+        if (store !== null && messages[0]?.status === 'refused' && needsPerson(messages[0]) && !shownThreads.has(threadId)) {
+            outbox.release(threadId);
+            void store.leave(threadId, messages).then(() => pages?.postMessage({ type: 'left' } satisfies PagesMessage));
+        } else {
+            store?.save(threadId, messages);
+        }
+    },
+});
+
+/** Takes over the messages that need a person, for the threads that this page shows. It sends none of them. */
+function adoptForPerson(): void {
+    void store?.adopt(outbox.restore, ({ threadId, messages }) => shownThreads.has(threadId) && needsPerson(messages[0]));
+}
 
 /** Keeps this person's unsent messages in the browser from now on, and sends what a page that iOS or the person closed left behind. */
 export function keepOutbox(userId: number): void {
     store = openOutboxStore(userId);
-    void store?.adopt(outbox.restore);
-
+    // Only a page that just loaded sends what others left: its session is known to be this person's.
+    void store?.adopt(outbox.restore, ({ messages }) => !needsPerson(messages[0]));
+    pages?.addEventListener('message', () => adoptForPerson());
     router.on('start', (event) => {
         if (event.detail.visit.url.pathname === logout.url()) {
             void store?.clear();
@@ -123,5 +148,14 @@ if (typeof window !== 'undefined') {
 }
 
 export function useUnsentMessages(threadId: string): UnsentMessage[] {
+    useEffect(() => {
+        shownThreads.add(threadId);
+        adoptForPerson();
+
+        return () => {
+            shownThreads.delete(threadId);
+        };
+    }, [threadId]);
+
     return useSyncExternalStore(outbox.subscribe, () => outbox.messages(threadId));
 }

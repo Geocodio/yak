@@ -1,11 +1,13 @@
 import type { UnsentMessage } from './outbox';
 
-type Kept = { id: string; pageId: string; userId: number; threadId: string; messages: UnsentMessage[] };
+export type Kept = { id: string; pageId: string; userId: number; threadId: string; messages: UnsentMessage[] };
 
 export type OutboxStore = {
     save: (threadId: string, messages: UnsentMessage[]) => void;
-    /** Hands over what pages that are gone left behind. A page that is still open keeps its own messages. */
-    adopt: (restore: (threadId: string, messages: UnsentMessage[]) => void) => Promise<void>;
+    /** Hands over what pages that are gone left behind, and what `leave` left, where `isWanted` says so. A page that is still open keeps its own messages. */
+    adopt: (restore: (threadId: string, messages: UnsentMessage[]) => void, isWanted: (kept: Kept) => boolean) => Promise<void>;
+    /** Keeps the thread's messages for whichever page shows the thread, no longer as this page's own. */
+    leave: (threadId: string, messages: UnsentMessage[]) => Promise<void>;
     /** Removes every kept message, for when the person logs out. */
     clear: () => Promise<void>;
 };
@@ -47,19 +49,33 @@ export function openOutboxStore(userId: number): OutboxStore | null {
     const locks: LockManager | undefined = navigator.locks;
     void locks?.request(lockOf(pageId), () => new Promise(() => {}));
 
-    const change = (run: (records: IDBObjectStore) => void): Promise<void> =>
-        database.then((opened) => run(opened.transaction(STORE, 'readwrite').objectStore(STORE))).catch(() => {});
+    let lastAdoption: Promise<void> = Promise.resolve();
 
-    const adoptOrphans = async (restore: (threadId: string, messages: UnsentMessage[]) => void): Promise<void> => {
+    /** Resolves once the change is on the disk, or was skipped. */
+    const change = (run: (records: IDBObjectStore) => void): Promise<void> =>
+        database.then((opened) => new Promise<void>((resolve, reject) => {
+            const transaction = opened.transaction(STORE, 'readwrite');
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+            run(transaction.objectStore(STORE));
+        })).catch(() => {});
+
+    const adoptOrphans = async (restore: (threadId: string, messages: UnsentMessage[]) => void, isWanted: (kept: Kept) => boolean): Promise<void> => {
         const open = new Set((await locks?.query())?.held?.map((lock) => lock.name));
         const orphans = (await readAll(await database)).filter((kept) => kept.pageId !== pageId && !open.has(lockOf(kept.pageId)));
 
-        for (const { id, userId: authorId, threadId, messages } of orphans) {
-            const recent = messages.filter((message) => Date.now() - Date.parse(message.createdAt) < KEEP_FOR_MS);
+        for (const kept of orphans) {
+            const { id, threadId } = kept;
+            const recent = kept.messages.filter((message) => Date.now() - Date.parse(message.createdAt) < KEEP_FOR_MS);
+            const isOurs = kept.userId === userId && recent.length > 0;
+
+            if (isOurs && !isWanted({ ...kept, messages: recent })) {
+                continue;
+            }
 
             // Saved under this page before the old record goes, so a page that closes in between loses nothing. What another
             // person left in this browser is never restored, only removed.
-            if (authorId === userId && recent.length > 0) {
+            if (isOurs) {
                 restore(threadId, recent);
             }
 
@@ -72,8 +88,18 @@ export function openOutboxStore(userId: number): OutboxStore | null {
             const id = `${pageId}:${threadId}`;
             void change((records) => (messages.length === 0 ? records.delete(id) : records.put({ id, pageId, userId, threadId, messages } satisfies Kept)));
         },
+        leave: (threadId, messages) => change((records) => {
+            const leftId = crypto.randomUUID();
+            records.put({ id: leftId, pageId: leftId, userId, threadId, messages } satisfies Kept);
+            records.delete(`${pageId}:${threadId}`);
+        }),
         clear: () => change((records) => records.clear()),
-        // One page at a time, so two tabs that open together do not both take the same message.
-        adopt: (restore) => (locks === undefined ? adoptOrphans(restore) : locks.request('yak-outbox', () => adoptOrphans(restore))).catch(() => {}),
+        // One at a time, in this page and among all pages, so nobody takes a message that is being taken.
+        adopt(restore, isWanted) {
+            const run = (): Promise<void> => adoptOrphans(restore, isWanted);
+            lastAdoption = lastAdoption.then(() => (locks === undefined ? run() : locks.request('yak-outbox', run))).catch(() => {});
+
+            return lastAdoption;
+        },
     };
 }

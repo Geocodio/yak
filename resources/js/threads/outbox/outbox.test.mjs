@@ -169,3 +169,22 @@ test('sends a restored message that failed only because the session had ended', 
 
     assert.deepEqual(posted, ['old']);
 });
+
+test('takes a message once when it was left behind twice', async () => {
+    const { outbox, posted } = keeping([{ kind: 'unreachable' }]);
+    outbox.restore(1, [kept()]);
+    outbox.restore(1, [kept()]);
+    await settle();
+
+    assert.deepEqual(posted, ['old']);
+    assert.equal(outbox.messages(1).length, 1);
+});
+
+test('releases a thread without a change to what is kept', () => {
+    const { outbox, saves } = keeping([], '2026-01-04T10:00:00Z');
+    outbox.restore(1, [kept()]);
+    outbox.release(1);
+
+    assert.deepEqual(outbox.messages(1), []);
+    assert.deepEqual(saves, [['old:refused']]);
+});

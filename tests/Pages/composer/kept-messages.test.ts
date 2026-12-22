@@ -1,0 +1,84 @@
+import type { FrameLocator, Page } from 'playwright/test';
+import { connect, expect, test, type Yak } from '../support/yak.ts';
+import { keptIn } from './helpers.ts';
+
+/* Unsent messages that outlive their page. Browsers have locks at a secure address only, so the fake address counts as one here; the light headless browser ignores that, the full one does not. */
+test.use({ channel: 'chromium', launchOptions: { args: ['--unsafely-treat-insecure-origin-as-secure=http://yak.test'] } });
+test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can treat the fake address as secure.');
+
+const messages = '/threads/thread01/messages';
+const refusal = { status: 403, json: { message: 'This thread is closed.' } };
+const noAnswer = () => new Promise<undefined>(() => {});
+
+async function send(view: Page | FrameLocator, text = 'Hello'): Promise<void> {
+    await view.getByTestId('thread-composer-input').fill(text);
+    await view.getByTestId('thread-send').click();
+}
+
+test.describe('a sub-thread in the frame beside its parent', () => {
+    const childMessages = '/threads/thread02/messages';
+
+    async function openFrame(yak: Yak, page: Page): Promise<FrameLocator> {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        yak.serve('thread/phone/frame');
+        await yak.open('thread/phone/parent', undefined, '/threads/thread01#panel=thread:thread02');
+
+        return page.frameLocator('[data-testid="sub-thread-frame"]');
+    }
+
+    test('shows its refused message again after a reload', async ({ yak, page }) => {
+        const frame = await openFrame(yak, page);
+        yak.answer('POST', childMessages, refusal);
+        await send(frame);
+        await expect(frame.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+
+        await page.reload();
+        await expect(frame.getByTestId('thread-message-unsent')).toContainText('Hello');
+        expect(yak.sentTo('POST', childMessages)).toHaveLength(1);
+    });
+
+    test('shows why its message was refused when another page sent it', async ({ yak, page }) => {
+        const frame = await openFrame(yak, page);
+        yak.answer('POST', childMessages, noAnswer);
+        await send(frame);
+        await yak.waitForSent('POST', childMessages);
+
+        let refuse = (): void => {};
+        const held = new Promise<void>((resolve) => {
+            refuse = resolve;
+        });
+        yak.answer('POST', childMessages, async () => {
+            await held;
+
+            return refusal;
+        });
+        await page.reload();
+        await yak.waitForSent('POST', childMessages, 2);
+        await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
+        refuse();
+        await expect(frame.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+        expect(yak.sentTo('POST', childMessages)).toHaveLength(2);
+    });
+});
+
+test('an ended session does not make two open tabs pass a message back and forth', async ({ yak, page, context, live }) => {
+    await yak.open('thread/composer/waiting');
+    yak.answer('POST', messages, noAnswer);
+    await send(page);
+    await yak.waitForSent('POST', messages);
+
+    const tab = await connect(context, live);
+    await tab.open('home/start');
+    for (const each of [yak, tab]) {
+        each.answer('POST', messages, { status: 401, json: { message: 'Unauthenticated.' } });
+    }
+    await yak.open('home/start');
+    await yak.waitForSent('POST', messages, 2);
+    await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+    // A page takes messages over one at a time, so once this turn comes the other tab is done with its own.
+    await page.evaluate(() => new BroadcastChannel('yak-outbox').postMessage({ type: 'left' }));
+    await tab.page.evaluate(() => navigator.locks.request('yak-outbox', () => undefined));
+
+    expect(tab.sentTo('POST', messages)).toHaveLength(0);
+    expect(await keptIn(page)).toEqual(['Hello']);
+});
