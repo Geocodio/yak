@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/geocodio/yak/cli/internal/api"
 	"github.com/geocodio/yak/cli/internal/config"
@@ -61,6 +64,46 @@ func newTeleportRig(t *testing.T) *teleportRig {
 	_ = os.MkdirAll(filepath.Dir(transcript), 0o755)
 	_ = os.WriteFile(transcript, []byte(`{"type":"user","message":{"role":"user","content":"Fix it"}}`+"\n"), 0o644)
 	return &teleportRig{harness: h, srv: srv, origin: origin, local: local}
+}
+
+// TestSlashTeleportPausesARunningSubagentThroughTheHook runs both hooks as Claude Code does.
+func TestSlashTeleportPausesARunningSubagentThroughTheHook(t *testing.T) {
+	r := newTeleportRig(t)
+	r.local.Git("switch", "-q", "-c", "feat")
+	claude := r.ctx.Env("CLAUDE_CONFIG_DIR")
+	write := func(rel, content string) {
+		t.Helper()
+		path := filepath.Join(claude, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := "projects/" + session.ProjectFolderName(r.ctx.Cwd) + "/" + cmdSession + "/subagents/agent-a1"
+	const call = `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}` + "\n"
+	write("sessions/1.json", fmt.Sprintf(`{"pid":%d,"sessionId":%q,"startedAt":1000}`, os.Getpid(), cmdSession))
+	write(agent+".meta.json", `{"description":"Write tests"}`)
+	write(agent+".jsonl", call)
+
+	r.ctx.Sleep = func(time.Duration) {
+		var out bytes.Buffer
+		hookRun := *r.ctx
+		hookRun.Stdout, hookRun.Stdin = &out, strings.NewReader(fmt.Sprintf(`{"session_id":%q,"agent_id":"a1"}`, cmdSession))
+		Run(&hookRun, []string{"hook", "pre-tool-use"})
+		if !strings.Contains(out.String(), session.PauseReason) {
+			t.Errorf("the hook let the subagent go on: %q", out.String())
+		}
+		write(agent+".jsonl", call+`{"type":"user","message":{"content":[{"type":"tool_result","content":"`+session.PauseReason+`"}]}}`+"\n")
+		write(agent+".meta.json", `{"description":"Write tests","finished":true}`)
+	}
+	r.ctx.Stdin = strings.NewReader(fmt.Sprintf(`{"session_id":%q,"cwd":%q,"prompt":"/yak:yak teleport"}`, cmdSession, r.ctx.Cwd))
+	Run(r.ctx, []string{"hook", "user-prompt-submit"})
+
+	if sent := r.srv.Completed(t, r.srv.LastTeleportID()); len(sent.Agents) != 1 || sent.Agents[0].ID != "a1" {
+		t.Fatalf("sent %+v\n%s", sent, r.out)
+	}
 }
 
 func TestTeleportNoArgRunsUp(t *testing.T) {

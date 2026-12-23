@@ -25,6 +25,8 @@ type UpInput struct {
 	SessionID string
 	Message   string
 	AddDirs   []string
+	// InSession means the claude that has the session open runs this teleport.
+	InSession bool
 	Options   PrepareOptions
 }
 
@@ -61,7 +63,7 @@ const maxPolls = 900
 // Up moves the session and its branch to Yak. The default branch never moves: changes on it are snapshotted as a
 // detached WIP commit that only becomes a branch once Yak has assigned one. Nothing local changes until Yak has
 // confirmed the thread, and the read-only marker is written last, only after a completed state.
-func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
+func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 	primaryRepo := gitx.Repo{Dir: in.Cwd}
 	top, err := primaryRepo.Toplevel()
 	if err != nil && !strings.Contains(err.Error(), "not a git repository") {
@@ -154,6 +156,22 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 		}
 	} else if !api.IsCode(err, "thread_not_found") {
 		return UpResult{}, friendly(err)
+	}
+
+	agents, err := pauseAgents(ctx, d, in, sid, projectDir)
+	defer func() {
+		config.Unpause(d.ConfigDir, sid)
+		if err != nil {
+			agents.explainPause(d)
+		}
+	}()
+	if err != nil {
+		return UpResult{}, err
+	}
+	if !inWorkspace {
+		if err := agents.commitWorktrees(d, primaryRepo, in.Options); err != nil {
+			return UpResult{}, err
+		}
 	}
 
 	for _, r := range repos {
@@ -254,6 +272,22 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 		}
 		d.say("Pushed %s to github.com/%s", r.prepared.Branch, r.slug)
 	}
+	if pushes[repos[0].slug+"/primary"] == nil {
+		// The thread does not work in this checkout, for example because it is a public repo that joined as context.
+		agents.leaveWorktrees()
+	}
+	if refs := agents.worktreeRefs(); len(refs) > 0 {
+		// Also after a failure or Ctrl-C: the refs hold uncommitted work and show up nowhere on GitHub.
+		defer agents.dropWorktreeRefs(ctx, d, primaryRepo, repos[0].remote, started.TeleportID)
+		args := append([]string{"push", "--quiet", repos[0].remote}, refs...)
+		if err := d.working("Pushing the subagent worktrees", func() error { return d.gitNetwork(ctx, primaryRepo, args...) }); err != nil {
+			d.cancel(ctx, started.TeleportID, "error", "push failed")
+			if isCancelled(err) {
+				return UpResult{}, err
+			}
+			return UpResult{}, userErrorf(err, "Could not push the subagent worktrees: %v. The session was not uploaded, and Yak did not take the thread. Run yak teleport again to retry.", err)
+		}
+	}
 
 	var since time.Time
 	if started.Thread.FirstTeleportedAt != nil {
@@ -280,7 +314,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	}
 	d.say("Uploaded the session (%s)", humanBytes(uploaded.Bytes))
 
-	done, err := completeUp(ctx, d, started, api.CompleteUpRequest{Repos: completeRepos, Message: in.Message}, func() error {
+	done, err := completeUp(ctx, d, started, api.CompleteUpRequest{Repos: completeRepos, Message: in.Message, Agents: agents.moved(), Worktrees: agents.worktrees}, func() error {
 		for _, r := range repos {
 			if pushes[r.slug+"/"+r.role] != nil {
 				if err := push(r); err != nil {
@@ -318,6 +352,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	}
 	d.say("Yak has the thread. This session is now read-only.")
 	reportUpRepos(d, repos, done.Sandbox.Repos, missing)
+	agents.report(d, repos[0].prepared.Checkouts, done.TurnStarted)
 	if name := started.Thread.ClaudeAccount.Name; name != "" {
 		d.say("Yak runs it under the %s Claude account; turns you run here use your local Claude login.", name)
 	} else {
@@ -431,6 +466,18 @@ func completeUp(ctx context.Context, d Deps, started api.BeginUpResponse, req ap
 		failures = 0
 		resp.Teleport = next
 	}
+	// A poll tells only the state, so the full answer is asked for once more. It is news for the person, no more.
+	for tries := 0; resp.TurnStarted == nil && tries < maxPollFailures; tries++ {
+		if tries > 0 {
+			if err := d.sleep(ctx, time.Second); err != nil {
+				break
+			}
+		}
+		if err := d.API.Do(ctx, "POST", path, req, &resp); err != nil {
+			break
+		}
+	}
+	resp.Teleport.State = "completed"
 	return resp, nil
 }
 

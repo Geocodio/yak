@@ -16,6 +16,7 @@ import (
 	"github.com/geocodio/yak/cli/internal/config"
 	"github.com/geocodio/yak/cli/internal/fakeyak"
 	"github.com/geocodio/yak/cli/internal/gitx/testrepo"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 func TestUpHappyPathFromFeatureBranch(t *testing.T) {
@@ -244,7 +245,7 @@ func TestUp426StopsAndChangesNothing(t *testing.T) {
 	h.local.Write("README.md", "dirty\n")
 	h.writeTranscript(firstLine)
 	head := h.local.Git("rev-parse", "HEAD")
-	h.srv.MinProtocol = 2
+	h.srv.MinProtocol = version.ProtocolVersion + 1
 	_, err := h.up(PrepareOptions{})
 	if !errors.Is(err, api.ErrProtocolTooOld) {
 		t.Fatalf("got %v", err)

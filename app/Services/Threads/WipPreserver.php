@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Teleport\RepositoryWip;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -36,7 +37,7 @@ class WipPreserver
     }
 
     /**
-     * Preserves the primary workspace and every Changes extra. Every repository is attempted;
+     * Preserves the primary workspace, every Changes extra and the worktrees of moved subagents. Every repository is attempted;
      * the first failure is rethrown afterwards so no push hides another.
      *
      * @return bool True when commits are held back, so this sandbox has the only copy of them.
@@ -58,6 +59,12 @@ class WipPreserver
             } catch (Throwable $exception) {
                 $failure ??= $exception;
             }
+        }
+
+        try {
+            $isHeld = app(TeleportWorktrees::class)->save($thread) || $isHeld;
+        } catch (Throwable $exception) {
+            $failure ??= $exception;
         }
 
         if ($failure !== null) {
@@ -152,10 +159,15 @@ class WipPreserver
         }
     }
 
-    /** Whether the checkout has commits that no branch on GitHub has. */
+    /**
+     * Whether the checkout has commits that no branch on GitHub has. The branches that only keep the work of subagent
+     * worktrees do not count: once Claude merged that work, the thread's branch needs it too.
+     */
     private function hasLocalCommits(Thread $thread, ?string $path = null): bool
     {
-        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+        $kept = array_map(fn (string $branch): string => "--exclude=origin/{$branch}", array_filter(array_column($thread->moved_worktrees ?? [], 'saved_branch')));
+
+        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', ...$kept, '--remotes=origin'])->output()) > 0;
     }
 
     private function push(Thread $thread): bool

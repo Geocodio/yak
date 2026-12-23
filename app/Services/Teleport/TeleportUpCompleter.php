@@ -4,6 +4,7 @@ namespace App\Services\Teleport;
 
 use App\Enums\RepositoryRole;
 use App\Enums\TeleportState;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\TeleportError;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\Device;
@@ -12,11 +13,14 @@ use App\Models\SessionFile;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -25,6 +29,8 @@ use Throwable;
  */
 class TeleportUpCompleter
 {
+    private const CONTINUE_AGENTS_TEXT = 'Continue the subagents that moved here with the session.';
+
     public function __construct(
         private readonly ClaudeAccountResolver $accounts,
         private readonly OwnershipMover $mover,
@@ -74,14 +80,21 @@ class TeleportUpCompleter
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($teleport->thread_id);
         $deliverHeld = (bool) ($teleport->payload['deliver_held_events'] ?? true);
         $heldMessage = $deliverHeld ? $this->held->firstMessageFor($thread) : null;
-        $prompt = collect([$heldMessage, $teleport->message])->filter(fn (?string $part): bool => filled($part))->implode("\n\n");
+        $agents = $teleport->payload['agents'] ?? [];
+        $prompt = collect([self::continueAgentsPrompt($agents), $heldMessage, $teleport->message])->filter(fn (?string $part): bool => filled($part))->implode("\n\n");
 
         $this->mover->toYak($thread, $teleport);
+        app(TeleportWorktrees::class)->forgetReplaced($thread);
 
         $turnStarted = false;
 
         if ($prompt !== '') {
-            $turnStarted = $this->startTurn($thread, $teleport, $prompt);
+            $shownText = $teleport->message ?: ($agents === [] ? null : collect([self::CONTINUE_AGENTS_TEXT, $heldMessage])->filter()->implode("\n\n"));
+            $turnStarted = $this->startTurn($thread, $teleport, $prompt, $shownText);
+
+            if (! $turnStarted) {
+                $this->keepForNextTurn($thread, $teleport, $agents);
+            }
         }
 
         $delivered = $turnStarted && $heldMessage !== null ? $this->held->markDelivered($thread) : 0;
@@ -91,6 +104,35 @@ class TeleportUpCompleter
             'turn_started' => $turnStarted,
             'held_events_delivered' => $delivered,
         ], 'uploaded_files' => $this->uploadedFiles($thread, (string) $teleport->session_id)]])->save();
+    }
+
+    /**
+     * A subagent goes on only when Claude writes to it, so Claude gets the list. One whose worktree is gone would go on
+     * in the checkout of the thread, next to the others, so Claude starts it again instead.
+     *
+     * @param  list<array{id: string, description?: string|null, restart?: bool|null}>  $agents
+     */
+    private static function continueAgentsPrompt(array $agents): ?string
+    {
+        if ($agents === []) {
+            return null;
+        }
+
+        $restarted = collect($agents)->filter(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
+        $continued = collect($agents)->reject(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
+        $list = fn (Collection $some): string => $some->map(fn (array $agent): string => "- {$agent['id']}" . (filled($agent['description'] ?? null) ? ' (' . Str::squish((string) $agent['description']) . ')' : ''))->implode("\n");
+        $parts = ['This session moved from a computer to this sandbox. Its running subagents were stopped in the middle of their work for the move.'];
+
+        if ($continued->isNotEmpty()) {
+            $parts[] = "Continue every one of these now, in this order:\n\n{$list($continued)}";
+            $parts[] = 'Use SendMessage with the id as `to`, and tell it that the session moved, that the call that was refused can run now, and to go on where it stopped. A subagent that worked in its own git worktree finds it at the same path. That worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done.';
+        }
+
+        if ($restarted->isNotEmpty()) {
+            $parts[] = "The git worktree of each of these did not come along. Do not send them a message: they would work in the checkout of this thread. Start each one again with the Agent tool, with the same task and `isolation: \"worktree\"`. When another subagent had started it, tell that subagent to do so. The new worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done:\n\n{$list($restarted)}";
+        }
+
+        return implode("\n\n", $parts);
     }
 
     /**
@@ -178,6 +220,7 @@ class TeleportUpCompleter
 
             $primary = $this->entryOfThreadRepo($lockedThread, $validated['repos']) ?? $this->firstEntryUnlessPublic($validated['repos']);
             $lockedThread->branch ??= $primary['branch'] ?? null;
+            TeleportWorktrees::track($lockedThread, $validated);
             $lockedThread->save();
 
             foreach ($validated['repos'] as $entry) {
@@ -191,7 +234,7 @@ class TeleportUpCompleter
                 'state' => TeleportState::Preparing,
                 'branch_heads' => $heads,
                 'message' => $validated['message'] ?? null,
-                'payload' => [...($locked->payload ?? []), 'pushed_branches' => $pushed, 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'prepare_started_at' => now()->toIso8601String()],
+                'payload' => [...($locked->payload ?? []), 'pushed_branches' => $pushed, 'deliver_held_events' => (bool) ($validated['deliver_held_events'] ?? true), 'agents' => $validated['agents'] ?? [], 'worktrees' => $validated['worktrees'] ?? [], 'prepare_started_at' => now()->toIso8601String()],
             ])->save();
             $teleport->setRawAttributes($locked->getAttributes(), true);
 
@@ -227,18 +270,45 @@ class TeleportUpCompleter
         return $repository?->isPublicOnGitHub() === true ? null : ($repos[0] ?? null);
     }
 
-    private function startTurn(Thread $thread, Teleport $teleport, string $prompt): bool
+    private function startTurn(Thread $thread, Teleport $teleport, string $prompt, ?string $shownText): bool
     {
         try {
             $task = YakTask::query()->where('thread_id', $thread->id)->orderBy('id')->firstOrFail();
-            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: filled($teleport->message) ? $teleport->message : null);
+            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: $shownText, sendKey: $teleport->id);
 
             return true;
         } catch (Throwable $exception) {
             Log::warning('The first turn after teleport up did not start', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
 
-            return false;
+            // A turn that exists has the prompt already, and the sweep of waiting turns starts it later.
+            // The key tells it from a turn that somebody else started at the same moment.
+            return ThreadTurnMessage::query()->where('send_key', $teleport->id)->where('kind', TurnMessageKind::Prompt)->exists();
         }
+    }
+
+    /**
+     * Nothing else would tell Claude about the subagents or the person's message: the list goes along with whatever
+     * turn starts next, and the message waits in the queue of the thread. The list names no author, so it holds the
+     * checked ids only and none of the text that the computer sent.
+     *
+     * @param  list<array{id: string, description?: string|null, restart?: bool|null}>  $agents
+     */
+    private function keepForNextTurn(Thread $thread, Teleport $teleport, array $agents): void
+    {
+        rescue(function () use ($thread, $teleport, $agents): void {
+            $turns = app(ThreadTurns::class);
+            $agentsPrompt = self::continueAgentsPrompt(array_map(fn (array $agent): array => ['id' => $agent['id'], 'restart' => (bool) ($agent['restart'] ?? false)], $agents));
+
+            if ($agentsPrompt !== null) {
+                $turns->steer($thread, $agentsPrompt, null, null);
+            }
+
+            $message = $teleport->message ?: ($agentsPrompt === null ? null : self::CONTINUE_AGENTS_TEXT);
+
+            if ($message !== null) {
+                $turns->steer($thread, $message, $teleport->user, null, source: 'thread', isQueueOnly: true);
+            }
+        });
     }
 
     /**
@@ -296,7 +366,8 @@ class TeleportUpCompleter
                 'state' => $sandboxState,
                 'repos' => $this->sandboxRepos($teleport),
             ], fn (mixed $value, string $key): bool => $key !== 'repos' || $value !== [], ARRAY_FILTER_USE_BOTH),
-            'turn_started' => (bool) ($result['turn_started'] ?? false),
+            // Null while the first turn is still being started: ownership moves just before it.
+            'turn_started' => $result['turn_started'] ?? null,
             'held_events_delivered' => (int) ($result['held_events_delivered'] ?? 0),
             'marker' => [
                 'thread_id' => $teleport->thread_id,
