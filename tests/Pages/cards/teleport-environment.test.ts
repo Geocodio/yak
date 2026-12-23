@@ -30,6 +30,18 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('teleport-command')).toHaveCount(0);
     });
 
+    test('Done on a private thread sends the request at once, like on a team thread', async ({ yak, page }) => {
+        await yak.open('thread/cards/teleport-from-yak', (props) => {
+            props.publishWarning = true;
+        });
+
+        await page.getByTestId('overview-fold-summary').click();
+        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('teleport-done').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/teleport-request')).body).toMatchObject({ acknowledged_private_publish: true });
+    });
+
     test('shows the on-device notice and the held events, and the dialog to teleport back', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-on-computer');
 
