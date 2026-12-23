@@ -166,6 +166,8 @@ export function installThreadOpening(): void {
             return;
         }
         visit.component = OPENING_PAGE;
+        // Inertia keeps a once prop, and tells the server that it has it, only when the page props leave it out.
+        visit.pageProps = (_, { threadList, nav, ...shared }) => shared;
         // Inertia cannot stop an answer that was loading before the click. One that comes after the person left again,
         // by Back or another link, must not pull them to this thread.
         const loading = router.getPrefetching(visit.url.href);

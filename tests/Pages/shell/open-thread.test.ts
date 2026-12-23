@@ -1,26 +1,36 @@
-import type { Page } from 'playwright/test';
+import type { Locator, Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { pickThreadView } from './helpers.ts';
 
 const ADDRESS = '/threads/unread01';
 
-/** The new thread page with a list, and a thread in that list that the server answers when the test lets it. */
-async function openList(yak: Yak, page: Page) {
-    await yak.open('threads/new');
-    const { starred, needsYou, threads } = yak.props.threadList;
-    const { title } = [...starred, ...needsYou, ...threads].find((row: { id: string }) => row.id === 'unread01') as { title: string };
+/** As the server marks what a browser keeps between pages. */
+const onceProps = { threadList: { prop: 'threadList', expiresAt: null }, nav: { prop: 'nav', expiresAt: null } };
+
+/**
+ * The new thread page with a list, and a thread in that list that the server answers when the test lets it. As the real
+ * server does, it leaves the sidebar out for a browser that says that it has it.
+ */
+async function openList(yak: Yak, page: Page, change?: (props: Yak['props']) => void, listTab = 'mine') {
     const saved = savedPage('thread/conversation/long');
-    const answer = {
-        json: { ...saved, url: ADDRESS, props: { ...saved.props, threadList: yak.props.threadList, thread: { ...saved.props.thread, id: 'unread01', title } } },
-        headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' },
+    await yak.open('threads/new', change, undefined, (list) => Object.assign(list, { onceProps, version: saved.version }));
+    const { starred, needsYou, needsOwner, threads } = yak.props.threadList;
+    const { title } = [...starred, ...needsYou, ...(needsOwner ?? []), ...threads].find((row: { id: string }) => row.id === 'unread01') as { title: string };
+    const { threadList, nav } = yak.props;
+    const thread = { ...saved.props.thread, id: 'unread01', title };
+    const answer = (_: unknown, headers: Record<string, string>) => {
+        const isSidebarKept = headers['x-yak-keeps-sidebar'] === '1' && headers['x-inertia-except-once-props'] === 'threadList,nav';
+        const { threadList: _list, nav: _nav, ...props } = saved.props;
+
+        return { json: { ...saved, onceProps, url: ADDRESS, props: { ...props, listTab, thread, ...(isSidebarKept ? {} : { threadList, nav }) } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     };
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     yak.answer('GET', `${ADDRESS}/events`, { json: saved.answers!['/threads/thread01/events'] });
-    yak.answer('GET', ADDRESS, async () => {
+    yak.answer('GET', ADDRESS, async (sent, headers) => {
         await held;
 
-        return answer;
+        return answer(sent, headers);
     });
 
     return { title, answer, release, row: page.getByTestId('thread-title-unread01').first() };
@@ -79,6 +89,27 @@ test('a click before the answer shows the title at once, and the thread is seen 
     await expect(page.getByTestId('thread-opening')).toHaveCount(0);
     await yak.waitForSent('POST', `${ADDRESS}/seen`);
 });
+
+for (const [name, open] of [['a click', (row: Locator) => row.click()], ['the keyboard', (row: Locator) => row.press('Enter')]] as const) {
+    test(`${name} before the answer keeps the sidebar, and the server does not build it again`, async ({ yak, page }) => {
+        const { release, row } = await openList(yak, page, (props) => {
+            // A thread that needs an owner is on Mine for everybody, though its own tab is Everyone.
+            const { threads } = props.threadList;
+            props.threadList.needsOwner = threads.splice(threads.findIndex((candidate: { id: string }) => candidate.id === 'unread01'), 1);
+        }, 'everyone');
+        const asked = page.waitForRequest((request) => request.url().endsWith(ADDRESS));
+
+        await open(row.locator('xpath=ancestor::a'));
+
+        await expect(page.getByTestId('thread-opening')).toBeVisible();
+        expect((await asked).headers()['x-inertia-except-once-props']).toBe('threadList,nav');
+        release();
+        await yak.waitForSent('POST', `${ADDRESS}/seen`);
+        await expect(row).toBeVisible();
+        // Reading the list of another tab is how the sidebar leaves Mine.
+        expect(yak.sentTo('GET', '/threads/list').filter((sent) => sent.query.filter === 'everyone')).toHaveLength(0);
+    });
+}
 
 for (const [name, failure] of [['a server error', { status: 500, body: 'Server Error' }], ['a lost connection', null]] as const) {
     test(`${name} shows on the opening page, and Retry opens the thread`, async ({ yak, page }) => {

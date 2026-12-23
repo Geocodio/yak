@@ -20,7 +20,7 @@ export type SavedPage = { component: string; url: string; savedAt: string; props
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
 type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
-type Answering = Answer | ((sent: SentRequest) => Answer | void | Promise<Answer | void>);
+type Answering = Answer | ((sent: SentRequest, headers: Record<string, string>) => Answer | void | Promise<Answer | void>);
 
 const publicFiles = new Map<string, Buffer | null>();
 
@@ -165,7 +165,7 @@ export class Yak {
         this.sent.push(sent);
 
         const custom = this.customAnswers.find((candidate) => candidate.method === method && candidate.path.test(address));
-        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent) : custom.answer;
+        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent, headers) : custom.answer;
 
         if (answer !== undefined) {
             return route.fulfill({ status: answer.status ?? 200, headers: answer.headers, contentType: answer.contentType, ...(answer.json === undefined ? { body: answer.body ?? '' } : { json: answer.json }) });
