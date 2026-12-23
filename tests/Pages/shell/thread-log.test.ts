@@ -176,3 +176,24 @@ test('a column hidden after scrolling starts the scroll at page 2 again, so no r
 
     await expect.poll(() => pagesAsked()[askedBefore]).toBe('2');
 });
+
+test('a thread that leaves its group and the pages on screen leaves the list with the next refresh', async ({ yak, page }) => {
+    const statuses = { working: { key: 'working', label: 'Working', tone: 'info' }, done: { key: 'done', label: 'Done', tone: 'ok' } };
+    const saved = await yak.open('threads/log', (props) => {
+        props.arrangement!.group = 'status';
+        props.rows.data.forEach((row: { status: object }, index: number) => (row.status = index < 2 ? statuses.working : statuses.done));
+    });
+    const [finished, working] = saved.props.rows.data;
+    const headings = page.getByTestId('group-heading-0');
+    await expect(headings).toHaveText(['Working', 'Done']);
+    const asked = page.waitForRequest((request) => request.headers()['x-yak-loaded-pages'] !== undefined);
+
+    // It finishes, and sorts among the done threads of a later page.
+    saved.props.rows.data = saved.props.rows.data.slice(1);
+    await page.clock.fastForward(16_000);
+
+    expect((await asked).headers()).toMatchObject({ 'x-yak-loaded-pages': '1', 'x-inertia-reset': 'rows' });
+    await expect(page.getByTestId(`thread-log-row-${finished.id}`)).toHaveCount(0);
+    await expect(page.getByTestId(`thread-log-row-${working.id}`)).toBeVisible();
+    await expect(headings).toHaveText(['Working', 'Done']);
+});

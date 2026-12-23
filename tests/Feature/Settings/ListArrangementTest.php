@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Support\LoadedPages;
 
 beforeEach(function () {
     $this->travelTo('2026-05-14 12:00:00');
@@ -109,4 +110,20 @@ test('review comments group by pull request, then severity', function () {
 
     expect(array_column(rowsOf('pr-reviews', 'comments'), 'filePath'))->toBe(['newer-must.php', 'newer-consider.php', 'older.php'])
         ->and(rowsOf('pr-reviews', 'comments', ['severity' => ['must_fix', 'consider'], 'repo' => 'acme/app']))->toHaveCount(3);
+});
+
+test('a refresh of a grouped list sends every page on screen, and the scroll goes on after them', function () {
+    BranchDeployment::factory()->running()->for(Repository::factory())->count(60)->create();
+    arrange('deployments', 'status');
+    $version = $this->get(route('deployments'))->viewData('page')['version'];
+    $refresh = fn (string $pages) => $this->get(route('deployments'), [
+        'X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'Deployments/Index', 'X-Inertia-Partial-Data' => 'deployments', 'X-Inertia-Reset' => 'deployments', LoadedPages::HEADER => $pages,
+    ])->assertOk();
+
+    $refresh('2')->assertJsonCount(50, 'props.deployments.data')
+        ->assertJsonPath('props.deployments.per_page', 25)
+        ->assertJsonPath('scrollProps.deployments', ['pageName' => 'page', 'previousPage' => null, 'nextPage' => 3, 'currentPage' => 2, 'reset' => true])
+        ->assertJsonMissingPath('mergeProps');
+    $refresh('900')->assertJsonCount(60, 'props.deployments.data')->assertJsonPath('scrollProps.deployments.nextPage', null);
+    $refresh('nonsense')->assertJsonCount(25, 'props.deployments.data')->assertJsonPath('scrollProps.deployments.nextPage', 2);
 });

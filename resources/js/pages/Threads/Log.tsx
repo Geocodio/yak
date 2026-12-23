@@ -9,7 +9,7 @@ import { filterField, filterSubmenu, sortSubmenu } from '@/components/viewMenu/m
 import { useListArrangement } from '@/components/viewMenu/useListArrangement';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
-import { pollInfiniteScroll } from '@/lib/pollInfiniteScroll';
+import { pollInfiniteScroll, refreshLoadedPages } from '@/lib/pollInfiniteScroll';
 import { log as threadLog } from '@/routes/threads';
 import type { PageProps } from '@/types/shared';
 import type { ListArrangement } from '@/types/lists';
@@ -108,9 +108,9 @@ function queryFor(filters: ThreadLogFilters) {
 }
 
 export default function Log({ rows, counts, filters, facets, arrangement }: Props) {
-    // Poll only the rows and counts so the infinite scroll keeps the pages already loaded; see pollInfiniteScroll.
-    usePoll(15000, pollInfiniteScroll(['rows', 'counts', 'facets']));
     const { isShown, shownColumns, groupKey, levels, groupEntries, columnEntries } = useListArrangement({ list: 'thread-log', saved: arrangement, groupings: GROUPINGS, columns: COLUMNS });
+    // Poll only the rows and counts so the infinite scroll keeps the pages already loaded; see pollInfiniteScroll.
+    usePoll(15000, () => (levels.length > 0 ? refreshLoadedPages('rows', rows, ['counts', 'facets']) : pollInfiniteScroll(['rows', 'counts', 'facets'])));
     const [loadMoreFailed, setLoadMoreFailed] = useState(false);
     const scrollRef = useRef<InfiniteScrollRef>(null);
 

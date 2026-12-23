@@ -9,7 +9,7 @@ import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
-import { pollInfiniteScroll } from '@/lib/pollInfiniteScroll';
+import { pollInfiniteScroll, refreshLoadedPages } from '@/lib/pollInfiniteScroll';
 import { deployments as deploymentsIndex } from '@/routes';
 import embedDeployments from '@/routes/app/embed/deployments';
 import { show } from '@/routes/deployments';
@@ -22,6 +22,7 @@ type Props = PageProps<{
         data: DeploymentRow[];
         current_page: number;
         last_page: number;
+        per_page: number;
     };
     filters: DeploymentFilters;
     arrangement: ListArrangement | null;
@@ -45,15 +46,15 @@ const SORTS = [
 ];
 
 export default function Index({ deployments, filters, arrangement }: Props) {
-    // Only `deployments` needs a poll -- see the matching comment in
-    // Tasks/Index.tsx for why `only` (a partial reload) is required to keep
-    // the scroll prop's merge-by-id behavior active instead of replacing the
-    // whole list and losing any pages the user scrolled into.
-    usePoll(15000, pollInfiniteScroll(['deployments']));
     const entranceClass = useRowEntrance(deployments.data.map((row) => row.id));
 
     const isEmbed = useEmbed() !== null;
     const { isShown, shownColumns, groupKey, levels, groupEntries, columnEntries } = useListArrangement({ list: 'deployments', saved: arrangement, groupings: GROUPINGS, columns: COLUMNS });
+    // Only `deployments` needs a poll -- see the matching comment in
+    // Tasks/Index.tsx for why `only` (a partial reload) is required to keep
+    // the scroll prop's merge-by-id behavior active instead of replacing the
+    // whole list and losing any pages the user scrolled into.
+    usePoll(15000, () => (levels.length > 0 ? refreshLoadedPages('deployments', deployments) : pollInfiniteScroll(['deployments'])));
 
     const navigate = (patch: Partial<Omit<DeploymentFilters, 'options'>>) => {
         const { scope, status, repo, sort } = { ...filters, ...patch };

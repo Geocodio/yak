@@ -13,6 +13,7 @@ use App\Support\DeploymentPresentation;
 use App\Support\HibernationDuration;
 use App\Support\ListArrangement;
 use App\Support\ListFilter;
+use App\Support\LoadedPages;
 use App\Support\PreviewHost;
 use App\Support\ReleaseBranch;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,7 +43,7 @@ class DeploymentController extends Controller
         $arrangement = ListArrangement::for($request->user(), 'deployments');
 
         return Inertia::render('Deployments/Index', [
-            'deployments' => fn () => $this->paginatedDeployments($filters, ListArrangement::levels($arrangement)),
+            'deployments' => fn () => $this->paginatedDeployments($filters, ListArrangement::levels($arrangement), $request),
             'filters' => [
                 ...$filters,
                 'options' => fn () => [
@@ -80,7 +81,7 @@ class DeploymentController extends Controller
      * @param  list<string>  $groups
      * @return ScrollProp<LengthAwarePaginator<int, array{id: string, repoSlug: string, branch: string, status: string, statusLabel: string, tone: string, hostname: string, lastAccessedAgo: ?string, longLived: bool, hibernatesAfter: string}>>
      */
-    private function paginatedDeployments(array $filters, array $groups): ScrollProp
+    private function paginatedDeployments(array $filters, array $groups, Request $request): ScrollProp
     {
         $repositorySlug = Repository::query()->select('slug')->whereColumn('repositories.id', 'branch_deployments.repository_id');
         $query = BranchDeployment::query()
@@ -98,7 +99,8 @@ class DeploymentController extends Controller
             }
         }
 
-        $deployments = ($filters['sort'] === 'branch' ? $query->orderBy('branch_name') : $query->orderByDesc('last_accessed_at'))->orderByDesc('id')->paginate(25);
+        $query = $filters['sort'] === 'branch' ? $query->orderBy('branch_name') : $query->orderByDesc('last_accessed_at');
+        $deployments = LoadedPages::paginate($query->orderByDesc('id'), 25, $request);
 
         $deployments = $deployments->through(fn (BranchDeployment $deployment): array => [
             'id' => $deployment->public_id,
@@ -113,7 +115,7 @@ class DeploymentController extends Controller
             'hibernatesAfter' => HibernationDuration::humanize($deployment->effectiveIdleMinutes()),
         ]);
 
-        return Inertia::scroll($deployments)->matchOn('data.id');
+        return Inertia::scroll($deployments, metadata: LoadedPages::metadata($deployments, $request))->matchOn('data.id');
     }
 
     /**
