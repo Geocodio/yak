@@ -17,16 +17,18 @@ const (
 	appendLogEvery     = 30 * time.Second
 )
 
+var errGaveUp = errors.New("redis did not answer while the broker was stopping")
+
 // isWorthRetrying reports whether a failed append can succeed later: a network
-// problem, or a Redis that is loading, out of memory or read-only. Any other
-// reply from Redis stays the same on every try.
+// problem, or a Redis that is still loading. Any other reply means Redis is up
+// and refuses the line (full, read-only, no permission), so waiting would only
+// block the removal of a closed channel.
 func isWorthRetrying(err error) bool {
 	var reply redis.Error
 	if !errors.As(err, &reply) {
 		return true
 	}
-	message := reply.Error()
-	return strings.HasPrefix(message, "LOADING") || strings.HasPrefix(message, "OOM") || strings.HasPrefix(message, "READONLY")
+	return strings.HasPrefix(reply.Error(), "LOADING")
 }
 
 // isStopping reports whether the context given to Run has ended.
@@ -41,11 +43,16 @@ func (b *Broker) isStopping() bool {
 
 // appendUntilTaken adds one entry to a stream and retries until Redis takes it,
 // so a short outage loses no line. Once the broker stops, a line gets one last
-// try of at most appendLastTryLimit, so a dead Redis cannot hold the shutdown.
+// try of at most appendLastTryLimit. The first last try that fails sets
+// gaveUp, and every later append returns at once, so a hanging Redis cannot
+// hold the shutdown however many lines are waiting.
 func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
-	wait := appendFirstWait
+	wait := b.firstWait
 	var lastLogged time.Time
 	for {
+		if b.gaveUp.Load() {
+			return errGaveUp
+		}
 		stopping := b.isStopping()
 		limit := appendTryLimit
 		if stopping {
@@ -57,7 +64,11 @@ func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
 		if err == nil {
 			return nil
 		}
-		if stopping || !isWorthRetrying(err) {
+		if !isWorthRetrying(err) {
+			return err
+		}
+		if stopping {
+			b.gaveUp.Store(true)
 			return err
 		}
 		if time.Since(lastLogged) >= appendLogEvery {
@@ -70,6 +81,6 @@ func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
 		case <-b.stopping:
 			timer.Stop()
 		}
-		wait = min(wait*2, appendLongestWait)
+		wait = min(wait*2, b.longestWait)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -91,6 +92,10 @@ type Broker struct {
 
 	// stopping is closed when the context given to Run ends.
 	stopping chan struct{}
+	// gaveUp is set when a last try after stopping failed; appends then return at once.
+	gaveUp atomic.Bool
+	// firstWait and longestWait bound the backoff between append tries.
+	firstWait, longestWait time.Duration
 
 	mu       sync.Mutex
 	channels map[string]*channelState
@@ -131,7 +136,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{})}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait}
 	for _, option := range options {
 		option(b)
 	}
