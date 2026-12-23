@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Threads;
 
 use App\Enums\ThreadListFilter;
+use App\Support\ThreadListOptions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -34,7 +35,10 @@ class SaveThreadListViewRequest extends FormRequest
             'starters.*' => ['string', 'max:255'],
             'repos' => ['sometimes', 'array', 'max:50'],
             'repos.*' => ['string', 'max:255'],
-            'grouping' => ['sometimes', 'nullable', Rule::in(['state', 'date'])],
+            'grouping' => ['sometimes', 'nullable', Rule::in(ThreadListOptions::GROUPINGS)],
+            'options' => ['sometimes', 'array'],
+            ...ThreadListOptions::filterRules(),
+            ...ThreadListOptions::arrangementRules('options.'),
             'is_shared' => ['sometimes', 'boolean'],
         ];
     }

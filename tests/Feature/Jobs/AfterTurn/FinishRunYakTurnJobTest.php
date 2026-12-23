@@ -7,6 +7,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TaskStatus;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\CoOwnerRequest;
@@ -37,6 +38,29 @@ it('pushes the branch and waits for CI after a turn with commits', function () {
         ->and((float) $task->cost_usd)->toBe(0.25)
         ->and($this->shell->commandsMatching('git push origin yak/test-1'))->toHaveCount(1);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::Progress);
+});
+
+it('asks whether the push starts CI only once the branch is pushed', function () {
+    $shell = new class extends FakeSandboxManager
+    {
+        public ?int $askedBeforePush = null;
+
+        public function run(string $containerName, string $command, ?int $timeout = null, bool $asRoot = false, ?string $input = null, ?callable $output = null, array $env = []): ProcessResult
+        {
+            if (str_contains($command, 'git push origin')) {
+                $this->askedBeforePush = Queue::pushed(OpenWithoutPushCiJob::class)->count();
+            }
+
+            return parent::run($containerName, $command, $timeout, $asRoot, $input, $output);
+        }
+    };
+    fakeAfterTurnCollaborators(shell: $shell);
+    [$task, $run] = endedTurn();
+
+    runFinisher($run);
+
+    expect($shell->askedBeforePush)->toBe(0);
+    Queue::assertPushed(OpenWithoutPushCiJob::class, fn (OpenWithoutPushCiJob $job): bool => $job->task->is($task));
 });
 
 it('goes straight to the PR step when the repository has no CI', function () {

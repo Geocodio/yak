@@ -11,6 +11,7 @@ use App\Enums\NotificationType;
 use App\Enums\PreviewRepairVerdict;
 use App\Enums\TaskStatus;
 use App\GitOperations;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
@@ -199,6 +200,7 @@ trait FinishesAgentRuns
         if ($repository->settings()->ciSystem() === 'none') {
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
         } else {
+            OpenWithoutPushCiJob::dispatch($this->task)->afterCommit();
             $next = $this->task->pr_url === null ? 'waiting for CI to finish before opening a PR.' : 'waiting for CI to finish.';
             $message = YakPersonality::generate(NotificationType::Progress, "Pushed fix on branch {$this->task->branch_name}, {$next}");
             SendNotificationJob::dispatch($this->task, NotificationType::Progress, $message);

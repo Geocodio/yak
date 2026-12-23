@@ -214,7 +214,7 @@ test('system prompt tells the agent how to run tests when the repository has a t
 
     expect(YakPromptBuilder::systemPrompt($task))
         ->toContain('Repository-specific notes')
-        ->toContain("Setup detected this test command (from Yak's setup run, not the team): `docker compose exec app php artisan test --compact`");
+        ->toContain("Setup detected this command for the whole test suite (from Yak's setup run, not the team): `docker compose exec app php artisan test --compact`");
 });
 
 test('system prompt omits the test command line when none is stored', function () {
@@ -223,6 +223,18 @@ test('system prompt omits the test command line when none is stored', function (
 
     expect(YakPromptBuilder::systemPrompt($task))->not->toContain('Setup detected');
 });
+
+test('system prompt asks for the tests that cover the change and leaves the whole suite to CI', function (string $ciSystem, string $expected) {
+    $repo = Repository::factory()->create(['slug' => 'acme/suite', 'ci_system' => $ciSystem]);
+    $task = YakTask::factory()->pending()->create(['repo' => $repo->slug]);
+
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread))
+        ->toContain('run the tests that cover your change, by file or filter. ' . $expected)
+        ->not->toContain("Run the project's test suite before you commit");
+})->with([
+    'with CI' => ['github_actions', 'Leave the whole test suite to CI.'],
+    'without CI' => ['none', 'This repository has no CI, so run its whole test suite too.'],
+]);
 
 test('system prompt asks for a note in the final summary when tests were not run', function () {
     $task = YakTask::factory()->pending()->create();

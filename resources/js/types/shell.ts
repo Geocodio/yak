@@ -3,8 +3,13 @@ import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
-/** How the sidebar groups its rows: by the state each thread has for the viewer, or by the day of its last activity. */
-export type ThreadListGrouping = 'state' | 'date';
+/** What the sidebar groups its rows by: the state each thread has for the viewer, the day of its last activity, or where it comes from. */
+export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'none';
+
+export type ThreadListOrder = 'newest' | 'activity' | 'title';
+
+/** The parts of a sidebar row that a person can hide. The title always shows. */
+export type ThreadRowDetail = 'source' | 'status' | 'repo' | 'pull_request' | 'starter' | 'time';
 
 /** What a thread asks of the person looking at it, highest priority first. Mirrors the server's thread state rule. */
 export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
@@ -34,6 +39,8 @@ export type ThreadListView = {
     isHidden: boolean;
     /** Null when the view keeps the grouping the person has; absent from an older server. */
     grouping?: ThreadListGrouping | null;
+    /** The filters the page applies, the second level, the order and the row details. Null for a view from before they were kept. */
+    options?: Record<string, unknown> | null;
 };
 
 export type ThreadListRow = {
@@ -110,6 +117,8 @@ export type ThreadListData = {
     attentionCount?: number;
     /** The person's grouping; absent from an older server, which groups by date only. */
     grouping?: ThreadListGrouping;
+    /** The person's second level, order and row details, as far as they chose them. */
+    arrangement?: Record<string, unknown>;
     /** Group keys the person folded, such as `state:merged` or `date:older`. */
     collapsedGroups?: string[];
     /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */

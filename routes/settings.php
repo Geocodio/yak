@@ -10,6 +10,7 @@ use App\Http\Controllers\Settings\EmailAddressController;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Controllers\Settings\LimitsController;
 use App\Http\Controllers\Settings\LinearConnectionController;
+use App\Http\Controllers\Settings\ListArrangementController;
 use App\Http\Controllers\Settings\LookController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\PeopleController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
 use App\Http\Controllers\Settings\VideoThemeController;
 use App\Http\Controllers\Settings\WritingStyleController;
+use App\Support\ListArrangement;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -58,6 +60,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
     Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
+    Route::patch('settings/lists/{list}', ListArrangementController::class)->whereIn('list', array_keys(ListArrangement::GROUPINGS))->name('settings.lists.update');
     Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->middleware('not.desktop')->name('settings.notifications.devices.store');
     Route::patch('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'update'])->name('settings.notifications.devices.update');
     Route::delete('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'destroy'])->name('settings.notifications.devices.destroy');
@@ -72,6 +75,7 @@ Route::middleware(['auth'])->group(function () {
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
     Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
+    Route::put('settings/claude-accounts/fallback', [ClaudeAccountRouteController::class, 'fallback'])->name('settings.claude-accounts.fallback.update');
     Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
     Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');
     Route::post('settings/claude-accounts/{account}/stopped-reviews', [ClaudeAccountRouteController::class, 'runStoppedReviews'])->name('settings.claude-accounts.stopped-reviews.run');

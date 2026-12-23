@@ -2,6 +2,7 @@ import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { keepHeldRows, withoutHiddenRows } from '@/components/shell/heldRows';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
+import { NO_FILTERS, readFilters, type ThreadFilters } from '@/components/shell/threadFilters';
 import { badgeCount } from '@/components/shell/threadStates';
 import { heldThreadRows, hiddenThreadRows } from '@/lib/threadLifecycle';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
@@ -40,19 +41,19 @@ export function useBadgeCount(props: Pick<SharedProps, 'nav' | 'threadList'>): n
     return live ?? badgeCount(props.nav, props.threadList);
 }
 
-type StoredFilters = { sources: string[]; starters: string[]; repos: string[] };
-
-function readStoredFilters(): StoredFilters {
+/** The filters and the saved view the person last had on this device. */
+function readStored(): { filters: ThreadFilters; viewId: number | null } {
     try {
         const stored = JSON.parse(window.localStorage.getItem(FILTERS_STORAGE_KEY) ?? '{}');
-        const asStrings = (value: unknown): string[] =>
-            Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
-        return { sources: asStrings(stored?.sources), starters: asStrings(stored?.starters), repos: asStrings(stored?.repos) };
+        return { filters: readFilters(stored), viewId: typeof stored?.viewId === 'number' ? stored.viewId : null };
     } catch {
-        return { sources: [], starters: [], repos: [] };
+        return { filters: NO_FILTERS, viewId: null };
     }
 }
+
+/** The filters the server applies. The page applies the others to the rows it has. */
+const hasServerFilters = ({ sources, starters, repos }: ThreadFilters): boolean => sources.length > 0 || starters.length > 0 || repos.length > 0;
 
 /**
  * The sidebar thread list: starts from the shared first-paint data, then
@@ -62,18 +63,22 @@ function readStoredFilters(): StoredFilters {
  * slower than the interval still gets answers.
  */
 export function useThreadList(initial: ThreadListData | null, openThread: { threadId: string | null; listTab: unknown } = { threadId: null, listTab: null }) {
-    const [storedFilters] = useState(readStoredFilters);
-    const [initialFilter] = useState<ThreadListFilter>(() => (openThread.threadId === null ? null : asListTab(openThread.listTab)) ?? 'mine');
-    const hasStoredFilters = storedFilters.sources.length > 0 || storedFilters.starters.length > 0 || storedFilters.repos.length > 0;
+    const [stored] = useState(readStored);
+    // A saved view comes back with its own tab, as its filters belong to that list.
+    const [homeTab] = useState<ThreadListFilter>(() => asListTab(initial?.views.find((view) => view.id === stored.viewId && !view.isHidden)?.filter) ?? 'mine');
+    const [initialFilter] = useState<ThreadListFilter>(() => (openThread.threadId === null ? null : asListTab(openThread.listTab)) ?? homeTab);
+    const hasStoredFilters = hasServerFilters(stored.filters);
     const [data, setData] = useState<ThreadListData | null>(hasStoredFilters || initialFilter !== 'mine' ? null : initial);
     const [filter, setFilter] = useState<ThreadListFilter>(initialFilter);
-    const [returnTo, setReturnTo] = useState<ThreadListFilter | null>(initialFilter === 'mine' ? null : 'mine');
+    const [returnTo, setReturnTo] = useState<ThreadListFilter | null>(initialFilter === homeTab ? null : homeTab);
     const followedThreadId = useRef(openThread.threadId);
-    const [sources, setSources] = useState<string[]>(storedFilters.sources);
-    const [starters, setStarters] = useState<string[]>(storedFilters.starters);
-    const [repos, setRepos] = useState<string[]>(storedFilters.repos);
-    const hasPicks = sources.length > 0 || starters.length > 0 || repos.length > 0;
+    const [filters, setFilters] = useState<ThreadFilters>(stored.filters);
+    const [viewId, setViewId] = useState<number | null>(stored.viewId);
+    const { sources, starters, repos } = filters;
+    const hasPicks = hasServerFilters(filters);
     const [isLoading, setIsLoading] = useState(false);
+    /** The list for a newly picked tab or filter did not arrive, so the rows on screen are of another list. */
+    const [hasFailed, setHasFailed] = useState(false);
     /** Grows with each answer for a newly picked tab or filter, so the list knows those rows did not just arrive. */
     const [listGeneration, setListGeneration] = useState(0);
     const sharedListFor = useRef({ filter, hasPicks });
@@ -120,24 +125,17 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
 
     useEffect(() => {
         try {
-            window.localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({ sources, starters, repos }));
+            window.localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({ ...filters, viewId }));
         } catch {
             // Storage is unavailable: the picks last for this page view only.
         }
-    }, [sources, starters, repos]);
-
-    const clearFilters = () => {
-        setSources([]);
-        setStarters([]);
-        setRepos([]);
-    };
+    }, [filters, viewId]);
 
     /** Shows a saved view: its tab and exactly its filters. */
-    const applyView = (view: { filter: ThreadListFilter } & StoredFilters) => {
-        selectTab(asListTab(view.filter) ?? 'mine');
-        setSources(view.sources);
-        setStarters(view.starters);
-        setRepos(view.repos);
+    const applyView = (id: number, tab: ThreadListFilter, next: ThreadFilters) => {
+        selectTab(tab);
+        setFilters(next);
+        setViewId(id);
     };
 
     useEffect(() => {
@@ -147,6 +145,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             controllerRef.current = controller;
             if (showLoading) {
                 setIsLoading(true);
+                setHasFailed(false);
                 // Whatever answers next for this tab or filter, this fetch or a later refresh if it fails, is that
                 // list, not rows arriving on it.
                 setListGeneration((generation) => generation + 1);
@@ -161,9 +160,16 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 if (response.ok) {
                     const next = (await response.json()) as ThreadListData;
                     setData((current) => withoutHiddenRows(keepHeldRows(current, next, heldThreadRows()), hiddenThreadRows()));
+                    setHasFailed(false);
+                } else if (showLoading) {
+                    setHasFailed(true);
                 }
             } catch {
-                // Aborted or offline: keep the rows already on screen.
+                // Aborted or offline: keep the rows already on screen. A quiet refresh tries again by itself, so only a
+                // list the person asked for says that it did not load.
+                if (showLoading && !controller.signal.aborted) {
+                    setHasFailed(true);
+                }
             } finally {
                 if (controllerRef.current === controller) {
                     isFetching.current = false;
@@ -216,5 +222,5 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         };
     }, [filter, sources, starters, repos, userId, initialFilter, hasStoredFilters, hasPicks]);
 
-    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading, listGeneration };
+    return { data, filter, setFilter: selectTab, returnTo, filters, setFilters, viewId, setViewId, applyView, isLoading, hasFailed, listGeneration };
 }

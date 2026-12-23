@@ -5,14 +5,17 @@ namespace App\Http\Resources;
 use App\Actions\CoverSharedAccount;
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ClaudeAccountWork;
+use App\Enums\ThreadBlockReason;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\ClaudeAccounts\UsageBreakdown;
 use App\Services\ClaudeAccounts\UsageHistory;
@@ -29,10 +32,11 @@ use Illuminate\Database\Eloquent\Collection;
  * @phpstan-type Costs array{reviews: float, observations: float, setup: float}
  * @phpstan-type Meter array{percent: int, resetsAt: string}
  * @phpstan-type Stop array{reason: 'limit'|'secret', window: 'five_hour'|'seven_day'|null, resetsAt: ?string}
- * @phpstan-type Routing array{accounts: list<RoutedAccount>, defaults: Cells, repositories: list<array{slug: string, cells: Cells, costs: Costs}>, sharedAccountId: ?int, canRouteTeamWork: bool}
+ * @phpstan-type Routing array{accounts: list<RoutedAccount>, defaults: Cells, repositories: list<array{slug: string, cells: Cells, costs: Costs}>, sharedAccountId: ?int, fallbackAccountId: ?int, canRouteTeamWork: bool}
  * @phpstan-type RoutedAccount array{
  *     id: int, name: string, icon: string, color: string, isShared: bool, isMine: bool, canManage: bool, usable: bool,
  *     fiveHour: ?Meter, weekly: ?Meter, stop: ?Stop, standIn: ?array{accountId: int, until: string}, stoppedReviews: list<array{repo: string, number: int}>,
+ *     waitingThreads: int,
  * }
  */
 final class ClaudeAccountRoutesData
@@ -58,6 +62,7 @@ final class ClaudeAccountRoutesData
             'defaults' => $cells[ClaudeAccountRoute::ALL_REPOSITORIES],
             'repositories' => $repositories,
             'sharedAccountId' => ClaudeAccount::globalSystemAccount()?->id,
+            'fallbackAccountId' => app(FallbackAccounts::class)->current()?->id,
             'canRouteTeamWork' => $user->can('routeTeamWork', ClaudeAccount::class),
         ];
     }
@@ -116,6 +121,12 @@ final class ClaudeAccountRoutesData
             ->orderBy('name')
             ->get();
         $samples = self::samples($accounts, $user);
+        $waiting = Thread::query()->toBase()
+            ->where('blocked_reason', ThreadBlockReason::UsageLimit->value)
+            ->whereIn('claude_account_id', $accounts->modelKeys())
+            ->groupBy('claude_account_id')
+            ->selectRaw('claude_account_id, count(*) as total')
+            ->pluck('total', 'claude_account_id');
         $now = CarbonImmutable::now();
 
         $rows = [];
@@ -141,6 +152,7 @@ final class ClaudeAccountRoutesData
                 'stop' => $stop,
                 'standIn' => $isVisible && ! $standIn->is($account) ? ['accountId' => $standIn->id, 'until' => (string) $account->covered_until?->toIso8601String()] : null,
                 'stoppedReviews' => $canManage ? app(StoppedReviews::class)->on($account) : [],
+                'waitingThreads' => $canManage ? (int) $waiting->get($account->id, 0) : 0,
             ];
         }
 

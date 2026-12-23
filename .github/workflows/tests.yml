@@ -13,9 +13,14 @@ on:
       - master
 
 jobs:
-  tests:
+  shard:
+    name: pest ${{ matrix.shard }}
     runs-on: ubuntu-latest
     environment: Testing
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     services:
       mariadb:
         image: public.ecr.aws/docker/library/mariadb:11
@@ -31,6 +36,8 @@ jobs:
           --health-retries 20
     env:
       REDIS_HOST: 127.0.0.1
+      # Pest cuts test names at the width of the terminal, and Yak compares them with those of the default branch.
+      COLUMNS: 400
       # Production runs MariaDB; SQLite would hide column lengths and strict mode.
       # Parallel workers create yak_test_N databases, which needs the root user.
       DB_CONNECTION: mariadb
@@ -70,5 +77,16 @@ jobs:
       - name: Build assets
         run: npm run build
 
+      # Pest refuses --processes beside --shard; it starts one process for each core without it.
       - name: Run tests
-        run: ./vendor/bin/pest --parallel --processes=4 --exclude-group=contract,browser
+        run: ./vendor/bin/pest --parallel --exclude-group=contract,browser --shard=${{ matrix.shard }}/6
+
+  # One name for all of the shards, so that a change of their number never changes the check that a pull request needs.
+  tests:
+    name: tests
+    if: always()
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - name: All tests passed
+        run: test "${{ needs.shard.result }}" = success
