@@ -37,10 +37,10 @@ function readAll(database: IDBDatabase): Promise<Kept[]> {
 /**
  * Unsent messages, with their files, in the browser's database. Each page keeps its own records and holds a lock while it
  * lives, so a new page can tell a message that was left behind from one that another tab is still sending. Null where the
- * browser has no database; a write that fails is skipped, and the message then lives in the page only.
+ * browser has no database, or no random ids (plain http); a write that fails is skipped, and the message then lives in the page only.
  */
 export function openOutboxStore(userId: number): OutboxStore | null {
-    if (typeof indexedDB === 'undefined') {
+    if (typeof indexedDB === 'undefined' || typeof crypto.randomUUID === 'undefined') {
         return null;
     }
 

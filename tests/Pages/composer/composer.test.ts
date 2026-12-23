@@ -124,6 +124,13 @@ test.describe('sending', () => {
         });
     }
 
+    test('opens on plain http, where the browser has no random ids to keep a message under', async ({ yak, page }) => {
+        await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }));
+        await yak.open('thread/composer/waiting');
+
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+    });
+
     test('shows a refused message again after a reload, and does not send it by itself', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting');
         yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
