@@ -192,6 +192,16 @@ it('fails on a push error and leaves the owner untouched', function () {
     expect($this->thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before);
 });
 
+it('saves the moved worktrees before it tells the computer about them', function () {
+    $worktree = ['path' => '.claude/worktrees/agent-a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'old', 'saved_branch' => null];
+    $this->thread->forceFill(['moved_worktrees' => [$worktree]])->save();
+
+    $teleport = runDown(downTeleport($this));
+
+    expect($teleport->manifest['worktrees'][0]['head_sha'])->toBe(DOWN_HEAD)
+        ->and(collect($this->sandboxes->calls)->contains(fn (array $call): bool => str_contains(implode(' ', $call['arguments']['command'] ?? []), '/workspace/.claude/worktrees/agent-a1 -c')))->toBeTrue();
+});
+
 it('says which subagent worktree could not be saved', function () {
     $this->sandboxes->worktreeFails = true;
     $this->thread->forceFill(['moved_worktrees' => [['path' => '.claude/worktrees/agent-a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'old', 'saved_branch' => null]]])->save();
