@@ -34,11 +34,11 @@ beforeEach(function () {
 
 afterEach(fn () => File::deleteDirectory($this->tempDir));
 
-/** Replaces the checkout with a fresh clone, as a rebuilt sandbox has. */
+/** Replaces the checkout with a clone that knows only the default branch, as a rebuilt sandbox does. */
 function rebuildCheckout(LocalGitSandboxManager $git): void
 {
     File::deleteDirectory($git->workspace);
-    $git->git(['clone', '-q', $git->bare, $git->workspace], dirname($git->bare));
+    $git->git(['clone', '-q', '--single-branch', '--branch', 'main', "file://{$git->bare}", $git->workspace], dirname($git->bare));
 }
 
 it('saves the work of a moved worktree before the sandbox goes away and brings it back', function () {
