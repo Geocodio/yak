@@ -593,6 +593,11 @@ test('a failure counts as shared only when the default branch explains every fai
     'no test on either side' => [['tests' => "npm error\n"], ['tests' => null], ['tests' => 'failure'], ['tests']],
     'a test, where the default branch recorded none' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests' => null], ['tests' => 'failure'], null],
     'a name cut down to its class' => [['tests' => failedTestLog("Tests\Feature\MoneyTest\u{2026}")], ['tests' => ['Tests\Feature\MoneyTest']], ['tests' => 'failure'], null],
+    'a name cut in its description' => [['tests' => failedTestLog("Tests\Feature\MoneyTest > it ro\u{2026}")], ['tests' => ['Tests\Feature\MoneyTest > it ro']], ['tests' => 'failure'], null],
+    'a test that moved from a shard passing there' => [['tests 2' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests 5' => ['Tests\Feature\MoneyTest > it rounds']], ['tests 2' => 'success', 'tests 5' => 'failure'], ['tests 5']],
+    'a job without test names that passes there' => [['tests' => "npm error\n"], ['lint' => null], ['tests' => 'success', 'lint' => 'failure'], null],
+    'an outdated record of a job that passes there' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'success'], null],
+    'an outdated record under another job name' => [['tests 2' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests 5' => ['Tests\Feature\MoneyTest > it rounds']], ['tests 2' => 'failure', 'tests 5' => 'success'], null],
     'a log GitHub does not return' => [['tests' => null], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'failure'], null],
     'one new failure beside a shared one' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds'), 'lint' => "error\n"], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'failure', 'lint' => 'success'], null],
 ]);

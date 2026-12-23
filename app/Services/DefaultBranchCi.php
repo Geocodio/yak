@@ -150,9 +150,10 @@ class DefaultBranchCi
      */
     private function sharedCauses(Repository $repository, array $check, array $onDefault, Collection $recorded, CarbonInterface $logsEndAt): ?array
     {
-        $isSameJobFailing = in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']);
+        $isSameJobFailing = ! in_array($check['name'], $onDefault['passing'], true)
+            && (in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']));
 
-        if (in_array($check['name'], $onDefault['passing'], true) || (! $isSameJobFailing && $recorded->isEmpty())) {
+        if (! $isSameJobFailing && $recorded->isEmpty()) {
             return null;
         }
 
@@ -467,7 +468,7 @@ class DefaultBranchCi
 
     /**
      * The failed tests that the log of a job names, or null when they cannot be told: no log, no time left, or a name
-     * that Pest cut down to its class, which any test of that class would fit.
+     * that Pest cut at the width of the terminal, which another test of that class can fit too.
      *
      * @return list<string>|null
      */
@@ -480,12 +481,11 @@ class DefaultBranchCi
             return null;
         }
 
-        $tests = array_values(array_unique(array_map(
-            fn (array $failure): string => CIBuildFailure::normalizeTestName($failure['test']),
-            $this->testFailureParser->parse($log),
-        )));
+        $tests = array_column($this->testFailureParser->parse($log), 'test');
 
-        return array_all($tests, fn (string $test): bool => str_contains($test, ' > ')) ? $tests : null;
+        return array_all($tests, fn (string $test): bool => str_contains($test, ' > ') && ! str_contains($test, "\u{2026}"))
+            ? array_values(array_unique(array_map(CIBuildFailure::normalizeTestName(...), $tests)))
+            : null;
     }
 
     /**
