@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"strconv"
@@ -21,7 +22,6 @@ const (
 	groupName     = "broker"
 	// outStreamMaxLength caps a channel's out stream even when nobody acknowledges it.
 	outStreamMaxLength = 200000
-	forgetWait         = 30 * time.Second
 	// recentOutEntries is how many entries a restarted broker reads to find the newest numbers.
 	recentOutEntries = 200
 )
@@ -77,6 +77,8 @@ type channelState struct {
 	generation  int
 	sequence    int
 	process     Process
+	// forgotten is closed when forget begins: the channel's lines are no longer wanted, so appends stop.
+	forgotten chan struct{}
 	// forgetting is set under Broker.mu while forget cleans the channel up; refresh skips it.
 	forgetting bool
 }
@@ -101,6 +103,9 @@ type Broker struct {
 	stopWait time.Duration
 	// wakeReadCount is the COUNT of the blocking read that only wakes a reader.
 	wakeReadCount int64
+	// forgetWait is how long forget waits for the runner to end, and forgetRetryWait the pause between
+	// tries of its last check and delete while Redis does not answer.
+	forgetWait, forgetRetryWait time.Duration
 	// firstWait and longestWait bound the backoff between append tries.
 	firstWait, longestWait time.Duration
 	// hostEvery and hostExpiry set how often broker:host is written and how long it lives.
@@ -149,7 +154,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second, wakeReadCount: 10}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -243,7 +248,7 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 		b.skipBacklog(ctx, in)
 	}
 
-	state := &channelState{name: name}
+	state := &channelState{name: name, forgotten: make(chan struct{})}
 	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
 	// A late copy of an old line can sit after newer ones, so the last entry alone may be behind.
 	if recent, err := b.redis.XRevRangeN(ctx, b.key(name+":out"), "+", "-", recentOutEntries).Result(); err == nil {
@@ -402,6 +407,7 @@ func (b *Broker) forget(ctx context.Context, state *channelState) {
 	b.mu.Lock()
 	state.forgetting = true
 	b.mu.Unlock()
+	close(state.forgotten)
 	defer func() {
 		b.mu.Lock()
 		delete(b.channels, state.name)
@@ -418,20 +424,38 @@ func (b *Broker) forget(ctx context.Context, state *channelState) {
 		defer state.mu.Unlock()
 		return state.process != nil
 	}
-	for deadline := time.Now().Add(forgetWait); time.Now().Before(deadline) && ctx.Err() == nil && isRunning(); time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(b.forgetWait); time.Now().Before(deadline) && ctx.Err() == nil && isRunning(); time.Sleep(50 * time.Millisecond) {
 	}
 	if isRunning() {
 		b.logger.Warn("runner still running after forget wait, keeping channel streams", "channel", state.name)
 		b.kill(context.Background(), state)
 		return
 	}
-	if member, err := b.redis.SIsMember(context.Background(), b.key(channelsKey), state.name).Result(); err != nil || member {
-		return
+	for !b.deleteIfStillRemoved(state) {
+		select {
+		case <-time.After(b.forgetRetryWait):
+		case <-ctx.Done():
+			return
+		}
 	}
-	if err := b.redis.Del(context.Background(), b.key(state.name+":in"), b.key(state.name+":out"), b.key(state.name+":dead")).Err(); err != nil {
+}
+
+// deleteIfStillRemoved repeats the membership check and deletes the channel's keys unless PHP registered
+// the channel again. It reports false when Redis did not answer and the try is worth repeating.
+func (b *Broker) deleteIfStillRemoved(state *channelState) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), appendTryLimit)
+	defer cancel()
+	member, err := b.redis.SIsMember(ctx, b.key(channelsKey), state.name).Result()
+	if err == nil && !member {
+		err = b.redis.Del(ctx, b.key(state.name+":in"), b.key(state.name+":out"), b.key(state.name+":dead")).Err()
+	}
+	if err == nil && !member {
+		err = b.redis.HDel(ctx, b.key(containersKey), state.name).Err()
+	}
+	if err != nil {
 		b.logger.Warn("delete channel streams failed", "channel", state.name, "error", err)
 	}
-	b.redis.HDel(context.Background(), b.key(containersKey), state.name)
+	return err == nil || !isWorthRetrying(err)
 }
 
 func (b *Broker) handle(ctx context.Context, state *channelState, message redis.XMessage) {
@@ -660,7 +684,7 @@ func (b *Broker) emitLine(state *channelState, generation int, line string, from
 	if fromBroker {
 		values["origin"] = "broker"
 	}
-	if err := b.appendUntilTaken(b.key(state.name+":out"), values); err != nil {
+	if err := b.appendUntilTaken(state.forgotten, b.key(state.name+":out"), values); err != nil && !errors.Is(err, errForgotten) {
 		b.logger.Error("append out entry failed", "channel", state.name, "error", err)
 	}
 }

@@ -18,6 +18,8 @@ const (
 	appendLogEvery     = 30 * time.Second
 )
 
+var errForgotten = errors.New("the channel was removed")
+
 var errGaveUp = errors.New("redis did not answer while the broker was stopping")
 
 // isWorthRetrying reports whether a failed append can succeed later: a network
@@ -49,15 +51,20 @@ func (b *Broker) isStopping() bool {
 }
 
 // appendUntilTaken adds one entry to a stream and retries until Redis takes it,
-// so a short outage loses no line. Once the broker stops, a line gets one last
+// so a short outage loses no line. It stops at once when forgotten is closed. Once the broker stops, a line gets one last
 // try of at most appendLastTryLimit. The first last try that fails sets
 // gaveUp, and every later append returns at once, so a hanging Redis cannot
 // hold the shutdown however many lines are waiting.
-func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
+func (b *Broker) appendUntilTaken(forgotten <-chan struct{}, stream string, values map[string]any) error {
 	line, _ := values["line"].(string)
 	wait := b.firstWait
 	var lastLogged time.Time
 	for {
+		select {
+		case <-forgotten:
+			return errForgotten
+		default:
+		}
 		if b.gaveUp.Load() {
 			return errGaveUp
 		}
@@ -87,6 +94,8 @@ func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
 		select {
 		case <-timer.C:
 		case <-b.stopping:
+			timer.Stop()
+		case <-forgotten:
 			timer.Stop()
 		}
 		wait = min(wait*2, b.longestWait)

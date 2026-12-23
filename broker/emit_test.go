@@ -268,7 +268,7 @@ func TestAppendWorksWithoutRun(t *testing.T) {
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	defer client.Close()
 	broker := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err := broker.appendUntilTaken("s", map[string]any{"line": "x"}); err != nil {
+	if err := broker.appendUntilTaken(nil, "s", map[string]any{"line": "x"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -281,7 +281,7 @@ func TestPermanentReplyReturnsAtOnce(t *testing.T) {
 	server.SetError("NOPERM no permissions")
 	t.Cleanup(func() { server.SetError("") })
 	result := make(chan error, 1)
-	go func() { result <- broker.appendUntilTaken("s", map[string]any{"line": "x"}) }()
+	go func() { result <- broker.appendUntilTaken(nil, "s", map[string]any{"line": "x"}) }()
 	select {
 	case err := <-result:
 		if err == nil {
@@ -350,5 +350,38 @@ func TestStoppingDuringALongTryReturnsAfterTheStopWait(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if took := o.stopWithin(t, 5*time.Second); took > 3*time.Second {
 		t.Fatalf("Run took %v", took)
+	}
+}
+
+func TestARemovedChannelLeavesNothingWhenRedisIsAwayAtTheRunnersExit(t *testing.T) {
+	short := Option(func(b *Broker) { b.forgetWait, b.forgetRetryWait = 300*time.Millisecond, 50*time.Millisecond })
+	o := outageBroker(t, false, short)
+	o.spawner.killDelay = 500 * time.Millisecond
+	app := appClient(t, o.server)
+	ctx := context.Background()
+	app.SRem(ctx, "broker:channels", "threads:1")
+	waitFor(t, func() bool {
+		select {
+		case <-o.state.forgotten:
+			return true
+		default:
+			return false
+		}
+	})
+	// The kill is still running, so the runner's exit line has not been written yet.
+	o.server.Close()
+	waitFor(t, func() bool {
+		return strings.Contains(strings.Join(o.logs.Lines(), "\n"), "delete channel streams failed")
+	})
+	if err := o.server.Restart(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		o.broker.mu.Lock()
+		defer o.broker.mu.Unlock()
+		return o.broker.channels["threads:1"] == nil
+	})
+	if app.Exists(ctx, "threads:1:in", "threads:1:out", "threads:1:dead").Val() != 0 || app.HExists(ctx, "broker:containers", "threads:1").Val() {
+		t.Fatal("the removed channel left something in Redis")
 	}
 }
