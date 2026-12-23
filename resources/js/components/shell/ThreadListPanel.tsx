@@ -24,6 +24,7 @@ import { useThreadList } from "@/components/shell/useThreadList";
 import { openNewThread, openPalette } from "@/components/Sidebar";
 import { ViewMenu } from "@/components/viewMenu/ViewMenu";
 import { refreshThreadList } from "@/lib/threadStar";
+import { OPENING_PAGE } from "@/threads/openThread";
 import type { SharedProps } from "@/types/shared";
 import type { ThreadListFilter, ThreadListView } from "@/types/shell";
 
@@ -37,8 +38,10 @@ export function ThreadListPanel({
     onCollapse?: () => void;
     touch?: boolean;
 }) {
-    const { props, url } = usePage<SharedProps>();
+    const { props, url, component } = usePage<SharedProps>();
     const activeThreadId = threadIdOfUrl(url);
+    // The row lights up at once; the tab to follow and the seen mark wait for the thread itself.
+    const openThreadId = component === OPENING_PAGE ? null : activeThreadId;
     // Mine shows the threads that need an owner to everybody, so opening one does not leave Mine.
     const isInNeedsOwner = props.threadList?.needsOwner?.some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId)) ?? false;
     const {
@@ -54,7 +57,7 @@ export function ThreadListPanel({
         isLoading,
         hasFailed,
         listGeneration,
-    } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
+    } = useThreadList(props.threadList, { threadId: openThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
     const views = (latest ?? props.threadList)?.views ?? [];
     // A thread that opens in another tab takes the list away from the view until the person goes back.
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
@@ -76,7 +79,7 @@ export function ThreadListPanel({
         setViewId(null);
         clearFilters();
     };
-    useKeepThreadSeen(activeThreadId, data);
+    useKeepThreadSeen(openThreadId, data);
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
     const isEmpty = data !== null && groups.length === 0;

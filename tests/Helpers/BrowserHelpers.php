@@ -1,5 +1,7 @@
 <?php
 
+use Pest\Browser\Execution;
+
 /**
  * Runs a script in the page that polls until `$ready` is true, then returns `$result`; the layout of a phone settles
  * a moment after a resize or a focus.
@@ -57,6 +59,14 @@ function waitUntilSeen(mixed $page, string $text): void
 function waitUntilQuiet(mixed $page): void
 {
     $page->script("(async () => { const lastAnswer = () => Math.max(0, ...performance.getEntriesByType('resource').map((entry) => entry.responseEnd)); for (let attempt = 0; attempt < 200 && performance.now() - lastAnswer() < 1000; attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } })()");
+}
+
+/**
+ * Waits until the check of the database passes: the page shows what a person did before the server has stored it.
+ */
+function waitUntilStored(Closure $check): void
+{
+    Execution::instance()->waitForExpectation($check);
 }
 
 /** Reloads the page, then waits until `$selector` is there. */
