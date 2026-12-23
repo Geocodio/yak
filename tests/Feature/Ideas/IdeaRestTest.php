@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadComments;
 use App\Services\Threads\ThreadFactory;
@@ -150,6 +151,15 @@ it('ends the rest when a person writes, and not when an agent does', function ()
     $send(ThreadMessageInput::FROM_PERSON);
     expect(($this->state)())->toBe(IdeaState::Growing);
 });
+
+it('ends the rest when a person answers a question, and not when an agent does', function (string $via, IdeaState $expected) {
+    ($this->change)(['action' => 'rest']);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->idea->id]);
+
+    expect(app(ClarificationAnswerSubmitter::class)->submit($task, ['scope' => ['choices' => ['Small'], 'other' => null]], null, 'Jane Cooper', $via, $this->jane))->toBeTrue();
+
+    expect(($this->state)())->toBe($expected);
+})->with(['a person' => ['dashboard', IdeaState::Growing], 'an agent' => ['agent', IdeaState::Resting]]);
 
 it('lets an idea go and brings it back as it was, and deletes nothing', function () {
     ($this->change)(['action' => 'rest']);

@@ -9,6 +9,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Facades\Telemetry;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -63,13 +64,13 @@ class ClarificationAnswerSubmitter
 
         // A live answer reaches the waiting runner; one given after the wait timed out is stored and the turn's end resumes with it.
         if ($claimed === self::LIVE || $claimed === self::TIMED_OUT) {
-            $this->recordParticipant($task, $user);
+            $this->recordParticipant($task, $user, $via);
 
             return true;
         }
 
         $this->dispatchResume($task);
-        $this->recordParticipant($task, $user);
+        $this->recordParticipant($task, $user, $via);
 
         return true;
     }
@@ -119,7 +120,7 @@ class ClarificationAnswerSubmitter
             $this->dispatchResume($task, 'Questions cancelled.');
         }
 
-        $this->recordParticipant($task, $user);
+        $this->recordParticipant($task, $user, $via);
 
         return true;
     }
@@ -136,7 +137,7 @@ class ClarificationAnswerSubmitter
             return false;
         }
 
-        $this->recordParticipant($task, $user);
+        $this->recordParticipant($task, $user, $via);
         TaskLogger::info($task->refresh(), 'Clarification answered', ['via' => $via, 'answered_by' => $answeredBy, 'decided_by_claude' => true]);
 
         return true;
@@ -146,11 +147,15 @@ class ClarificationAnswerSubmitter
      * Counts the person as taking part in the thread. Called after the claim, once the task row lock is released:
      * starting a turn locks the thread row and then the task row, so the thread row is never locked under a task lock.
      */
-    private function recordParticipant(YakTask $task, ?User $user): void
+    private function recordParticipant(YakTask $task, ?User $user, string $via): void
     {
         if ($user !== null && $task->thread instanceof Thread) {
             app(ThreadParticipants::class)->recordQuietly($task->thread, $user);
-            app(ThreadIdeas::class)->growAgain($task->thread);
+
+            // As with a message, an answer that an agent gives in the person's name leaves a resting idea alone.
+            if ($via !== PendingSteeringMessage::AGENT_SOURCE) {
+                app(ThreadIdeas::class)->growAgain($task->thread);
+            }
         }
     }
 
@@ -213,7 +218,7 @@ class ClarificationAnswerSubmitter
             $isClaimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->reply($locked, $replyText, $answeredBy, $user, $via), requiresLive: true) !== null;
 
             if ($isClaimed) {
-                $this->recordParticipant($task, $user);
+                $this->recordParticipant($task, $user, $via);
             }
 
             return $isClaimed;
