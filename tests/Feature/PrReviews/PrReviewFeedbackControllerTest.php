@@ -5,6 +5,7 @@ use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -57,6 +58,15 @@ test('index filters by repo', function () {
 
     $this->get(route('pr-reviews', ['repo' => 'acme/api']))
         ->assertInertia(fn (Assert $page) => $page->has('comments.data', 1));
+});
+
+test('the repository and scope filters never find a review of another person\'s private thread', function () {
+    $hidden = YakTask::factory()->create(['thread_id' => Thread::factory()->private(User::factory()->create())->create()->id]);
+    $review = PrReview::factory()->create(['yak_task_id' => $hidden->id, 'repo' => 'acme/secret', 'review_scope' => 'full']);
+    PrReviewComment::factory()->for($review, 'review')->create();
+
+    $this->get(route('pr-reviews', ['repo' => 'acme/secret']))->assertInertia(fn (Assert $page) => $page->has('comments.data', 0));
+    $this->get(route('pr-reviews', ['scope' => 'full']))->assertInertia(fn (Assert $page) => $page->has('comments.data', 0));
 });
 
 test('index filters by scope', function () {
