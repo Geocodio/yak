@@ -73,7 +73,7 @@ class RepositoryCiRetry
         }
 
         // A new result ends an earlier wait on the default branch.
-        $row->default_branch_wait_checks = null;
+        $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
 
         if ($passed) {
             $row->forceFill(['ci_retry_count' => 0])->recordChecks('passing', $commitSha);
@@ -98,8 +98,7 @@ class RepositoryCiRetry
 
         // The branch caused none of this, so no turn starts: the branch is updated once the default branch passes.
         if ($shared !== null) {
-            $row->default_branch_wait_checks = $shared;
-            $row->recordChecks('failing', $commitSha);
+            $row->forceFill(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => $shared])->recordChecks('failing', $commitSha);
 
             return;
         }
@@ -149,7 +148,26 @@ class RepositoryCiRetry
     }
 
     /**
+     * The default branch did not pass within the limit. The branch stops waiting, and the person hears it.
+     */
+    public function endOverdueDefaultBranchWaits(): void
+    {
+        $overdue = ThreadRepository::query()->where('waiting_on_default_branch_at', '<=', now()->subHours(DefaultBranchCi::WAIT_LIMIT_HOURS))->get();
+
+        foreach ($overdue as $row) {
+            $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
+            $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+
+            if ($thread?->isOpen() === true && ! $row->hasEnded()) {
+                $defaultBranch = Repository::query()->where('slug', $row->repo)->value('default_branch') ?? 'the default branch';
+                $this->giveUp($row, YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first(), 'after ' . DefaultBranchCi::WAIT_LIMIT_HOURS . " hours of waiting for {$defaultBranch} to pass");
+            }
+        }
+    }
+
+    /**
      * A turn that had to fix the checks and left them red made no commit, so no new result comes: this is the last word.
+     * A branch that waits for the default branch had no such turn, and goes on by itself.
      */
     public function afterTurn(TaskRun $run): void
     {
@@ -157,7 +175,7 @@ class RepositoryCiRetry
             return;
         }
 
-        ThreadRepository::query()->where('thread_id', $run->thread_id)->where('ci_status', 'failing')->get()
+        ThreadRepository::query()->where('thread_id', $run->thread_id)->where('ci_status', 'failing')->whereNull('waiting_on_default_branch_at')->get()
             ->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo() && $row->hasOpenPullRequest())
             ->each(fn (ThreadRepository $row) => $this->giveUp($row, $run->task, 'and Yak found nothing to change'));
     }

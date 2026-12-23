@@ -13,12 +13,14 @@ use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\CiJobFailure;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\DefaultBranchCi;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
+use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -139,7 +141,7 @@ test('a default branch check going green updates a parked pull request branch an
         'waiting_on_default_branch_at' => now()->subHour(),
         'default_branch_wait_checks' => ['Security Audit'],
     ]);
-    fakeGitHubChecks([], ['Security Audit' => 'success'], extra: [
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1, extra: [
         '*actions/runs/55' => Http::response(['head_repository' => ['full_name' => 'acme/widgets'], 'event' => 'push', 'head_sha' => 'default-sha-1']),
     ]);
 
@@ -164,7 +166,7 @@ test('a parked task without a pull request is updated through a merge', function
         'waiting_on_default_branch_at' => now(),
         'default_branch_wait_checks' => ['Security Audit'],
     ]);
-    fakeGitHubChecks([], ['Security Audit' => 'success']);
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
 
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
@@ -394,25 +396,154 @@ test('a failure recorded on the default branch parks the task while the newest c
     Queue::assertNotPushed(RetryYakJob::class);
 });
 
+/**
+ * A thread branch that waits for main to pass Security Audit.
+ *
+ * @param  array<string, mixed>  $thread
+ */
+function waitingThreadBranch(array $thread = []): ThreadRepository
+{
+    $row = ThreadRepository::factory()->for(Thread::factory()->state($thread))->changes()->withPullRequest(7)->create(['repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open', 'last_pushed_sha' => 'yak/fix']);
+    fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'failure']);
+    app(RepositoryCiRetry::class)->handleResult($row, false, '## Security Audit', 'yak/fix');
+    Http::swap(new Factory);
+
+    return $row->refresh();
+}
+
 test('a thread branch with a failure from the default branch waits without a turn and is updated once it passes there', function () {
     Queue::fake();
-    $row = ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create(['repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open']);
-    fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'failure']);
+    $row = waitingThreadBranch();
 
-    app(RepositoryCiRetry::class)->handleResult($row, false, '## Security Audit', 'yak/fix');
-
-    expect($row->refresh()->default_branch_wait_checks)->toBe(['Security Audit'])
+    expect($row->default_branch_wait_checks)->toBe(['Security Audit'])
+        ->and($row->waiting_on_default_branch_at)->not->toBeNull()
         ->and($row->ci_status)->toBe('failing')
         ->and($row->ci_retry_count)->toBe(0);
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
 
-    Http::swap(new Factory);
-    fakeGitHubChecks([], ['Security Audit' => 'success']);
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
-    expect($row->refresh()->default_branch_wait_checks)->toBeNull()
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()
+        ->and($row->default_branch_wait_checks)->toBeNull()
         ->and($row->ci_status)->toBe('running')
         ->and(sentTo('pulls/7/update-branch'))->toBeTrue();
+});
+
+test('a merge conflict on a waiting thread branch ends the wait and goes to the agent', function () {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1, extra: ['*pulls/7/update-branch' => Http::response(['message' => 'merge conflict'], 422)]);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
+    Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => $job->threadRepositoryId === $row->id && $job->conflictingDefaultBranch === 'main');
+});
+
+test('a waiting branch that is up to date gets its failed jobs again, or the agent when GitHub refuses', function (string $holder, int $status, bool $isRepeated) {
+    Queue::fake();
+    $row = $holder === 'thread' ? waitingThreadBranch() : null;
+    if ($row === null) {
+        $this->task->update(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => ['Security Audit']]);
+    }
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 0, extra: [
+        '*actions/runs/77/rerun-failed-jobs' => Http::response([], $status),
+        '*actions/runs*' => Http::response(['workflow_runs' => [['id' => 77, 'name' => 'audit', 'status' => 'completed', 'conclusion' => 'failure', 'run_attempt' => 2]]]),
+        '*branches/yak*fix' => Http::response(['commit' => ['sha' => 'head-sha']]),
+    ]);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect(sentTo('update-branch'))->toBeFalse()
+        ->and(($row ?? $this->task)->refresh()->waiting_on_default_branch_at)->toBeNull();
+    $row === null
+        ? Queue::assertPushed(ProcessCIResultJob::class, $isRepeated ? 0 : 1)
+        : Queue::assertPushed(RetryRepositoryCiJob::class, $isRepeated ? 0 : 1);
+    if ($row !== null) {
+        expect($row->ci_status)->toBe($isRepeated ? 'running' : 'failing');
+    }
+})->with(['thread', 'task'])->with(['repeated' => [201, true], 'refused' => [403, false]]);
+
+test('any newer answer about the branch ends its wait', function (Closure $answer) {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    $answer($row);
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull()
+        ->and($row->default_branch_wait_checks)->toBeNull();
+    expect(Http::recorded()->map(fn (array $pair): string => $pair[0]->url())->all())->toBe([]);
+})->with([
+    'a new result' => fn (ThreadRepository $row) => app(RepositoryCiRetry::class)->handleResult($row, true, null, 'other-sha'),
+    'a new push' => fn (ThreadRepository $row) => $row->recordPush($row->thread, 'other-sha'),
+    'a failure of a newer commit, recorded by the task' => fn (ThreadRepository $row) => $row->recordChecks('failing', 'other-sha'),
+]);
+
+test('a branch Yak may not work on is left alone', function (array $thread) {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    $row->thread->update($thread);
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect(sentTo('update-branch'))->toBeFalse();
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+})->with([
+    'a closed thread' => [['status' => 'closed', 'closed_at' => '2026-12-20 10:00:00']],
+    'a thread on a computer' => [['owner_side' => 'device']],
+]);
+
+test('a CI turn that changed nothing gives up on its own branch, not on one that waits for the default branch', function (bool $isWaiting) {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    if (! $isWaiting) {
+        $row->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+    }
+    $task = YakTask::factory()->success()->create(['thread_id' => $row->thread_id, 'repo' => 'org/widgets']);
+    $run = TaskRun::factory()->create(['thread_id' => $row->thread_id, 'yak_task_id' => $task->id, 'prompt' => RepositoryTurnPrompts::ciFailure($row, 'output')]);
+
+    app(RepositoryCiRetry::class)->afterTurn($run);
+
+    Queue::assertPushed(SendNotificationJob::class, $isWaiting ? 0 : 1);
+})->with(['waiting' => true, 'not waiting' => false]);
+
+test('yak:timeout-ci wakes a waiting branch that no webhook woke', function () {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($row->refresh()->ci_status)->toBe('running');
+});
+
+test('a thread branch stops waiting after the limit and says so', function () {
+    Queue::fake();
+    $row = waitingThreadBranch();
+    YakTask::factory()->success()->create(['thread_id' => $row->thread_id, 'repo' => 'org/widgets']);
+    fakeGitHubChecks([], ['Security Audit' => 'failure']);
+    $this->travel(25)->hours();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => str_contains($job->message, '24 hours of waiting for main'));
+});
+
+test('the checks of the default branch are read once for all waiting branches', function () {
+    Queue::fake();
+    waitingThreadBranch();
+    waitingThreadBranch();
+    fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 1);
+
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect(Http::recorded(fn (Request $request): bool => str_contains($request->url(), 'commits/main/check-runs')))->toHaveCount(1)
+        ->and(ThreadRepository::query()->where('ci_status', 'running')->count())->toBe(2);
 });
 
 /**

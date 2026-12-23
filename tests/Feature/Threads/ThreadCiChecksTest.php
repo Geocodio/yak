@@ -9,6 +9,7 @@ use App\Models\ActionRun;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
@@ -94,6 +95,18 @@ it('marks a failure that also happens on the default branch as shared', function
 it('carries the wait of a task parked on the default branch', function () {
     $thread = ciThread($this->user, 'awaitingCi', ['waiting_on_default_branch_at' => '2026-11-27 14:10:00', 'default_branch_wait_checks' => ['Audit']]);
     fakeChecks([checkRun('Audit', 'completed', 'failure'), checkRun('Tests')], [checkRun('Audit', 'completed', 'failure')]);
+
+    $checks = readThreadChecks($thread, $this->user);
+
+    expect($checks['sharedWithDefaultBranch'])->toBeTrue()
+        ->and($checks['defaultBranchWait'])->toBe(['since' => '2026-11-27T14:10:00+00:00', 'limitHours' => 24]);
+});
+
+it('carries the wait of a later push, also when the default branch runs the same tests under another name', function () {
+    $thread = ciThread($this->user, 'success');
+    ThreadRepository::query()->updateOrCreate(['thread_id' => $thread->id, 'repo' => 'org/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'ci_status' => 'failing'])
+        ->forceFill(['waiting_on_default_branch_at' => '2026-11-27 14:10:00', 'default_branch_wait_checks' => ['Tests 5']])->save();
+    fakeChecks([checkRun('Tests 2', 'completed', 'failure')], [checkRun('Tests 5', 'completed', 'failure')]);
 
     $checks = readThreadChecks($thread, $this->user);
 

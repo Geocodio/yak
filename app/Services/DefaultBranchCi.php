@@ -9,8 +9,10 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Teleport\ThreadOwnership;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
@@ -28,6 +30,10 @@ class DefaultBranchCi
     public const int WAIT_LIMIT_HOURS = 24;
 
     public const string RESYNCED_LOG_MESSAGE = 'Branch updated from the default branch, waiting for CI';
+
+    private const string CONFLICT_OUTPUT = 'CI failed on the branch, and merging the default branch into it hit a merge conflict.';
+
+    private const string NOT_REPEATED_OUTPUT = 'CI failed on the branch. The same checks pass on the default branch, the branch is up to date with it, and the failed jobs could not run again.';
 
     private const array PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
 
@@ -221,18 +227,6 @@ class DefaultBranchCi
     }
 
     /**
-     * Whether the default branch head already passed every named check.
-     *
-     * @param  list<string>  $checks
-     */
-    public function defaultBranchPasses(Repository $repository, array $checks): bool
-    {
-        $onDefault = $this->checksOn($repository, $repository->default_branch);
-
-        return $checks !== [] && array_diff($checks, $onDefault['passing']) === [];
-    }
-
-    /**
      * Whether the task's branch is behind the default branch. False when GitHub cannot say.
      */
     public function isBehindDefaultBranch(YakTask $task, Repository $repository): bool
@@ -368,13 +362,11 @@ class DefaultBranchCi
     }
 
     /**
-     * Updates every task parked on the repository whose checks now pass on the default branch. A task
-     * whose update hits a merge conflict leaves the park and goes through the normal retry.
+     * Updates every task and thread branch that waits on the repository and whose checks now pass on the default branch.
+     * One whose update hits a merge conflict stops waiting and goes through the normal retry.
      */
     public function unparkReadyTasks(Repository $repository): void
     {
-        $this->unparkReadyThreadBranches($repository);
-
         $parked = YakTask::query()
             ->where('repo', $repository->slug)
             ->where('status', TaskStatus::AwaitingCi)
@@ -382,30 +374,95 @@ class DefaultBranchCi
             ->whereNull('pr_merged_at')
             ->whereNull('pr_closed_at')
             ->get();
+        $waiting = ThreadRepository::query()->where('repo', $repository->slug)->whereNotNull('waiting_on_default_branch_at')->get();
 
-        foreach ($parked as $task) {
+        if ($parked->isEmpty() && $waiting->isEmpty()) {
+            return;
+        }
+
+        try {
+            $passing = $this->checksOn($repository, $repository->default_branch)['passing'];
+        } catch (Throwable $e) {
+            Log::channel('yak')->warning('Could not read the checks that branches wait for', ['repository' => $repository->slug, 'error' => $e->getMessage()]);
+
+            return;
+        }
+
+        $isReady = fn (YakTask|ThreadRepository $holder): bool => filled($holder->default_branch_wait_checks) && array_diff($holder->default_branch_wait_checks, $passing) === [];
+
+        foreach ($waiting->filter($isReady) as $row) {
             try {
-                if (! $this->defaultBranchPasses($repository, (array) $task->default_branch_wait_checks)) {
-                    continue;
-                }
+                // Two green jobs can both find the branch ready.
+                Cache::lock("default-branch-wait:{$row->id}", 60)->get(fn () => $this->updateWaitingThreadBranch($row->refresh(), $repository));
+            } catch (Throwable $e) {
+                Log::channel('yak')->warning('Could not update a thread branch that waits on the default branch', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
+            }
+        }
 
+        foreach ($parked->filter($isReady) as $task) {
+            try {
                 if ($this->claimDefaultBranchHead($task, $repository) === null) {
                     continue;
                 }
 
-                $result = $this->syncBranch($task, $repository);
+                $isBehind = $this->isBranchBehind($repository, (string) $task->branch_name);
+                $result = $isBehind ? $this->syncBranch($task, $repository) : $this->repeatFailedJobs($repository, (string) $task->branch_name);
 
                 if ($result === true) {
                     $this->resumeAwaitingCi($task);
                 } elseif ($result === false) {
                     $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
-                    TaskLogger::info($task, 'Default branch passes now, but updating the branch hit a merge conflict -- retrying');
-                    ProcessCIResultJob::dispatch($task, passed: false, output: 'CI failed on the branch, and merging the default branch into it hit a merge conflict.');
+                    TaskLogger::info($task, 'Default branch passes now, but the branch could not be updated or checked again -- retrying');
+                    ProcessCIResultJob::dispatch($task, passed: false, output: $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT);
                 }
             } catch (Throwable $e) {
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
         }
+    }
+
+    /**
+     * Updates the branch of a thread repo that waits, or checks it again when it has everything already: the default
+     * branch can pass on the same commit after a re-run. When neither works the failure goes back to the agent. The
+     * branch of a closed thread, or of one on a person's computer, is not Yak's to touch.
+     */
+    private function updateWaitingThreadBranch(ThreadRepository $row, Repository $repository): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $branch = (string) (filled($row->branch) ? $row->branch : $thread?->branch);
+
+        if ($row->waiting_on_default_branch_at === null || $row->hasEnded() || $branch === '' || $thread?->isOpen() !== true || ! app(ThreadOwnership::class)->yakMayRunTurns($thread)) {
+            return;
+        }
+
+        $isBehind = $this->isBranchBehind($repository, $branch);
+        $isPullRequest = $row->pull_request_number !== null;
+        $response = $isBehind ? $this->mergeDefaultBranch((int) config('yak.channels.github.installation_id'), $repository, $branch, $row->pull_request_number) : null;
+
+        if ($response?->successful() ?? $this->repeatFailedJobs($repository, $branch)) {
+            $row->recordChecks('running');
+        } elseif ($response === null || $this->isMergeConflict($response, $isPullRequest)) {
+            $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
+            RetryRepositoryCiJob::dispatch($row->id, $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT, $isBehind ? $repository->default_branch : null);
+        }
+    }
+
+    private function isBranchBehind(Repository $repository, string $branch): bool
+    {
+        return $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0;
+    }
+
+    /** Whether GitHub runs the failed jobs of the branch's newest commit again. */
+    private function repeatFailedJobs(Repository $repository, string $branch): bool
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $sha = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $branch);
+        $failed = $sha === null ? [] : array_filter(
+            $this->gitHub->listWorkflowRunsForCommit($installationId, $repository->github_full_name, $sha),
+            fn (array $run): bool => $run['status'] === 'completed' && in_array($run['conclusion'], ['failure', 'timed_out'], true),
+        );
+
+        return array_filter(array_map(fn (array $run): bool => $this->gitHub->rerunFailedJobs($installationId, $repository->github_full_name, (int) $run['id']), $failed)) !== [];
     }
 
     /**
@@ -429,35 +486,6 @@ class DefaultBranchCi
         )));
 
         return array_all($tests, fn (string $test): bool => str_contains($test, ' > ')) ? $tests : null;
-    }
-
-    /**
-     * Updates the thread repos that wait on the default branch once it passes their checks. On a merge conflict the
-     * failure goes back to the agent.
-     */
-    private function unparkReadyThreadBranches(Repository $repository): void
-    {
-        $waiting = ThreadRepository::query()->where('repo', $repository->slug)->whereNotNull('default_branch_wait_checks')
-            ->where('ci_status', 'failing')->where(fn ($query) => $query->whereNull('pull_request_state')->orWhere('pull_request_state', 'open'))->get();
-
-        foreach ($waiting as $row) {
-            try {
-                if (! $this->defaultBranchPasses($repository, (array) $row->default_branch_wait_checks)) {
-                    continue;
-                }
-
-                $response = $this->mergeDefaultBranch((int) config('yak.channels.github.installation_id'), $repository, (string) $row->branch, $row->pull_request_number);
-
-                if ($response->successful()) {
-                    $row->forceFill(['default_branch_wait_checks' => null])->recordChecks('running');
-                } elseif ($this->isMergeConflict($response, $row->pull_request_number !== null)) {
-                    $row->forceFill(['default_branch_wait_checks' => null])->save();
-                    RetryRepositoryCiJob::dispatch($row->id, 'CI failed on the branch, and merging the default branch into it hit a merge conflict.', $repository->default_branch);
-                }
-            } catch (Throwable $e) {
-                Log::channel('yak')->warning('Could not update a thread branch that waits on the default branch', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
-            }
-        }
     }
 
     /**
