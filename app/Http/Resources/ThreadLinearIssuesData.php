@@ -36,10 +36,10 @@ final class ThreadLinearIssuesData
      * @param  Collection<int, ThreadLinearIssue>  $rows  The family's rows, as ThreadLinearIssues::forThread returns them
      * @return array{canEdit: bool, canCreate: bool, issues: list<LinearIssueLink>}
      */
-    public static function forFamily(Thread $thread, ?User $viewer, Collection $rows): array
+    public static function forFamily(Thread $thread, ?User $viewer, Collection $rows, ?LinearOauthConnection $connection): array
     {
         $canEdit = app(ThreadAccess::class)->canDrive($viewer, $thread);
-        $hasConnection = LinearOauthConnection::active() !== null;
+        $hasConnection = $connection !== null;
 
         if ($hasConnection && $rows->contains(fn (ThreadLinearIssue $row): bool => $row->refreshed_at === null || $row->refreshed_at->lt(now()->subSeconds(RefreshThreadLinearIssuesJob::STALE_SECONDS)))) {
             RefreshThreadLinearIssuesJob::dispatch($thread->rootThread()->id);
@@ -109,10 +109,8 @@ final class ThreadLinearIssuesData
      *
      * @return LinearMentions|null
      */
-    public static function mentions(Thread $thread): ?array
+    public static function mentions(Thread $thread, ?LinearOauthConnection $connection): ?array
     {
-        $connection = LinearOauthConnection::active();
-
         if ($connection === null) {
             return null;
         }

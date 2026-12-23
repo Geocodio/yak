@@ -102,9 +102,10 @@ class ThreadLinearIssueController extends Controller
     {
         $this->authorizeDriving($thread);
         $user = $request->user() ?? abort(401);
+        $connection = LinearOauthConnection::active();
 
-        if (! ThreadLinearIssuesData::forFamily($thread, $user, app(ThreadLinearIssues::class)->forThread($thread))['canCreate']) {
-            return back()->with('error', LinearOauthConnection::active() === null ? 'Linear is not connected.' : 'You cannot create tickets from this thread.');
+        if (! ThreadLinearIssuesData::forFamily($thread, $user, app(ThreadLinearIssues::class)->forThread($thread), $connection)['canCreate']) {
+            return back()->with('error', $connection === null ? 'Linear is not connected.' : 'You cannot create tickets from this thread.');
         }
 
         try {
