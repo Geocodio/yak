@@ -80,3 +80,25 @@ it('starts work in a repository the sender can open', function () {
     Queue::assertPushed(RunYakJob::class);
     Mail::assertNotQueued(EmailNotHandledMail::class);
 });
+
+it('asks which repository is meant when it cannot find a name that opens the note', function (string $name) {
+    letOpen($this->api, RepositoryPermission::Write, $this->sender);
+    Repository::factory()->create(['slug' => 'payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
+
+    forwardWithNote("in {$name}: fix the error flood");
+
+    expect(YakTask::sole())->status->toBe(TaskStatus::AwaitingClarification)->clarification_options->toBe(['acme/api']);
+    Queue::assertNotPushed(RunYakJob::class);
+})->with(['payroll', 'nothing']);
+
+it('leaves the name of a repository out of the request, and keeps a file in it', function (string $note, string $start) {
+    letOpen($this->api, RepositoryPermission::Write, $this->sender);
+
+    forwardWithNote($note);
+
+    expect(YakTask::sole()->description)->toStartWith($start)
+        ->and(json_decode(YakTask::sole()->context, true)['email']['instruction'])->toBe($start);
+})->with([
+    ['in acme/api: fix the error flood', 'fix the error flood'],
+    ['in config/app.php: rename the key', 'in config/app.php: rename the key'],
+]);

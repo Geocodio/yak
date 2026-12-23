@@ -5,7 +5,7 @@ namespace App\Channels\Linear;
 use App\Channels\Contracts\InputDriver as InputDriverContract;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
-use App\Models\Repository;
+use App\Services\RepoDetector;
 use App\Services\TaskIntentClassification;
 use App\Support\RepositoryMention;
 use Illuminate\Http\Request;
@@ -150,14 +150,13 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * Detect repo from an explicit `repo: owner/name` mention in the
-     * issue description.
+     * The slug of the active repository that an issue names with `repo: owner/name` or a link, for an event without a person.
      */
     public function detectRepo(string $description): ?string
     {
-        $slug = RepositoryMention::repoLine($description)?->name;
+        $name = RepositoryMention::repoLine($description)?->name;
 
-        return $slug !== null && Repository::where('slug', $slug)->exists() ? $slug : null;
+        return $name === null ? null : RepoDetector::named($name, null)?->slug;
     }
 
     /**

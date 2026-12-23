@@ -93,8 +93,8 @@ class OpenWork
      */
     public static function namesOtherRepository(YakTask $task, ?string $requested, ?User $writer): bool
     {
-        $named = $requested === null || $task->repo === 'unknown' ? null : RepoDetector::named($requested, $writer);
+        $slugs = $requested === null || $task->repo === 'unknown' ? [] : array_column(RepoDetector::matching($requested, $writer), 'slug');
 
-        return $named !== null && $named->slug !== $task->repo;
+        return $slugs !== [] && ! in_array($task->repo, $slugs, true);
     }
 }

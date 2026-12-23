@@ -10,6 +10,7 @@ readonly class RepoDetectionResult
     /**
      * @param  Collection<int, Repository>  $repositories
      * @param  Collection<int, Repository>  $options
+     * @param  bool  $isNamed  the person named the repository, so its name is no part of the request
      * @param  string|null  $notFound  the repository that the person named and cannot open, or that Yak does not have
      */
     private function __construct(
@@ -18,18 +19,20 @@ readonly class RepoDetectionResult
         public Collection $repositories,
         public Collection $options,
         public ?string $notFound = null,
+        public bool $isNamed = false,
     ) {}
 
     /**
      * @param  list<Repository>  $repositories
      */
-    public static function resolved(array $repositories): self
+    public static function resolved(array $repositories, bool $isNamed = false): self
     {
         return new self(
             resolved: true,
             needsClarification: false,
             repositories: collect($repositories),
             options: collect(),
+            isNamed: $isNamed,
         );
     }
 

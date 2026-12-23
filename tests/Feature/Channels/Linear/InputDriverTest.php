@@ -104,3 +104,9 @@ it('inlines the rendered promptContext markdown into the task body when present'
     expect($description->body)->toContain('Please handle this');
     expect($description->body)->toContain('## Primary directive');
 });
+
+it('finds the repository of an automation event by a link, its name and its short name', function (string $name) {
+    Repository::factory()->create(['slug' => 'my-cli', 'github_full_name' => 'acme/my-cli']);
+
+    expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli');
+})->with(['https://github.com/acme/my-cli', 'acme/my-cli', 'my-cli', 'My-CLI']);

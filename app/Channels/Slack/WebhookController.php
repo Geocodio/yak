@@ -257,6 +257,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'repository_refused']);
         }
 
+        $description = $detection->isNamed ? $description->withoutRepository() : $description;
         $authorName = UserNameResolver::resolve($description->metadata['slack_user_id'] ?? null);
         $starterId = $sender?->id;
         $channelCard = ChannelCard::slack($mentionChannel, $mentionTs, $mentionThreadTs, $description->metadata['slack_user_id'] ?? null);

@@ -25,6 +25,7 @@ it('reads the repository after repo:', function (string $text, ?string $name, bo
     'a line of its own' => ["The login is broken.\n\nrepo: acme/api", 'acme/api', true],
     'a list item' => ['- Repo: my-cli', 'my-cli', true],
     'a dot in the name' => ['repo: acme/geocod.io', 'acme/geocod.io', true],
+    'a line after a sentence with the word' => ["The bug is in our repo: see below.\nRepo: acme/api", 'acme/api', true],
     'the end of a sentence' => ['Broken. repo: acme/api.', 'acme/api', false],
     'a link' => ['Repo: https://github.com/acme/api', 'acme/api', true],
     'a link to a pull request' => ['repo: <https://github.com/acme/api/pull/7>', 'acme/api', true],

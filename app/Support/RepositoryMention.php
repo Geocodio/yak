@@ -31,20 +31,24 @@ final readonly class RepositoryMention
         return preg_match('/' . self::IN . '/i', $text, $matches) === 1 ? new self($matches[1], false) : null;
     }
 
-    /** `repo: name`, where the name can be a link and can have Markdown around it. */
+    /** `repo: name`, first at the start of a line and then anywhere. The name can be a link and can have Markdown around it. */
     public static function repoLine(string $text): ?self
     {
-        if (preg_match('/(^[ \t>*\-]*)?\brepo:[ \t<\[(*_`]*(https?:\/\/(?:www\.)?github\.com\/)?(?!https?:)(' . self::NAME . ')/im', $text, $matches, PREG_UNMATCHED_AS_NULL) !== 1) {
-            return null;
+        $repo = '\brepo:[ \t<\[(*_`]*(https?:\/\/(?:www\.)?github\.com\/)?(?!https?:)(' . self::NAME . ')';
+
+        foreach (['/^[ \t>*\-]*' . $repo . '/im' => true, '/' . $repo . '/i' => false] as $pattern => $isLeading) {
+            if (preg_match($pattern, $text, $matches) === 1) {
+                // A link can go on to a pull request or a file.
+                $name = $matches[1] === '' ? $matches[2] : implode('/', array_slice(explode('/', $matches[2]), 0, 2));
+
+                return new self(Str::chopEnd($name, '.git'), $isLeading);
+            }
         }
 
-        // A link can go on to a pull request or a file.
-        $name = $matches[2] === null ? (string) $matches[3] : implode('/', array_slice(explode('/', (string) $matches[3]), 0, 2));
-
-        return new self(Str::chopEnd($name, '.git'), $matches[1] !== null);
+        return null;
     }
 
-    /** The text without the `in name:` that it opens with. */
+    /** The text without the `in name:` that it opens with, once the name turned out to be a repository. */
     public static function strip(string $text): string
     {
         return (string) preg_replace('/^(\s*(?:research:\s*)?)' . self::IN . '\s*/i', '$1', $text);

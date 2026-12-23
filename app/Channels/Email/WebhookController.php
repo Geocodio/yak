@@ -338,6 +338,11 @@ class WebhookController extends Controller
             return [];
         }
 
+        if ($detection->isNamed) {
+            $description = $description->withoutRepository();
+            $instruction = $description->metadata['instruction'];
+        }
+
         $context = json_encode(['email' => [
             'from' => $email->fromEmail,
             'subject' => $email->subject,

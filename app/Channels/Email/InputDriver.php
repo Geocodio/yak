@@ -53,9 +53,9 @@ class InputDriver implements InputDriverContract
     public function describe(InboundEmail $email): TaskDescription
     {
         $repository = RepositoryMention::inText($email->instruction);
-        $instruction = trim((string) preg_replace('/\bresearch:\s*/i', '', RepositoryMention::strip($email->instruction)));
+        $instruction = trim((string) preg_replace('/\bresearch:\s*/i', '', $email->instruction));
 
-        if ($instruction === '') {
+        if (trim(RepositoryMention::strip($instruction)) === '') {
             $instruction = InboundEmail::DEFAULT_INSTRUCTION;
         }
 

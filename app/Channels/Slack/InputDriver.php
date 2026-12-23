@@ -69,11 +69,10 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * Clean the description by removing directives (repo and mode prefixes).
+     * Clean the description by removing the mode prefix. The name of the repository stays until it turned out to be one.
      */
     private function cleanDescription(string $text): string
     {
-        $text = RepositoryMention::strip($text);
         $text = (string) preg_replace('/\bresearch:\s*/i', '', $text);
 
         return trim($text);

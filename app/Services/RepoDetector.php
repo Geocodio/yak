@@ -54,22 +54,28 @@ class RepoDetector
         $explicitSlug = $description->repository ?? $this->detectRepoFlag($description->body);
 
         if ($explicitSlug !== null && in_array(strtolower($explicitSlug), self::NO_REPOSITORY_WORDS, true)) {
-            return RepoDetectionResult::resolved([Repository::workspace()]);
+            return RepoDetectionResult::resolved([Repository::workspace()], isNamed: true);
         }
 
         if ($explicitSlug !== null) {
-            $repo = self::named($explicitSlug, $asker);
+            $matching = self::matching($explicitSlug, $asker);
 
-            if ($repo !== null) {
-                return RepoDetectionResult::resolved([$repo]);
+            if (count($matching) === 1) {
+                return RepoDetectionResult::resolved($matching, isNamed: true);
+            }
+
+            if ($asker !== null && count($matching) > 1 && self::canAskBack($description)) {
+                return RepoDetectionResult::needsClarification($matching);
             }
 
             if ($asker !== null && $this->isCertainlyRepository($explicitSlug, $description, $asker)) {
                 return RepoDetectionResult::notFound($explicitSlug);
             }
 
-            // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else.
-            $options = $asker === null || ! $description->opensWithRepository || str_contains($explicitSlug, '/') || ! self::canAskBack($description) ? [] : array_values(self::activeFor($asker)->get()->all());
+            // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else. A
+            // name with a dot is a file: `in README.md: ...`.
+            $isAskable = $asker !== null && $description->opensWithRepository && preg_match('/^[\w\-]+$/', $explicitSlug) === 1 && self::canAskBack($description);
+            $options = $isAskable ? array_values(self::activeFor($asker)->get()->all()) : [];
 
             if ($options !== []) {
                 return RepoDetectionResult::needsClarification($options);
@@ -148,6 +154,19 @@ class RepoDetector
      */
     public static function named(string $name, ?User $asker): ?Repository
     {
+        $matching = self::matching($name, $asker);
+
+        return count($matching) === 1 ? $matching[0] : null;
+    }
+
+    /**
+     * Every repository that the asker can open and that this name can mean: the one with exactly this name, or all that
+     * have it after their owner.
+     *
+     * @return list<Repository>
+     */
+    public static function matching(string $name, ?User $asker): array
+    {
         $lowered = mb_strtolower($name);
 
         $exact = self::activeFor($asker)
@@ -157,9 +176,8 @@ class RepoDetector
                 ->orWhereHas('slugAliases', fn (Builder $alias) => $alias->whereRaw('lower(slug) = ?', [$lowered])))
             ->orderByRaw('case when lower(slug) = ? then 0 else 1 end', [$lowered])
             ->first();
-        $sameName = $exact === null ? self::activeFor($asker)->get()->filter(fn (Repository $repository): bool => mb_strtolower(Str::afterLast($repository->slug, '/')) === $lowered) : collect();
 
-        return $exact ?? ($sameName->count() === 1 ? $sameName->first() : null);
+        return $exact !== null ? [$exact] : array_values(self::activeFor($asker)->get()->filter(fn (Repository $repository): bool => mb_strtolower(Str::afterLast($repository->slug, '/')) === $lowered)->all());
     }
 
     /** Whether Yak can ask on this channel which repository was meant. */

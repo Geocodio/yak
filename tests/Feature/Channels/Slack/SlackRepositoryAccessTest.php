@@ -105,10 +105,38 @@ it('works in the open repository when a request also mentions a closed one', fun
     expect(YakTask::sole()->repo)->toBe('acme/api');
 });
 
-it('does not take a path before a colon for a repository', function () {
-    sayToYakInSlack('in app/Models: fix the login bug', 'U_JANE');
+it('does not take a file before a colon for a repository, and keeps it in the request', function (string $text) {
+    sayToYakInSlack($text, 'U_JANE');
 
-    expect(YakTask::sole()->repo)->toBe('acme/api');
+    expect(YakTask::sole())->repo->toBe('acme/api')->description->toBe($text);
+})->with(['in app/Models: fix the login bug', 'in config/app.php: rename the timezone key', 'in README.md: fix the typo']);
+
+it('leaves the name of a repository out of the request', function () {
+    sayToYakInSlack('in acme/api: fix the login bug', 'U_JANE');
+
+    expect(YakTask::sole()->description)->toBe('fix the login bug');
+});
+
+it('asks which one is meant when two repositories share the name', function (string $text) {
+    foreach (['acme/docs', 'umbrella/docs'] as $slug) {
+        letOpen(Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]), RepositoryPermission::Write, $this->jane);
+    }
+
+    sayToYakInSlack($text, 'U_JANE');
+
+    expect(YakTask::sole())->status->toBe(TaskStatus::AwaitingClarification)->clarification_options->toEqualCanonicalizing(['acme/docs', 'umbrella/docs']);
+})->with(['in docs: fix the login bug', 'fix the login bug --repo=docs']);
+
+it('takes a name that two repositories share out of the work on a third one', function () {
+    foreach (['acme/docs', 'umbrella/docs'] as $slug) {
+        letOpen(Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]), RepositoryPermission::Write, $this->jane);
+    }
+    YakTask::factory()->create(['source' => 'slack', 'repo' => 'acme/api', 'status' => TaskStatus::Running, 'slack_channel' => 'C_ACCESS', 'slack_thread_ts' => '1700000000.000100']);
+
+    sayToYakInSlack('in docs: also add a test', 'U_JANE', ['thread_ts' => '1700000000.000100', 'ts' => '1700000000.000200']);
+
+    expect(PendingSteeringMessage::count())->toBe(0)
+        ->and(YakTask::query()->where('status', TaskStatus::AwaitingClarification)->sole()->clarification_options)->toEqualCanonicalizing(['acme/docs', 'umbrella/docs']);
 });
 
 it('does not ask because of a word before a colon in the middle of a sentence', function () {
