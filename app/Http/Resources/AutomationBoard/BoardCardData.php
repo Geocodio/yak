@@ -68,8 +68,8 @@ final class BoardCardData
             ],
             'eventTrigger' => self::eventTrigger($automation),
             'repositoryMode' => $automation->repository_mode->value,
-            'repositories' => self::repositories($automation),
-            'repositoryNotes' => array_map(strval(...), $automation->repository_notes ?? []),
+            'repositories' => self::repositories($automation, $viewer),
+            'repositoryNotes' => array_map(strval(...), array_intersect_key($automation->repository_notes ?? [], array_flip($access->openAmong(array_map(strval(...), array_keys($automation->repository_notes ?? [])), $viewer)))),
             'startMode' => $automation->start_mode->value,
             'outcomes' => array_map(strval(...), $automation->outcomes ?? []),
             'steps' => array_map(fn (array $step): array => ['step' => (string) $step['step'], 'settings' => $step['settings'] ?? []], $automation->steps ?? []),
@@ -84,26 +84,27 @@ final class BoardCardData
     }
 
     /**
-     * The slugs the automation works in. One without a list works in the repository it was made for, or in the workspace.
+     * The slugs the automation works in that the viewer can open. One without a list works in the repository it was made for, or in the workspace.
      *
      * @return list<string>
      */
-    public static function repositories(Automation $automation): array
+    public static function repositories(Automation $automation, User $viewer): array
     {
         $listed = array_values(array_filter($automation->repositories ?? [], is_string(...)));
 
-        return $listed !== [] ? $listed : [$automation->repository ?? Repository::WORKSPACE_SLUG];
+        return app(AutomationAccess::class)->openAmong($listed !== [] ? $listed : [$automation->repository ?? Repository::WORKSPACE_SLUG], $viewer);
     }
 
     /**
      * @return GuardrailsShape
      */
-    public static function guardrails(Automation $automation): array
+    public static function guardrails(Automation $automation, User $viewer): array
     {
+        $access = app(AutomationAccess::class);
         $guardrails = app(Guardrails::class);
         $clamped = $guardrails->clamp($automation->guardrails ?? []);
         /** @var array<string, array{runs_per_day?: int, open_at_once?: int}> $repositoryLimits */
-        $repositoryLimits = $clamped[Guardrails::REPOSITORIES] ?? [];
+        $repositoryLimits = array_intersect_key($clamped[Guardrails::REPOSITORIES] ?? [], array_flip($access->openAmong(array_map(strval(...), array_keys($clamped[Guardrails::REPOSITORIES] ?? [])), $viewer)));
         /** @var array<string, int|string> $overrides */
         $overrides = array_diff_key($clamped, [Guardrails::REPOSITORIES => 1]);
         $defaults = $guardrails->defaults();
@@ -116,7 +117,7 @@ final class BoardCardData
             'overrides' => $overrides,
             'repositoryLimits' => $repositoryLimits,
             'customized' => $customized,
-            'prBudgets' => Repository::query()->whereIn('slug', self::repositories($automation))->pluck('automation_pr_budget', 'slug')->map(fn (mixed $budget): int => (int) $budget)->all(),
+            'prBudgets' => Repository::query()->whereIn('slug', self::repositories($automation, $viewer))->pluck('automation_pr_budget', 'slug')->map(fn (mixed $budget): int => (int) $budget)->all(),
         ];
     }
 

@@ -56,11 +56,27 @@ test('a closed thread opens the Closed tab and Back to Mine returns', async ({ y
         props.listTab = 'closed';
     });
 
-    await expect(page.getByTestId('thread-filter-closed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Closed');
     await expect(page.getByTestId('thread-list-back')).toBeVisible();
     await page.getByTestId('thread-list-back-button').click();
-    await expect(page.getByTestId('thread-filter-mine')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Mine');
     await expect(page.getByTestId('thread-list-back')).toHaveCount(0);
+});
+
+test('Back returns to the saved view that a closed thread took the list away from', async ({ yak, page }) => {
+    const view = { id: 7, name: 'Failing', filter: 'mine' as const, sources: [], starters: [], repos: [], grouping: 'state' as const, options: { pullRequests: ['failing'] }, isShared: false, isMine: true, ownerName: 'Jane Doe', isHidden: false };
+    const stored = { pullRequests: ['failing'], viewId: 7 };
+    await page.addInitScript((value) => window.localStorage.setItem('yak.threadList.filters', value), JSON.stringify(stored));
+    await yak.open('thread/working', (props) => {
+        props.listTab = 'closed';
+        props.threadList!.views = [view];
+    });
+
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Closed');
+    await page.getByTestId('thread-list-back-button').click();
+
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Failing');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Checks failing');
 });
 
 test('the shortcuts dialog lists the keys for pull requests, questions and the board', async ({ yak, page }) => {

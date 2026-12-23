@@ -143,6 +143,14 @@ class AutomationEvents
     {
         $slugs = $automation->repositories ?: array_filter([$automation->repository]);
 
+        $access = app(AutomationAccess::class);
+
+        // A repository that the person it acts for cannot open is left out, as an inactive one is. Its events wait while
+        // Yak has not read yet who can open it.
+        if (! $access->actorCanOpen($automation, $repository) && ! $access->isNotReadForActor($automation, $repository)) {
+            return false;
+        }
+
         // All means the repositories that are on in Yak, the same ones a run of the card would start in. An event of no
         // repository, or of the workspace, still reaches it.
         if ($automation->repository_mode === RepositoryMode::All) {

@@ -28,7 +28,7 @@ class ThreadTarget
     {
         $target = self::find($reference);
 
-        if ($target === null || ($caller->person === null ? $target->isPrivate() : ! Gate::forUser($caller->person)->allows('view', $target))) {
+        if ($target === null || ($caller->person === null ? ! ThreadReadAccess::mayRead(null, $caller->thread, $target) : ! Gate::forUser($caller->person)->allows('view', $target))) {
             throw new ToolRefused(self::NOT_FOUND);
         }
 

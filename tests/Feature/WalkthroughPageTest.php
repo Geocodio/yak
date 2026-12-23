@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\ConnectionAccess;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\VideoMetric;
@@ -116,4 +119,15 @@ it('answers 404 on the video of a task without a cut', function () {
     $task = YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id, 'source' => 'github']);
 
     $this->actingAs(User::factory()->create())->get(route('walkthroughs.video', $task))->assertNotFound();
+});
+
+it('keeps the video of a private thread that read a sensitive connection from people it is not for', function () {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->private($owner)->create();
+    $task = taskWithCut($thread);
+    $connection = Connection::factory()->create(['access' => ConnectionAccess::Chosen, 'is_sensitive' => true]);
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $thread->id, 'connection_id' => $connection->id]);
+
+    $this->actingAs(User::factory()->create())->get(route('walkthroughs.show', $task))->assertNotFound();
+    $this->actingAs($owner)->get(route('walkthroughs.show', $task))->assertOk();
 });

@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -130,6 +131,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -269,7 +276,8 @@
                     "weekly": null,
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 1,
@@ -284,7 +292,8 @@
                     "weekly": null,
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 }
             ],
             "defaults": {
@@ -307,6 +316,7 @@
             },
             "repositories": [],
             "sharedAccountId": 1,
+            "fallbackAccountId": null,
             "canRouteTeamWork": true
         }
     },
@@ -323,6 +333,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

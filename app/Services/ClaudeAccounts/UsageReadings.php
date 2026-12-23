@@ -3,10 +3,12 @@
 namespace App\Services\ClaudeAccounts;
 
 use App\Enums\UsageWindow;
+use App\Jobs\WarnWeeklyUsageJob;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -20,6 +22,8 @@ use Throwable;
 class UsageReadings
 {
     private const BUCKET_MINUTES = 5;
+
+    private const float WARN_AT = 0.9;
 
     /**
      * Never throws: a reading that cannot be kept must not break the turn.
@@ -49,9 +53,32 @@ class UsageReadings
                     ['claude_account_id', 'window', 'bucket_at'],
                     ['utilisation', 'status', 'resets_at', 'recorded_at'],
                 );
+                $this->warnWhenWeekRunsOut($accountId, $rows);
             }
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Usage reading failed', ['error' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * Queues one warning for each week in which the account passes the share to warn at. At the limit itself the limit
+     * notice tells.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function warnWhenWeekRunsOut(int $accountId, array $rows): void
+    {
+        foreach ($rows as $row) {
+            if ($row['window'] !== UsageWindow::SevenDay->value || $row['utilisation'] < self::WARN_AT || $row['utilisation'] >= 1.0) {
+                continue;
+            }
+
+            $resetsAt = CarbonImmutable::parse((string) $row['resets_at'], 'UTC');
+
+            // Readings of one window can differ by seconds in their reset time.
+            if ($resetsAt->isFuture() && Cache::add("weekly-usage-warning:{$accountId}:" . (int) round($resetsAt->getTimestamp() / 3600), true, $resetsAt->addHour())) {
+                WarnWeeklyUsageJob::dispatch($accountId, $resetsAt->getTimestamp());
+            }
         }
     }
 

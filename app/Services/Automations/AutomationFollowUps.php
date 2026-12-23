@@ -61,6 +61,11 @@ class AutomationFollowUps
                 continue;
             }
 
+            // So does one whose repository Yak has not read on GitHub yet, for a day at most.
+            if ($followUp->due_at->greaterThan(now()->subDay()) && $this->runner->waitsForGitHub($followUp->automation, $repository)) {
+                continue;
+            }
+
             $claimed = AutomationFollowUp::query()->whereKey($followUp->id)->whereNull('started_at')->update(['started_at' => now()]);
 
             if ($claimed === 0) {

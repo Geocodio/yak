@@ -15,11 +15,13 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -72,8 +74,11 @@ class CreateThread extends YakTool
         $person = $caller->requirePerson();
         $repository = Repository::findBySlugOrAlias((string) $request->get('repo'));
 
-        if ($repository?->is_active !== true) {
-            $slugs = Repository::selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->implode(', ');
+        $people = app(RepositoryPeople::class);
+
+        // A repository that the person cannot open on GitHub answers like one that does not exist.
+        if ($repository?->is_active !== true || ! $people->canSee($person, $repository)) {
+            $slugs = Repository::selectable()->where('is_active', true)->tap(fn (Builder $query) => $people->scopeRepositories($query, $person))->orderBy('slug')->pluck('slug')->implode(', ');
 
             throw new ToolRefused("No active repository by that name. Pick one of: {$slugs}.");
         }

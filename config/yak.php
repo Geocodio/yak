@@ -315,7 +315,8 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request.
+    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request. A branch that
+    // no workflow can run on does not wait at all.
     'ci_start_grace_seconds' => (int) env('YAK_CI_START_GRACE_SECONDS', 180),
 
     'ci_timeout_minutes' => (int) env('YAK_CI_TIMEOUT_MINUTES', 30),
@@ -630,6 +631,20 @@ return [
     | PR Review Configuration
     |--------------------------------------------------------------------------
     */
+
+    /*
+    |--------------------------------------------------------------------------
+    | Co-owner gate
+    |--------------------------------------------------------------------------
+    |
+    | `enforce` or `off`, for a repository whose `.yak/config.yml` does not say.
+    | With `enforce`, a risky change asked for by somebody without write access
+    | on GitHub waits for a person who has it before its pull request opens.
+    |
+    */
+    'co_owner_gate' => [
+        'default_mode' => 'enforce',
+    ],
 
     'pr_review' => [
         // Largest classifier prompt (concerns plus diff), in characters.

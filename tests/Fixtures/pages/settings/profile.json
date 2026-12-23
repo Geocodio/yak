@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -131,6 +132,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane-cooper",
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -146,7 +153,6 @@
             "email": "jane@example.com",
             "hasUnverifiedEmail": false,
             "directMessagesEnabled": true,
-
             "defaultThreadVisibility": "team",
             "github": {
                 "login": "jane-cooper",
@@ -183,6 +189,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

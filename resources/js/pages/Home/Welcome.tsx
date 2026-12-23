@@ -15,24 +15,30 @@ type Step = {
     body: string;
     isDone: boolean;
     isOptional?: boolean;
-    /** Only an admin takes this step; everyone else sees who to ask. */
-    needsAdmin?: boolean;
     actionLabel: string;
     href?: string;
     onAction?: () => void;
 };
 
-export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, auth, setup }: PageProps<WelcomePageData>) {
+export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, auth, setup, repositoryAccess }: PageProps<WelcomePageData>) {
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
     const accountMode = auth.user?.isAdmin === true && setup?.needsYakAccount === true ? 'addSystem' : 'add';
 
+    const isConnected = repositoryAccess !== null && repositoryAccess.state !== 'not_connected';
+
     const steps: Step[] = [
+        {
+            key: 'github',
+            title: isConnected && repositoryAccess.login !== null ? `Connected to GitHub as ${repositoryAccess.login}` : 'Connect your GitHub account',
+            body: 'Yak shows you the repositories that you can open there.',
+            isDone: isConnected,
+            actionLabel: 'Connect GitHub',
+        },
         {
             key: 'repository',
             title: 'Add a repository',
-            body: 'The code Yak works on. It clones it into a sandbox.',
+            body: 'One that you administer on GitHub. Yak clones it into a sandbox and works there.',
             isDone: welcome.hasRepository,
-            needsAdmin: auth.user?.isAdmin !== true,
             actionLabel: 'Add repository',
             href: welcome.addRepositoryUrl,
         },
@@ -56,11 +62,13 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
     ];
     const firstUndoneRequired = steps.find((step) => !step.isDone && step.isOptional !== true)?.key;
 
-    if (welcome.hasRepository && welcome.hasClaudeAccount) {
+    // Somebody new meets Yak here: who they are on GitHub comes before anything else. Once a team uses Yak, a person
+    // without a repository of their own needs no setup steps either, only the way to their first one.
+    if (!isConnected || (welcome.hasClaudeAccount && (welcome.hasRepository || !welcome.isNewInstallation))) {
         return (
             <>
                 <Head title="Welcome" />
-                <StartScreen testId="welcome-page" myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
             </>
         );
     }
@@ -72,7 +80,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
                 <YakMark className="mb-3 size-12 drop-shadow-[0_6px_10px_rgba(26,26,31,0.14)]" />
                 <h1 className="text-[22px] font-semibold tracking-[-0.015em] text-body">Welcome to Yak</h1>
                 <p className="mt-2 text-[14px] text-muted">
-                    Two steps and you can start your first thread. Yak works in its own sandbox, serves a preview, and opens a PR for you to review.
+                    {steps.filter((step) => !step.isDone && step.isOptional !== true).length === 1 ? 'One step' : 'Two steps'} and you can start your first thread. Yak works in its own sandbox, serves a preview, and opens a PR for you to review.
                 </p>
 
                 <ul className="mt-6 divide-y divide-hair rounded-card border border-hair bg-panel" data-testid="welcome-checklist">
@@ -93,9 +101,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
                                 </p>
                                 <p className="mt-0.5 text-[12.5px] text-muted">{step.body}</p>
                             </div>
-                            {!step.isDone && step.needsAdmin === true && <span className="text-[12.5px] text-muted">Ask an admin</span>}
                             {!step.isDone &&
-                                step.needsAdmin !== true &&
                                 (step.href !== undefined ? (
                                     <Link href={step.href} data-testid={`welcome-action-${step.key}`}>
                                         <Button variant={step.key === firstUndoneRequired ? 'primary' : 'secondary'} tabIndex={-1}>

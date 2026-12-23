@@ -5,11 +5,14 @@ namespace App\Services\Datasets;
 use App\Channels\Slack\SlackText;
 use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\PersonMessages;
+use App\Services\Repositories\RepositoryPeople;
+use Illuminate\Support\Facades\Log;
 
 /**
- * Tells every admin once when a dataset does not download: at the first download, or after 7 days without
+ * Tells every admin who can open the repository once when a dataset does not download: at the first download, or after 7 days without
  * a successful check. The mark `admins_notified_at` stays until an update succeeds.
  */
 class DatasetNotifier
@@ -36,10 +39,33 @@ class DatasetNotifier
             . $detail
             . ' Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch ' . SlackText::escape($repository->slug) . '`.';
 
+        $people = $this->people($repository);
+
+        if ($people === []) {
+            // Without the mark, the next failure looks again for somebody to tell.
+            Log::warning('A dataset does not download, and nobody who can open its repository can be told', ['repository' => $repository->slug]);
+
+            return;
+        }
+
         // The text is built first; the mark is set before sending, so a delivery that fails halfway never repeats the notice.
         $dataset->update(['admins_notified_at' => now()]);
 
-        $this->messages->send(array_values(User::query()->admins()->get()->all()), $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
+        $this->messages->send($people, $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
+    }
+
+    /**
+     * The admins of Yak who can open the repository, or without one the people who administer it on GitHub.
+     *
+     * @return list<User>
+     */
+    private function people(Repository $repository): array
+    {
+        $open = User::query();
+        app(RepositoryPeople::class)->scopePeople($open, $repository);
+        $admins = (clone $open)->admins()->get();
+
+        return array_values(($admins->isNotEmpty() ? $admins : $open->get()->filter(fn (User $user): bool => app(RepositoryPeople::class)->canAdminister($user, $repository)))->all());
     }
 
     private function lastLine(Dataset $dataset): string

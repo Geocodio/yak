@@ -14,12 +14,21 @@ const run = (kind: string, status: 'pending' | 'done' | 'failed', extra: Record<
 const threadChanged = (showKey: string) => ({ status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey });
 
 test.describe('the co-owner card', () => {
+    test('links to the changed files when the repository has no list of risky areas', async ({ yak, page }) => {
+        await yak.open('thread/cards/co-owner', (props) => {
+            Object.assign(props.coOwner!, { areas: [], holdReasons: ['no_profile'], stat: { additions: 6, deletions: 2, files: 1 } });
+        });
+
+        await expect(page.getByTestId('co-owner-explanation')).toContainText('The repository has no list of risky areas');
+        await expect(page.getByTestId('co-owner-files')).toHaveText('See 1 changed file');
+    });
+
     test('explains the hold, and an approval opens the pull request', async ({ yak, page }) => {
         await yak.open('thread/cards/co-owner');
         const card = page.getByTestId('card-co-owner');
 
         await expect(card).toContainText('Yak is waiting for a co-owner before it opens the pull request');
-        await expect(page.getByTestId('co-owner-explanation')).toContainText('code that you own. Priya asked you just now. If nobody answers by Mar 9 at 9:30 AM, Yak asks Sam Lee.');
+        await expect(page.getByTestId('co-owner-explanation')).toContainText('code that you own. Priya asked you just now. If nobody answers by Mar 9 at 9:30 AM, the request ends and the branch stays.');
         await expect(page.getByTestId('co-owner-explanation')).not.toContainText('Held since');
         await expect(page.getByTestId('pull-request-held')).toContainText('Held for a co-owner');
         await expect(page.getByTestId('overview-co-owner')).toContainText('Jane Cooper');

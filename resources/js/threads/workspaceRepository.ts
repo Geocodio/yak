@@ -3,6 +3,14 @@ import type { ThreadData } from '@/types/threads';
 /** The slug of the hidden repository that threads without a repository work in. */
 export const WORKSPACE_SLUG = 'workspace';
 
+/** What a thread holds in place of a slug while it waits for a person to pick its repository. */
+const UNKNOWN_REPOSITORY = 'unknown';
+
+/** True when the slug names a repository that a person knows, and not a stand-in for none. */
+export function isRepositorySlug(slug: string): boolean {
+    return slug !== '' && slug !== WORKSPACE_SLUG && slug !== UNKNOWN_REPOSITORY;
+}
+
 /** The repository a person sees for the thread: the workspace is hidden, so the first repository that joined stands in, or null while none has. */
 export function shownRepository(thread: Pick<ThreadData, 'repo' | 'repositories'>): string | null {
     if (thread.repo !== WORKSPACE_SLUG) {

@@ -20,6 +20,7 @@ use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackRules;
+use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadPageRevision;
@@ -57,7 +58,7 @@ class ThreadPlans
     {
         $this->rules->assertMaySpawn($thread);
         $started = $this->startedParts(ThreadPlan::query()->where('thread_id', $thread->id)->first());
-        $parts = $this->validatedParts($input['parts'] ?? null, $started);
+        $parts = $this->validatedParts($thread, $input['parts'] ?? null, $started);
         $limit = min(self::MAX_PARTS, (int) config('yak.threads.max_children'));
 
         if ($started->pluck('key')->merge(array_column($parts, 'key'))->unique()->count() > $limit) {
@@ -390,13 +391,14 @@ class ThreadPlans
      *
      * @throws StackRuleViolation
      */
-    private function validatedParts(mixed $parts, Collection $started): array
+    private function validatedParts(Thread $thread, mixed $parts, Collection $started): array
     {
         if (! is_array($parts) || ! array_is_list($parts) || $parts === [] || count($parts) > self::MAX_PARTS) {
             throw new StackRuleViolation('A plan needs between 1 and ' . self::MAX_PARTS . ' parts.');
         }
 
-        $active = Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->pluck('slug')->all();
+        $access = app(RepositoryAccess::class);
+        $active = $access->openToEveryoneIn($thread, Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->get())->pluck('slug')->all();
         $models = app(ClaudeModelCatalog::class)->acceptedValues();
         $keys = [];
         $clean = [];
@@ -421,6 +423,13 @@ class ThreadPlans
             }
 
             $slug = Repository::query()->where('is_active', true)->where(fn ($query) => $query->where('slug', $repo)->orWhere('github_full_name', $repo))->value('slug');
+
+            // A repository that somebody here cannot open on GitHub answers the same whether or not Yak knows it.
+            $refusal = $access->refusalForThread($thread, is_string($slug) ? $slug : $repo);
+
+            if ($refusal !== null) {
+                throw new StackRuleViolation($refusal);
+            }
 
             if (! is_string($slug)) {
                 throw new StackRuleViolation("The repository \"{$repo}\" is not one of the active repositories. Use one of: " . implode(', ', $active) . '.');

@@ -8,6 +8,7 @@ import type { GridComponentOption, LegendComponentOption, TooltipComponentOption
 import { useEffect, useRef } from 'react';
 import { cn } from '@geocodio/console-ui';
 import { readChartTokens, type ChartTokens } from '@/components/analytics/chartTheme';
+import { onLookChange } from '@/look/lookStore';
 
 echarts.use([BarChart, LineChart, GridComponent, TooltipComponent, LegendComponent, SVGRenderer]);
 
@@ -139,11 +140,10 @@ export function EChart({
         observer.observe(host);
 
         const repaint = () => chart.setOption(applyChrome(optionRef.current, readChartTokens()), { notMerge: true });
-        const scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-        scheme?.addEventListener('change', repaint);
+        const stopRepainting = onLookChange(repaint);
 
         return () => {
-            scheme?.removeEventListener('change', repaint);
+            stopRepainting();
             cancelAnimationFrame(frame);
             observer.disconnect();
             chart.dispose();

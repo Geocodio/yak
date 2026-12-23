@@ -33,7 +33,8 @@ class SyncSentryAlertsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     public static function dispatchForAll(): void
     {
-        Repository::query()->selectable()
+        // A web request calls this too, and the alerts are not limited to what that person can open.
+        Repository::selectable()->withoutVisibilityScope()
             ->where(fn ($query) => $query->whereJsonLength('sentry_projects', '>', 0)->orWhereIn('id', SentryAlert::query()->select('repository_id')))
             ->pluck('id')
             ->each(fn (int $id) => self::dispatch($id));

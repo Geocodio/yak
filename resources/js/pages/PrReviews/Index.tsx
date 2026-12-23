@@ -1,7 +1,12 @@
 import { Head, InfiniteScroll, Link, router } from '@inertiajs/react';
-import { Badge, Button, cn, Menu, PageHeader, Spinner, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, Th, Toggle, Tr } from '@geocodio/console-ui';
+import { Badge, Button, cn, PageHeader, Spinner, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, Th, Tr } from '@geocodio/console-ui';
 import { ChevronDown, MessageCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { withHeadings } from '@/components/viewMenu/groupedRows';
+import { GroupHeadingRow } from '@/components/viewMenu/GroupHeadingRow';
+import { filterField, filterSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
+import { useListArrangement } from '@/components/viewMenu/useListArrangement';
+import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
@@ -12,8 +17,9 @@ import { formatCount } from '@/lib/format';
 import { forPr } from '@/routes/pr-reviews';
 import { repos, prReviews as prReviewsIndex } from '@/routes';
 import embedPrReviews from '@/routes/app/embed/pr-reviews';
+import type { ListArrangement } from '@/types/lists';
 import type { PageProps } from '@/types/shared';
-import type { PrReviewCommentPage, PrReviewFilters, PrReviewInProgressRow, PrReviewStats, PrReviewerStat, ReviewTuning } from '@/types/prReviews';
+import type { PrReviewCommentPage, PrReviewCommentRow, PrReviewFilters, PrReviewInProgressRow, PrReviewStats, PrReviewerStat, ReviewTuning } from '@/types/prReviews';
 
 type Props = PageProps<{
     comments: PrReviewCommentPage;
@@ -23,43 +29,48 @@ type Props = PageProps<{
     /** Only an admin gets the suggestions of the weekly check. */
     tuning: ReviewTuning | null;
     filters: PrReviewFilters;
+    arrangement: ListArrangement | null;
 }>;
 
 const SEVERITY_TONE = { must_fix: 'fail', should_fix: 'warn', consider: 'neutral' } as const;
 
-function FilterMenu({
-    label,
-    value,
-    options,
-    onChange,
-}: {
-    label: string;
-    value: string;
-    options: { value: string; label: string }[];
-    onChange: (value: string) => void;
-}) {
-    const selected = options.find((o) => o.value === value);
-    return (
-        <Menu
-            trigger={
-                <span className="flex items-center gap-1.5 text-[12px]">
-                    <span className={value ? 'text-body' : 'text-muted'}>{selected ? selected.label : label}</span>
-                    <ChevronDown size={12} className="text-faint" />
-                </span>
-            }
-            className={cn('h-7 rounded-pill px-2.5', value && 'border-accent/40 bg-accent-soft')}
-            items={options.map((option) => ({
-                key: option.value || '__all__',
-                label: option.label,
-                checked: option.value === value,
-                onSelect: () => onChange(option.value),
-            }))}
-        />
-    );
-}
+const SEVERITY_LABEL: Record<string, string> = { must_fix: 'Must fix', should_fix: 'Should fix', consider: 'Consider' };
+const SCOPE_LABEL: Record<string, string> = { full: 'Full review', incremental: 'Incremental review' };
 
-export default function Index({ comments, inProgress, stats, reviewerStats, tuning, filters }: Props) {
+const pullRequestOf = (row: PrReviewCommentRow) => (row.repoSlug && row.prNumber ? `${row.repoSlug}#${row.prNumber}` : 'No pull request');
+
+const GROUPINGS = [
+    { key: 'pull_request', label: 'Pull request', titleOf: pullRequestOf },
+    { key: 'severity', label: 'Severity', titleOf: (row: PrReviewCommentRow) => SEVERITY_LABEL[row.severity] ?? row.severity },
+    { key: 'category', label: 'Category', titleOf: (row: PrReviewCommentRow) => row.category },
+    { key: 'repo', label: 'Repository', titleOf: (row: PrReviewCommentRow) => row.repoSlug ?? 'No repository' },
+];
+
+const COLUMNS = [
+    { key: 'file', label: 'File' },
+    { key: 'severity', label: 'Severity' },
+    { key: 'category', label: 'Category' },
+    { key: 'reactions', label: 'Reactions' },
+];
+
+const SORTS = [
+    { key: 'submitted_at-desc', label: 'Newest first' },
+    { key: 'submitted_at-asc', label: 'Oldest first' },
+    { key: 'severity-asc', label: 'Severity' },
+    { key: 'category-asc', label: 'Category' },
+    { key: 'file_path-asc', label: 'File' },
+    { key: 'thumbs_down-desc', label: 'Most 👎' },
+    { key: 'thumbs_up-desc', label: 'Most 👍' },
+];
+
+const CLEARED = { severity: [], scope: [], repo: [], category: [], reviewer: [], reactions: false };
+
+const labelled = (labels: Record<string, string>) => Object.entries(labels).map(([key, label]) => ({ key, label }));
+const named = (values: string[]) => values.map((value) => ({ key: value, label: value }));
+
+export default function Index({ comments, inProgress, stats, reviewerStats, tuning, filters, arrangement }: Props) {
     const isEmbed = useEmbed() !== null;
+    const { isShown, shownColumns, groupKey, levels, groupEntries, columnEntries } = useListArrangement({ list: 'pr-reviews', saved: arrangement, groupings: GROUPINGS, columns: COLUMNS });
     const entranceClass = useRowEntrance(comments.data.map((row) => row.id));
     const navigate = (next: Partial<Pick<PrReviewFilters, 'repo' | 'severity' | 'category' | 'scope' | 'reviewer' | 'reactions' | 'sort' | 'dir' | 'tab'>>) => {
         const reactions = next.reactions !== undefined ? next.reactions : filters.reactions;
@@ -98,6 +109,45 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
             </Th>
         );
     };
+
+    const names = [
+        ...filters.severity.map((key) => SEVERITY_LABEL[key] ?? key),
+        ...filters.category,
+        ...filters.repo,
+        ...filters.reviewer,
+        ...filters.scope.map((key) => SCOPE_LABEL[key] ?? key),
+        ...(filters.reactions ? ['With reactions'] : []),
+    ];
+    const clearFilters = () => navigate(CLEARED);
+    const sections: MenuSection[] = [
+        {
+            key: 'arrange',
+            entries: [
+                filterSubmenu({
+                    fields: [
+                        filterField({ key: 'severity', label: 'Severity', options: labelled(SEVERITY_LABEL), picked: filters.severity, onChange: (severity) => navigate({ severity }) }),
+                        filterField({ key: 'category', label: 'Category', options: named(filters.options.categories), picked: filters.category, onChange: (category) => navigate({ category }) }),
+                        filterField({ key: 'repo', label: 'Repository', options: named(filters.options.repos), picked: filters.repo, onChange: (repo) => navigate({ repo }) }),
+                        filterField({ key: 'reviewer', label: 'Reviewer', options: named(filters.options.reviewers), picked: filters.reviewer, onChange: (reviewer) => navigate({ reviewer }) }),
+                        filterField({ key: 'scope', label: 'Scope', options: labelled(SCOPE_LABEL), picked: filters.scope, onChange: (scope) => navigate({ scope }) }),
+                    ],
+                    switches: [{ kind: 'choice', key: 'reactions', label: 'With reactions', isPicked: filters.reactions, onSelect: () => navigate({ reactions: !filters.reactions }), testId: 'filter-reactions' }],
+                    active: names,
+                    onClear: clearFilters,
+                }),
+                ...groupEntries,
+                sortSubmenu({
+                    options: SORTS,
+                    picked: `${filters.sort}-${filters.dir}`,
+                    onChange: (key) => {
+                        const [sort, dir] = key.split('-');
+                        navigate({ sort, dir: dir === 'asc' ? 'asc' : 'desc' });
+                    },
+                }),
+                ...columnEntries,
+            ],
+        },
+    ];
 
     if (stats.reviews === 0) {
         return (
@@ -157,62 +207,10 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
                 <StatTile label="Most 👎 category" value={stats.mostDownvotedCategory ?? '—'} sub="by downvotes" />
             </div>
 
-            {filters.tab !== 'suggestions' && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-hair px-4 sm:px-5 py-2" data-testid="pr-review-filters">
-                <FilterMenu
-                    label="Severity"
-                    value={filters.severity}
-                    onChange={(severity) => navigate({ severity })}
-                    options={[
-                        { value: '', label: 'All severities' },
-                        { value: 'must_fix', label: 'Must fix' },
-                        { value: 'should_fix', label: 'Should fix' },
-                        { value: 'consider', label: 'Consider' },
-                    ]}
-                />
-                <FilterMenu
-                    label="Scope"
-                    value={filters.scope}
-                    onChange={(scope) => navigate({ scope })}
-                    options={[
-                        { value: '', label: 'All scopes' },
-                        { value: 'full', label: 'Full' },
-                        { value: 'incremental', label: 'Incremental' },
-                    ]}
-                />
-                <FilterMenu
-                    label="Repo"
-                    value={filters.repo}
-                    onChange={(repo) => navigate({ repo })}
-                    options={[{ value: '', label: 'All repos' }, ...filters.options.repos.map((r) => ({ value: r, label: r }))]}
-                />
-                <FilterMenu
-                    label="Category"
-                    value={filters.category}
-                    onChange={(category) => navigate({ category })}
-                    options={[{ value: '', label: 'All categories' }, ...filters.options.categories.map((c) => ({ value: c, label: c }))]}
-                />
-                <FilterMenu
-                    label="Reviewer"
-                    value={filters.reviewer}
-                    onChange={(reviewer) => navigate({ reviewer })}
-                    options={[{ value: '', label: 'All reviewers' }, ...filters.options.reviewers.map((r) => ({ value: r, label: r }))]}
-                />
-                <div className="ml-1 flex items-center gap-2">
-                    <Toggle checked={filters.reactions} onCheckedChange={(reactions) => navigate({ reactions })} label="With reactions only" />
-                    <span className="text-[12px] text-muted">With reactions only</span>
+            {filters.tab === 'all' && (
+                <div className="px-2 pb-2 sm:px-3" data-testid="pr-review-filters">
+                    <ViewMenu title="All comments" sections={sections} filters={names} onClearFilters={clearFilters} testId="pr-review-view" />
                 </div>
-                {(filters.severity !== '' || filters.scope !== '' || filters.repo !== '' || filters.category !== '' || filters.reviewer !== '' || filters.reactions) && (
-                    <Button
-                        variant="link"
-                        className="ml-1 text-[12px] text-muted"
-                        data-testid="clear-filters"
-                        onClick={() => navigate({ severity: '', scope: '', repo: '', category: '', reviewer: '', reactions: false })}
-                    >
-                        Clear
-                    </Button>
-                )}
-            </div>
             )}
 
             <div className="min-h-0 flex-1 overflow-auto">
@@ -222,7 +220,7 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
                     comments.data.length > 0 ? (
                         <InfiniteScroll
                             preserveUrl
-                            key={`${filters.repo}-${filters.severity}-${filters.category}-${filters.scope}-${filters.reviewer}-${filters.reactions}-${filters.sort}-${filters.dir}`}
+                            key={JSON.stringify([filters.repo, filters.severity, filters.category, filters.scope, filters.reviewer, filters.reactions, filters.sort, filters.dir, groupKey])}
                             data="comments"
                             itemsElement="#pr-review-comments-body"
                             loading={() => (
@@ -232,18 +230,32 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
                                 </div>
                             )}
                         >
-                            <StackedTable className="w-full">
+                            <StackedTable className="w-full max-md:px-4">
                                 <StackedThead>
                                     <Tr>
                                         <Th>PR</Th>
-                                        <SortHeader column="file_path" label="File" />
-                                        <SortHeader column="severity" label="Severity" />
-                                        <SortHeader column="category" label="Category" />
-                                        <Th>Reactions</Th>
+                                        {isShown('file') && (
+                                            <SortHeader column="file_path" label="File" />
+                                        )}
+                                        {isShown('severity') && (
+                                            <SortHeader column="severity" label="Severity" />
+                                        )}
+                                        {isShown('category') && (
+                                            <SortHeader column="category" label="Category" />
+                                        )}
+                                        {isShown('reactions') && (
+                                            <Th>Reactions</Th>
+                                        )}
                                     </Tr>
                                 </StackedThead>
                                 <StackedTbody id="pr-review-comments-body">
-                                    {comments.data.map((comment) => (
+                                    {withHeadings(comments.data, levels).map((entry) => {
+                                        if (entry.kind === 'heading') {
+                                            return <GroupHeadingRow key={entry.key} heading={entry} columns={1 + shownColumns.length} />;
+                                        }
+                                        const comment = entry.row;
+
+                                        return (
                                         <StackedTr key={comment.id} data-testid={`pr-review-comment-${comment.id}`} className={entranceClass(comment.id)}>
                                             <StackedTd label="PR">
                                                 {comment.repoSlug && comment.prNumber ? (
@@ -257,42 +269,52 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
                                                     '—'
                                                 )}
                                             </StackedTd>
-                                            <StackedTd label="File" className="max-md:break-all font-mono text-[12px] text-muted">
-                                                {comment.filePath}:{comment.lineNumber}
-                                            </StackedTd>
-                                            <StackedTd label="Severity">
-                                                <Badge tone={SEVERITY_TONE[comment.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{comment.severity}</Badge>
-                                            </StackedTd>
-                                            <StackedTd label="Category" className="text-muted">
-                                                {comment.category}
-                                            </StackedTd>
-                                            <StackedTd label="Reactions" className="text-muted">
-                                                {comment.thumbsUp > 0 || comment.thumbsDown > 0 ? (
-                                                    <>
-                                                        {comment.thumbsUp > 0 && <span className="mr-2">👍 {comment.thumbsUp}</span>}
-                                                        {comment.thumbsDown > 0 && <span>👎 {comment.thumbsDown}</span>}
-                                                        {comment.downReasons.length > 0 && (
-                                                            <span className="ml-2 text-[11.5px] text-faint" data-testid={`pr-review-reasons-${comment.id}`}>
-                                                                {comment.downReasons.map((reason) => (reason.count > 1 ? `${reason.label} ×${reason.count}` : reason.label)).join(', ')}
-                                                            </span>
-                                                        )}
-                                                    </>
-                                                ) : (
-                                                    '—'
-                                                )}
-                                            </StackedTd>
+                                            {isShown('file') && (
+                                                <StackedTd label="File" className="max-md:break-all font-mono text-[12px] text-muted">
+                                                    {comment.filePath}:{comment.lineNumber}
+                                                </StackedTd>
+                                            )}
+                                            {isShown('severity') && (
+                                                <StackedTd label="Severity">
+                                                    <Badge tone={SEVERITY_TONE[comment.severity as keyof typeof SEVERITY_TONE] ?? 'neutral'}>{comment.severity}</Badge>
+                                                </StackedTd>
+                                            )}
+                                            {isShown('category') && (
+                                                <StackedTd label="Category" className="text-muted">
+                                                    {comment.category}
+                                                </StackedTd>
+                                            )}
+                                            {isShown('reactions') && (
+                                                <StackedTd label="Reactions" className="text-muted">
+                                                    {comment.thumbsUp > 0 || comment.thumbsDown > 0 ? (
+                                                        <>
+                                                            {comment.thumbsUp > 0 && <span className="mr-2">👍 {comment.thumbsUp}</span>}
+                                                            {comment.thumbsDown > 0 && <span>👎 {comment.thumbsDown}</span>}
+                                                            {comment.downReasons.length > 0 && (
+                                                                <span className="ml-2 text-[11.5px] text-faint" data-testid={`pr-review-reasons-${comment.id}`}>
+                                                                    {comment.downReasons.map((reason) => (reason.count > 1 ? `${reason.label} ×${reason.count}` : reason.label)).join(', ')}
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    ) : (
+                                                        '—'
+                                                    )}
+                                                </StackedTd>
+                                            )}
                                         </StackedTr>
-                                    ))}
+                                        );
+                                    })}
                                 </StackedTbody>
                             </StackedTable>
                         </InfiniteScroll>
                     ) : (
                         <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted">
-                            <p>No matching comments.</p>
+                            <p className="text-body">No matching comments.</p>
+                            {names.length > 0 && <Button variant="secondary" onClick={clearFilters}>Clear filters</Button>}
                         </div>
                     )
                 ) : (
-                    <StackedTable className="w-full">
+                    <StackedTable className="w-full max-md:px-4">
                         <StackedThead>
                             <Tr>
                                 <Th>Reviewer</Th>

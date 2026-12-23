@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -141,6 +142,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "janecooper",
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -310,7 +317,7 @@
         "sentryProjects": {
             "state": "ready",
             "data": [],
-            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "updatedAt": null,
             "error": null
         },
         "yakConfig": {
@@ -358,6 +365,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

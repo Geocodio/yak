@@ -42,7 +42,7 @@ class ListAutomations extends YakTool
                 return "Automation {$automation->public_id}: {$automation->name} ({$state}). Private, details are hidden.";
             }
 
-            $last = $automation->runs()->with('thread')->latest('id')->first();
+            $last = $this->access->openRuns($automation, $person)->with('thread')->latest('id')->first();
             $lastText = $last === null ? 'no runs yet' : self::runText(self::markFor($last, $caller));
 
             return "Automation {$automation->public_id}: {$automation->name} ({$state}). Revision {$automation->revision()}. Last run: {$lastText}";

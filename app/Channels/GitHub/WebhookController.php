@@ -24,7 +24,9 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
@@ -1077,6 +1079,8 @@ class WebhookController extends Controller
      * Returns true while a re-run is in flight, meaning the result is not
      * final yet.
      *
+     * A commit whose every failure is on the default branch now gets no re-run.
+     *
      * A branch behind a default branch that passes the failing checks gets no
      * re-run: it builds the branch's own files, so the caller updates the
      * branch first. The updated branch is current, so it gets the one re-run.
@@ -1093,6 +1097,13 @@ class WebhookController extends Controller
         );
 
         if ($failedFirstAttempts !== [] && $this->updatesStaleBranchInstead($task, $row, $repository, $branch)) {
+            return false;
+        }
+
+        // A failure the default branch has now would only fail again. The caller then waits for the default branch.
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($repository, $commitSha) !== null) {
+            TaskLogger::info($task, 'CI failed with failures the default branch has too, not repeating the jobs', ['commit' => $commitSha]);
+
             return false;
         }
 
@@ -1428,27 +1439,9 @@ class WebhookController extends Controller
             }
         }
 
-        return $this->startSecondRound($request, $github, $prNumber, 'threads_resolved');
-    }
+        StartSecondRoundJob::dispatch($repository->id, $prNumber, 'threads_resolved');
 
-    private function startSecondRound(Request $request, AppService $github, int $prNumber, string $trigger): JsonResponse
-    {
-        $repository = $this->resolveRepositoryFromPayload($request);
-
-        if ($repository === null || ! $repository->is_active) {
-            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
-        }
-
-        $pullRequest = $github->getPullRequestOrFail(
-            (int) config('yak.channels.github.installation_id'),
-            $repository->github_full_name,
-            $prNumber,
-        );
-
-        $started = $pullRequest !== null
-            && app(StartSecondRound::class)->handle($repository, $pullRequest, $trigger);
-
-        return response()->json(['ok' => true, 'second_round' => $started]);
+        return response()->json(['ok' => true, 'dispatched' => true]);
     }
 
     /**
@@ -1897,6 +1890,8 @@ class WebhookController extends Controller
             } else {
                 $this->dispatchJob($request, 'refreshVisibility', [false]);
             }
+
+            SyncRepositoryPeopleJob::dispatch($repository->id);
 
             return response()->json(['ok' => true, 'updated' => true]);
         }
