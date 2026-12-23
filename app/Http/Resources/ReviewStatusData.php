@@ -12,6 +12,7 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
+use App\Support\ReviewWording;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,7 +25,8 @@ use Illuminate\Support\Str;
  *
  * `tone` is `idle` (nothing to do now), `work` (Yak), `you` (a person's turn) or `good`. `ready` means that GitHub lets the
  * pull request merge. `reviewed` means that Yak is done and something else stands before the merge: `blockers` says what,
- * the one to act on first. A blocker's `kind` is `checks`, `conflict`, `draft`, `teammate` (`name` still has to review),
+ * the one to act on first. A blocker's `kind` is `checks` (one for each failed check, with its `name` and its page on
+ * GitHub as `url`, or a single one without a name when nobody knows which failed), `conflict`, `draft`, `teammate` (`name` still has to review),
  * `approval` (GitHub wants one and nobody is asked), `behind`, `github` (a rule of GitHub's that Yak does not know),
  * `findings` (open ones that no thread of Yak's works on) or `checks_running`.
  *
@@ -38,7 +40,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
- * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string}
+ * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
  * @phpstan-type ReviewStop array{reason: string, count: int, rounds: int}
  * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<ReviewBlocker>, people: ReviewPeople, hasOpenQuestion: bool, stop: ?ReviewStop}
@@ -237,7 +239,7 @@ final class ReviewStatusData
         $blockers = [];
 
         if ($row->ci_status === 'failing') {
-            $blockers[] = ['kind' => 'checks', 'name' => null];
+            $blockers = self::failedChecks($row) ?: [['kind' => 'checks', 'name' => null]];
         }
 
         if ($row->pull_request_mergeable_state === 'dirty') {
@@ -279,6 +281,23 @@ final class ReviewStatusData
 
         if ($isWaitingForChecks) {
             $blockers[] = ['kind' => 'checks_running', 'name' => null];
+        }
+
+        return $blockers;
+    }
+
+    /**
+     * @return list<ReviewBlocker>
+     */
+    private static function failedChecks(ThreadRepository $row): array
+    {
+        $blockers = [];
+
+        foreach ($row->ci_checks ?? [] as $check) {
+            // Yak's own review has a status of its own.
+            if ($check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME) {
+                $blockers[] = ['kind' => 'checks', 'name' => $check['name'], 'url' => $check['url'] ?? "{$row->pull_request_url}/checks"];
+            }
         }
 
         return $blockers;

@@ -71,7 +71,7 @@ use Illuminate\Support\Str;
  * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
- * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null}>|null $ci_checks
+ * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null}>|null $ci_checks
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while a red branch waits for the default branch to pass the checks that fail on both
  * @property list<string>|null $default_branch_wait_checks
  * @property string|null $last_commit_sha
