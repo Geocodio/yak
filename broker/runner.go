@@ -106,7 +106,9 @@ func (IncusSpawner) KillRunner(ctx context.Context, container, channel string) e
 }
 
 func incusKill(ctx context.Context, container, script string) error {
-	out, err := exec.CommandContext(ctx, "incus", "exec", container, "--", "sh", "-c", script).CombinedOutput()
+	command := exec.CommandContext(ctx, "incus", "exec", container, "--", "sh", "-c", script)
+	command.WaitDelay = incusWaitDelay
+	out, err := command.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("kill runners in %s: %w: %s", container, err, strings.TrimSpace(string(out)))
 	}

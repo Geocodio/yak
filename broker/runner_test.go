@@ -414,7 +414,7 @@ func TestStartFailureEmitsExitedMinusOne(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	broker := New(client, failingSpawner{&fakeSpawner{}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	broker := New(client, failingSpawner{&fakeSpawner{}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), clockAt(0))
 	go func() { _ = broker.Run(ctx) }()
 	h := &harness{redis: client}
 	time.Sleep(50 * time.Millisecond)
@@ -506,7 +506,7 @@ func TestSequenceIsMonotonicAcrossGenerations(t *testing.T) {
 	}
 }
 
-func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
+func TestARestartedBrokerNumbersItsRunnersAfterTheOldOnes(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
@@ -514,7 +514,7 @@ func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
 	spawner := &fakeSpawner{}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { _ = New(client, spawner, nil, logger).Run(ctx); close(done) }()
+	go func() { _ = New(client, spawner, nil, logger, clockAt(100)).Run(ctx); close(done) }()
 	h := &harness{redis: client, spawner: spawner}
 	time.Sleep(100 * time.Millisecond)
 	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":{}}`)
@@ -524,15 +524,14 @@ func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
 
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	defer cancel2()
-	go func() { _ = New(client, &fakeSpawner{}, nil, logger).Run(ctx2) }()
+	go func() { _ = New(client, &fakeSpawner{}, nil, logger, clockAt(200)).Run(ctx2) }()
 	entries := h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, "broker.restarted") == 1 })
 	last := entries[len(entries)-1]
-	prev := entries[len(entries)-2]
-	if last["generation"] != "1" || atoi(last["sequence"].(string)) <= atoi(prev["sequence"].(string)) {
-		t.Fatalf("last = %v, previous = %v", last, prev)
+	if previous := entries[len(entries)-2]; previous["generation"] != "101" || last["generation"] != "200" {
+		t.Fatalf("last = %v, previous = %v", last, previous)
 	}
 	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":{}}`)
-	entries = h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, `"generation":2`) >= 1 })
+	entries = h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, `"generation":201`) >= 1 })
 	if got := findEntry(entries, "broker.runner_started"); got == nil {
 		t.Fatal("no runner_started")
 	}

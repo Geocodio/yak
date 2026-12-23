@@ -19,15 +19,9 @@ const (
 	channelsKey   = "broker:channels"
 	heartbeatKey  = "broker:alive"
 	containersKey = "broker:containers"
-	// generationsKey maps a channel to the highest generation it has had, which the out stream alone cannot tell
-	// after an old runner wrote late lines.
-	generationsKey = "broker:generations"
-	groupName      = "broker"
+	groupName     = "broker"
 	// outStreamMaxLength caps a channel's out stream even when nobody acknowledges it.
 	outStreamMaxLength = 200000
-	// recentOutEntries is how many entries a restarted broker reads to find the newest numbers.
-	recentOutEntries = 20
-	recentReadLimit  = 30 * time.Second
 )
 
 type command struct {
@@ -104,6 +98,10 @@ type Broker struct {
 	stopping chan struct{}
 	// gaveUp is set when a last try after stopping failed; appends then return at once.
 	gaveUp atomic.Bool
+	// now is the clock that new generations start at.
+	now func() time.Time
+	// cleanLimit is how long killing the leftover runners of one container may take at the start.
+	cleanLimit time.Duration
 	// stopWait is how long Run waits for its goroutines after killing the runners. A running Redis call
 	// cannot be cancelled, so a long append try could otherwise hold the shutdown past the service's limit.
 	// A heartbeat write in flight (5 s), killAll (20 s) and stopWait (4 s) stay under the 30 s systemd allows.
@@ -161,7 +159,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), now: time.Now, cleanLimit: 20 * time.Second, firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -203,32 +201,51 @@ func (b *Broker) Run(ctx context.Context) error {
 	}
 }
 
-// startup kills the runners an earlier broker left behind, once per container and without waiting for
-// any channel's recovery, and only then starts the channels. Each channel skips its old commands and
-// announces itself in its own goroutine. A container that cannot be read is an error: its runners
-// would be left alive.
+// startup serves the channels an earlier broker left. The runners in a container are killed first, each
+// container on its own, so one that hangs holds up only its own channels. A container that cannot be
+// read is an error: its runners would be left alive.
 func (b *Broker) startup(ctx context.Context) error {
 	names, err := b.redis.SMembers(ctx, b.key(channelsKey)).Result()
 	if err != nil {
 		return err
 	}
-	cleaned := map[string]bool{}
+	containers := map[string]string{}
 	for _, name := range names {
 		container, err := b.redis.HGet(ctx, b.key(containersKey), name).Result()
 		if err != nil && err != redis.Nil {
 			return err
 		}
-		if container != "" && !cleaned[container] {
-			cleaned[container] = true
-			if err := b.spawner.KillAllRunners(ctx, container); err != nil {
-				b.logger.Warn("startup kill failed", "container", container, "error", err)
-			}
-		}
+		containers[name] = container
 	}
+	cleaned := map[string]chan struct{}{}
 	for _, name := range names {
-		b.watch(ctx, name, "$", true)
+		container := containers[name]
+		if cleaned[container] == nil {
+			done := make(chan struct{})
+			cleaned[container] = done
+			b.wg.Add(1)
+			go func() {
+				defer b.wg.Done()
+				defer close(done)
+				b.cleanContainer(ctx, container)
+			}()
+		}
+		b.watch(ctx, name, "$", container, cleaned[container])
 	}
 	return nil
+}
+
+// cleanContainer kills the runners an earlier broker left in a container. An empty name is a channel
+// that never had a runner.
+func (b *Broker) cleanContainer(ctx context.Context, container string) {
+	if container == "" {
+		return
+	}
+	killCtx, cancel := context.WithTimeout(ctx, b.cleanLimit)
+	defer cancel()
+	if err := b.spawner.KillAllRunners(killCtx, container); err != nil {
+		b.logger.Warn("startup kill failed", "container", container, "error", err)
+	}
 }
 
 // refresh starts a reader for every channel that is not watched yet. A new
@@ -247,18 +264,21 @@ func (b *Broker) refresh(ctx context.Context, groupStart string) {
 		_, known := b.channels[name]
 		b.mu.Unlock()
 		if !known {
-			b.watch(ctx, name, groupStart, false)
+			b.watch(ctx, name, groupStart, "", nil)
 		}
 	}
 }
 
-// watch registers a channel and serves it in its own goroutine, which first recovers the channel's
-// container and numbers, so a channel whose Redis reads are slow holds up no other channel. Only that
-// goroutine writes to the out stream, and only after the numbers are known, so nothing is written with
-// generation 0 or sequence 0 for a channel that already has lines. A restart skips the old commands
-// and announces itself before the first command is read.
-func (b *Broker) watch(ctx context.Context, name string, groupStart string, isRestart bool) *channelState {
-	state := &channelState{name: name, forgotten: make(chan struct{})}
+// watch registers a channel and serves it in its own goroutine, so a slow one holds up no other. cleaned
+// is set only for a channel of an earlier broker: once it is closed, the old commands are skipped and
+// the restart is announced before the first command is read.
+//
+// Generations start at the clock's seconds, because the app ignores every line whose generation and
+// sequence are not higher than the last ones, and the out stream does not tell those reliably: late
+// copies and an old runner's last lines can sit at its end. A channel starts far fewer runners than
+// one per second, so the clock is always ahead of the generations an earlier broker used.
+func (b *Broker) watch(ctx context.Context, name, groupStart, container string, cleaned <-chan struct{}) *channelState {
+	state := &channelState{name: name, container: container, generation: int(b.now().Unix()), forgotten: make(chan struct{})}
 	b.mu.Lock()
 	b.channels[name] = state
 	b.mu.Unlock()
@@ -266,97 +286,21 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string, isRe
 	b.wg.Add(1)
 	go func() {
 		defer b.wg.Done()
-		if !b.recoverState(ctx, state) {
-			return
+		if cleaned != nil {
+			<-cleaned
 		}
 		in := b.key(name + ":in")
 		err := b.redis.XGroupCreateMkStream(ctx, in, groupName, groupStart).Err()
 		if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
 			b.logger.Warn("create group failed", "channel", name, "error", err)
 		}
-		if isRestart {
+		if cleaned != nil {
 			b.skipBacklog(ctx, in)
 			b.emitBroker(state, "broker.restarted", nil)
 		}
 		b.readCommands(ctx, state)
 	}()
 	return state
-}
-
-// recoverState reads the channel's container and last numbers until it works. It returns false when
-// the context ended or the channel was removed meanwhile, which it then forgets like readCommands does.
-func (b *Broker) recoverState(ctx context.Context, state *channelState) bool {
-	var lastLogged time.Time
-	for {
-		container, err := b.redis.HGet(ctx, b.key(containersKey), state.name).Result()
-		if err == redis.Nil {
-			container, err = "", nil
-		}
-		var generation, sequence int
-		if err == nil {
-			generation, sequence, err = b.lastNumbers(ctx, state.name)
-		}
-		if err == nil {
-			state.mu.Lock()
-			state.container, state.generation, state.sequence = container, generation, sequence
-			state.mu.Unlock()
-			return true
-		}
-		if ctx.Err() != nil {
-			return false
-		}
-		if member, memberErr := b.redis.SIsMember(ctx, b.key(channelsKey), state.name).Result(); memberErr == nil && !member {
-			b.forget(ctx, state)
-			return false
-		}
-		if time.Since(lastLogged) >= appendLogEvery {
-			lastLogged = time.Now()
-			b.logger.Warn("read channel state failed, retrying", "channel", state.name, "error", err)
-		}
-		select {
-		case <-time.After(time.Second):
-		case <-ctx.Done():
-			return false
-		}
-	}
-}
-
-// lastNumbers returns where a restarted broker continues: the highest generation, which is the larger of
-// the stored one and the one seen in the stream, and the highest sequence. A late copy of a timed-out
-// line, or a line of an old runner, can sit after newer ones. Entries are read one at a time, newest
-// first, because a line may have 8 MiB. The sequences are in order once an entry's sequence is one lower
-// than the highest seen, which takes two reads normally; a late copy or a dropped line leaves a gap, and
-// only then does it read on, up to 20 entries. Any error worth retrying fails the whole search: going
-// on from half an answer would make the app drop every line.
-func (b *Broker) lastNumbers(ctx context.Context, name string) (generation, sequence int, err error) {
-	end := "+"
-	for seen := 0; seen < recentOutEntries; seen++ {
-		readCtx, cancel := context.WithTimeout(ctx, recentReadLimit)
-		entries, err := b.redis.WithTimeout(recentReadLimit).XRevRangeN(readCtx, b.key(name+":out"), end, "-", 1).Result()
-		cancel()
-		if err != nil {
-			if isWorthRetrying(err) {
-				return 0, 0, err
-			}
-			b.logger.Error("read last out entries failed, going on with what was read", "channel", name, "error", err)
-			break
-		}
-		if len(entries) == 0 {
-			break
-		}
-		end = "(" + entries[0].ID
-		entryGeneration, entrySequence := toInt(entries[0].Values["generation"]), toInt(entries[0].Values["sequence"])
-		inOrder := seen > 0 && entrySequence+1 == sequence
-		generation, sequence = max(generation, entryGeneration), max(sequence, entrySequence)
-		if inOrder {
-			break
-		}
-	}
-	stored, err := b.redis.HGet(ctx, b.key(generationsKey), name).Result()
-	if err != nil && err != redis.Nil {
-		return 0, 0, err
-	}
-	return max(generation, toInt(stored)), sequence, nil
 }
 
 // skipBacklog moves the group past every command already in the stream and
@@ -547,9 +491,6 @@ func (b *Broker) deleteIfStillRemoved(state *channelState) bool {
 	if err == nil && !member {
 		err = b.redis.HDel(ctx, b.key(containersKey), state.name).Err()
 	}
-	if err == nil && !member {
-		err = b.redis.HDel(ctx, b.key(generationsKey), state.name).Err()
-	}
 	if err != nil {
 		b.logger.Warn("delete channel streams failed", "channel", state.name, "error", err)
 	}
@@ -570,23 +511,12 @@ func (b *Broker) handle(ctx context.Context, state *channelState, message redis.
 	}
 }
 
-// storeGeneration records the channel's generation where a restarted broker finds it, whatever late lines
-// an old runner wrote. The write has its own short limit and survives the stop signal.
-func (b *Broker) storeGeneration(ctx context.Context, state *channelState, generation int) {
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
-	defer cancel()
-	if err := b.redis.HSet(writeCtx, b.key(generationsKey), state.name, generation).Err(); err != nil {
-		b.logger.Warn("store generation failed", "channel", state.name, "error", err)
-	}
-}
-
 // refuseStart counts the refused start as a generation and reports why.
-func (b *Broker) refuseStart(ctx context.Context, state *channelState, reason string) {
+func (b *Broker) refuseStart(state *channelState, reason string) {
 	state.mu.Lock()
 	state.generation++
 	generation := state.generation
 	state.mu.Unlock()
-	b.storeGeneration(ctx, state, generation)
 	b.logger.Warn("start refused", "channel", state.name, "reason", reason)
 	b.emitBroker(state, "broker.start_refused", map[string]any{"reason": reason, "generation": generation})
 }
@@ -597,14 +527,14 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 		path = os.Getenv("YAK_BROKER_CREDENTIALS_FILE")
 	}
 	if path != "" && b.exposure != nil && b.exposure.Check(path) != nil {
-		b.refuseStart(ctx, state, "credential_exposure")
+		b.refuseStart(state, "credential_exposure")
 		return
 	}
 	b.capMu.Lock()
 	allowed := b.cap.allow(state.name)
 	b.capMu.Unlock()
 	if !allowed {
-		b.refuseStart(ctx, state, "restart_cap")
+		b.refuseStart(state, "restart_cap")
 		return
 	}
 	b.kill(ctx, state)
@@ -622,7 +552,6 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 	state.generation++
 	generation := state.generation
 	state.mu.Unlock()
-	b.storeGeneration(ctx, state, generation)
 	process, err := b.spawner.Start(ctx, state.container, cmd.UID, cmd.Cwd, state.name)
 	if err != nil {
 		b.logger.Error("start runner failed", "channel", state.name, "error", err)

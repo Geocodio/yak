@@ -23,7 +23,7 @@ func runBrokerOn(t *testing.T, addr string, spawner *fakeSpawner, options ...Opt
 	t.Helper()
 	client := redis.NewClient(&redis.Options{Addr: addr})
 	ctx, cancel := context.WithCancel(context.Background())
-	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), options...)
+	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), append(options, clockAt(0))...)
 	done := make(chan struct{})
 	go func() { _ = broker.Run(ctx); close(done) }()
 	t.Cleanup(func() {

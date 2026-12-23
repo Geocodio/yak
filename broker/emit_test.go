@@ -91,6 +91,9 @@ type outage struct {
 }
 
 // outageBroker runs a broker with one started runner. With viaProxy the broker reaches Redis through a swallowProxy.
+// noStopWait makes Run wait for every goroutine, so a line that is never given up fails the test.
+func noStopWait(b *Broker) { b.stopWait = time.Hour }
+
 func outageBroker(t *testing.T, viaProxy bool, options ...Option) *outage {
 	t.Helper()
 	server := miniredis.RunT(t)
@@ -102,7 +105,7 @@ func outageBroker(t *testing.T, viaProxy bool, options ...Option) *outage {
 	}
 	client := newRedisClient(addr, "", "")
 	t.Cleanup(func() { _ = client.Close() })
-	o.broker = New(client, o.spawner, nil, slog.New(slog.NewTextHandler(o.logs, nil)), options...)
+	o.broker = New(client, o.spawner, nil, slog.New(slog.NewTextHandler(o.logs, nil)), append([]Option{noStopWait}, options...)...)
 	ctx, cancel := context.WithCancel(context.Background())
 	o.cancel = cancel
 	go func() { _ = o.broker.Run(ctx); close(o.done) }()

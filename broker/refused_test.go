@@ -35,7 +35,7 @@ func (r *refuseAppends) install(redisServer *miniredis.Miniredis) {
 }
 
 // startBroker runs a broker whose appends can be refused, and stops it on cleanup.
-func startBroker(t *testing.T, redisServer *miniredis.Miniredis, spawner *fakeSpawner, refuse *refuseAppends, options ...Option) {
+func startBroker(t *testing.T, redisServer *miniredis.Miniredis, spawner Spawner, refuse *refuseAppends, options ...Option) {
 	t.Helper()
 	client := newRedisClient(redisServer.Addr(), "", "")
 	refuse.install(redisServer)
@@ -109,11 +109,11 @@ func TestARestartedRunnerBrokerRecoversOnlyItsOwnChannels(t *testing.T) {
 	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:2:out@runner-1", Values: map[string]any{"generation": 3, "sequence": 7, "line": "{}"}})
 	spawner := &fakeSpawner{}
 
-	startBroker(t, server, spawner, &refuseAppends{}, WithServer("runner-1"))
+	startBroker(t, server, spawner, &refuseAppends{}, WithServer("runner-1"), clockAt(9))
 
 	waitFor(t, func() bool { return app.XLen(ctx, "threads:2:out@runner-1").Val() == 2 })
 	last := app.XRevRangeN(ctx, "threads:2:out@runner-1", "+", "-", 1).Val()[0].Values
-	if last["line"] != `{"type":"broker.restarted"}` || last["generation"] != "3" || last["sequence"] != "8" {
+	if last["line"] != `{"type":"broker.restarted"}` || last["generation"] != "9" || last["sequence"] != "1" {
 		t.Fatalf("restart line %v", last)
 	}
 	if killed := spawner.killAllCalls(); !slices.Equal(killed, []string{"on-runner"}) {

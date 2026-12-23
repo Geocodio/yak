@@ -96,6 +96,23 @@ it('lets a newer runner.started become current', function () {
         ->and($thread->runner_started_at)->not->toBeNull();
 });
 
+it('takes the first line of a restarted broker, whose generation is the time it started', function () {
+    $thread = generationThread(3);
+    $thread->forceFill(['runner_state' => RunnerState::Idle, 'applied_generation' => 3, 'applied_sequence' => 900])->save();
+    $streams = app(BrokerStreams::class);
+    $channel = 'threads:' . $thread->id;
+    $startedAt = now()->getTimestamp();
+
+    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt, 1, ['type' => 'broker.restarted'], fromBroker: true));
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
+
+    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt + 1, 3, ['type' => 'runner.started']));
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Idle)
+        ->and($thread->runner_generation)->toBe($startedAt + 1);
+});
+
 it('ignores runner output that claims to be a broker line', function () {
     Event::fake();
     $thread = generationThread(1);
