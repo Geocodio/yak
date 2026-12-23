@@ -35,7 +35,7 @@ class RepositoryCiRetry
     ) {}
 
     /**
-     * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string}>|null  $checks
+     * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string, url?: ?string}>|null  $checks
      * @param  bool  $defersOptionalCheck  a red result is handed to {@see SettleCiFailureJob}, which asks GitHub whether the failing checks are required: for a caller that runs in a web request
      */
     public function handleResult(ThreadRepository $row, bool $passed, ?string $output, ?string $commitSha, ?array $checks = null, bool $defersOptionalCheck = false): void
