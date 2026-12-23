@@ -166,7 +166,7 @@ it('lets everybody who can write in a private idea start a build for the team', 
     // A build starts from a message in the idea, and nobody else can write one.
     $this->actingAs($outsider)->post(route('threads.messages.store', $this->idea), ['message' => 'Build it for the team'])->assertNotFound();
     expect(TaskRun::query()->where('driver_user_id', $outsider->id)->exists())->toBeFalse()
-        ->and(PendingSteeringMessage::query()->where('thread_id', $this->idea->id)->exists())->toBeFalse();
+        ->and(PendingSteeringMessage::query()->where('root_task_id', $this->task->id)->exists())->toBeFalse();
 });
 
 it('leaves the start in a public repository to a person', function (string $public, array $arguments) {
