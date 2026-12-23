@@ -103,11 +103,11 @@ it('takes the first line of a restarted broker, whose generation is the time it 
     $channel = 'threads:' . $thread->id;
     $startedAt = now()->getTimestamp();
 
-    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt, 1, ['type' => 'broker.restarted'], fromBroker: true));
+    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt, now()->getTimestampMs(), ['type' => 'broker.restarted'], fromBroker: true));
 
     expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
 
-    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt + 1, 3, ['type' => 'runner.started']));
+    app(ThreadDriver::class)->handle($streams->pushOut($channel, $startedAt + 1, now()->getTimestampMs() + 2, ['type' => 'runner.started']));
 
     expect($thread->refresh()->runner_state)->toBe(RunnerState::Idle)
         ->and($thread->runner_generation)->toBe($startedAt + 1);

@@ -275,12 +275,14 @@ func (b *Broker) refresh(ctx context.Context) {
 // is set only for a channel of an earlier broker: once it is closed, the old commands are skipped and
 // the restart is announced before the first command is read.
 //
-// Generations start at the clock's seconds, because the app ignores every line whose generation and
+// Generations start at the clock's seconds and sequences at its milliseconds, because the app ignores every line whose generation and
 // sequence are not higher than the last ones, and the out stream does not tell those reliably: late
 // copies and an old runner's last lines can sit at its end. A channel starts far fewer runners than
-// one per second, so the clock is always ahead of the generations an earlier broker used.
+// one per second, and writes far fewer lines than one per millisecond, so the clock is always ahead of the
+// earlier broker, also when both used the same generation.
 func (b *Broker) watch(ctx context.Context, name, container string, cleaned <-chan struct{}) *channelState {
-	state := &channelState{name: name, container: container, generation: int(b.now().Unix()), forgotten: make(chan struct{})}
+	now := b.now()
+	state := &channelState{name: name, container: container, generation: int(now.Unix()), sequence: int(now.UnixMilli()), forgotten: make(chan struct{})}
 	b.mu.Lock()
 	b.channels[name] = state
 	b.mu.Unlock()

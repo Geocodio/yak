@@ -539,6 +539,38 @@ func TestARestartedBrokerNumbersItsRunnersAfterTheOldOnes(t *testing.T) {
 	}
 }
 
+func TestABrokerRestartedWithinASecondOfAStartIsStillAhead(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	at := func(milliseconds int64) Option {
+		return func(b *Broker) { b.now = func() time.Time { return time.UnixMilli(milliseconds) } }
+	}
+	run := func(option Option) (stop func()) {
+		runCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		broker := New(app, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), option)
+		go func() { _ = broker.Run(runCtx); close(done) }()
+		return func() { cancel(); <-done }
+	}
+	h := &harness{redis: app}
+	stop := run(at(1_000_900))
+	waitFor(t, func() bool { return server.Exists("broker:alive") })
+	h.command("threads:1", commandStart)
+	h.out("threads:1", func(entries []map[string]any) bool { return findEntry(entries, "broker.runner_started") != nil })
+	stop()
+
+	// The runner's generation is 1001, and so is the second broker's clock.
+	stop = run(at(1_001_100))
+	defer stop()
+	entries := h.out("threads:1", func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+
+	last, previous := entries[len(entries)-1], entries[len(entries)-2]
+	if last["generation"] != "1001" || previous["generation"] != "1001" || atoi(last["sequence"].(string)) <= atoi(previous["sequence"].(string)) {
+		t.Fatalf("last = %v, previous = %v", last, previous)
+	}
+}
+
 func TestLateExitOfOldGenerationDoesNotClearNewRunner(t *testing.T) {
 	h := newHarness(t)
 	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":{}}`)

@@ -113,7 +113,7 @@ func TestARestartedRunnerBrokerRecoversOnlyItsOwnChannels(t *testing.T) {
 
 	waitFor(t, func() bool { return app.XLen(ctx, "threads:2:out@runner-1").Val() == 2 })
 	last := app.XRevRangeN(ctx, "threads:2:out@runner-1", "+", "-", 1).Val()[0].Values
-	if last["line"] != `{"type":"broker.restarted"}` || last["generation"] != "9" || last["sequence"] != "1" {
+	if last["line"] != `{"type":"broker.restarted"}` || last["generation"] != "9" || last["sequence"] != "9001" {
 		t.Fatalf("restart line %v", last)
 	}
 	if killed := spawner.killAllCalls(); !slices.Equal(killed, []string{"on-runner"}) {
