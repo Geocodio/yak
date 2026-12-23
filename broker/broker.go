@@ -369,6 +369,13 @@ func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 			}
 			_, err = b.readGroup(ctx, in, ">", time.Second)
 		}
+		if err != nil && strings.HasPrefix(err.Error(), "NOGROUP") {
+			// PHP deleted the stream and registered the channel again: the group is gone with it.
+			err = b.redis.XGroupCreateMkStream(ctx, in, groupName, "0").Err()
+			if err == nil || strings.Contains(err.Error(), "BUSYGROUP") {
+				continue
+			}
+		}
 		if err != nil && err != redis.Nil && ctx.Err() == nil {
 			b.logger.Warn("read commands failed", "channel", state.name, "error", err)
 			select {

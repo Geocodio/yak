@@ -181,3 +181,13 @@ func TestACommandWhoseReadWasRepeatedIsHandledInOrder(t *testing.T) {
 		t.Fatal("the turn was handled before the runner started")
 	}
 }
+
+func TestACommandIsReadAfterThePhpSideDeletedTheStreamAndAddedItAgain(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.command("threads:1", commandStart)
+	waitFor(t, func() bool { return h.spawner.startCount() == 1 })
+	h.redis.Del(ctx, "threads:1:in")
+	h.command("threads:1", `{"type":"turn","uuid":"u1","text":"hi"}`)
+	waitFor(t, func() bool { return strings.Contains(strings.Join(h.spawner.process(0).stdin.Lines(), "\n"), `"u1"`) })
+}
