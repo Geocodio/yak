@@ -3,7 +3,6 @@ import { Button, Dialog } from '@geocodio/console-ui';
 import { Terminal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { TeleportSetup } from '@/components/teleport/TeleportSetup';
-import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { destroy, store } from '@/routes/threads/teleport-request';
@@ -132,13 +131,9 @@ export function TeleportToComputerDialog({ thread, teleport, open, onClose }: { 
                     <Button variant="tertiary" onClick={cancel} data-testid="teleport-cancel">
                         Cancel teleport
                     </Button>
-                    <PrivatePublishGate required={publishWarning && teleport.state !== 'waiting'} onConfirm={done}>
-                        {(confirm) => (
-                            <Button variant="primary" pending={processing} disabled={needsSetup} onClick={confirm} data-testid="teleport-done">
-                                Done
-                            </Button>
-                        )}
-                    </PrivatePublishGate>
+                    <Button variant="primary" pending={processing} disabled={needsSetup} onClick={done} data-testid="teleport-done">
+                        Done
+                    </Button>
                 </div>
             </div>
         </Dialog>

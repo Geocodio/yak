@@ -103,6 +103,48 @@ class LinearIssueClient
     }
 
     /**
+     * The workspace's URL key and the keys of its teams: what a ticket name such as ENG-42 needs to become a link.
+     *
+     * @return array{urlKey: string, teamKeys: list<string>}
+     *
+     * @throws RuntimeException
+     */
+    public function ticketNamesOrFail(): array
+    {
+        // shortcut: one page of 250 teams, the most Linear returns at once; follow the cursor when a workspace has more.
+        $json = $this->post('query { organization { urlKey } teams(first: 250) { nodes { key } } }', []);
+        $urlKey = data_get($json, 'data.organization.urlKey');
+        $teamKeys = data_get($json, 'data.teams.nodes.*.key');
+
+        return is_string($urlKey) && is_array($teamKeys)
+            ? ['urlKey' => $urlKey, 'teamKeys' => array_values(array_filter($teamKeys, is_string(...)))]
+            : throw new RuntimeException('Linear did not return its teams.');
+    }
+
+    /**
+     * Everything the hover card of a ticket shows, as Linear returns it; null when Linear has no such ticket.
+     *
+     * @return array<string, mixed>|null
+     *
+     * @throws RuntimeException
+     */
+    public function detailsOrFail(string $identifier): ?array
+    {
+        $json = $this->post(
+            'query($id: String!) { issue(id: $id) { identifier title description priority priorityLabel estimate createdAt updatedAt state { name type } assignee { name } labels { nodes { name } } } }',
+            ['id' => $identifier],
+        );
+
+        if ($json === null && ! $this->lastErrorWasEntityNotFound) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        $issue = data_get($json, 'data.issue');
+
+        return is_array($issue) ? $issue : null;
+    }
+
+    /**
      * Attach the thread link to the ticket and return the attachment id.
      */
     public function addThreadAttachment(string $issueId, string $title, string $url): ?string
