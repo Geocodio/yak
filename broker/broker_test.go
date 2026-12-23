@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -274,6 +276,7 @@ func TestARestartedBrokerContinuesFromTheHighestNumbersNotTheLastEntry(t *testin
 	}{
 		"a late copy after newer lines": {[][2]int{{1, 82}, {1, 83}, {1, 21}}, "1", "84"},
 		"generation compares first":     {[][2]int{{2, 5}, {1, 90}}, "2", "6"},
+		"two late copies":               {[][2]int{{1, 82}, {1, 83}, {1, 21}, {1, 21}}, "1", "84"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			last := restartedLine(t, test.entries)
@@ -284,21 +287,27 @@ func TestARestartedBrokerContinuesFromTheHighestNumbersNotTheLastEntry(t *testin
 	}
 }
 
-// cutOutReads closes the connection of the first reads of an out stream. A hook cannot do this: the
-// broker reads that stream through a client with its own timeout, which carries no hooks.
+// outReadProxy counts the reads of out streams and closes the connection of the first ones. A hook cannot
+// do this: the broker reads that stream through a client with its own timeout, which carries no hooks.
 // go-redis repeats a failed read itself, so many reads are cut for the broker to see an error.
-type cutOutReads struct {
+type outReadProxy struct {
 	listener net.Listener
-	cut      atomic.Int32
+	// match is a text the cut read must contain besides "xrevrange".
+	match string
+	// cuts is how many more reads are cut.
+	cuts atomic.Int32
+	// reads counts every read of an out stream.
+	reads atomic.Int32
 }
 
-func newCutOutReads(t *testing.T, target string, cuts int32) *cutOutReads {
+func newOutReadProxy(t *testing.T, target, match string, cuts int32) *outReadProxy {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy := &cutOutReads{listener: listener}
+	proxy := &outReadProxy{listener: listener, match: match}
+	proxy.cuts.Store(cuts)
 	t.Cleanup(func() { _ = listener.Close() })
 	go func() {
 		for {
@@ -319,8 +328,11 @@ func newCutOutReads(t *testing.T, target string, cuts int32) *cutOutReads {
 				for {
 					count, err := client.Read(buffer)
 					if count > 0 {
-						if bytes.Contains(buffer[:count], []byte("xrevrange")) && bytes.Contains(buffer[:count], []byte(":out")) && proxy.cut.Add(1) <= cuts {
-							return
+						if bytes.Contains(buffer[:count], []byte("xrevrange")) && bytes.Contains(buffer[:count], []byte(":out")) {
+							proxy.reads.Add(1)
+							if bytes.Contains(buffer[:count], []byte(proxy.match)) && proxy.cuts.Add(-1) >= 0 {
+								return
+							}
 						}
 						if _, err := upstream.Write(buffer[:count]); err != nil {
 							return
@@ -342,7 +354,7 @@ func TestARestartedBrokerNeverContinuesFromZeroAfterAFailedRead(t *testing.T) {
 	ctx := context.Background()
 	app.SAdd(ctx, "broker:channels", "threads:1")
 	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": 2, "sequence": 41, "line": "{}"}})
-	proxy := newCutOutReads(t, server.Addr(), 8)
+	proxy := newOutReadProxy(t, server.Addr(), ":out", 8)
 	client := newRedisClient(proxy.listener.Addr().String(), "", "")
 	logs := &lockedBuffer{}
 	runCtx, cancel := context.WithCancel(ctx)
@@ -359,5 +371,79 @@ func TestARestartedBrokerNeverContinuesFromZeroAfterAFailedRead(t *testing.T) {
 	last := app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
 	if !strings.Contains(strings.Join(logs.Lines(), "\n"), "read last out entries failed, retrying") || last["generation"] != "2" || last["sequence"] != "42" {
 		t.Fatalf("logs %v, restart line %v", logs.Lines(), last)
+	}
+}
+
+func TestANormalOutStreamIsRecoveredWithTwoReads(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	for sequence := 1; sequence <= 50; sequence++ {
+		app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": 1, "sequence": sequence, "line": "{}"}})
+	}
+	proxy := newOutReadProxy(t, server.Addr(), ":out", 0)
+	client := newRedisClient(proxy.listener.Addr().String(), "", "")
+	runCtx, cancel := context.WithCancel(ctx)
+	broker := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	done := make(chan struct{})
+	go func() { _ = broker.Run(runCtx); close(done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		_ = client.Close()
+	})
+
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 51 })
+	last := app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
+	if last["sequence"] != "51" || proxy.reads.Load() > 2 {
+		t.Fatalf("restart line %v after %d reads", last, proxy.reads.Load())
+	}
+}
+
+func TestAChannelWhoseNumbersCannotBeReadDoesNotHoldUpTheOthers(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1", "threads:2")
+	app.HSet(ctx, "broker:containers", "threads:1", "c1")
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": 2, "sequence": 41, "line": "{}"}})
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c1")}})
+	proxy := newOutReadProxy(t, server.Addr(), "threads:1:out", 1<<30)
+	client := newRedisClient(proxy.listener.Addr().String(), "", "")
+	spawner := &fakeSpawner{}
+	runCtx, cancel := context.WithCancel(ctx)
+	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	done := make(chan struct{})
+	go func() { _ = broker.Run(runCtx); close(done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		_ = client.Close()
+	})
+
+	// The other channel is announced and served while the first one is not.
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:2:out").Val() == 1 })
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:2:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c2")}})
+	waitFor(t, func() bool { return startedCount(spawner) == 1 && slices.Contains(spawner.killAllCalls(), "c1") })
+	if app.XLen(ctx, "threads:1:out").Val() != 1 {
+		t.Fatal("the channel was announced before its numbers could be read")
+	}
+
+	// A command written while the channel is not served is old when it is, like one written before the start.
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c1")}})
+	proxy.cuts.Store(0)
+	time.Sleep(4 * time.Second)
+	for _, e := range app.XRange(ctx, "threads:1:out", "-", "+").Val() {
+		t.Log(e.Values)
+	}
+	t.Log(startedCount(spawner), app.XLen(ctx, "threads:1:in").Val())
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 2 })
+	last := app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
+	if last["line"] != `{"type":"broker.restarted"}` || last["generation"] != "2" || last["sequence"] != "42" {
+		t.Fatalf("restart line %v", last)
+	}
+	if app.XLen(ctx, "threads:1:in").Val() != 0 || startedCount(spawner) != 1 {
+		t.Fatal("a command written before the start was not skipped")
 	}
 }

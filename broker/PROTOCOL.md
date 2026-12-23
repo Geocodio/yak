@@ -63,7 +63,7 @@ Broker lines are objects whose `type` starts with `broker.`. Trust the `origin` 
 | `broker.kill_done` | `generation` | A `kill` command's script returned. |
 | `broker.line_dropped` | `bytes` | A runner stdout line longer than 8 MiB was discarded without being forwarded; `bytes` is its size. Consumers log a warning and continue. |
 
-A restarted broker reads the last 200 `:out` entries of each channel and continues from the highest generation and sequence among them (a late copy can sit last), so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
+A restarted broker reads the newest `:out` entries of each channel one at a time (up to 20, normally 2) and continues from the highest generation and sequence among them (a late copy can sit last); a channel whose entries cannot be read waits and is announced once they can, so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
 
 ## 2. PHP interface
 

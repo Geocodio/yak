@@ -25,6 +25,7 @@ const (
 	// recentOutEntries is how many entries a restarted broker reads to find the newest numbers.
 	recentOutEntries = 20
 	recentReadLimit  = 30 * time.Second
+	recentReadTries  = 3
 )
 
 type command struct {
@@ -120,9 +121,11 @@ type Broker struct {
 
 	mu       sync.Mutex
 	channels map[string]*channelState
-	wg       sync.WaitGroup
-	capMu    sync.Mutex
-	cap      *restartCap
+	// restartPending holds the channels whose numbers could not be read at startup; refresh announces them later.
+	restartPending map[string]bool
+	wg             sync.WaitGroup
+	capMu          sync.Mutex
+	cap            *restartCap
 }
 
 // Option customizes a Broker.
@@ -158,7 +161,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, restartPending: map[string]bool{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -209,14 +212,21 @@ func (b *Broker) startup(ctx context.Context) error {
 	}
 	cleaned := map[string]bool{}
 	for _, name := range names {
-		state := b.watch(ctx, name, "$")
+		state, ok := b.watch(ctx, name, "$")
 		if state.container != "" && !cleaned[state.container] {
 			cleaned[state.container] = true
 			if err := b.spawner.KillAllRunners(ctx, state.container); err != nil {
 				b.logger.Warn("startup kill failed", "container", state.container, "error", err)
 			}
 		}
-		b.emitBroker(state, "broker.restarted", nil)
+		if ok {
+			b.emitBroker(state, "broker.restarted", nil)
+		} else {
+			// refresh serves the channel as soon as its numbers can be read, and announces the restart then.
+			b.mu.Lock()
+			b.restartPending[name] = true
+			b.mu.Unlock()
+		}
 	}
 	return nil
 }
@@ -235,15 +245,36 @@ func (b *Broker) refresh(ctx context.Context, groupStart string) {
 	for _, name := range names {
 		b.mu.Lock()
 		_, known := b.channels[name]
+		pending := b.restartPending[name]
 		b.mu.Unlock()
-		if !known {
-			b.watch(ctx, name, groupStart)
+		if known {
+			continue
+		}
+		start := groupStart
+		if pending {
+			start = "$"
+		}
+		state, ok := b.watch(ctx, name, start)
+		if ok && pending {
+			b.mu.Lock()
+			delete(b.restartPending, name)
+			b.mu.Unlock()
+			b.emitBroker(state, "broker.restarted", nil)
 		}
 	}
 }
 
-func (b *Broker) watch(ctx context.Context, name string, groupStart string) *channelState {
+// watch starts the reader of a channel and reports whether it did. It does not when the channel's
+// numbers cannot be read yet: announcing the channel from 0 would make the app drop everything it writes.
+func (b *Broker) watch(ctx context.Context, name string, groupStart string) (*channelState, bool) {
 	in := b.key(name + ":in")
+	state := &channelState{name: name, forgotten: make(chan struct{})}
+	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
+	var ok bool
+	if state.generation, state.sequence, ok = b.lastNumbers(ctx, name); !ok {
+		return state, false
+	}
+	// The group is created after the slow read above, so what it skips is skipped right before serving starts.
 	err := b.redis.XGroupCreateMkStream(ctx, in, groupName, groupStart).Err()
 	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
 		b.logger.Warn("create group failed", "channel", name, "error", err)
@@ -251,10 +282,6 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 	if groupStart == "$" {
 		b.skipBacklog(ctx, in)
 	}
-
-	state := &channelState{name: name, forgotten: make(chan struct{})}
-	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
-	state.generation, state.sequence = b.lastNumbers(ctx, name)
 	b.mu.Lock()
 	b.channels[name] = state
 	b.mu.Unlock()
@@ -264,39 +291,56 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 		defer b.wg.Done()
 		b.readCommands(ctx, state)
 	}()
-	return state
+	return state, true
 }
 
 // lastNumbers returns the highest generation and sequence among the newest out entries, where a
-// restarted broker continues. A late copy of a timed-out line can sit after newer ones, but only the
-// one line in flight during an outage has copies, about one per try, so 20 entries are enough. An
-// error is repeated while it is worth retrying: going on from 0 would make the app drop every line.
-func (b *Broker) lastNumbers(ctx context.Context, name string) (generation, sequence int) {
-	for {
-		readCtx, cancel := context.WithTimeout(ctx, recentReadLimit)
-		recent, err := b.redis.WithTimeout(recentReadLimit).XRevRangeN(readCtx, b.key(name+":out"), "+", "-", recentOutEntries).Result()
-		cancel()
-		if err == nil {
-			for _, entry := range recent {
-				entryGeneration, entrySequence := toInt(entry.Values["generation"]), toInt(entry.Values["sequence"])
-				if entryGeneration > generation || entryGeneration == generation && entrySequence > sequence {
-					generation, sequence = entryGeneration, entrySequence
-				}
+// restarted broker continues. A late copy of a timed-out line can sit after newer ones. Entries are read
+// one at a time, newest first, because a line may have 8 MiB. The numbers are in order once an entry's
+// sequence is one lower than the highest seen, which takes two reads normally. A late copy or a dropped
+// line leaves a gap, and only then does it read on, up to 20 entries. It reports false when nothing could
+// be read: going on from 0 would make the app drop every line.
+func (b *Broker) lastNumbers(ctx context.Context, name string) (generation, sequence int, ok bool) {
+	end := "+"
+	for seen := 0; seen < recentOutEntries; seen++ {
+		entries, err := b.newestOutEntryBefore(ctx, name, end)
+		if err != nil {
+			if ctx.Err() != nil {
+				return generation, sequence, false
 			}
-			return generation, sequence
+			b.logger.Error("read last out entries failed", "channel", name, "error", err)
+			return generation, sequence, seen > 0 || !isWorthRetrying(err)
 		}
-		if !isWorthRetrying(err) {
-			b.logger.Error("read last out entries failed, starting numbers at 0", "channel", name, "error", err)
-			return 0, 0
+		if len(entries) == 0 {
+			break
 		}
-		if ctx.Err() != nil {
-			return 0, 0
+		end = "(" + entries[0].ID
+		entryGeneration, entrySequence := toInt(entries[0].Values["generation"]), toInt(entries[0].Values["sequence"])
+		inOrder := seen > 0 && entrySequence+1 == sequence
+		if entryGeneration > generation || entryGeneration == generation && entrySequence > sequence {
+			generation, sequence = entryGeneration, entrySequence
+		}
+		if inOrder {
+			break
+		}
+	}
+	return generation, sequence, true
+}
+
+// newestOutEntryBefore reads the newest out entry below the exclusive end id. A network error is
+// repeated after a second, up to three tries; an entry may be large, so one try may take 30 seconds.
+func (b *Broker) newestOutEntryBefore(ctx context.Context, name, end string) ([]redis.XMessage, error) {
+	for attempt := 1; ; attempt++ {
+		readCtx, cancel := context.WithTimeout(ctx, recentReadLimit)
+		entries, err := b.redis.WithTimeout(recentReadLimit).XRevRangeN(readCtx, b.key(name+":out"), end, "-", 1).Result()
+		cancel()
+		if err == nil || !isWorthRetrying(err) || attempt == recentReadTries || ctx.Err() != nil {
+			return entries, err
 		}
 		b.logger.Warn("read last out entries failed, retrying", "channel", name, "error", err)
 		select {
 		case <-time.After(time.Second):
 		case <-ctx.Done():
-			return 0, 0
 		}
 	}
 }
