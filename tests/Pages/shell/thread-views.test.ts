@@ -130,6 +130,18 @@ test('the name of a view stays whole beside long filters', async ({ yak, page })
     expect(missing).toBeLessThanOrEqual(0.01);
 });
 
+test('a saved view of another tab comes back with that tab after a reload', async ({ yak, page }) => {
+    await openWithViews(yak, page);
+    yak.props.threadList!.views = [mineView, teamView] as never;
+    await pickThreadView(page, 'thread-view-pick-2');
+
+    await page.reload();
+
+    await expect(title(page)).toHaveText('Slack asks');
+    await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
+    expect(yak.sentTo('GET', '/threads/list').at(-1)!.query.filter).toBe('everyone');
+});
+
 test('a change in a view marks it as edited, leaves the account alone, and updates the view on request', async ({ yak, page }) => {
     await openWithViews(yak, page, [{ ...mineView, grouping: 'state', options: {} }]);
     yak.answer('PATCH', '/threads/views/1', () => {});

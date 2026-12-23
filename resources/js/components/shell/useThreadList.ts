@@ -64,11 +64,13 @@ const hasServerFilters = ({ sources, starters, repos }: ThreadFilters): boolean 
  */
 export function useThreadList(initial: ThreadListData | null, openThread: { threadId: string | null; listTab: unknown } = { threadId: null, listTab: null }) {
     const [stored] = useState(readStored);
-    const [initialFilter] = useState<ThreadListFilter>(() => (openThread.threadId === null ? null : asListTab(openThread.listTab)) ?? 'mine');
+    // A saved view comes back with its own tab, as its filters belong to that list.
+    const [homeTab] = useState<ThreadListFilter>(() => asListTab(initial?.views.find((view) => view.id === stored.viewId && !view.isHidden)?.filter) ?? 'mine');
+    const [initialFilter] = useState<ThreadListFilter>(() => (openThread.threadId === null ? null : asListTab(openThread.listTab)) ?? homeTab);
     const hasStoredFilters = hasServerFilters(stored.filters);
     const [data, setData] = useState<ThreadListData | null>(hasStoredFilters || initialFilter !== 'mine' ? null : initial);
     const [filter, setFilter] = useState<ThreadListFilter>(initialFilter);
-    const [returnTo, setReturnTo] = useState<ThreadListFilter | null>(initialFilter === 'mine' ? null : 'mine');
+    const [returnTo, setReturnTo] = useState<ThreadListFilter | null>(initialFilter === homeTab ? null : homeTab);
     const followedThreadId = useRef(openThread.threadId);
     const [filters, setFilters] = useState<ThreadFilters>(stored.filters);
     const [viewId, setViewId] = useState<number | null>(stored.viewId);
