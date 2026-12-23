@@ -209,6 +209,22 @@ test('renders every sub-thread past the cap of 12 without clamping', async ({ ya
     await expect(page.locator('[data-testid^="work-row-"]')).toHaveCount(13);
 });
 
+test('a sub-thread with a long name never makes the overview scroll sideways', async ({ yak, page }) => {
+    const name = 'Move every checkout service to the new address format and keep the old one readable';
+    await yak.open(page_, (props) => {
+        for (const child of props.board!.rows) {
+            child.name = name;
+        }
+    });
+    await expect(work(page, builder)).toContainText(name);
+
+    expect(await work(page, builder).evaluate((item) => {
+        const overview = item.closest('.overflow-y-auto') as HTMLElement;
+
+        return overview.scrollWidth - overview.clientWidth;
+    })).toBe(0);
+});
+
 test('names the main thread in the header of a sub-thread page', async ({ yak, page }) => {
     await yak.open('thread/families/sub-thread');
 

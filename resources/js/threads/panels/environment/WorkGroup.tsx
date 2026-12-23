@@ -31,7 +31,8 @@ function Row({ row }: { row: BoardRow }) {
                     className="min-w-0 flex-1 cursor-pointer truncate text-left text-body outline-none after:absolute after:inset-0 after:rounded-[6px] after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
                 >
                     {row.name}
-                    <span className="sr-only">, {stateWord(row)}</span>
+                    {/* `left-0` keeps this inside the row: after a cut-off name it would make the overview scroll sideways. */}
+                    <span className="sr-only left-0">, {stateWord(row)}</span>
                 </button>
             )}
             {row.state === 'needs_you' || row.pullRequest === null ? (

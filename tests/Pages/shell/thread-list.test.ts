@@ -197,6 +197,21 @@ test('a long list of sub-threads scrolls inside the sidebar and never makes the 
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
 });
 
+test('a sub-thread with a long title never makes the sidebar scroll sideways', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const parent = props.threadList.threads.find((row: { id: string }) => row.id === 'parent01');
+        Object.assign(parent.children[0], { id: 'child001', name: 'Move every checkout service to the new address format and keep the old one readable' });
+    });
+    const child = page.getByTestId('thread-row-child001');
+    await expect(child).toBeVisible();
+
+    expect(await child.evaluate((row) => {
+        const list = row.closest('.overflow-y-auto') as HTMLElement;
+
+        return list.scrollWidth - list.clientWidth;
+    })).toBe(0);
+});
+
 test('a tab that cannot be reached says so over the rows it had, and Try again loads it', async ({ yak, page }) => {
     const { everyone } = await openWithLists(yak);
     let isOffline = true;
