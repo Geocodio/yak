@@ -307,7 +307,8 @@ it('does not claim that the first turn failed while it is still being started', 
 
     $answer = $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertOk()->json();
 
-    expect($answer)->toHaveKey('turn_started', null);
+    expect($answer)->toHaveKey('turn_started')
+        ->and($answer['turn_started'])->toBeNull();
 });
 
 it('queues nothing twice when the turn exists and only its start failed', function () {
