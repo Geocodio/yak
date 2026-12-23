@@ -7,6 +7,7 @@ use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadShareMode;
+use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
@@ -276,15 +277,24 @@ it('hides a private build that is shared later from who cannot open what the ide
         ->and($sees($sam, $build))->toBe([true, true, true])
         ->and($sees($this->jane, $build))->toBe([true, true, true]);
 
-    // The thread that goes on with the work of the build knows it too.
-    $next = Thread::factory()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id]);
-    app(RepositoryPeople::class)->copyReads($build, $next);
+    // A thread that follows the build knows it too.
+    $follow = function (Thread $first): Thread {
+        $this->actingAs($this->jane)->post(route('threads.store'), ['repo' => 'acme/widgets', 'mode' => 'fix', 'description' => 'Go on with it', 'visibility' => 'team', 'follows' => $first->public_id])->assertSessionHasNoErrors();
+
+        return Thread::query()->withoutGlobalScopes()->where('follows_thread_id', $first->id)->sole();
+    };
+    $build->update(['status' => ThreadStatus::Closed, 'visibility' => ThreadVisibility::Team]);
+    $next = $follow($build);
     expect($sees($priya, $next))->toBe([false, false, false])->and($sees($sam, $next))->toBe([true, true, true]);
 
     // So does the thread that the idea itself moves to.
     $moved = app(ThreadFactory::class)->moved($this->idea->refresh(), $this->task->refresh(), 'acme/widgets');
     $moved->update(['visibility' => ThreadVisibility::Team]);
     expect($sees($priya, $moved))->toBe([false, false, false])->and($sees($sam, $moved))->toBe([true, true, true]);
+
+    // The idea it left behind is no idea any more, and what follows that one still knows.
+    $later = $follow($this->idea->refresh());
+    expect($this->idea->is_idea)->toBeFalse()->and(app(RepositoryPeople::class)->repositoriesOfFamily($later))->toContain('acme/secret');
 });
 
 it('remembers the repositories of a thread that the idea read', function () {

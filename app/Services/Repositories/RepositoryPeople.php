@@ -318,22 +318,31 @@ class RepositoryPeople
      */
     public function rememberReads(Thread $reader, Thread $source): void
     {
-        $this->remember($reader, array_values(array_diff($this->repositoriesOfFamily($source), $this->repositoriesOfFamily($reader))));
+        $this->remember($reader, $this->repositoriesOfFamily($source));
     }
 
     /**
      * A thread that continues or replaces another keeps what the first one read elsewhere. An idea holds text of every
-     * repository it added.
+     * repository it added. It is no idea any more once its work goes on elsewhere, so it records them for itself too, for
+     * a thread that continues it later.
      */
     public function copyReads(Thread $from, Thread $to): void
     {
         if ($from->rootThread()->is_idea) {
-            $this->rememberReads($to, $from);
-
-            return;
+            $this->rememberReads($from, $from);
         }
 
-        $this->remember($to, array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($from))->pluck('repo')->map(strval(...))->all()));
+        $this->remember($to, $this->readsOf($from));
+    }
+
+    /**
+     * The repositories whose text the thread's family holds without using them.
+     *
+     * @return list<string>
+     */
+    public function readsOf(Thread $thread): array
+    {
+        return array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($thread))->pluck('repo')->map(strval(...))->all());
     }
 
     /** @param  list<string>  $slugs */
