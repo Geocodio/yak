@@ -38,12 +38,12 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 
 | Variable | Value | Meaning |
 |---|---|---|
+| `YAK_BROKER_SERVER` | empty on the main server | Name of a runner server (for example `runner-1`); adds the `@<name>` suffix to every key and runs no auth proxy. |
 | `YAK_BROKER_REDIS_ADDR` | `127.0.0.1:6379` | Redis address. |
 | `YAK_BROKER_REDIS_USER` | empty on the main server | Redis user name; a runner server uses its own user. |
-| `YAK_BROKER_SERVER` | empty on the main server | Name of a runner server (for example `runner-1`); adds the `@<name>` suffix to every key and runs no auth proxy. |
 | `YAK_BROKER_REDIS_PASSWORD` | from `redis_password` | Redis password. |
 | `YAK_BROKER_CREDENTIAL_SOCKET` | `/var/lib/yak/credentials/redeem.sock` | Where the broker redeems placeholders. |
-| `YAK_BROKER_PROXY_ADDR` | `10.100.0.1:8787` | Auth proxy listen address. |
+| `YAK_BROKER_PROXY_ADDR` | `10.100.0.1:8787` | Auth proxy listen address. Empty on a runner server. |
 | `YAK_BROKER_PROXY_HOST_CIDRS` | `172.16.0.0/12` | Source ranges the proxy treats as the Yak container. |
 
 ## Queues and Workers
