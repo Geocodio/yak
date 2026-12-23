@@ -382,6 +382,7 @@ function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $co
 {
     $checkRuns = fn (array $checks): array => ['check_runs' => array_map(fn (string $name, ?string $conclusion): array => [
         'id' => 1,
+        'app' => ['slug' => 'github-actions'],
         'name' => $name,
         'conclusion' => $conclusion,
         'html_url' => "https://github.com/{$repoSlug}/runs/1",
@@ -389,6 +390,7 @@ function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $co
     ], array_keys($checks), array_values($checks))];
 
     Http::fake([
+        "https://api.github.com/repos/{$repoSlug}/actions/jobs/1/logs" => Http::response("npm error\n"),
         "https://api.github.com/repos/{$repoSlug}/actions/runs/77/rerun-failed-jobs" => Http::response([], 201),
         "https://api.github.com/repos/{$repoSlug}/actions/runs*" => Http::response(workflowRunsResponse(runAttempt: 1)),
         "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRuns($defaultChecks)),

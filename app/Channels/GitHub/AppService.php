@@ -847,9 +847,9 @@ class AppService
     }
 
     /**
-     * The id, name, conclusion and duration of every check run on a commit. For GitHub Actions the id is the job's.
+     * The id, name, conclusion and duration of every check run on a commit. For a GitHub Actions job the id is the job's.
      *
-     * @return list<array{id: int, name: string, conclusion: ?string, durationSeconds: ?int}>
+     * @return list<array{id: int, isActionsJob: bool, name: string, conclusion: ?string, durationSeconds: ?int}>
      */
     public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
@@ -868,6 +868,7 @@ class AppService
 
             $summaries[] = [
                 'id' => (int) ($run['id'] ?? 0),
+                'isActionsJob' => ($run['app']['slug'] ?? null) === 'github-actions',
                 'name' => (string) ($run['name'] ?? ''),
                 'conclusion' => $run['conclusion'] ?? null,
                 'durationSeconds' => $started !== false && $completed !== false ? max(0, $completed - $started) : null,

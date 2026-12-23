@@ -414,3 +414,63 @@ test('a thread branch with a failure from the default branch waits without a tur
         ->and($row->ci_status)->toBe('running')
         ->and(sentTo('pulls/7/update-branch'))->toBeTrue();
 });
+
+/**
+ * The branch's failed GitHub Actions jobs with their logs, next to the recorded and current failures of main.
+ *
+ * @param  array<string, string|null>  $logs  failed job => its log, null when GitHub does not return it
+ * @param  array<string, list<string>|null>  $recorded  failing job on main => the tests recorded for it
+ * @param  array<string, string>  $defaultChecks
+ */
+function fakeJobLogs(array $logs, array $recorded, array $defaultChecks, ?Closure $beforeLog = null): void
+{
+    foreach ($recorded as $job => $tests) {
+        CiJobFailure::factory()->create(['repo' => 'org/widgets', 'branch' => 'main', 'job_name' => $job, 'test_names' => $tests]);
+    }
+
+    $runs = [];
+    $fakes = [];
+
+    foreach (array_keys($logs) as $index => $job) {
+        $id = $index + 1;
+        $runs[] = ['id' => $id, 'app' => ['slug' => 'github-actions'], 'name' => $job, 'conclusion' => 'failure'];
+        $fakes["*actions/jobs/{$id}/logs"] = function () use ($logs, $job, $beforeLog) {
+            $beforeLog?->__invoke();
+
+            return $logs[$job] === null ? Http::response(['message' => 'Not Found'], 404) : Http::response($logs[$job]);
+        };
+    }
+
+    Http::fake($fakes + [
+        '*commits/yak/fix/check-runs*' => Http::response(['check_runs' => $runs]),
+        '*commits/main/check-runs*' => Http::response(checkRuns($defaultChecks)),
+    ]);
+}
+
+function failedTestLog(string ...$tests): string
+{
+    return implode('', array_map(fn (string $test): string => "  FAILED  {$test}\n", $tests)) . "  Tests:    1 failed\n";
+}
+
+test('a failure counts as shared only when the default branch explains every failed test of it', function (array $logs, array $recorded, array $defaultChecks, ?array $shared) {
+    fakeJobLogs($logs, $recorded, $defaultChecks);
+
+    expect(app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($this->repository, 'yak/fix'))->toBe($shared);
+})->with([
+    'the same test' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'failure'], ['tests']],
+    'the same test in a job with another name there' => [['tests 2' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests 5' => ['Tests\Feature\MoneyTest > it rounds']], ['tests 5' => 'failure'], ['tests 5']],
+    'no test on either side' => [['tests' => "npm error\n"], ['tests' => null], ['tests' => 'failure'], ['tests']],
+    'a test, where the default branch recorded none' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds')], ['tests' => null], ['tests' => 'failure'], null],
+    'a name cut down to its class' => [['tests' => failedTestLog("Tests\Feature\MoneyTest\u{2026}")], ['tests' => ['Tests\Feature\MoneyTest']], ['tests' => 'failure'], null],
+    'a log GitHub does not return' => [['tests' => null], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'failure'], null],
+    'one new failure beside a shared one' => [['tests' => failedTestLog('Tests\Feature\MoneyTest > it rounds'), 'lint' => "error\n"], ['tests' => ['Tests\Feature\MoneyTest > it rounds']], ['tests' => 'failure', 'lint' => 'success'], null],
+]);
+
+test('reading job logs stops when its time is up, and the failure then counts as new', function () {
+    $test = 'Tests\Feature\MoneyTest > it rounds';
+    $jobs = ['tests 1', 'tests 2', 'tests 3', 'tests 4'];
+    fakeJobLogs(array_fill_keys($jobs, failedTestLog($test)), array_fill_keys($jobs, [$test]), array_fill_keys($jobs, 'failure'), fn () => $this->travel(4)->seconds());
+
+    expect(app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($this->repository, 'yak/fix'))->toBeNull()
+        ->and(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/logs')))->toHaveCount(2);
+});

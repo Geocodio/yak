@@ -11,7 +11,9 @@ use App\Models\CiJobFailure;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -31,6 +33,9 @@ class DefaultBranchCi
 
     /** Enough lines of a job log to hold every failed test of a run. */
     private const int LOG_LINES = 5000;
+
+    /** Time for the logs of all failed jobs together. A webhook job asks, and it must still have time to act on the answer. */
+    private const int SECONDS_FOR_LOGS = 6;
 
     public function __construct(private readonly GitHubAppService $gitHub, private readonly TestFailureParser $testFailureParser) {}
 
@@ -80,9 +85,9 @@ class DefaultBranchCi
     }
 
     /**
-     * The failed checks of a commit when the branch caused none of them: every failed test is failing on the default
-     * branch now, or, where no test is named, the same job is failing there. Null when anything is new, when nothing
-     * failed, and when it cannot be told.
+     * The default branch's failing checks that explain every failed check of a commit, so the branch caused none of them:
+     * each failed test is failing on the default branch now, or, where a job names no test, the same job is failing there.
+     * Null when anything is new, when nothing failed, and when it cannot be told.
      *
      * @return list<string>|null
      */
@@ -105,28 +110,71 @@ class DefaultBranchCi
             }
 
             $onDefault = $this->checksOn($repository, $repository->default_branch, isTimeBounded: true);
-            $recorded = CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $repository->default_branch)->get();
-            $failingTests = $recorded->flatMap(fn (CiJobFailure $failure): array => $failure->test_names ?? [])->all();
+            // The default branch passing a check now wins over an older record of its failure.
+            $recorded = CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $repository->default_branch)->get()
+                ->reject(fn (CiJobFailure $failure): bool => in_array($failure->job_name, $onDefault['passing'], true));
+            $logsEndAt = now()->addSeconds(self::SECONDS_FOR_LOGS);
+            $shared = [];
 
             foreach ($failed as $check) {
-                // A branch's own failures are not recorded, so its test names come from the log of the job.
-                $tests = $failingTests === [] ? [] : $this->failingTests($repository, $check['id']);
-                // The default branch passing the check now wins over an older record of it.
-                $isShared = ! in_array($check['name'], $onDefault['passing'], true) && ($tests !== []
-                    ? array_diff($tests, $failingTests) === []
-                    : in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']));
+                $causes = $this->sharedCauses($repository, $check, $onDefault, $recorded, $logsEndAt);
 
-                if (! $isShared) {
+                if ($causes === null) {
                     return null;
                 }
+
+                array_push($shared, ...$causes);
             }
 
-            return array_values(array_unique(array_column($failed, 'name')));
+            return array_values(array_unique($shared));
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the failures are on the default branch too', ['repository' => $repository->slug, 'ref' => $ref, 'error' => $e->getMessage()]);
 
             return null;
         }
+    }
+
+    /**
+     * The default branch's failing checks that explain one failed check, or null when it is new or cannot be explained.
+     *
+     * @param  array{id: int, name: string, isActionsJob: bool}  $check
+     * @param  array{failing: list<string>, passing: list<string>}  $onDefault
+     * @param  Collection<int, CiJobFailure>  $recorded
+     * @return list<string>|null
+     */
+    private function sharedCauses(Repository $repository, array $check, array $onDefault, Collection $recorded, CarbonInterface $logsEndAt): ?array
+    {
+        $isSameJobFailing = in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']);
+
+        if (in_array($check['name'], $onDefault['passing'], true) || (! $isSameJobFailing && $recorded->isEmpty())) {
+            return null;
+        }
+
+        // A branch's own failures are not recorded, so its test names come from the log of the job. Only GitHub Actions has one.
+        $tests = $check['isActionsJob'] ? $this->failingTests($repository, $check['id'], $logsEndAt) : [];
+
+        if ($tests === []) {
+            return $isSameJobFailing ? [$check['name']] : null;
+        }
+
+        if ($tests === null) {
+            return null;
+        }
+
+        $causes = [];
+
+        foreach ($tests as $test) {
+            $failures = $recorded->filter(fn (CiJobFailure $failure): bool => in_array($test, $failure->test_names ?? [], true));
+            $cause = $failures->firstWhere('job_name', $check['name']) ?? $failures->first();
+
+            if ($cause === null) {
+                return null;
+            }
+
+            $causes[] = $cause->job_name;
+        }
+
+        return $causes;
     }
 
     /**
@@ -361,18 +409,26 @@ class DefaultBranchCi
     }
 
     /**
-     * The failed tests that the log of a job names. Empty when it is no GitHub Actions job or names none.
+     * The failed tests that the log of a job names, or null when they cannot be told: no log, no time left, or a name
+     * that Pest cut down to its class, which any test of that class would fit.
      *
-     * @return list<string>
+     * @return list<string>|null
      */
-    private function failingTests(Repository $repository, int $jobId): array
+    private function failingTests(Repository $repository, int $jobId, CarbonInterface $logsEndAt): ?array
     {
-        $log = $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, self::LOG_LINES, timeoutSeconds: 5);
+        $secondsLeft = (int) now()->diffInSeconds($logsEndAt);
+        $log = $secondsLeft < 1 ? null : $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, self::LOG_LINES, timeoutSeconds: min(5, $secondsLeft));
 
-        return $log === null ? [] : array_values(array_unique(array_map(
+        if ($log === null) {
+            return null;
+        }
+
+        $tests = array_values(array_unique(array_map(
             fn (array $failure): string => CIBuildFailure::normalizeTestName($failure['test']),
             $this->testFailureParser->parse($log),
         )));
+
+        return array_all($tests, fn (string $test): bool => str_contains($test, ' > ')) ? $tests : null;
     }
 
     /**
