@@ -109,6 +109,22 @@ test.describe('sending', () => {
         expect(yak.sentTo('POST', messages)).toHaveLength(2);
     });
 
+    test('sends the file of a kept message again with it', async ({ yak, page }) => {
+        const parts = (body: string) => body.replaceAll(body.slice(0, body.indexOf('\r\n')), '--boundary');
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, () => new Promise(() => {}));
+        await page.getByTestId('attachment-input').setInputFiles({ name: 'trace.log', mimeType: 'text/plain', buffer: Buffer.from('Stack trace') });
+        await page.getByTestId('thread-composer-input').pressSequentially('Look at this');
+        await page.getByTestId('thread-send').click();
+        const first = parts((await yak.waitForSent('POST', messages)).body);
+        expect(first).toContain('filename="trace.log"');
+        expect(first).toContain('Stack trace');
+
+        yak.answer('POST', messages, { json: { status: 'sent' } });
+        await yak.open('home/start');
+        expect(parts((await yak.waitForSent('POST', messages, 2)).body)).toBe(first);
+    });
+
     for (const status of [401, 419]) {
         test(`sends a message that met an ended session (${status}) from the next page, where the person is signed in again`, async ({ yak, page }) => {
             await yak.open('thread/composer/waiting');
