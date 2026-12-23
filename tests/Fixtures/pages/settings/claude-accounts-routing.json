@@ -55,8 +55,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -68,7 +68,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -100,7 +100,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -148,7 +148,7 @@
                 "family": "opus",
                 "latest": {
                     "value": "opus",
-                    "label": "Opus 5.5",
+                    "label": "Opus 5.6",
                     "description": "For complex work and everyday tasks",
                     "efforts": [
                         "low",
@@ -180,7 +180,7 @@
                 "family": "sonnet",
                 "latest": {
                     "value": "sonnet",
-                    "label": "Sonnet 5.5",
+                    "label": "Sonnet 5.6",
                     "description": "Most efficient for simpler tasks",
                     "efforts": [
                         "low",
@@ -298,7 +298,8 @@
                     "weekly": null,
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 3,
@@ -329,7 +330,8 @@
                             "repo": "acme/app",
                             "number": 42
                         }
-                    ]
+                    ],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 2,
@@ -350,7 +352,8 @@
                     },
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 1,
@@ -371,7 +374,8 @@
                     },
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 }
             ],
             "defaults": {
@@ -473,11 +477,12 @@
                 }
             ],
             "sharedAccountId": 1,
+            "fallbackAccountId": null,
             "canRouteTeamWork": true
         }
     },
     "url": "/settings/claude-accounts",
-    "version": "3baaf2b812a8112ee559688e4ec0d82c",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",
