@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\RepositoryPermission;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -127,4 +128,23 @@ it('applies the tag on the conversation root to a follow-up', function () {
     $followUp = YakTask::factory()->create(['repo' => $this->repository->slug, 'parent_task_id' => $this->task->id, 'started_by_user_id' => null]);
 
     expect(coOwnerLogins(resolveCoOwners($followUp)))->toBe(['tagged']);
+});
+
+it('asks people who administer the repository when nobody else can be asked', function () {
+    letOpen($this->repository, RepositoryPermission::Admin, coOwnerUser(1, 'admin'));
+    letOpen($this->repository, RepositoryPermission::Write, coOwnerUser(2, 'writer'));
+
+    expect(coOwnerLogins(resolveCoOwners()))->toBe(['admin']);
+
+    coOwnerFallback(coOwnerUser(3, 'owner'));
+
+    expect(coOwnerLogins(resolveCoOwners()))->toBe(['owner']);
+});
+
+it('never asks the requester, also when they administer the repository', function () {
+    $requester = coOwnerUser(1, 'admin');
+    letOpen($this->repository, RepositoryPermission::Admin, $requester);
+    $this->task->update(['started_by_user_id' => $requester->id]);
+
+    expect(resolveCoOwners()['users'])->toBe([]);
 });

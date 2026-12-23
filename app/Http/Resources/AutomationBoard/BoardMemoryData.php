@@ -7,6 +7,7 @@ use App\Models\Automation;
 use App\Models\AutomationMemoryVersion;
 use App\Models\AutomationRun;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Threads\ThreadAccess;
 
 /**
@@ -32,16 +33,17 @@ final class BoardMemoryData
      */
     public static function for(Automation $automation, User $viewer): array
     {
-        $slugs = collect(BoardCardData::repositories($automation));
-        $latest = AutomationMemoryVersion::query()
+        $slugs = collect(BoardCardData::repositories($automation, $viewer));
+        $access = app(AutomationAccess::class);
+        $latest = $access->onlyOpen(AutomationMemoryVersion::query(), 'repository', $viewer)
             ->where('automation_id', $automation->id)
             ->whereIn('id', AutomationMemoryVersion::query()->where('automation_id', $automation->id)->selectRaw('max(id)')->groupBy('repository'))
             ->with(['createdBy', 'run'])
             ->get()
             ->keyBy('repository');
         $slugs = $slugs->merge($latest->keys())->unique()->take(self::MOST_REPOSITORIES)->values();
-        $working = $automation->runs()->whereIn('state', [AutomationRunState::Running, AutomationRunState::Waiting])->whereNull('asked_at')->with('thread')->get();
-        $access = app(ThreadAccess::class);
+        $working = $access->openRuns($automation, $viewer)->whereIn('state', [AutomationRunState::Running, AutomationRunState::Waiting])->whereNull('asked_at')->with('thread')->get();
+        $threads = app(ThreadAccess::class);
 
         return [
             'limit' => self::LIMIT,
@@ -54,10 +56,10 @@ final class BoardMemoryData
                 'by' => $version->automation_run_id === null ? $version->createdBy?->name : null,
                 'runId' => $version->automation_run_id,
             ]])->all(),
-            'lockedBy' => $slugs->mapWithKeys(function (string $slug) use ($working, $viewer, $access): array {
+            'lockedBy' => $slugs->mapWithKeys(function (string $slug) use ($working, $viewer, $threads): array {
                 $run = $working->first(fn (AutomationRun $run): bool => $run->repository === null || $run->repository === $slug);
 
-                return $run === null ? [] : [$slug => ['runId' => $run->id, 'threadId' => $run->thread !== null && $access->canSee($viewer, $run->thread) ? $run->thread->public_id : null]];
+                return $run === null ? [] : [$slug => ['runId' => $run->id, 'threadId' => $run->thread !== null && $threads->canSee($viewer, $run->thread) ? $run->thread->public_id : null]];
             })->all(),
         ];
     }

@@ -115,9 +115,9 @@ final readonly class RepositorySettings
     }
 
     /**
-     * Once any valid `config.yml` said `enforce`, the gate stays on while the
-     * file is broken or GitHub cannot be read. A valid file that says `off`
-     * turns it off.
+     * On for every repository. Only a valid `config.yml` that says `off` turns
+     * it off, and a stored `off` no longer counts while the file is broken or
+     * GitHub cannot be read and the gate was ever switched on by a file.
      */
     public function coOwnerGateMode(): string
     {
@@ -128,7 +128,7 @@ final readonly class RepositorySettings
             return 'enforce';
         }
 
-        return $this->config()['co_owner_gate']['mode'] ?? 'off';
+        return $this->config()['co_owner_gate']['mode'] ?? (string) config('yak.co_owner_gate.default_mode');
     }
 
     /** @return array<string, mixed> */

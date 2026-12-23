@@ -454,7 +454,7 @@ test('reroute validates the target repo exists', function () {
     $task = YakTask::factory()->create(['mode' => TaskMode::Fix, 'repo' => 'web', 'pr_url' => null]);
 
     $this->post(route('threads.move', $task->thread), ['repo' => 'does-not-exist'])
-        ->assertSessionHasErrors(['repo']);
+        ->assertSessionHas('error', 'Repository not found or inactive.');
 });
 
 test('reroute to an inactive repository flashes the reason on the task page', function () {

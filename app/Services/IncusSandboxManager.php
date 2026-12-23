@@ -289,8 +289,8 @@ class IncusSandboxManager implements SandboxShell
      * before each git network operation rather than relying on the
      * helper baked in at template-build time.
      *
-     * No-op when no installation_id is configured (e.g. local dev). A repo that counts as public gets
-     * contents read and no workflows permission when the caller does not push.
+     * No-op when no installation_id is configured (e.g. local dev). A caller that does not push gets contents read and no
+     * workflows permission: with write access, code in the sandbox could push to another repository past its co-owners.
      */
     public function injectGitCredentials(string $containerName, Repository $repository, bool $needsWrite = true): void
     {
@@ -307,11 +307,9 @@ class IncusSandboxManager implements SandboxShell
         if ($names === []) {
             $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
         } else {
-            $isPublic = $repository->isPublicOnGitHub();
-            $canPush = $needsWrite || ! $isPublic;
-            $permissions = ['contents' => $canPush ? 'write' : 'read', 'metadata' => 'read'];
+            $permissions = ['contents' => $needsWrite ? 'write' : 'read', 'metadata' => 'read'];
 
-            if ($canPush && ($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            if ($needsWrite && ($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
                 $permissions['workflows'] = 'write';
             }
 

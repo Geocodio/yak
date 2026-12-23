@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BumpsPullRequestThreads;
+use App\Models\Scopes\VisibleRepoColumnScope;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFactory;
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $graphics
  * @property array<string, mixed>|null $pipeline
  */
-#[ScopedBy(VisibleTaskChildScope::class)]
+#[ScopedBy([VisibleTaskChildScope::class, VisibleRepoColumnScope::class])]
 class PrReview extends Model
 {
     use BumpsPullRequestThreads;

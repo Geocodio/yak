@@ -25,6 +25,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\PromptResolver;
+use App\Services\RepoDetector;
 use App\Services\ReviewTuning\ReviewTuningFiles;
 use App\Services\TaskLogger;
 use App\Support\TaskContext;
@@ -124,7 +125,7 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
      */
     private function failForUnresolvedRepository(): void
     {
-        $activeSlugList = array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
+        $activeSlugList = RepoDetector::activeSlugsFor($this->task->startedBy);
         $activeSlugs = implode(', ', $activeSlugList);
         $message = $this->task->repo === 'unknown'
             ? "Could not determine which repo to use. Add `repo: <slug>` to the task description, or mark a repo as default. Active repos: {$activeSlugs}."

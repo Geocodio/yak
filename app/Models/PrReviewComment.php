@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\PrReviewCommentFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +21,13 @@ class PrReviewComment extends Model
      */
     protected static function booted(): void
     {
+        // A person who cannot open a review's repository sees nothing it said. Jobs and commands see everything.
+        static::addGlobalScope('visibleReview', function (Builder $comments): void {
+            if (auth()->user() !== null) {
+                $comments->whereIn('pr_review_comments.pr_review_id', PrReview::query()->select('pr_reviews.id'));
+            }
+        });
+
         static::updated(function (self $comment): void {
             if ($comment->wasChanged('resolution_status')) {
                 PrReviewFinding::query()

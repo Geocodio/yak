@@ -250,7 +250,7 @@ it('injects a fresh installation token before fetching, without logging it', fun
     $github->shouldReceive('installationPermissions')->with(4242)->andReturn([]);
     $github->shouldReceive('listInstallationRepositories')->with(4242)->andReturn([]);
     $github->shouldReceive('getScopedInstallationToken')
-        ->with(4242, ['widgets'], ['contents' => 'write', 'metadata' => 'read'])
+        ->with(4242, ['widgets'], ['contents' => 'read', 'metadata' => 'read'])
         ->once()
         ->andReturn('ghs_fresh_token_xyz');
 

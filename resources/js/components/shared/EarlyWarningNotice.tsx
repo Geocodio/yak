@@ -39,7 +39,9 @@ export function EarlyWarningNotice({ warning, routes, renderCandidates, variant 
     const content = (
         <>
             <p>
-                {!isCard && <b>On it. </b>}Heads up: this will likely touch <b>{areas}</b>, so it&apos;ll need a co-owner before I open a PR. Want to tag someone now?
+                {!isCard && <b>On it. </b>}Heads up: {warning.areas.length === 0
+                    ? <>you can read {warning.repoName} on GitHub but not write to it, so any change will need a co-owner before I open a PR.</>
+                    : <>this will likely touch <b>{areas}</b>, so it&apos;ll need a co-owner before I open a PR.</>} Want to tag someone now?
                 Anyone with write access to {warning.repoName} can do it.
             </p>
             {warning.canPick && <Picker warning={warning} routes={routes} renderCandidates={renderCandidates} draftThreadId={draftThreadId} runs={runs} />}

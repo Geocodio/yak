@@ -259,7 +259,8 @@ class VisibilityRoutes
             'auth.google', 'auth.google.callback', 'auth.linear.redirect', 'auth.linear.callback',
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
-            'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
+            // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
+            'repository-access.check', 'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
             'repos.config.migrate', 'repos.review-open-prs', 'repos.review-deep.update', 'repos.concerns.draft', 'repos.risk-profile.show',
             'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',
@@ -293,7 +294,7 @@ class VisibilityRoutes
             'video-theme.logo', 'video-theme.sample',
             // Device pairing and the viewer's own paired devices: per user, no thread data.
             'device.show', 'device.approve', 'device.deny', 'settings.devices', 'settings.devices.destroy',
-            // New-thread form and creation: reads the viewer's own repositories and accounts only.
+            // New-thread form and creation: reads the repositories the viewer can open and their own accounts only.
             'threads.new', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
@@ -322,6 +323,8 @@ class VisibilityRoutes
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
             'settings.thread-list.update',
+            // The viewer's own look; no thread data.
+            'settings.look', 'settings.look.update', 'settings.look.reset',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',
             // Home renders the welcome page or redirects to the viewer's most recent thread; the thread query runs under the visibility scope.

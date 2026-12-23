@@ -84,6 +84,7 @@ final readonly class ObservationKind
         'email.unknown_sender' => ['Unknown sender', 'The address is not a confirmed sender for Yak.', ['From a person'], 'Unknown sender'],
         'email.wrong_recipient' => ['Not sent to Yak', 'The message was not addressed to Yak.', ['From a person', 'Known sender'], 'Another address'],
         'email.dkim_failed' => ['Sender not verified', 'The message has no valid signature from the domain of its sender.', ['From a person', 'Known sender', 'Sent to Yak'], 'Not verified'],
+        'email.repository_refused' => ['No access to the repository', 'The sender cannot open the repository on GitHub, or has not connected GitHub.', ['Known sender', 'Sent to Yak', 'Sender verified', 'Not a repeat'], 'No access'],
         'email.duplicate' => [self::ALREADY_ON_IT, 'This email already started a thread.', ['Known sender', 'Sent to Yak', 'Sender verified'], 'Already handled'],
         'email.duplicate_forward' => [self::ALREADY_ON_IT, 'The same person already forwarded this email.', ['Known sender', 'Sent to Yak', 'Sender verified'], 'Already forwarded'],
         'email.thread_follow_up' => [self::ALREADY_ON_IT, 'It replies to an email that already started a thread.', ['Known sender', 'Sent to Yak', 'Sender verified'], 'Reply to a known email'],

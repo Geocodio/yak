@@ -26,6 +26,7 @@
         "nav": null,
         "operationsPanel": null,
         "setup": null,
+        "repositoryAccess": null,
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -879,6 +880,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

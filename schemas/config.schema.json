@@ -75,7 +75,7 @@
             "off",
             "enforce"
           ],
-          "description": "Whether the gate is off or enforced."
+          "description": "The gate is on when this is not set. `off` lets people with only read access open pull requests through Yak alone."
         }
       }
     },
