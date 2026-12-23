@@ -519,7 +519,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             view.webContents.on('did-navigate', () => opening.refresh(tab.id));
             view.webContents.on('dom-ready', () => {
                 if (isSignInPage(view.webContents.getURL(), installation.url)) return;
-                void view.webContents
+                // The frame runs the script at once; `webContents.executeJavaScript` waits until the last image has loaded.
+                void view.webContents.mainFrame
                     .executeJavaScript(PAGE_IS_DRAWN_SCRIPT)
                     .then(() => opening.finish(tab.id))
                     .catch(() => undefined);
