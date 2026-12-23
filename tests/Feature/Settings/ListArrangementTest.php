@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Support\LoadedPages;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 
 beforeEach(function () {
     $this->travelTo('2026-05-14 12:00:00');
@@ -88,6 +89,12 @@ test('the thread log sorts inside two levels of groups', function () {
 
     expect(array_column($rows, 'title'))->toBe(['App today', 'App this week', 'App old', 'Docs today', 'No repository'])
         ->and(array_column($rows, 'day'))->toBe(['today', 'this_week', 'older', 'today', 'today']);
+
+    // Oldest first turns the threads around inside a day group, and the groups stay in their order.
+    Thread::factory()->create(['title' => 'App this morning', 'repo' => 'acme/app', 'last_activity_at' => now()->subHours(4)]);
+    $oldestFirst = rowsOf('threads.log', 'rows', ['repo' => 'acme/app', 'sort' => 'last_activity', 'direction' => 'asc']);
+
+    expect(array_column($oldestFirst, 'title'))->toBe(['App this morning', 'App today', 'App this week', 'App old']);
 });
 
 test('the thread log takes several repositories and several pull request states', function () {
@@ -114,20 +121,34 @@ test('deployments group by status and repository, filter by both and sort by bra
 });
 
 test('review comments group by pull request, then severity', function () {
-    $newer = PrReview::factory()->create(['repo' => 'acme/app', 'pr_number' => 12]);
-    $older = PrReview::factory()->create(['repo' => 'acme/app', 'pr_number' => 9]);
-    PrReviewComment::factory()->for($older, 'review')->create(['severity' => 'must_fix', 'file_path' => 'older.php']);
-    PrReviewComment::factory()->for($newer, 'review')->create(['severity' => 'consider', 'file_path' => 'newer-consider.php']);
+    // Newest first without groups: the older pull request was reviewed last, and its comments come in the opposite order.
+    $newer = PrReview::factory()->create(['repo' => 'acme/app', 'pr_number' => 12, 'submitted_at' => now()->subDay()]);
+    $older = PrReview::factory()->create(['repo' => 'acme/app', 'pr_number' => 9, 'submitted_at' => now()]);
     PrReviewComment::factory()->for($newer, 'review')->create(['severity' => 'must_fix', 'file_path' => 'newer-must.php']);
+    PrReviewComment::factory()->for($newer, 'review')->create(['severity' => 'consider', 'file_path' => 'newer-consider.php']);
+    PrReviewComment::factory()->for($older, 'review')->create(['severity' => 'must_fix', 'file_path' => 'older.php']);
+    expect(array_column(rowsOf('pr-reviews', 'comments'), 'filePath'))->toBe(['older.php', 'newer-consider.php', 'newer-must.php']);
 
     arrange('pr-reviews', 'pull_request', 'severity');
 
-    expect(array_column(rowsOf('pr-reviews', 'comments'), 'filePath'))->toBe(['newer-must.php', 'newer-consider.php', 'older.php'])
-        ->and(rowsOf('pr-reviews', 'comments', ['severity' => ['must_fix', 'consider'], 'repo' => 'acme/app']))->toHaveCount(3);
+    expect(array_column(rowsOf('pr-reviews', 'comments'), 'filePath'))->toBe(['newer-must.php', 'newer-consider.php', 'older.php']);
 });
 
+test('review comments take several values of each filter', function (string $filter, array $picked, array $files) {
+    foreach (['app' => ['must_fix', 'Security'], 'docs' => ['should_fix', 'Tests'], 'site' => ['consider', 'Performance']] as $name => [$severity, $category]) {
+        $review = PrReview::factory()->create(['repo' => "acme/{$name}"]);
+        PrReviewComment::factory()->for($review, 'review')->create(['severity' => $severity, 'category' => $category, 'file_path' => "{$name}.php"]);
+    }
+
+    expect(array_column(rowsOf('pr-reviews', 'comments', [$filter => $picked]), 'filePath'))->toEqualCanonicalizing($files);
+})->with([
+    'severity' => ['severity', ['must_fix', 'consider'], ['app.php', 'site.php']],
+    'category' => ['category', ['Security', 'Tests'], ['app.php', 'docs.php']],
+    'repository' => ['repo', ['acme/docs', 'acme/site'], ['docs.php', 'site.php']],
+]);
+
 test('a refresh of a grouped list sends every page on screen, and the scroll goes on after them', function () {
-    BranchDeployment::factory()->running()->for(Repository::factory())->count(60)->create();
+    BranchDeployment::factory()->running()->for(Repository::factory())->count(60)->sequence(fn (Sequence $sequence): array => ['branch_name' => "branch-{$sequence->index}"])->create();
     arrange('deployments', 'status');
     $version = $this->get(route('deployments'))->viewData('page')['version'];
     $refresh = fn (string $pages) => $this->get(route('deployments'), [
