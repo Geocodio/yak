@@ -399,7 +399,7 @@
         }
     },
     "url": "/settings/claude-accounts",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "cb78f44b0d1cfd129484c331832e0b62",
     "sharedProps": [
         "errors",
         "userActionRuns",
