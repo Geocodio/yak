@@ -184,10 +184,19 @@ it('queues a pass when a thread changes what it waits for', function (array $cha
     'a place' => fn () => ['queued_for_slot_at' => now()],
     'its start' => fn () => ['start_requested_at' => now()],
     'nothing, as its stack stopped' => fn () => ['stack_stopped_at' => now()],
-    'a decision' => fn () => ['queue_paused_reason' => QueuePauseReason::Decision],
     'its owner to publish' => fn () => ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE],
     'nothing, as its owner published' => fn () => ['publish_acknowledged_at' => now()],
 ]);
+
+it('queues a pass when a thread pauses its queue for a decision', function () {
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ThreadQueue::class)->pauseForDecisionLocked($this->thread, $this->owner);
+
+    expect($this->thread->fresh()->queue_paused_reason)->toBe(QueuePauseReason::Decision);
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+});
 
 it('queues a pass when a paused queue goes on', function (QueuePauseReason $reason, string $method) {
     $this->thread->forceFill(['queue_paused_reason' => $reason, 'queue_paused_at' => now()])->save();
