@@ -30,6 +30,7 @@ func TestReadAgentsTellsRunningPausedAndEndedApart(t *testing.T) {
 		result  = `{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}` + "\n"
 		stopped = `{"type":"user","message":{"content":[{"type":"tool_result","content":"PreToolUse:Bash hook error: ` + PauseReason + `; more"}]}}` + "\n"
 		more    = `{"type":"user","message":{"content":"Continue where you stopped."}}` + "\n"
+		answer  = `{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}` + "\n"
 		report  = `{"type":"user","message":{"content":"<task-notification>child stopped</task-notification>"}}` + "\n" + `{"type":"assistant","message":{"content":[{"type":"text","text":"My child stopped"}]}}` + "\n"
 	)
 	agent := func(id, meta, transcript string, at time.Time) {
@@ -39,6 +40,9 @@ func TestReadAgentsTellsRunningPausedAndEndedApart(t *testing.T) {
 	now := started.Add(time.Minute)
 	agent("running", `,"spawnDepth":1`, result+call, now)
 	agent("finished", `,"spawnDepth":1,"finished":true`, call+result, now)
+	agent("answered", `,"spawnDepth":1`, call+result+answer, now)
+	agent("awaiting", `,"spawnDepth":1`, call+result+answer, now)
+	agent("busychild", `,"spawnDepth":2,"parentAgentId":"awaiting"`, call, now)
 	agent("earlier", `,"spawnDepth":1`, call, started.Add(-time.Hour))
 	agent("killed", `,"spawnDepth":1`, call, now)
 	agent("resumed", `,"spawnDepth":1`, call, now.Add(time.Minute))
@@ -73,7 +77,7 @@ func TestReadAgentsTellsRunningPausedAndEndedApart(t *testing.T) {
 		return running, paused, workflows
 	}
 	running, paused, workflows := split(started)
-	if !reflect.DeepEqual(running, []string{"resumed", "running"}) || !reflect.DeepEqual(paused, []string{"notified", "parallel", "paused", "waiting", "child"}) || !reflect.DeepEqual(workflows, []string{"review"}) {
+	if !reflect.DeepEqual(running, []string{"awaiting", "resumed", "running", "busychild"}) || !reflect.DeepEqual(paused, []string{"notified", "parallel", "paused", "waiting", "child"}) || !reflect.DeepEqual(workflows, []string{"review"}) {
 		t.Fatalf("running %v, paused %v, workflows %v", running, paused, workflows)
 	}
 	if running, _, workflows := split(time.Time{}); running != nil || workflows != nil {

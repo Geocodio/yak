@@ -30,8 +30,9 @@ type Agent struct {
 	// LastCall is the command or tool it ran last.
 	LastCall string
 
-	parentID string
-	depth    int
+	parentID    string
+	depth       int
+	hasAnswered bool
 }
 
 // Label is how a person recognises the subagent.
@@ -95,18 +96,20 @@ func ReadAgents(projectDir, sessionID string, liveSince time.Time) (agents []Age
 		// A stopped subagent is not marked finished: its last notification is newer than its last line.
 		const slack = 2 * time.Second
 		a.Running = !meta.Finished && isLive(info.ModTime(), liveSince) && ended[id].Add(slack).Before(info.ModTime())
-		a.Paused, a.LastCall = readTail(transcript)
-		a.Paused = a.Paused && !a.Running
+		a.Paused, a.hasAnswered, a.LastCall = readTail(transcript)
 		agents = append(agents, a)
 	}
 	// Parents come first, so they are listed and continued before the subagents they started.
 	sort.SliceStable(agents, func(i, j int) bool { return agents[i].depth < agents[j].depth })
+	runningChild, pausedChild := map[string]bool{}, map[string]bool{}
 	for i := len(agents) - 1; i >= 0; i-- {
-		for j := range agents[:i] {
-			if agents[i].Paused && agents[j].ID == agents[i].parentID && !agents[j].Running {
-				agents[j].Paused = true
-			}
-		}
+		a := &agents[i]
+		// Claude Code before 2.1.301 never marks a subagent finished. One that answered still runs while it waits for
+		// a subagent of its own.
+		a.Running = a.Running && (!a.hasAnswered || runningChild[a.ID])
+		a.Paused = !a.Running && (a.Paused || pausedChild[a.ID])
+		runningChild[a.parentID] = runningChild[a.parentID] || a.Running
+		pausedChild[a.parentID] = pausedChild[a.parentID] || a.Paused
 	}
 	for _, w := range launched {
 		if isLive(w.at, liveSince) && !ended[w.id].After(w.at) {
@@ -168,11 +171,11 @@ func taskEvents(path string) (ended map[string]time.Time, workflows []launchedWo
 }
 
 // readTail reads the end of a subagent's transcript: whether PauseReason ended its work and nothing continued it
-// since, and which call it made last.
-func readTail(path string) (isPaused bool, lastCall string) {
+// since, whether it ends with the subagent's final answer, and which call it made last.
+func readTail(path string) (isPaused, hasAnswered bool, lastCall string) {
 	f, err := os.Open(path)
 	if err != nil {
-		return false, ""
+		return false, false, ""
 	}
 	defer f.Close()
 	const tail = 1 << 20
@@ -185,10 +188,14 @@ func readTail(path string) (isPaused bool, lastCall string) {
 		var row struct {
 			Type    string `json:"type"`
 			Message struct {
-				Content json.RawMessage `json:"content"`
+				Content    json.RawMessage `json:"content"`
+				StopReason string          `json:"stop_reason"`
 			} `json:"message"`
 		}
 		_ = json.Unmarshal(line, &row)
+		if row.Type == "user" || row.Type == "assistant" {
+			hasAnswered = row.Type == "assistant" && row.Message.StopReason == "end_turn"
+		}
 		switch {
 		case row.Type == "user" && bytes.Contains(row.Message.Content, []byte(PauseReason)):
 			isPaused = true
@@ -214,7 +221,7 @@ func readTail(path string) (isPaused bool, lastCall string) {
 			}
 		}
 		if err != nil {
-			return isPaused, lastCall
+			return isPaused, hasAnswered, lastCall
 		}
 	}
 }
