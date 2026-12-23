@@ -146,3 +146,21 @@ test('a look picked in this tab reaches the frame of a sub-thread', async ({ yak
     await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(frame.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 });
+
+test('a sub-thread opened while a look is on trial shows that look', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    yak.serve('thread/families/sub-thread');
+    yak.serve('settings/look');
+    await yak.open('thread/families/pull-requests');
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('look settings');
+    await page.getByTestId('palette-action-look-settings').click();
+    await page.getByTestId('look-theme-forest').click();
+    await page.goBack();
+    await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+    await page.evaluate(() => { window.location.hash = 'panel=thread:cd000001'; });
+    const frame = page.frameLocator('[data-testid="sub-thread-frame"]');
+
+    await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
+    await expect(frame.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+});

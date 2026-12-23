@@ -196,10 +196,24 @@ async function saveFromPalette(change: Partial<LookChoice> | null, message: stri
 export const pickTheme = (theme: string, label: string): void => void saveFromPalette({ theme }, `${label} is your theme now.`);
 export const resetFromPalette = (): void => void saveFromPalette(null, RESET_TEXT);
 
-/** Shows the look of the page around it in a frame of the side panel, also while it is on trial. */
-export function passLookTo(frame: Window | null | undefined): void {
-    const look = state.trial ?? (hasSavedHere ? (state.saved ?? DEFAULT_LOOK) : undefined);
-    frame?.postMessage({ source: 'yak-look', look }, window.location.origin);
+/**
+ * Keeps the frame of the side panel in the look of the page around it, also while it is on trial. The frame asks for it
+ * when it starts to listen, because a message sent before that is lost.
+ */
+export function shareLookWith(frame: () => Window | null | undefined): () => void {
+    const share = () => frame()?.postMessage({ source: 'yak-look', look: state.trial ?? (hasSavedHere ? (state.saved ?? DEFAULT_LOOK) : undefined) }, window.location.origin);
+    const onMessage = (event: MessageEvent) => {
+        if (event.source === frame() && event.origin === window.location.origin && event.data?.source === 'yak-look-wanted') {
+            share();
+        }
+    };
+    window.addEventListener('message', onMessage);
+    const stopFollowing = onLookChange(share);
+
+    return () => {
+        window.removeEventListener('message', onMessage);
+        stopFollowing();
+    };
 }
 
 /** The look a server page carries: the settings page has the stored one, also under `?look=classic`. */
@@ -239,5 +253,6 @@ export function startLook(initialPage: Page): void {
                 draw();
             }
         });
+        window.parent.postMessage({ source: 'yak-look-wanted' }, window.location.origin);
     }
 }
