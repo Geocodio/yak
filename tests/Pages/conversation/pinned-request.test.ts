@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
-import type { ThreadMessage } from '@/types/threads';
+import type { ThreadMessage, ThreadPageData } from '@/types/threads';
 import { gapToBottom, scrollerSelector } from './helpers.ts';
 
 /** Scrolls the conversation so the message's top sits `offset` pixels below the scroller's top edge; `'past'` puts all of it just above that edge. */
@@ -12,8 +12,8 @@ const scrollMessageTo = (page: Page, id: string, offset: number | 'past') => pag
 }, { selector: scrollerSelector, id, offset });
 
 /** The saved long thread has its requests one after another; space under each stands in for Yak's replies. */
-async function openWithReplies(yak: Yak, page: Page, change?: (messages: ThreadMessage[]) => void): Promise<void> {
-    await yak.open('thread/conversation/long', (props) => change?.(props.messages.filter((message) => !message.isRetry)));
+async function openWithReplies(yak: Yak, page: Page, change?: (messages: ThreadMessage[], props: ThreadPageData) => void): Promise<void> {
+    await yak.open('thread/conversation/long', (props) => change?.(props.messages.filter((message) => !message.isRetry), props));
     await page.addStyleTag({ content: '[id^="message-"] { margin-bottom: 400px; }' });
     // A reader's scroll stops the conversation from following its newest entry, so the positions below stay put.
     await page.locator(scrollerSelector).hover();
@@ -129,4 +129,23 @@ test('shows the picture a channel request shows on its message', async ({ yak, p
     await scrollMessageTo(page, elementId(messages[3]), 'past');
     await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-message-id', elementId(messages[3]));
     await expect(page.getByTestId('thread-pinned-request').locator('img')).toHaveAttribute('src', picture);
+});
+
+test('a Linear ticket name in the pinned request is text, so a click on it only opens the card', async ({ yak, page }) => {
+    let target = '';
+    await openWithReplies(yak, page, (messages, props) => {
+        target = elementId(messages[2]);
+        messages[2].bodyHtml = '<p>Start from ENG-1612.</p>';
+        props.linearMentions = { issueUrl: 'https://linear.app/acme/issue/', teamKeys: ['ENG'] };
+    });
+    await scrollMessageTo(page, target, 'past');
+    const pinned = page.getByTestId('thread-pinned-request');
+    await expect(pinned).toHaveAttribute('data-message-id', target);
+
+    // The message itself has the link; its copy in the pinned card, which is a button, does not.
+    await expect(page.locator(`[id="${target}"] a[data-linear-issue]`)).toHaveCount(1);
+    await expect(pinned).toContainText('Start from ENG-1612.');
+    await expect(pinned.locator('a[data-linear-issue]')).toHaveCount(0);
+    await pinned.getByText('Start from ENG-1612.').click();
+    await expect(page.getByTestId('thread-pinned-request-toggle')).toHaveAttribute('aria-expanded', 'true');
 });
