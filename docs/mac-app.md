@@ -26,6 +26,14 @@ Quitting the main window does not stop Yak Quick. The menu bar icon and the hotk
 
 The main window shows Yak's own pages in tabs. A thread that needs you gets a dot in its tab. Closing the last tab hides the window. Click the Dock icon to bring it back.
 
+### Sleeping tabs
+
+A tab you have not looked at for ten minutes goes to sleep, so it stops using memory. Its title is dimmed. Click it and the page opens again as it is now, with its Back and Forward history.
+
+A tab stays awake while its thread is working, while it holds something you typed, picked or attached and did not send, and while a terminal, a file editor or a preview is open in it.
+
+A sleeping tab keeps the dot it had. If its thread needs you later, the notification tells you, and the dot follows when you open the tab. Teammates do not see you on a thread whose tab sleeps.
+
 ## Several installations
 
 You can sign in to more than one Yak, for example one for work and one for a side project. Switch between them in the main window. Notifications name their installation when more than one is signed in.
