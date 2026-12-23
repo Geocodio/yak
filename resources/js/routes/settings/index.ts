@@ -8,6 +8,7 @@ import writingStyle from './writing-style'
 import lookCc2b06 from './look'
 import notifications1ce82a from './notifications'
 import threadList from './thread-list'
+import lists from './lists'
 import video6ca361 from './video'
 import claudeAccounts97a877 from './claude-accounts'
 import devices95ecd0 from './devices'
@@ -509,6 +510,7 @@ const settings = {
     look: Object.assign(look, lookCc2b06),
     notifications: Object.assign(notifications, notifications1ce82a),
     threadList: Object.assign(threadList, threadList),
+    lists: Object.assign(lists, lists),
     video: Object.assign(video, video6ca361),
     claudeAccounts: Object.assign(claudeAccounts, claudeAccounts97a877),
     devices: Object.assign(devices, devices95ecd0),

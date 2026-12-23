@@ -54,6 +54,7 @@ class YakPromptBuilder
             'channelRules' => $channelRules,
             'repoInstructions' => $repoInstructions,
             'testCommand' => self::resolveTestCommand($task),
+            'hasCi' => $task->repository === null || $task->repository->is_workspace || $task->repository->storedSettings()->ciSystem() !== 'none',
             'isThread' => $thread !== null,
             'isSubThread' => $thread?->isChild() === true,
             'opensPullRequest' => $thread?->opens_pull_request === true,

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({

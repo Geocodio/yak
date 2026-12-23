@@ -70,11 +70,11 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return null;
         }
 
-        $isClean = $review['findings']['open'] === 0 && $review['counts']['questions'] === 0 && $review['state'] !== 'deep_failed';
+        $isClean = $review['counts']['mustFix'] + $review['counts']['shouldFix'] + $review['counts']['questions'] === 0 && $review['state'] !== 'deep_failed';
         $check = ReviewWording::checkFor($key, $isClean);
 
         // Only a running review ends the check of a head nobody reviewed; any other status would leave it hanging or passed.
-        if ($review['reviewedSha'] !== $row->pull_request_head_sha && $key !== 'reviewing') {
+        if (($review['reviewedSha'] === null || $review['isBehindHead']) && $key !== 'reviewing') {
             return null;
         }
 

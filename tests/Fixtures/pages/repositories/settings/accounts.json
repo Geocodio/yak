@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -256,7 +257,8 @@
                         "weekly": null,
                         "stop": null,
                         "standIn": null,
-                        "stoppedReviews": []
+                        "stoppedReviews": [],
+                        "waitingThreads": 0
                     }
                 ],
                 "defaults": {
@@ -306,6 +308,7 @@
                     }
                 ],
                 "sharedAccountId": 1,
+                "fallbackAccountId": null,
                 "canRouteTeamWork": true
             },
             "globalSystemAccountId": 1,

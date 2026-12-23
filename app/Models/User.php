@@ -35,6 +35,7 @@ use Throwable;
  * @property int $dust_after_days
  * @property string $thread_list_grouping
  * @property list<string>|null $thread_list_collapsed
+ * @property array<string, array<string, mixed>>|null $list_arrangements
  * @property Carbon|null $changelog_seen_at
  * @property Carbon|null $changelog_popout_dismissed_at
  * @property string|null $github_access_token
@@ -94,6 +95,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'push_event_preferences' => 'array',
             'thread_list_collapsed' => 'array',
+            'list_arrangements' => 'array',
             'look' => 'array',
         ];
     }

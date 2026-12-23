@@ -204,3 +204,75 @@ test.describe('the routing of Claude accounts', () => {
         await expect(page.getByText('No repository matches "nothing"')).toBeVisible();
     });
 });
+
+test.describe('the fallback Claude account', () => {
+    const fallbackUrl = `${accountsUrl}/fallback`;
+    const [MAIN, BACKUP, RESEARCH] = [1, 2, 3];
+
+    test('shows what it covers, and hands the work back when a person stops it', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-fallback');
+        const banner = page.getByTestId(`stop-banner-${MAIN}`);
+        yak.answer('DELETE', `${accountsUrl}/${MAIN}/stand-in`, () => {
+            yak.props.routing.accounts.find((account: any) => account.id === MAIN).standIn = null;
+        });
+
+        await expect(banner).toContainText('Yak Acme reached its weekly limit. New team work runs on Yak Backup.');
+        await expect(banner).toContainText('3 threads that already started wait for that time');
+        await expect(page.getByTestId('fallback-status')).toHaveAttribute('data-status', 'covering');
+        await expect(page.getByTestId(`fallback-cover-${MAIN}`)).toContainText('Back in 2 d 4 h');
+        await expect(page.getByTestId(`account-${MAIN}-cover`)).toContainText('Team work on Yak Backup until');
+
+        await banner.getByRole('button', { name: 'Stop using Yak Backup' }).click();
+
+        await expect(banner).toContainText('Yak Acme reached its weekly limit');
+        await expect(banner.getByRole('button', { name: 'Use Yak Backup until the reset' })).toBeVisible();
+        await expect(page.getByTestId('fallback-status')).toHaveAttribute('data-status', 'standingBy');
+    });
+
+    test('saves another account as the fallback and takes it back', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-fallback');
+        yak.answer('PUT', fallbackUrl, ({ body }: any) => {
+            yak.props.routing.fallbackAccountId = body.account_id;
+        });
+
+        await page.getByTestId('fallback-picker').click();
+        await page.getByTestId(`fallback-choice-${RESEARCH}`).click();
+
+        expect((await yak.waitForSent('PUT', fallbackUrl)).body).toEqual({ account_id: RESEARCH });
+        await expect(page.getByText('Yak Research is the fallback')).toBeVisible();
+
+        await page.getByLabel('Notifications').getByRole('button', { name: 'Undo' }).click();
+        expect((await yak.waitForSent('PUT', fallbackUrl, 2)).body).toEqual({ account_id: BACKUP });
+    });
+
+    test('says why the server refused a fallback', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-fallback');
+        yak.answer('PUT', fallbackUrl, () => {
+            yak.props.errors = { account_id: 'Yak Research can\'t be the fallback: it needs a new secret. Replace the secret, then pick it again.' };
+        });
+
+        await page.getByTestId('fallback-picker').click();
+        await page.getByTestId(`fallback-choice-${RESEARCH}`).click();
+
+        await expect(page.getByTestId('fallback-error')).toContainText('it needs a new secret');
+        await expect(page.getByTestId('fallback-picker')).toContainText('Yak Backup');
+    });
+
+    test('is off until an admin picks one, and a member only reads it', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-fallback', (props) => {
+            props.routing.canRouteTeamWork = false;
+            props.routing.fallbackAccountId = null;
+        });
+
+        await expect(page.getByTestId('fallback-readonly')).toContainText('Off');
+        await expect(page.getByTestId('fallback-picker')).toHaveCount(0);
+    });
+
+    test('asks for a second shared account while there is only one', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts');
+
+        await expect(page.getByTestId('fallback')).toContainText('Add a second shared account to use it as a fallback.');
+        await page.getByTestId('fallback-add-account').click();
+        await expect(page.getByTestId('account-secret')).toBeVisible();
+    });
+});

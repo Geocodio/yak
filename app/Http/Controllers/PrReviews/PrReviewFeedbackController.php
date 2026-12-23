@@ -11,6 +11,8 @@ use App\Models\PrReviewCommentReaction;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewRating;
 use App\Services\ReviewFindings\ReviewRatings;
+use App\Support\ListArrangement;
+use App\Support\ListFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -26,26 +28,28 @@ class PrReviewFeedbackController extends Controller
 
     public function __invoke(Request $request): Response
     {
-        $repo = $request->string('repo')->toString();
-        $severity = $request->string('severity')->toString();
-        $category = $request->string('category')->toString();
-        $scope = $request->string('scope')->toString();
-        $reviewer = $request->string('reviewer')->toString();
+        $repo = ListFilter::values($request, 'repo');
+        $severity = ListFilter::values($request, 'severity');
+        $category = ListFilter::values($request, 'category');
+        $scope = ListFilter::values($request, 'scope');
+        $reviewer = ListFilter::values($request, 'reviewer');
         $reactions = $request->boolean('reactions');
         $sort = $request->string('sort', 'submitted_at')->toString();
         $dir = $request->string('dir', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
         $tab = $request->string('tab', 'all')->toString();
         $tab = $tab === 'suggestions' && $request->user()?->isAdmin() !== true ? 'all' : $tab;
 
+        $arrangement = ListArrangement::for($request->user(), 'pr-reviews');
         $sortColumn = in_array($sort, self::SORTABLE_COLUMNS, true) ? $sort : 'submitted_at';
 
         return Inertia::render('PrReviews/Index', [
-            'comments' => fn () => $this->paginatedComments($repo, $severity, $category, $scope, $reviewer, $reactions, $sortColumn, $dir),
+            'comments' => fn () => $this->paginatedComments($repo, $severity, $category, $scope, $reviewer, $reactions, $sortColumn, $dir, ListArrangement::levels($arrangement)),
             'inProgress' => fn () => PrReviewInProgressData::list($repo),
             'stats' => fn () => $this->stats(),
             'reviewerStats' => fn () => $this->reviewerStats(),
             // Only an admin can answer a suggestion, so only an admin is sent them.
             'tuning' => fn (): ?array => $request->user()?->isAdmin() === true ? ReviewTuningData::forAdmin() : null,
+            'arrangement' => $arrangement,
             'filters' => [
                 'repo' => $repo,
                 'severity' => $severity,
@@ -66,7 +70,13 @@ class PrReviewFeedbackController extends Controller
     }
 
     /**
+     * @param  list<string>  $repo
+     * @param  list<string>  $severity
+     * @param  list<string>  $category
+     * @param  list<string>  $scope
+     * @param  list<string>  $reviewer
      * @param  'asc'|'desc'  $dir
+     * @param  list<string>  $groups
      * @return ScrollProp<LengthAwarePaginator<int, array{
      *     id: int,
      *     repoSlug: ?string,
@@ -82,31 +92,39 @@ class PrReviewFeedbackController extends Controller
      * }>>
      */
     private function paginatedComments(
-        string $repo,
-        string $severity,
-        string $category,
-        string $scope,
-        string $reviewer,
+        array $repo,
+        array $severity,
+        array $category,
+        array $scope,
+        array $reviewer,
         bool $reactions,
         string $sort,
         string $dir,
+        array $groups,
     ): ScrollProp {
         $query = PrReviewComment::query()
+            ->select('pr_review_comments.*')
+            // Joined through the model, so the comments of a review the viewer may not see are left out with it.
+            ->joinSub(PrReview::query()->select(['id', 'repo', 'pr_number', 'review_scope', 'submitted_at']), 'pr_reviews', 'pr_review_comments.pr_review_id', '=', 'pr_reviews.id')
             ->with(['review', 'reactions'])
-            ->when($severity !== '', fn (Builder $q) => $q->where('severity', $severity))
-            ->when($category !== '', fn (Builder $q) => $q->where('category', $category))
-            ->when($repo !== '', fn (Builder $q) => $q->whereHas('review', fn (Builder $r) => $r->where('repo', $repo)))
-            ->when($scope !== '', fn (Builder $q) => $q->whereHas('review', fn (Builder $r) => $r->where('review_scope', $scope)))
-            ->when($reviewer !== '', fn (Builder $q) => $q->whereHas('reactions', fn (Builder $r) => $r->where('github_user_login', $reviewer)))
+            ->when($severity !== [], fn (Builder $q) => $q->whereIn('severity', $severity))
+            ->when($category !== [], fn (Builder $q) => $q->whereIn('category', $category))
+            ->when($repo !== [], fn (Builder $q) => $q->whereIn('pr_reviews.repo', $repo))
+            ->when($scope !== [], fn (Builder $q) => $q->whereIn('pr_reviews.review_scope', $scope))
+            ->when($reviewer !== [], fn (Builder $q) => $q->whereHas('reactions', fn (Builder $r) => $r->whereIn('github_user_login', $reviewer)))
             ->when($reactions, fn (Builder $q) => $q->where(fn (Builder $qq) => $qq->where('thumbs_up', '>', 0)->orWhere('thumbs_down', '>', 0)));
 
-        if ($sort === 'submitted_at') {
-            $query->leftJoin('pr_reviews', 'pr_review_comments.pr_review_id', '=', 'pr_reviews.id')
-                ->orderBy('pr_reviews.submitted_at', $dir)
-                ->select('pr_review_comments.*');
-        } else {
-            $query->orderBy($sort, $dir);
+        foreach ($groups as $group) {
+            match ($group) {
+                'severity' => $query->orderByRaw("case severity when 'must_fix' then 0 when 'should_fix' then 1 else 2 end"),
+                'category' => $query->orderBy('category'),
+                'repo' => $query->orderBy('pr_reviews.repo'),
+                'pull_request' => $query->orderBy('pr_reviews.repo')->orderByDesc('pr_reviews.pr_number'),
+                default => null,
+            };
         }
+
+        $query->orderBy($sort === 'submitted_at' ? 'pr_reviews.submitted_at' : $sort, $dir)->orderByDesc('pr_review_comments.id');
 
         /** @var LengthAwarePaginator<int, PrReviewComment> $comments */
         $comments = $query->paginate(50);

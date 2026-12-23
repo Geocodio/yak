@@ -1,5 +1,5 @@
 import { expect, test } from '../support/yak.ts';
-import { answerThreadList } from './helpers.ts';
+import { answerThreadList, closeViewMenu, openThreadFilter, pickThreadFilter, pickThreadView } from './helpers.ts';
 
 /** What the server sends for the Everyone tab, and for the same tab with only the picked sources. */
 async function openWithLists(yak: Parameters<Parameters<typeof test>[2]>[0]['yak']) {
@@ -35,7 +35,7 @@ test('the Everyone tab shows teammates and who started a thread', async ({ yak, 
     await openWithLists(yak);
 
     await expect(page.getByTestId('thread-row-team0001')).toHaveCount(0);
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
 
     await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
     await expect(page.getByTestId('thread-source-team0002')).toHaveText('Slack');
@@ -48,7 +48,7 @@ test('the Everyone tab keeps its own list when the server says the list changed'
     await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
     const everyone = saved.answers!['/threads/list?filter=everyone'];
     yak.answer('GET', '/threads/list', ({ query }) => ({ json: query.filter === 'everyone' ? everyone : saved.props.threadList }));
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
     await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
 
     everyone.threads.find((row: { id: string }) => row.id === 'team0001').title = 'Renamed by a teammate';
@@ -62,7 +62,7 @@ test('a profile picture that fails to load falls back to initials', async ({ yak
     const { everyone } = await openWithLists(yak);
     everyone.threads.find((row: { id: string }) => row.id === 'team0001').starter.avatarUrl = 'https://pictures.example.test/missing.png';
 
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
 
     await expect(page.getByTestId('thread-starter-team0001')).toHaveText('PS');
     await expect(page.getByTestId('thread-starter-team0001').locator('img')).toHaveCount(0);
@@ -82,41 +82,39 @@ test('sub-threads nest under their parent and fold away', async ({ yak, page }) 
     await expect(children).toBeVisible();
 });
 
-test('picking a source narrows the list, shows a chip, and clear restores it', async ({ yak, page }) => {
+test('picking a source narrows the list, shows beside the title, and a click there restores it', async ({ yak, page }) => {
     await openWithLists(yak);
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
 
-    await page.getByTestId('thread-filter-menu-button').click();
+    await openThreadFilter(page, 'source');
     const slack = page.getByTestId('thread-filter-source-slack');
     await slack.click();
-    await expect(slack.getByRole('checkbox')).toBeChecked();
-    // The count beside the name picks it too, so a second click on it takes the pick back.
-    await page.getByTestId('thread-filter-source-slack-count').click();
-    await expect(slack.getByRole('checkbox')).not.toBeChecked();
-    await page.getByTestId('thread-filter-source-slack-count').click();
-    await page.keyboard.press('Escape');
+    await expect(slack).toHaveAttribute('aria-checked', 'true');
+    // The menu stays open, so a second click takes the pick back.
+    await slack.click();
+    await expect(slack).toHaveAttribute('aria-checked', 'false');
+    await slack.click();
+    await closeViewMenu(page);
 
     await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
     await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
 
-    await page.getByTestId('thread-filter-clear').click();
+    await page.getByTestId('thread-view-menu-filters').click();
 
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
-    await expect(page.getByTestId('thread-filter-chips')).toHaveCount(0);
+    await expect(page.getByTestId('thread-view-menu-filters')).toHaveCount(0);
 });
 
 test('picked filters survive a page reload', async ({ yak, page }) => {
     await openWithLists(yak);
-    await page.getByTestId('thread-filter-menu-button').click();
-    await page.getByTestId('thread-filter-source-slack').click();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await pickThreadFilter(page, 'source', 'slack');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
 
     await page.reload();
 
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
     await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
     await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
 });
@@ -128,15 +126,13 @@ test('a picked filter survives opening a thread and the timed refresh', async ({
     row.id = 'thread01';
     saved.props.threadList.threads.find((candidate: { id: string }) => candidate.id === 'slack001').id = 'thread01';
     yak.serve('thread/working');
-    await page.getByTestId('thread-filter-menu-button').click();
-    await page.getByTestId('thread-filter-source-slack').click();
-    await page.keyboard.press('Escape');
+    await pickThreadFilter(page, 'source', 'slack');
 
     await page.getByTestId('thread-row-thread01').click();
     await expect(page).toHaveURL(/\/threads\/thread01/);
     await page.clock.fastForward(6000);
 
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
     await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
 });
 
@@ -146,16 +142,14 @@ test('a picked value with no rows still shows in the menu with a count of zero',
         everyone,
         picked: () => ({ ...everyone, threads: [], needsYou: [], starred: [], facets: { ...everyone.facets, sources: everyone.facets.sources.map((source: { key: string }) => ({ ...source, count: 0 })) } }),
     });
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
 
-    await page.getByTestId('thread-filter-menu-button').click();
-    await page.getByTestId('thread-filter-source-slack').click();
-    await page.keyboard.press('Escape');
+    await pickThreadFilter(page, 'source', 'slack');
 
     await expect(page.getByText('No threads match these filters')).toBeVisible();
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
-    await page.getByTestId('thread-filter-menu-button').click();
-    await expect(page.getByTestId('thread-filter-source-slack').getByRole('checkbox')).toBeChecked();
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
+    await openThreadFilter(page, 'source');
+    await expect(page.getByTestId('thread-filter-source-slack')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('thread-filter-source-slack-count')).toHaveText('0');
 });
 
@@ -216,4 +210,27 @@ test('a sub-thread with a long title never makes the sidebar scroll sideways', a
 
         return list.scrollWidth - list.clientWidth;
     })).toBe(0);
+});
+
+test('a tab that cannot be reached says so over the rows it had, and Try again loads it', async ({ yak, page }) => {
+    const { everyone } = await openWithLists(yak);
+    let isOffline = true;
+    await page.route('**/threads/list?*', (route) => (isOffline ? route.abort('internetdisconnected') : route.fulfill({ json: everyone })));
+
+    await pickThreadView(page, 'everyone');
+
+    const failed = page.getByTestId('thread-list-failed');
+    await expect(failed).toContainText('Could not load this list.');
+    await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+    await expect(page.getByTestId('thread-row-team0001')).toHaveCount(0);
+
+    // Still offline: the message stays.
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(failed).toBeVisible();
+
+    isOffline = false;
+    await failed.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
+    await expect(failed).toHaveCount(0);
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Yak } from '../support/yak.ts';
-import { answerThreadList } from './helpers.ts';
+import { answerThreadList, closeViewMenu, pickThreadView } from './helpers.ts';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -46,7 +46,8 @@ test('grouped by state, the groups follow the priority of the states, and the ba
     await expect(page.getByTestId('thread-row-merged01')).toHaveCount(0);
     await expect(page.getByTestId('thread-group-merged').getByTestId('thread-group-count')).toHaveText('1');
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('2');
-    await expect(page.getByTestId('thread-grouping-state')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('thread-view-menu').click();
+    await expect(page.getByTestId('view-group')).toContainText('State');
 });
 
 test('a folded group stays folded on the account', async ({ yak, page }) => {
@@ -70,13 +71,16 @@ test('a folded group stays folded on the account', async ({ yak, page }) => {
 test('grouped by date, the day groups come back with the pull requests last, and the choice is saved', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => withStates(props));
 
-    await page.getByTestId('thread-grouping-date').click();
+    await page.getByTestId('thread-view-menu').click();
+    await page.getByTestId('view-group').click();
+    await page.getByTestId('view-group-date').click();
 
     await expect.poll(() => groupsShown(yak)).toEqual(['thread-group-today', 'thread-group-older', 'thread-group-pull-requests']);
-    await expect(page.getByTestId('thread-grouping-date')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('view-group-date')).toHaveAttribute('aria-checked', 'true');
+    await closeViewMenu(page);
     // The state icon stays on every row.
     await expect(page.getByTestId('thread-group-today').getByRole('img', { name: 'Review for you' })).toBeVisible();
-    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ grouping: 'date' });
+    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ grouping: 'date', subgroup: null });
 });
 
 test('a pull request without a thread shows its repository and number, and Continue starts a thread on it', async ({ yak, page }) => {
@@ -172,10 +176,10 @@ test('switching back to Mine never plays the arrival for rows the refetch adds t
     list.threads.unshift({ ...list.threads.find((row: Json) => row.id === 'parent01'), id: 'fetched1', title: 'Only in the refetch', children: [] });
     answerThreadList(yak, { everyone: list });
 
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
     await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
     const arrivals = await recordArrivals(yak);
-    await page.getByTestId('thread-filter-mine').click();
+    await pickThreadView(page, 'mine');
 
     // The tab shows the list the page brought, then the refetch puts the extra row back.
     await expect.poll(() => yak.sentTo('GET', '/threads/list').length).toBeGreaterThan(1);
@@ -191,13 +195,15 @@ test('a tab whose first load fails shows its rows plainly when a later refresh b
     let isDown = true;
     yak.answer('GET', '/threads/list', () => (isDown ? { status: 500, json: {} } : { json: list }));
 
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
     await yak.waitForSent('GET', '/threads/list');
     await expect(page.getByTestId('thread-list-loading')).toHaveCount(0);
+    await expect(page.getByTestId('thread-list-failed')).toContainText('Could not load this list.');
     const arrivals = await recordArrivals(yak);
     isDown = false;
     live.send('private-user.1', 'thread-list.changed', {});
 
     await expect(page.getByTestId('thread-row-everyone1')).toBeVisible();
+    await expect(page.getByTestId('thread-list-failed')).toHaveCount(0);
     expect(await arrivals()).toEqual([]);
 });

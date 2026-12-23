@@ -7,11 +7,13 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -182,6 +184,7 @@ final class ThreadCiChecks
         }
 
         $state = $isRunning ? 'running' : 'failed';
+        $waitingSince = $state === 'failed' ? self::waitingSince($task) : null;
         $defaultFailures = $state === 'failed' ? $raw['defaultFailures'] : null;
         $checks = [];
 
@@ -194,7 +197,13 @@ final class ThreadCiChecks
                 'startedAt' => $run['startedAt'],
                 'durationSeconds' => $run['startedAt'] !== null && $run['completedAt'] !== null ? max(0, (int) strtotime($run['completedAt']) - (int) strtotime($run['startedAt'])) : null,
                 'title' => $run['title'],
-                'alsoFailsOnDefaultBranch' => $result === 'failed' && $defaultFailures !== null ? in_array($run['name'], $defaultFailures, true) : null,
+                'alsoFailsOnDefaultBranch' => match (true) {
+                    $result !== 'failed' => null,
+                    // The same tests can run under another check name there, and Yak compared the tests.
+                    $waitingSince !== null => true,
+                    $defaultFailures === null => null,
+                    default => in_array($run['name'], $defaultFailures, true),
+                },
             ];
         }
 
@@ -215,12 +224,19 @@ final class ThreadCiChecks
             ],
             'checks' => $checks,
             'sharedWithDefaultBranch' => $state === 'failed' && $failing !== [] && collect($failing)->every(fn (array $check): bool => $check['alsoFailsOnDefaultBranch'] === true),
-            'defaultBranchWait' => $state === 'failed' && $task->waiting_on_default_branch_at !== null
-                ? ['since' => $task->waiting_on_default_branch_at->toIso8601String(), 'limitHours' => DefaultBranchCi::WAIT_LIMIT_HOURS]
-                : null,
+            'defaultBranchWait' => $waitingSince !== null ? ['since' => $waitingSince->toIso8601String(), 'limitHours' => DefaultBranchCi::WAIT_LIMIT_HOURS] : null,
             'diagnosis' => $state === 'failed' ? $task->ci_diagnosis : null,
             'canRerun' => $state === 'failed' && app(ThreadAccess::class)->canDrive($viewer, $thread),
         ];
+    }
+
+    /**
+     * When Yak started to wait for the default branch: on the task while its run waits for CI, on the repo row for a later push.
+     */
+    private static function waitingSince(YakTask $task): ?CarbonInterface
+    {
+        return $task->waiting_on_default_branch_at
+            ?? ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->whereNotNull('waiting_on_default_branch_at')->first()?->waiting_on_default_branch_at;
     }
 
     /**
