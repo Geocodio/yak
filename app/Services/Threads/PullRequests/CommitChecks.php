@@ -158,6 +158,11 @@ class CommitChecks
             return;
         }
 
+        // A result or another push can arrive while GitHub answers, and that one counts.
+        if ($row->refresh()->ci_status !== 'running' || $row->last_pushed_sha !== $head) {
+            return;
+        }
+
         Log::channel('yak')->info('No checks started for a commit, so nothing waits for them', ['thread_repository_id' => $row->id, 'commit_sha' => $head]);
 
         app(RepositoryCiRetry::class)->handleResult($row, true, null, $head);

@@ -320,3 +320,23 @@ it('leaves the commit to the CI timeout when GitHub does not answer or the repos
 
     expect($this->row->refresh()->ci_status)->toBe('running');
 })->with(['github_actions', 'drone']);
+
+it('keeps what arrives while GitHub answers', function (array $arrives, string $status) {
+    $this->row->recordPush($this->thread, 'bbb');
+    $gitHub = Mockery::mock(AppService::class);
+    $gitHub->shouldReceive('findBranchHeadSha')->andReturn('bbb');
+    $gitHub->shouldReceive('commitHasCiActivity')->once()->andReturnUsing(function () use ($arrives): bool {
+        ThreadRepository::query()->findOrFail($this->row->id)->forceFill($arrives)->save();
+
+        return false;
+    });
+    app()->instance(AppService::class, $gitHub);
+    config(['yak.channels.github.installation_id' => 99999]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe($status);
+})->with([
+    'a failing result' => [['ci_status' => 'failing', 'last_commit_sha' => 'bbb'], 'failing'],
+    'another push' => [['last_pushed_sha' => 'ccc'], 'running'],
+]);
