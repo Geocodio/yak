@@ -150,7 +150,7 @@ npm run build:test
 vendor/bin/pest tests/Browser
 ```
 
-The journeys with live updates start a Redis and a Reverb of their own, so they need the program `redis-server`. Without it they are skipped on your computer, and they fail on GitHub.
+The journeys with live updates start a Redis and a Reverb of their own, so they need the program `redis-server`. Without it they are skipped on your computer, and they fail on GitHub. In a Yak sandbox, `.yak/setup.sh` installs it. The sandbox image brings the browsers of one Playwright version, so `package.json` locks that version exactly; change it together with `ansible/roles/incus/tasks/main.yml`.
 
 ### Contract Tests
 
