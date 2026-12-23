@@ -4,6 +4,7 @@ namespace App\Services\Teleport;
 
 use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -63,7 +64,7 @@ class TeleportWorktrees
     }
 
     /**
-     * Commits the work in every worktree and pushes what no branch on GitHub has to a branch beside the thread's. One
+     * Commits the work in every worktree and pushes what the thread's branch lacks to a branch beside it. One
      * that Claude removed is forgotten.
      *
      * @return bool True when work is held back, so this sandbox has the only copy of it.
@@ -75,6 +76,7 @@ class TeleportWorktrees
         }
 
         $checkout = $this->checkoutOf($thread);
+        $defaultBranch = Repository::query()->where('slug', $thread->repo)->value('default_branch') ?: 'main';
         $isHeld = false;
         $kept = [];
 
@@ -88,7 +90,8 @@ class TeleportWorktrees
             $this->commitLooseFiles($thread, $path, $worktree['path']);
             $worktree['head_sha'] = trim($this->mustGit($thread, $path, ['rev-parse', 'HEAD'], $worktree['path'])->output());
 
-            if ((int) trim($this->mustGit($thread, $path, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'], $worktree['path'])->output()) > 0) {
+            // Only the thread's branch and the default branch are sure to be in a new sandbox.
+            if ((int) trim($this->mustGit($thread, $path, ['rev-list', '--ignore-missing', '--count', 'HEAD', '--not', "refs/remotes/origin/{$thread->branch}", "refs/remotes/origin/{$defaultBranch}"], $worktree['path'])->output()) > 0) {
                 $isPushed = ThreadPublishGuard::publish($thread, function () use ($thread, $path, &$worktree): void {
                     $worktree['saved_branch'] = $this->push($thread, $path, $worktree);
                 }, $thread->repo);

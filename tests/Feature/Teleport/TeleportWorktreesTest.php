@@ -91,7 +91,18 @@ it('tells the computer where the work of a moved worktree is', function () {
         ->and($this->git->git(['show', "{$this->savedBranch}:yak.txt"]))->toBe('made on Yak');
 });
 
-it('pushes no branch when GitHub has the work already, and forgets a removed worktree', function () {
+it('saves work that Claude pushed to a branch of its own', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    $this->git->git(['add', '-A'], $this->folder);
+    $this->git->git(['-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', 'commit', '-m', 'Work'], $this->folder);
+    $this->git->git(['push', 'origin', 'HEAD:refs/heads/some-branch'], $this->folder);
+
+    app(TeleportWorktrees::class)->save($this->thread);
+
+    expect($this->thread->moved_worktrees[0]['saved_branch'])->toBe($this->savedBranch);
+});
+
+it('pushes no branch when the thread or the default branch has the work already, and forgets a removed worktree', function () {
     app(TeleportWorktrees::class)->save($this->thread);
     expect($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('')
         ->and($this->thread->moved_worktrees)->toHaveCount(1);
