@@ -32,7 +32,7 @@ class PromptDefinitions
                 'description' => "Sent as the system prompt for every Yak task run. Sets scope and safety rules (minimal diffs, testing, commit format, visual capture) and appends channel-specific rules and the repo's own agent instructions. A review or setup run writes no code and gets a short version: wrap rules for threads in `isThread`.",
                 'category' => 'high_touch',
                 'type' => 'system',
-                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest', 'isHeldPrivate'],
+                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest', 'isHeldPrivate', 'hasCi'],
             ],
             'personality' => [
                 'view' => 'prompts.personality',

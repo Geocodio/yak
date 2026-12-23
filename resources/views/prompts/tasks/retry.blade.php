@@ -17,7 +17,7 @@ You are re-running a task that failed CI. The branch is already checked out and 
 {{ $failureOutput }}
 ```
 @else
-No CI output was captured. Investigate the test/build failures by running the repo's test suite locally in this sandbox.
+No CI output was captured. Investigate the test/build failures locally in this sandbox, starting with the tests that cover this branch's change.
 @endif
 
 ## What to do
