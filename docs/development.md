@@ -168,7 +168,7 @@ cd runner && npm ci && npm test        # node --test tests/*.test.mjs
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| `tests.yml` | Push and PR | Pest, parallel, in six shards, excluding `contract` and `browser`. PHP 8.5, Node 22, Redis. The check "tests" is green when all shards are |
+| `tests.yml` | Push and PR | Pest, parallel, in six shards, excluding `contract` and `browser`. PHP 8.5, Node 22, Redis, and MariaDB from an image that the Actions cache keeps for a week. The check "tests" is green when all shards are |
 | `browser.yml` | Push and PR | `tests/Pages` in six jobs and `tests/Browser` in two, with Playwright Chromium. The check "browser tests" is green when all of them are |
 | `lint.yml` | Push and PR | Pint, PHPStan (`--memory-limit=2G`), `npx tsc --noEmit`, `gofmt` and `go vet` for `broker/` and `cli/` |
 | `broker.yml` | Changes under `broker/` | `go vet`, gofmt check, `go test -race` |
