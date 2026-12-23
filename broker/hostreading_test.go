@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -142,10 +143,9 @@ func TestHangingPoolReadDoesNotStopReadings(t *testing.T) {
 
 func TestFailedPoolReadKeepsTheLastGoodValue(t *testing.T) {
 	b, client := hostBroker(t, WithServer("runner-1"))
-	calls := 0
+	var calls atomic.Int32
 	runPublisher(t, b, writeHostFiles(t, false), func(context.Context) (int64, int64, error) {
-		calls++
-		if calls == 1 {
+		if calls.Add(1) == 1 {
 			return 5, 9, nil
 		}
 		return 0, 0, io.ErrUnexpectedEOF
@@ -154,7 +154,7 @@ func TestFailedPoolReadKeepsTheLastGoodValue(t *testing.T) {
 		raw, _ := client.Get(context.Background(), "broker:host@runner-1").Result()
 		return strings.Contains(raw, `"pool_used":5`)
 	})
-	time.Sleep(100 * time.Millisecond)
+	waitFor(t, func() bool { return calls.Load() >= 2 })
 	if fields := readHostKey(t, client, "broker:host@runner-1"); fields["pool_used"] != float64(5) {
 		t.Fatalf("got %v", fields)
 	}
@@ -180,5 +180,23 @@ func TestBrokerWithoutServerNameWritesNoHostKey(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if keys := client.Keys(context.Background(), "broker:host*").Val(); len(keys) != 0 {
 		t.Fatalf("got %v", keys)
+	}
+}
+
+func TestPoolMemoryReportsAGoodValueForFiveMinutes(t *testing.T) {
+	var memory poolMemory
+	start := time.Unix(1000, 0)
+	var empty hostReading
+	memory.fill(&empty, start)
+	if empty.PoolUsed != nil || empty.PoolTotal != nil {
+		t.Fatal("a pool never read must be null")
+	}
+	memory.store(5, 9, start)
+	for age, wantSet := range map[time.Duration]bool{poolStaleAfter: true, poolStaleAfter + time.Second: false} {
+		var reading hostReading
+		memory.fill(&reading, start.Add(age))
+		if (reading.PoolUsed != nil && reading.PoolTotal != nil) != wantSet || (reading.PoolUsed == nil) != (reading.PoolTotal == nil) {
+			t.Errorf("age %v: got %v %v, want set %v", age, reading.PoolUsed, reading.PoolTotal, wantSet)
+		}
 	}
 }
