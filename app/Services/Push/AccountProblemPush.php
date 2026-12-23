@@ -3,6 +3,7 @@
 namespace App\Services\Push;
 
 use App\Models\ClaudeAccount;
+use App\Models\User;
 use Throwable;
 
 /**
@@ -13,18 +14,21 @@ class AccountProblemPush
 {
     public function __construct(private readonly PushPayloadFactory $payloads) {}
 
-    public function send(ClaudeAccount $account, string $problem): void
+    /**
+     * @param  list<User>|null  $people  who hears it; null for the owner alone, so nobody for a shared account
+     */
+    public function send(ClaudeAccount $account, string $problem, ?array $people = null): void
     {
-        $owner = $account->owner;
+        foreach ($people ?? array_filter([$account->owner]) as $person) {
+            if ($person->routeNotificationForWebPush()->isEmpty() && $person->routeNotificationForApns()->isEmpty() && ! $person->hasMacDevice()) {
+                continue;
+            }
 
-        if ($owner === null || ($owner->routeNotificationForWebPush()->isEmpty() && $owner->routeNotificationForApns()->isEmpty() && ! $owner->hasMacDevice())) {
-            return;
-        }
-
-        try {
-            $owner->notify(new ThreadPushNotification($this->payloads->forAccount($account, $problem)));
-        } catch (Throwable $exception) {
-            report($exception);
+            try {
+                $person->notify(new ThreadPushNotification($this->payloads->forAccount($account, $problem)));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
     }
 }

@@ -46,7 +46,7 @@ class StartReviewOfHeadJob implements ShouldQueue
                 ThreadRepository::query()->where('pull_request_url', $this->pullRequestUrl)->update(['review_bypass' => ReviewSkipCode::Draft->value]);
             }
 
-            $loop->startReview($repository, $pullRequest);
+            $loop->startReview($repository, $pullRequest, isAskedByPerson: true);
         }
 
         AdvanceReviewLoopJob::dispatch($this->pullRequestUrl);

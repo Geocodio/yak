@@ -300,6 +300,7 @@ function desktopCoverageAllowed(): array
             'marketplaces.store',
             'prompts.preview',
             'prompts.update',
+            'settings.claude-accounts.fallback.update',
             'settings.claude-accounts.rotate',
             'settings.claude-accounts.routes.update',
             'settings.claude-accounts.stand-in.destroy',

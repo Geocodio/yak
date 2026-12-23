@@ -181,6 +181,10 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 </laravel-boost-guidelines>
 
+# Running tests
+
+- Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
+
 # Changelog
 
 The "What's new in Yak" page is built from `changelog/`. Add an entry when something a person using Yak sees or does differently changes. Do not add one for refactors, tests, CI, dependency bumps, sandbox and infra internals, or internal tooling.

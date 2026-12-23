@@ -61,7 +61,8 @@ it('lets the person who covers, or an admin, end the cover early, and nobody els
 
     $this->shared->forceFill(['covered_by_account_id' => $this->work->id, 'covered_until' => now()->addHours(3)])->save();
     $this->actingAs(User::factory()->admin()->create())->delete(route('usage.cover.destroy', $this->shared))->assertRedirect();
-    expect($this->shared->fresh()->covered_until)->toBeNull();
+    // The end time stays, so that a fallback account does not take up the cover a person ended.
+    expect($this->shared->fresh())->covered_by_account_id->toBeNull()->covered_until->not->toBeNull();
 });
 
 it('stands in for the shared account only while the cover lasts and the covering account works', function (): void {

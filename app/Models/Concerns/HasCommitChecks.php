@@ -22,6 +22,13 @@ trait HasCommitChecks
 {
     protected static function bootHasCommitChecks(): void
     {
+        // A wait on the default branch belongs to the answer it came with, whoever records the next one.
+        static::saving(function (self $row): void {
+            if ($row->waiting_on_default_branch_at !== null && ! $row->isDirty('waiting_on_default_branch_at') && $row->isDirty(['ci_status', 'last_commit_sha', 'last_pushed_sha'])) {
+                $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+            }
+        });
+
         static::saving(function (self $row): void {
             $isOtherCommit = $row->exists && $row->last_pushed_sha !== null && $row->isDirty('last_pushed_sha') && ! $row->isDirty('ci_status');
 

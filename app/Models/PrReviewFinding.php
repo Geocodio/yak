@@ -183,6 +183,12 @@ class PrReviewFinding extends Model
         return $earlier;
     }
 
+    /** An optional remark. It is fixed beside other work and holds nothing back on its own. */
+    public function isNit(): bool
+    {
+        return ! $this->is_question && $this->severity === 'consider';
+    }
+
     public function isOpen(): bool
     {
         return ! in_array($this->resolution_status, self::CLOSED_STATUSES, true);

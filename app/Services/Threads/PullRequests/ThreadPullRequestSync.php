@@ -99,6 +99,8 @@ class ThreadPullRequestSync
         $row->forceFill([
             'pull_request_state' => $merged ? 'merged' : 'closed',
             'pull_request_closed_at' => $row->pull_request_closed_at ?? $at ?? now(),
+            'waiting_on_default_branch_at' => null,
+            'default_branch_wait_checks' => null,
         ])->save();
 
         // Yak can push a commit in the moment before it hears of the end; the pull request does not have that commit.
