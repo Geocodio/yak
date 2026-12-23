@@ -2,7 +2,7 @@ import type { Page } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_LOOK, changedParts, choiceOf, isSameChoice } from '@/look/look';
+import { DEFAULT_LOOK, changedParts, isSameChoice } from '@/look/look';
 import { csrfToken } from '@/lib/csrfToken';
 import { reportLook } from '@/lib/sentry';
 import { reset, update } from '@/routes/settings/look';
@@ -172,12 +172,15 @@ async function send(change: Partial<LookChoice> | null): Promise<Saved> {
     return body;
 }
 
-/** Shows `target` at once, saves it, and says so in the bar. */
+/**
+ * Shows `target` at once, saves it, and says so in the bar. Only a reset clears the whole look: any other save sends the
+ * parts that changed, so a part that another device changed meanwhile survives.
+ */
 async function save(target: LookView, action: LookState['action']): Promise<void> {
     set({ trial: target, status: 'saving', error: null, action });
 
     try {
-        const { look, previous } = await afterOtherSaves(() => request(action === 'reset' || isSameChoice(target, DEFAULT_LOOK) ? null : action === 'keep' ? changedParts(state.saved ?? DEFAULT_LOOK, target) : choiceOf(target)));
+        const { look, previous } = await afterOtherSaves(() => request(action === 'reset' ? null : changedParts(state.saved ?? DEFAULT_LOOK, target)));
         set({ saved: look, trial: null, status: action === 'keep' ? 'kept' : action === 'reset' ? 'reset' : 'idle', previous });
     } catch (error) {
         set({ status: 'failed', error: (error as Error).message || null });
@@ -196,7 +199,7 @@ async function saveFromPalette(change: Partial<LookChoice> | null, message: stri
         // A look that the bar is saving now comes after this one and stays on screen.
         set({ saved: look, ...(state.status === 'saving' ? {} : { trial: null, status: 'idle' as const, error: null }) });
         if (message !== null) {
-            toast.success(message, { action: { label: 'Undo', onClick: () => void saveFromPalette(isSameChoice(previous, DEFAULT_LOOK) ? null : choiceOf(previous), null) } });
+            toast.success(message, { action: { label: 'Undo', onClick: () => void saveFromPalette(changedParts(look, previous), null) } });
         }
     } catch (error) {
         toast.error((error as Error).message || 'Yak could not save your look.');

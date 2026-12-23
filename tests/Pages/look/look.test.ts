@@ -127,7 +127,7 @@ test('a theme picked in the command palette is saved at once, with Undo', async 
     await expect(page.getByTestId('look-bar')).toHaveCount(0);
     expect((await yak.waitForSent('PATCH', '/settings/look')).body).toEqual({ theme: 'neon' });
     await page.getByLabel('Notifications').getByRole('button', { name: 'Undo' }).click();
-    await yak.waitForSent('DELETE', '/settings/look');
+    expect((await yak.waitForSent('PATCH', '/settings/look', 2)).body).toEqual({ theme: 'yak' });
     await expect(page.locator('body')).toHaveCSS('background-color', TODAY);
 });
 
@@ -239,4 +239,20 @@ test('the bar keeps its Undo when the page reads itself again, and leaves with t
     await page.getByTestId('palette-action-look-settings').click();
     await expect(page.getByTestId('look-reset')).toBeVisible();
     await expect(bar).toHaveCount(0);
+});
+
+test('keeping plain Yak changes the theme only, so a font from another device stays', async ({ yak, page }) => {
+    const inter = look({ font: 'inter' });
+    yak.answer('PATCH', '/settings/look', { json: { look: inter, previous: look({ theme: 'forest', font: 'inter' }) } });
+    await yak.open('settings/look', (props) => {
+        props.saved = forest;
+    });
+
+    await page.getByTestId('look-theme-yak').click();
+    await page.getByTestId('look-keep').click();
+
+    await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
+    expect((await yak.waitForSent('PATCH', '/settings/look')).body).toEqual({ theme: 'yak' });
+    expect(yak.sentTo('DELETE', '/settings/look')).toHaveLength(0);
+    await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);
 });
