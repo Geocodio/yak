@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
+import { app, BaseWindow, ipcMain, nativeTheme, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
 import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
@@ -12,7 +12,8 @@ import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVi
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, decideFragmentMove, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
+import { OpeningNotice, PAGE_IS_DRAWN_SCRIPT } from './notices/OpeningNotice';
+import { decideFragmentMove, deepLinkTarget, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
 import { allowsSubframeNavigation, installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -28,7 +29,9 @@ import type { Installation } from './quick/QuickLink';
 import { ensureQuickRunning } from './quick/quickProcess';
 import { SessionKeeper } from './signIn/SessionKeeper';
 import { SignInController } from './signIn/SignInController';
-import { restoredTabUrl, tabUrlFor } from './signIn/signInPolicy';
+import { isSignInPage, restoredTabUrl, tabUrlFor } from './signIn/signInPolicy';
+import { shortTitle } from './shortTitle';
+import { historyForWake, TabSleeper, type SleepingHistory } from './sleep/TabSleeper';
 
 export const TAB_STRIP_HEIGHT = 40;
 
@@ -57,12 +60,17 @@ export type Shell = {
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
 
 /** What the strip draws: the tabs of the active installation and the installations to switch between. */
-export type StripState = { tabs: (TabRecord & { status: TabStatus })[]; activeId: number | null } & {
+export type StripState = { tabs: (TabRecord & { status: TabStatus; isAsleep: boolean })[]; activeId: number | null } & {
     installations: Pick<Installation, 'id' | 'name' | 'letter' | 'state'>[];
     activeInstallationId: string | null;
 };
 
 const NOTICE_PAGE = path.join(__dirname, '../pages/notice.html');
+
+/** The background of Yak's pages (`bg-app`), so a view that has not drawn yet does not flash white in the dark. */
+function pageBackground(): string {
+    return nativeTheme.shouldUseDarkColors ? '#0f1011' : '#fbfbfc';
+}
 
 const preparedPartitions = new Set<string>();
 
@@ -80,6 +88,11 @@ function preparePartition(partition: string, allowedUrl: () => string): void {
         isPermissionAllowed(permission, requestingOrigin, allowedUrl()),
     );
     appSession.setDevicePermissionHandler(() => false);
+    // A tab that wakes restores its history, which Chromium answers from its cache however old it is. Pages are asked for
+    // past the cache, so the tab shows the thread as it is now. Scripts and images still come from the cache.
+    appSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'], types: ['mainFrame'] }, (details, callback) => {
+        callback({ requestHeaders: { ...details.requestHeaders, 'Cache-Control': 'no-cache' } });
+    });
     for (const event of ['select-hid-device', 'select-serial-port', 'select-usb-device'] as const) {
         // preventDefault claims the request; calling back with no device resolves it as cancelled.
         (
@@ -116,7 +129,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     // The pieces below call each other, so they reach one another through these bindings once all are built.
     const notices: Notices = new Notices({
-        createView: () => new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } }),
+        createView: () => {
+            const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+            view.setBackgroundColor(pageBackground());
+            return view;
+        },
         noticePage: NOTICE_PAGE,
         addToWindow: (view) => window.contentView.addChildView(view as WebContentsView),
         removeFromWindow: (view) => window.contentView.removeChildView(view as WebContentsView),
@@ -134,12 +151,28 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
                     openConnect: () => quickLink.openConnect(),
                     retryNow: (id) => loadWatcher.retryNow(id),
                     retryQuick: () => void installations.retryQuick(),
-                    resumeTab: (id) => signIn.resumeTab(id),
+                    resumeTab: (id) => {
+                        signIn.resumeTab(id);
+                        opening.start(id, true);
+                    },
                 },
                 tabId,
                 action,
             ),
     });
+
+    const opening = new OpeningNotice({
+        show: (tabId, page) => notices.show(tabId, page, null, { name: openingName(tabId) }),
+        remove: (tabId) => notices.remove(tabId),
+        kindOf: (tabId) => notices.kindOf(tabId),
+        activeTabId: () => activeTabId,
+    });
+
+    /** A tab that never had a page has no title yet, so its installation is named. */
+    function openingName(tabId: number): string {
+        const tab = tabs.state.tabs.find((candidate) => candidate.id === tabId);
+        return tab === undefined || tab.title === tab.url ? (installationOfTab(tabId)?.name ?? 'Yak') : shortTitle(tab.title);
+    }
 
     const signIn = new SignInController({
         notices,
@@ -178,7 +211,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         notices,
         resumeTab: (tabId) => signIn.resumeTab(tabId),
         resumeSignedOut: () => signIn.resumeSignedOut(),
-        hasView: (tabId) => views.has(tabId),
+        // A sleeping tab has its page as far as the list of installations goes: only looking at it wakes it.
+        hasView: (tabId) => views.has(tabId) || sleeper.isAsleep(tabId),
         createView: (tab, installation) => createView(tab, installation),
         clearInstallationData,
         showWindow: ({ steal, isRequired }) => {
@@ -252,6 +286,34 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         window.show();
     }
 
+    const sleeper = new TabSleeper({
+        tabIds: () => tabs.state.tabs.filter((tab) => !tab.preview).map((tab) => tab.id),
+        viewOf: (tabId) => views.get(tabId),
+        activeTabId: () => activeTabId,
+        statusOf: (tabId) => tabStatuses.get(tabId) ?? 'none',
+        hasNotice: (tabId) => notices.kindOf(tabId) !== undefined,
+        now: () => Date.now(),
+        onAsleep: (tabId) => {
+            const view = views.get(tabId);
+            if (view !== undefined) {
+                views.delete(tabId);
+                window.contentView.removeChildView(view);
+            }
+            // The person came back at the moment the page went away.
+            if (tabId === activeTabId) wakeTab(tabId);
+            pushState(tabs.state);
+        },
+    });
+    sleeper.start();
+
+    function wakeTab(tabId: number): void {
+        const tab = tabs.state.tabs.find((candidate) => candidate.id === tabId);
+        const installation = installationOfTab(tabId);
+        if (tab === undefined || installation === null) return;
+        const history = sleeper.wake(tabId);
+        if (history !== undefined) createView(tab, installation, history);
+    }
+
     function activeView(): WebContentsView | undefined {
         return activeTabId === null ? undefined : views.get(activeTabId);
     }
@@ -269,7 +331,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
 
     function stripState(): StripState {
         return {
-            tabs: withTabStatuses(tabs.scoped, tabStatuses),
+            tabs: withTabStatuses(tabs.scoped, tabStatuses).map((tab) => ({ ...tab, isAsleep: sleeper.isAsleep(tab.id) })),
             activeId: tabs.state.activeId,
             installations: installationSet.all.map(({ id, name, letter, state }) => ({ id, name, letter, state })),
             activeInstallationId: installationSet.active,
@@ -366,7 +428,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     });
     window.on('show', () => idleInstall.windowShown());
     window.on('hide', () => idleInstall.windowHidden());
-    window.on('closed', () => idleInstall.stop());
+    window.on('closed', () => {
+        idleInstall.stop();
+        sleeper.stop();
+    });
     window.on('close', (event) => {
         if (quitGuard.closeDecision(process.platform) === 'hide') {
             event.preventDefault();
@@ -391,7 +456,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         }
     }
 
-    function createView(tab: TabRecord, installation: Installation): void {
+    /** `history` is where a tab was before it slept; without it the tab loads its address. */
+    function createView(tab: TabRecord, installation: Installation, history?: SleepingHistory): void {
         const installationId = installation.id;
         const isPreview = tab.preview;
         const partition = installationPartition(installationId);
@@ -407,6 +473,8 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
                       additionalArguments: [`--yak-origin=${new URL(installation.url).origin}`, `--yak-version=${app.getVersion()}`],
                   },
         });
+        // A preview shows somebody's own app, which may count on the white of a browser.
+        if (!isPreview) view.setBackgroundColor(pageBackground());
         views.set(tab.id, view);
         window.contentView.addChildView(view);
         layout();
@@ -444,6 +512,19 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         });
 
         loadWatcher.watch(tab.id, view, installation, current, isPreview);
+
+        if (!isPreview) {
+            opening.start(tab.id);
+            // The page answered after "does not answer" or a sign-in, but it has not drawn yet.
+            view.webContents.on('did-navigate', () => opening.refresh(tab.id));
+            view.webContents.on('dom-ready', () => {
+                if (isSignInPage(view.webContents.getURL(), installation.url)) return;
+                void view.webContents
+                    .executeJavaScript(PAGE_IS_DRAWN_SCRIPT)
+                    .then(() => opening.finish(tab.id))
+                    .catch(() => undefined);
+            });
+        }
 
         // One free reload per 30s window; a tab that keeps dying gets a visible "Crashed" label instead of a reload loop.
         let lastReloadAt: number | null = null;
@@ -491,7 +572,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             return { action: 'deny' };
         });
 
-        void view.webContents.loadURL(isPreview ? tab.url : restoredTabUrl(tab.url, installation.url));
+        const url = isPreview ? tab.url : restoredTabUrl(tab.url, installation.url);
+        // A load that fails is LoadWatcher's to report.
+        if (history !== undefined && history.entries.length > 0) void view.webContents.navigationHistory.restore(historyForWake(history, url)).catch(() => undefined);
+        else void view.webContents.loadURL(url);
         if (tab.id === activeTabId) view.webContents.focus();
     }
 
@@ -503,13 +587,15 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         onTabRemoved(id) {
             htmlFullscreen.pageGone(id);
             loadWatcher.clear(id);
+            opening.finish(id);
             notices.remove(id);
             signIn.dropFlight(id);
+            sleeper.forget(id);
+            tabStatuses.delete(id);
+            signIn.forgetState(id);
             const view = views.get(id);
             if (view === undefined) return;
             views.delete(id);
-            tabStatuses.delete(id);
-            signIn.forgetState(id);
             window.contentView.removeChildView(view);
             view.webContents.close();
         },
@@ -517,6 +603,11 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         onActiveChanged(id) {
             htmlFullscreen.activeChanged(id);
             activeTabId = id;
+            if (id !== null) {
+                sleeper.shown(id);
+                wakeTab(id);
+                opening.refresh(id);
+            }
             for (const [tabId, view] of [...views, ...notices.views]) {
                 view.setVisible(tabId === id);
             }
@@ -631,17 +722,14 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
             tabs.open(url, true, { installationId: installation.id });
             return;
         }
-        tabs.activate(existing.id);
-        const fragment = new URL(url).hash.slice(1);
+        // A tab without a page (restored or asleep) loads the link's address, with its fragment, once it is shown.
         const view = views.get(existing.id);
+        const fragment = new URL(url).hash.slice(1);
         const move = decideFragmentMove(view !== undefined, fragment);
-        if (move === 'address') {
-            // A restored tab has no page yet; its address carries the fragment when the page loads.
-            tabs.setUrl(existing.id, url);
-        } else if (move === 'script') {
-            // The page scrolls on `hashchange`; nothing reloads, so a reply being typed stays.
-            void view?.webContents.executeJavaScript(fragmentScript(fragment)).catch(() => undefined);
-        }
+        if (move === 'address') tabs.setUrl(existing.id, url);
+        tabs.activate(existing.id);
+        // The page scrolls on `hashchange`; nothing reloads, so a reply being typed stays.
+        if (move === 'script') void view?.webContents.executeJavaScript(fragmentScript(fragment)).catch(() => undefined);
     }
 
     /** A link from Yak Quick is untrusted: it needs a known installation and a plain path on that installation's origin. */

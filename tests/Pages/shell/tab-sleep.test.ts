@@ -1,0 +1,58 @@
+import type { Page } from 'playwright/test';
+import { expect, test } from '../support/yak.ts';
+
+/** The Mac app's bridge, which a browser does not have. */
+async function openInMacApp(page: Page): Promise<void> {
+    await page.addInitScript(() => {
+        Object.assign(globalThis, { yakDesktop: { version: '1.0.0', setTabStatus: () => {}, restartToUpdate: () => {}, onUpdateReady: () => () => {} } });
+    });
+}
+
+const canSleep = (page: Page) => page.evaluate(() => (globalThis as { yakCanSleep?: () => boolean }).yakCanSleep?.());
+
+test('a thread that holds nothing of the person may sleep, one with a message half written may not', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/composer/idle');
+    const field = page.getByTestId('thread-composer').locator('textarea').first();
+
+    await expect(field).toBeVisible();
+    expect(await canSleep(page)).toBe(true);
+
+    await field.fill('Also cover the empty state');
+    expect(await canSleep(page)).toBe(false);
+
+    await field.fill('');
+    await expect.poll(() => canSleep(page)).toBe(true);
+});
+
+test('a picked answer keeps the tab awake until it is sent', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/questions/clarification');
+    const answer = page.getByTestId('question-scope').getByText('Small');
+
+    await expect(answer).toBeVisible();
+    expect(await canSleep(page)).toBe(true);
+
+    await answer.click();
+    await expect.poll(() => canSleep(page)).toBe(false);
+});
+
+test('a sub-thread open beside the thread keeps the tab awake', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await yak.open('thread/families/stack');
+    const subThread = page.getByTestId('work-row-sct00001').getByRole('button');
+
+    await expect(subThread).toBeVisible();
+    expect(await canSleep(page)).toBe(true);
+
+    await subThread.click();
+    await expect(page.getByTestId('sub-thread-frame')).toBeAttached();
+    expect(await canSleep(page)).toBe(false);
+});
+
+test('a browser tab has nothing to ask', async ({ yak, page }) => {
+    await yak.open('thread/composer/idle');
+
+    expect(await canSleep(page)).toBeUndefined();
+});

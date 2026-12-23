@@ -25,6 +25,11 @@ export function useCardDraft<T>(key: string | undefined, initial: T): [T, (next:
     return [value, set];
 }
 
+/** True while a card holds something the person picked or typed and did not send; it lives only in this page. */
+export function holdsCardDrafts(): boolean {
+    return drafts.size > 0;
+}
+
 /** The key of one field of one card of one thread. */
 export function cardDraftKey(threadId: string, cardKind: string, field: string): string {
     return `${threadId}:${cardKind}:${field}`;
