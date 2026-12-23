@@ -26,6 +26,7 @@
         "nav": null,
         "operationsPanel": null,
         "setup": null,
+        "repositoryAccess": null,
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -94,11 +95,11 @@
         "reviewerStats": [],
         "tuning": null,
         "filters": {
-            "repo": "",
-            "severity": "",
-            "category": "",
-            "scope": "",
-            "reviewer": "",
+            "repo": [],
+            "severity": [],
+            "category": [],
+            "scope": [],
+            "reviewer": [],
             "reactions": false,
             "sort": "submitted_at",
             "dir": "desc",
@@ -112,7 +113,8 @@
                 ],
                 "reviewers": []
             }
-        }
+        },
+        "arrangement": null
     },
     "url": "/app/embed/pr-reviews",
     "version": "a752d3a1d971501975a3054b5c202c6f",
@@ -127,6 +129,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

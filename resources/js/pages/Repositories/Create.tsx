@@ -5,10 +5,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
 import { isWaitingOn } from '@/components/async/asyncState';
 import { useLiveProps } from '@/components/async/useLiveProps';
+import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { AppLayout } from '@/layouts/AppLayout';
 import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
 import { guessSentryProject } from '@/lib/sentryProjectGuess';
 import { unclaimedErrors } from '@/lib/unclaimedErrors';
+import type { AccessView } from '@/repositoryAccess/accessView';
+import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import { health } from '@/routes';
 import repos from '@/routes/repos';
 import type { Fetched } from '@/types/async';
@@ -82,7 +85,11 @@ async function detectCiSystem(fullName: string, signal: AbortSignal): Promise<{ 
 }
 
 export default function Create({ options, currentUserId, installationUrl, added, catalog, sentryProjects, prefill }: Props) {
-    const userId = usePage<PageProps>().props.auth.user?.id;
+    const { auth } = usePage<PageProps>().props;
+    const userId = auth.user?.id;
+    const isYakAdmin = auth.user?.isAdmin === true;
+    const { view: connectView } = useRepositoryAccess(true, ['catalog']);
+    const connect: AccessView | null = connectView ?? (catalog.connect === 'reconnect' ? { kind: 'reconnect' } : null);
     const sentryOptions = sentryProjects.data ?? [];
 
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' });
@@ -137,7 +144,9 @@ export default function Create({ options, currentUserId, installationUrl, added,
 
     const emptyCopy =
         repositories.length === 0
-            ? { title: 'Every repository is already on Yak', body: 'The GitHub App has no repository left to add. Grant it more below.' }
+            ? catalog.onYakCount > 0
+                ? { title: 'Yours are all on Yak', body: 'Miss one? Give the Yak app access to it on GitHub, below.' }
+                : { title: 'No repository of yours to add', body: isYakAdmin ? 'The Yak app reaches no repository that you can open on GitHub. Give it access below.' : 'You can add a repository when you are one of its admins on GitHub and the Yak app may reach it. Ask an admin of the repository, or give the app access below.' }
             : filter === 'selected'
               ? { title: 'Nothing selected yet', body: 'Tick a repository to see it here.' }
               : search.trim() !== ''
@@ -281,12 +290,13 @@ export default function Create({ options, currentUserId, installationUrl, added,
         <>
             <Head title="Add repositories" />
             <PageHeader crumbs={['Repositories', 'Add']} />
+            {connect !== null ? <div className="min-h-0 flex-1 overflow-auto px-4 py-12 sm:py-16"><RepositoryAccessCard view={connect} /></div> : (
             <div className="relative flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 overflow-auto">
                     <div className="mx-auto w-full max-w-[1180px] px-6 py-6">
                         <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repositories</h1>
                         <p className="mb-5 text-[13px] text-muted" data-testid="not-on-yak-count">
-                            {catalog.state === 'loading' || catalog.error ? '\u00a0' : `${repositories.length} ${repositories.length === 1 ? 'repository is' : 'repositories are'} not on Yak`}
+                            {catalog.state === 'loading' || catalog.error ? '\u00a0' : `${isYakAdmin ? 'Every repository that you can open on GitHub' : 'The repositories that you administer on GitHub'}. ${repositories.length === 0 ? 'None is left to add' : `${repositories.length} ${repositories.length === 1 ? 'is' : 'are'} not on Yak yet`}.`}
                         </p>
                         {added.length > 0 && (
                             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-hair bg-ok/10 px-4 py-3 text-[13px]" role="status" data-testid="added-banner">
@@ -356,6 +366,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                                             options={options}
                                                             sentryProjects={sentryOptions}
                                                             guessedSentryProject={null}
+                                                            canLinkSentry={isYakAdmin}
                                                             now={now}
                                                             onToggle={() => toggle(repository)}
                                                             onChange={(patch) => change(repository.fullName, patch)}
@@ -368,8 +379,8 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                 )}
 
                                 <p className="flex items-center justify-between gap-3 border-t border-hair px-4 py-3 text-[12px] text-muted">
-                                    <span>{catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} already on Yak` : ''}</span>
-                                    <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Change GitHub access</a>
+                                    <span>{catalog.state !== 'loading' && !catalog.error ? `${catalog.onYakCount} of yours already on Yak` : ''}</span>
+                                    <a href={installationUrl ?? 'https://github.com/settings/apps'} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">Give the Yak app access to more</a>
                                 </p>
                            </section>
 
@@ -400,6 +411,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                     </div>
                 </div>
             </div>
+            )}
         </>
     );
 }

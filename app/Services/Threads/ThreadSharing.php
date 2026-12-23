@@ -13,9 +13,11 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Changes who may see a thread. Only the root thread's owner may share (or
@@ -43,6 +45,7 @@ class ThreadSharing
                 ? array_values(User::query()->whereKey($userIds)->whereKeyNot($actor->id)->pluck('id')->all())
                 : [];
 
+            $this->assertCanOpenRepositories($root, $wanted);
             app(ConnectionSensitivity::class)->assertMayShare($root, $mode === ThreadShareMode::Everyone ? null : [$actor->id, ...$wanted]);
 
             $root->owner_user_id = $actor->id;
@@ -50,7 +53,10 @@ class ThreadSharing
             $root->visibility = $mode === ThreadShareMode::Everyone ? ThreadVisibility::Team : ThreadVisibility::Private;
             $root->save();
 
-            ThreadShare::query()->where('thread_id', $root->id)->whereNotIn('user_id', $wanted)->get()->each->delete();
+            // The list a person saves leaves out who cannot open the repository now. Their share stays, for when they can again.
+            $shares = ThreadShare::query()->where('thread_id', $root->id)->whereNotIn('user_id', $wanted)->get();
+            $unlisted = $mode === ThreadShareMode::People ? $this->withoutAccess($root, $shares->map(fn (ThreadShare $share): int => $share->user_id)->all()) : [];
+            $shares->whereNotIn('user_id', $unlisted)->each->delete();
 
             foreach ($wanted as $userId) {
                 ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $userId]);
@@ -77,6 +83,7 @@ class ThreadSharing
                 throw new AuthorizationException('Only the owner can share a thread.');
             }
 
+            $this->assertCanOpenRepositories($root, [$person->id]);
             app(ConnectionSensitivity::class)->assertMayShare($root, [$person->id]);
 
             if (! app(ThreadAccess::class)->canSee($person, $root)) {
@@ -88,6 +95,34 @@ class ThreadSharing
 
         $this->syncSandboxKeys($root);
         $this->settleAccessRequests($root, $actor);
+    }
+
+    /**
+     * Sharing does not open a repository. A share that shows the person nothing would look like it worked.
+     *
+     * @param  list<int>  $userIds
+     *
+     * @throws ValidationException
+     */
+    private function assertCanOpenRepositories(Thread $root, array $userIds): void
+    {
+        $names = User::query()->whereKey($this->withoutAccess($root, $userIds))->orderBy('name')->pluck('name');
+
+        if ($names->isNotEmpty()) {
+            throw ValidationException::withMessages(['user_ids' => $names->join(', ', ' and ') . ' cannot open the repository of this thread on GitHub, so you cannot share it with them.']);
+        }
+    }
+
+    /**
+     * @param  array<int, int>  $userIds
+     * @return list<int> who of them cannot open the repositories of the thread
+     */
+    private function withoutAccess(Thread $root, array $userIds): array
+    {
+        $able = User::query()->whereKey($userIds);
+        app(RepositoryPeople::class)->scopePeopleOfThread($able, $root);
+
+        return array_values(array_diff($userIds, $able->pluck('id')->all()));
     }
 
     /**

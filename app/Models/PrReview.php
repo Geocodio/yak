@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BumpsPullRequestThreads;
+use App\Models\Scopes\VisibleRepoColumnScope;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFactory;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * from the `$casts` property only -- it does not read the `casts()` method
  * form this model uses, so without these it infers the raw column types.
  *
+ * @property string|null $merged_head_sha a later head that differs only by clean merges of the default branch
  * @property CarbonImmutable|null $submitted_at
  * @property CarbonImmutable|null $dismissed_at
  * @property CarbonImmutable|null $pr_closed_at
@@ -26,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property array<string, mixed>|null $graphics
  * @property array<string, mixed>|null $pipeline
  */
-#[ScopedBy(VisibleTaskChildScope::class)]
+#[ScopedBy([VisibleTaskChildScope::class, VisibleRepoColumnScope::class])]
 class PrReview extends Model
 {
     use BumpsPullRequestThreads;
@@ -51,6 +53,12 @@ class PrReview extends Model
             'pr_closed_at' => 'datetime',
             'pr_merged_at' => 'datetime',
         ];
+    }
+
+    /** Whether this review is the word on the commit: it read it, or nothing but the default branch was merged in since. */
+    public function covers(?string $sha): bool
+    {
+        return $sha !== null && ($this->commit_sha_reviewed === $sha || $this->merged_head_sha === $sha);
     }
 
     /**

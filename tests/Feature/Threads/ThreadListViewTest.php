@@ -26,6 +26,17 @@ test('a person saves a view of the thread list, and it is theirs alone until sha
     $this->actingAs($teammate)->getJson(route('threads.list'))->assertJsonCount(0, 'views');
 });
 
+test('a view keeps its grouping, order, row details and the filters the page applies', function () {
+    $user = User::factory()->create();
+    $options = ['states' => ['needs_you'], 'pullRequests' => ['open'], 'days' => ['today'], 'isUnread' => true, 'subgroup' => 'state', 'order' => 'activity', 'details' => ['time']];
+
+    $this->actingAs($user)->post(route('threads.views.store'), ['name' => 'Mine by repository', 'filter' => 'mine', 'grouping' => 'repo', 'options' => $options])->assertSessionHasNoErrors();
+
+    $this->getJson(route('threads.list'))->assertJsonPath('views.0.grouping', 'repo')->assertJsonPath('views.0.options', fn (array $stored): bool => $stored == $options);
+
+    $this->post(route('threads.views.store'), ['name' => 'Odd', 'filter' => 'mine', 'options' => ['order' => 'size', 'subgroup' => 'none']])->assertSessionHasErrors(['options.order', 'options.subgroup']);
+});
+
 test('a view needs a name and a known tab', function () {
     $this->actingAs(User::factory()->create())
         ->post(route('threads.views.store'), ['name' => '', 'filter' => 'nope'])

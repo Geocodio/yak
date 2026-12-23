@@ -31,6 +31,8 @@ beforeEach(function (): void {
     app()->forgetInstance('redis');
     Redis::clearResolvedInstance('redis');
     config(['yak.e2e.enabled' => true, 'yak.channels.github.installation_id' => 1]);
+    // The seed must also work with the real rule of who opens a repository.
+    askGitHubWhoOpensRepositories();
     (new E2eServiceProvider(app()))->bindFakes();
     (new E2eServiceProvider(app()))->boot();
     app()->singleton(BrokerStreams::class, fn () => new RedisBrokerStreams('threads', 'threads-commands'));

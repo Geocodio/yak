@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
@@ -49,7 +50,7 @@ class PaletteSearch
         return [
             'threads' => $threads,
             'previewUrls' => $this->previewUrls($threads),
-            'repositories' => $this->repositories($pattern),
+            'repositories' => $this->repositories($pattern, $user),
             'pullRequests' => $this->pullRequests($user, $pattern, $number),
         ];
     }
@@ -74,7 +75,8 @@ class PaletteSearch
         $pullRequests = [];
 
         foreach ((array) $fetched['data'] as $pullRequest) {
-            if (! in_array(strtolower("{$pullRequest['repo']}#{$pullRequest['number']}"), $known, true)) {
+            // The answer is shared by everyone who asks, so what the person cannot open is left out here.
+            if (app(RepositoryPeople::class)->canSeeSlug($user, $pullRequest['repo']) && ! in_array(strtolower("{$pullRequest['repo']}#{$pullRequest['number']}"), $known, true)) {
                 $pullRequests[] = ['number' => $pullRequest['number'], 'title' => $pullRequest['title'], 'repo' => $pullRequest['repo'], 'url' => $pullRequest['url'], 'isDraft' => $pullRequest['isDraft']];
             }
         }
@@ -147,9 +149,10 @@ class PaletteSearch
     /**
      * @return list<Repository>
      */
-    private function repositories(string $pattern): array
+    private function repositories(string $pattern, User $user): array
     {
         $repositories = Repository::query()->selectable()
+            ->tap(fn (Builder $open) => app(RepositoryPeople::class)->scopeRepositories($open, $user))
             ->where(fn (Builder $match) => $match
                 ->whereRaw("lower(slug) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(name) like ? escape '!'", [$pattern]))

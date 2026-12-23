@@ -47,6 +47,15 @@ it('saves home with the setup checklist', function (): void {
     SavedPage::matches('home/checklist', $this->get('/'));
 });
 
+it('saves home for somebody new who has not connected GitHub', function (): void {
+    config(['services.github.client_id' => 'client']);
+    askGitHubWhoOpensRepositories();
+    readyToStart($this->jane);
+    $this->actingAs($this->jane);
+
+    SavedPage::matches('home/connect', $this->get('/'));
+});
+
 it('saves home with the start screen', function (): void {
     readyToStart($this->jane);
     $this->actingAs($this->jane);

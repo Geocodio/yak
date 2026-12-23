@@ -55,7 +55,7 @@ final class ReviewTuningData
     public static function forAdmin(): array
     {
         $suggestions = app(ReviewTuningSuggestions::class);
-        $new = ReviewTuningSuggestion::query()->new()->with('reverts:id,title')->orderByDesc('id')->get();
+        $new = $suggestions->visible()->new()->with('reverts:id,title')->orderByDesc('id')->get();
         $repositories = Repository::query()->whereIn('slug', $new->pluck('scope')->unique()->all())->get()->keyBy('slug');
 
         $rows = [];
@@ -142,7 +142,7 @@ final class ReviewTuningData
     {
         $metrics = app(ReviewTuningMetrics::class);
         /** @var Collection<int, ReviewTuningSuggestion> $applied */
-        $applied = ReviewTuningSuggestion::query()->whereIn('state', ['applied', 'reverted'])->with('appliedBy:id,name')->orderByDesc('applied_at')->limit(50)->get();
+        $applied = app(ReviewTuningSuggestions::class)->visible()->whereIn('state', ['applied', 'reverted'])->with('appliedBy:id,name')->orderByDesc('applied_at')->limit(50)->get();
         $rows = [];
 
         foreach ($applied as $suggestion) {

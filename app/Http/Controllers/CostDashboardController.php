@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiUsage;
 use App\Models\DailyCost;
+use App\Models\Repository;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use Carbon\CarbonImmutable;
@@ -126,6 +127,7 @@ class CostDashboardController extends Controller
         /** @var object{rendered: int, failed: int, avg_ms: float|null, total_bytes: int|null, tts_characters: int|null} $stats */
         $stats = VideoMetric::query()
             ->between($range['start'], $range['end'])
+            ->whereHas('task')
             ->when($repo !== '', fn (Builder $q) => $q->whereHas('task', fn (Builder $t) => $t->where('repo', $repo)))
             ->when($source !== '', fn (Builder $q) => $q->whereHas('task', fn (Builder $t) => $t->where('source', $source)))
             ->selectRaw(
@@ -156,12 +158,9 @@ class CostDashboardController extends Controller
      */
     private function chart(array $range, string $period, string $repo, string $source): array
     {
-        $claudeCode = DailyCost::query()
-            ->whereBetween('date', [$range['start'], $range['end']])
-            ->orderBy('date')
-            ->get(['date', 'total_usd'])
-            ->groupBy(fn (DailyCost $day): string => $this->bucketDate($day->date, $period))
-            ->map(fn (Collection $group): float => $group->sum(fn (DailyCost $day): float => (float) $day->total_usd));
+        $claudeCode = $this->dailyClaudeCode($range)
+            ->groupBy(fn (array $day): string => $this->bucketDate($day['date'], $period))
+            ->map(fn (Collection $group): float => $group->sum(fn (array $day): float => $day['total']));
 
         $apiRows = $this->apiSpendRows($range, $period, $repo, $source);
         $api = $apiRows->mapWithKeys(fn (stdClass $row): array => [$row->date => $row->total_cost]);
@@ -187,6 +186,25 @@ class CostDashboardController extends Controller
             })->all(),
             'max' => (float) $max,
         ];
+    }
+
+    /**
+     * What Claude Code cost on each day. The daily totals add up every repository, so a person who cannot open one of them
+     * gets the sums of the tasks they can see instead.
+     *
+     * @param  array{start: CarbonImmutable, end: CarbonImmutable}  $range
+     * @return Collection<int, array{date: string, total: float}>
+     */
+    private function dailyClaudeCode(array $range): Collection
+    {
+        if (Repository::query()->withoutVisibilityScope()->count() === Repository::query()->count()) {
+            return DailyCost::query()->whereBetween('date', [$range['start'], $range['end']])->orderBy('date')->get(['date', 'total_usd'])
+                ->map(fn (DailyCost $day): array => ['date' => (string) $day->date, 'total' => (float) $day->total_usd])->values();
+        }
+
+        return YakTask::query()->whereBetween('created_at', [$range['start'], $range['end']])
+            ->selectRaw('DATE(created_at) as date, SUM(cost_usd) as total')->groupBy(DB::raw('DATE(created_at)'))->orderBy('date')->get()
+            ->map(fn (YakTask $day): array => ['date' => (string) $day->getAttribute('date'), 'total' => (float) $day->getAttribute('total')])->values();
     }
 
     /**

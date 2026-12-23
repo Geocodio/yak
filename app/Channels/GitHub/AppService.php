@@ -2,6 +2,7 @@
 
 namespace App\Channels\GitHub;
 
+use App\Enums\RepositoryPermission;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\GitHubInstallationToken;
 use App\Services\RepositoryConfigParser;
@@ -223,6 +224,31 @@ class AppService
         }
 
         return 'none';
+    }
+
+    /**
+     * The workflow files of a commit, as path => blob SHA. Empty when the commit has none. Any other failure throws.
+     *
+     * @return array<string, string>
+     */
+    public function workflowFiles(int $installationId, string $repoSlug, string $ref): array
+    {
+        $response = $this->installationClient($installationId)
+            ->get("https://api.github.com/repos/{$repoSlug}/contents/.github/workflows", ['ref' => $ref]);
+
+        if ($response->status() === 404 && $response->json('message') === 'Not Found') {
+            return [];
+        }
+
+        $files = [];
+
+        foreach ((array) $response->throw()->json() as $entry) {
+            if (($entry['type'] ?? null) === 'file' && preg_match('/\.ya?ml$/', (string) $entry['name']) === 1) {
+                $files[(string) $entry['path']] = (string) $entry['sha'];
+            }
+        }
+
+        return $files;
     }
 
     /**
@@ -822,9 +848,10 @@ class AppService
     }
 
     /**
-     * The name, conclusion and duration of every check run on a commit.
+     * The id, name, conclusion, duration and GitHub page of every check run on a commit. For a GitHub Actions job the id
+     * is the job's.
      *
-     * @return list<array{name: string, conclusion: ?string, durationSeconds: ?int}>
+     * @return list<array{id: int, isActionsJob: bool, name: string, conclusion: ?string, durationSeconds: ?int, url: ?string}>
      */
     public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
@@ -842,9 +869,12 @@ class AppService
             $completed = isset($run['completed_at']) ? strtotime((string) $run['completed_at']) : false;
 
             $summaries[] = [
+                'id' => (int) ($run['id'] ?? 0),
+                'isActionsJob' => ($run['app']['slug'] ?? null) === 'github-actions',
                 'name' => (string) ($run['name'] ?? ''),
                 'conclusion' => $run['conclusion'] ?? null,
                 'durationSeconds' => $started !== false && $completed !== false ? max(0, $completed - $started) : null,
+                'url' => $run['html_url'] ?? null,
             ];
         }
 
@@ -915,10 +945,10 @@ class AppService
      * push the useful output away from the end of the log. Each line's
      * timestamp prefix is dropped to save prompt space.
      */
-    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80): ?string
+    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80, int $timeoutSeconds = 30): ?string
     {
         $response = $this->installationClient($installationId)
-            ->timeout(30)
+            ->timeout($timeoutSeconds)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/jobs/{$jobId}/logs");
 
         if (! $response->successful() || trim($response->body()) === '') {
@@ -1048,6 +1078,28 @@ class AppService
         }
 
         return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/status")
+            ->throw()->json('total_count', 0) > 0;
+    }
+
+    /**
+     * Whether anything other than GitHub Actions and Yak reports checks or statuses on a commit or branch.
+     * Any non-2xx response throws.
+     */
+    public function hasOtherCi(int $installationId, string $repoSlug, string $ref): bool
+    {
+        $client = $this->installationClient($installationId);
+        $ref = self::encodeRef($ref);
+
+        $checkRuns = (array) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/check-runs", ['per_page' => 100])
+            ->throw()->json('check_runs', []);
+
+        foreach ($checkRuns as $run) {
+            if (is_array($run) && ($run['app']['slug'] ?? null) !== 'github-actions' && ! $this->isOwnCheckRun($run)) {
+                return true;
+            }
+        }
+
+        return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/status")
             ->throw()->json('total_count', 0) > 0;
     }
 
@@ -2105,6 +2157,21 @@ GRAPHQL;
     }
 
     /**
+     * The parents of a commit, the branch that was merged into first. Any non-2xx response throws.
+     *
+     * @return list<string>
+     */
+    public function commitParents(int $installationId, string $repoSlug, string $sha): array
+    {
+        $parents = $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/git/commits/' . rawurlencode($sha))
+            ->throw()
+            ->json('parents');
+
+        return array_values(array_map(fn (array $parent): string => (string) $parent['sha'], (array) $parents));
+    }
+
+    /**
      * The files a branch changes against a base, or null when either ref does
      * not exist. GitHub returns at most 300 files.
      *
@@ -2149,6 +2216,36 @@ GRAPHQL;
         }
 
         return (array) $response->throw()->json();
+    }
+
+    /**
+     * Everyone who can open the repository: its collaborators, the members of its teams, and the members and owners of the
+     * organization it is open to.
+     *
+     * @return array<int, RepositoryPermission> by GitHub user id
+     */
+    public function repositoryCollaborators(int $installationId, string $repoSlug): array
+    {
+        $people = [];
+        $page = 1;
+
+        do {
+            $answer = (array) $this->installationClient($installationId)
+                ->timeout(20)
+                ->get("https://api.github.com/repos/{$repoSlug}/collaborators", ['affiliation' => 'all', 'per_page' => 100, 'page' => $page++])
+                ->throw()
+                ->json();
+
+            foreach ($answer as $person) {
+                $permission = RepositoryPermission::fromGitHub((array) ($person['permissions'] ?? []));
+
+                if ($permission !== null && (int) ($person['id'] ?? 0) > 0) {
+                    $people[(int) $person['id']] = $permission;
+                }
+            }
+        } while (count($answer) === 100);
+
+        return $people;
     }
 
     /** The current login for a GitHub user id, or null when the account is gone. */

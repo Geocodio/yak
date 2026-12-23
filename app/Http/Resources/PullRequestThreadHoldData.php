@@ -74,7 +74,7 @@ final class PullRequestThreadHoldData
             return ['isReviewed' => false, 'openFindings' => 0, 'mustFix' => 0];
         }
 
-        $open = app(ThreadReviews::class)->openFindings($pullRequestUrl);
+        $open = app(ThreadReviews::class)->openFindings($pullRequestUrl)->reject(fn ($finding): bool => $finding->isNit());
 
         return [
             'isReviewed' => true,

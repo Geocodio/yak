@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Enums\ReviewSkipCode;
 use App\Models\Concerns\BumpsPullRequestThreads;
+use App\Models\Scopes\VisibleRepoColumnScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewSkipFactory;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $reason
  * @property CarbonImmutable $skipped_at
  */
+#[ScopedBy(VisibleRepoColumnScope::class)]
 class PrReviewSkip extends Model
 {
     use BumpsPullRequestThreads;

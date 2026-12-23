@@ -16,6 +16,7 @@ import { WhatsNewCard } from '@/components/shell/WhatsNewCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { LookBar } from '@/look/LookBar';
 import { Sidebar } from '@/components/Sidebar';
 import { NewThreadDialogHost } from '@/components/threads/start/NewThreadDialogHost';
 import { YAK_ACTIVITY_PIP, YAK_BRAND_COLOR, YAK_MARK } from '@/lib/brand';
@@ -78,6 +79,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 <SetupBar />
                 <ConnectAccountBanners />
                 {children}
+                <LookBar />
             </div>
             <MobileTabBar />
             <MobileNavSheet />

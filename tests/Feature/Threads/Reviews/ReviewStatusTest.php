@@ -257,6 +257,20 @@ it('says ready when nothing is open and everything is in, and reviewed with the 
     expect(($this->status)()['blockers'])->toBe([['kind' => 'approval', 'name' => null]]);
 });
 
+it('names each failed check with its page on GitHub, and leaves out the checks that passed and the review of Yak itself', function (): void {
+    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [
+        ['name' => 'tests', 'state' => 'failing', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
+        ['name' => 'lint', 'state' => 'passing', 'url' => 'https://github.com/acme/app/actions/runs/1/job/3'],
+        ['name' => ReviewWording::CHECK_NAME, 'state' => 'failing', 'url' => null],
+        ['name' => 'phpstan', 'state' => 'failing'],
+    ]]);
+
+    expect(($this->status)()['blockers'])->toBe([
+        ['kind' => 'checks', 'name' => 'tests', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
+        ['kind' => 'checks', 'name' => 'phpstan', 'url' => "{$this->url}/checks"],
+    ]);
+});
+
 it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {
     ($this->row)()->update(['ci_status' => 'running']);
     expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'blockers' => [['kind' => 'checks_running', 'name' => null]]]);

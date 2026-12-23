@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -141,6 +142,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -263,11 +270,11 @@
             "applied": []
         },
         "filters": {
-            "repo": "",
-            "severity": "",
-            "category": "",
-            "scope": "",
-            "reviewer": "",
+            "repo": [],
+            "severity": [],
+            "category": [],
+            "scope": [],
+            "reviewer": [],
             "reactions": false,
             "sort": "submitted_at",
             "dir": "desc",
@@ -287,6 +294,11 @@
                     "sam-lee"
                 ]
             }
+        },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
         }
     },
     "url": "/pr-reviews",
@@ -302,6 +314,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

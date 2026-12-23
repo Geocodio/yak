@@ -415,8 +415,13 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
                 return false;
             }
 
-            if (array_diff($comparison['branchFailing'], $comparison['defaultFailing']) === []) {
-                $this->parkOnDefaultBranch($comparison['branchFailing'], $repository);
+            // Failures recorded on the default branch count too, while its newest commit is still being checked.
+            $shared = array_diff($comparison['branchFailing'], $comparison['defaultFailing']) === []
+                ? $comparison['branchFailing']
+                : $defaultBranchCi->failuresSharedWithDefaultBranch($repository, $task->branch_name);
+
+            if ($shared !== null) {
+                $this->parkOnDefaultBranch($shared, $repository);
 
                 return true;
             }

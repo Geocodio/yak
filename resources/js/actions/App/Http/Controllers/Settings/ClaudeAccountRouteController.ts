@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::update
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:22
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:25
 * @route '/settings/claude-accounts/routes'
 */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -34,11 +34,45 @@ update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::fallback
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:45
+* @route '/settings/claude-accounts/fallback'
+*/
+export const fallback = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: fallback.url(options),
+    method: 'put',
+})
+
+fallback.definition = {
+    methods: ["put"],
+    url: '/settings/claude-accounts/fallback',
+} satisfies RouteDefinition<["put"]>
+
+/**
+* @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::fallback
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:45
+* @route '/settings/claude-accounts/fallback'
+*/
+fallback.url = (options?: RouteQueryOptions) => {
+    return fallback.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::fallback
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:45
+* @route '/settings/claude-accounts/fallback'
+*/
+fallback.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+    url: fallback.url(options),
+    method: 'put',
+})
+
+/**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::standIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:43
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-export const standIn = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const standIn = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: standIn.url(args, options),
     method: 'post',
 })
@@ -50,10 +84,10 @@ standIn.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::standIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:43
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-standIn.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+standIn.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -83,20 +117,20 @@ standIn.url = (args: { account: number | { id: number } } | [account: number | {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::standIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:43
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:58
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-standIn.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+standIn.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: standIn.url(args, options),
     method: 'post',
 })
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::endStandIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:53
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-export const endStandIn = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const endStandIn = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: endStandIn.url(args, options),
     method: 'delete',
 })
@@ -108,10 +142,10 @@ endStandIn.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::endStandIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:53
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-endStandIn.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+endStandIn.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -141,20 +175,20 @@ endStandIn.url = (args: { account: number | { id: number } } | [account: number 
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::endStandIn
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:53
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:74
 * @route '/settings/claude-accounts/{account}/stand-in'
 */
-endStandIn.delete = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+endStandIn.delete = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: endStandIn.url(args, options),
     method: 'delete',
 })
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::runStoppedReviews
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-export const runStoppedReviews = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const runStoppedReviews = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: runStoppedReviews.url(args, options),
     method: 'post',
 })
@@ -166,10 +200,10 @@ runStoppedReviews.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::runStoppedReviews
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-runStoppedReviews.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+runStoppedReviews.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -199,14 +233,14 @@ runStoppedReviews.url = (args: { account: number | { id: number } } | [account: 
 
 /**
 * @see \App\Http\Controllers\Settings\ClaudeAccountRouteController::runStoppedReviews
-* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
+* @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:82
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-runStoppedReviews.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+runStoppedReviews.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: runStoppedReviews.url(args, options),
     method: 'post',
 })
 
-const ClaudeAccountRouteController = { update, standIn, endStandIn, runStoppedReviews }
+const ClaudeAccountRouteController = { update, fallback, standIn, endStandIn, runStoppedReviews }
 
 export default ClaudeAccountRouteController

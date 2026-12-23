@@ -10,7 +10,7 @@ import type { NewThreadPageData } from '@/types/threads';
 
 export default function New({ repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, addressStart }: PageProps<NewThreadPageData & StartScreenPageData>) {
     const dismiss = () => (window.history.length > 1 ? window.history.back() : router.visit(home.url()));
-    const canStart = repos.length > 0 && picker.accounts.some((account) => account.usable !== false);
+    const canStart = picker.accounts.some((account) => account.usable !== false);
 
     return (
         <>

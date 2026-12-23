@@ -35,7 +35,7 @@ test('the warn states ignore dismissal', () => {
     assert.equal(resolveSetupBar(setup({ brokenAccount: { id: 1, name: 'x' } }), ['broken-account']), 'broken-account');
 });
 
-test('the GitHub prompts come after the account states and before the Claude and Teleport rows', () => {
+test('connecting GitHub comes first, and reconnecting it after the account states', () => {
     const reconnect = setup({ hasLinkedGitHub: true, opensPullRequestsAsYou: false, hasOwnAccount: false, hasDevice: false });
     assert.equal(resolveSetupBar(reconnect, []), 'github-reconnect');
     assert.equal(resolveSetupBar({ ...reconnect, brokenAccount: { id: 1, name: 'x' } }, []), 'broken-account');
@@ -43,16 +43,16 @@ test('the GitHub prompts come after the account states and before the Claude and
 
     const connect = setup({ hasLinkedGitHub: false, opensPullRequestsAsYou: false, hasDevice: false });
     assert.equal(resolveSetupBar(connect, []), 'github-connect');
-    assert.equal(resolveSetupBar({ ...connect, brokenAccount: { id: 1, name: 'x' } }, []), 'broken-account');
+    assert.equal(resolveSetupBar({ ...connect, brokenAccount: { id: 1, name: 'x' } }, []), 'github-connect');
+    assert.equal(resolveSetupBar({ ...connect, needsYakAccount: true }, []), 'github-connect');
 });
 
-test('the GitHub prompts can be dismissed, and a dismissal hides only its own prompt', () => {
+test('only the prompt to reconnect can be dismissed: without a GitHub account nothing else works', () => {
     const reconnect = setup({ opensPullRequestsAsYou: false });
     const connect = setup({ hasLinkedGitHub: false, opensPullRequestsAsYou: false });
     assert.equal(resolveSetupBar(reconnect, ['github-reconnect']), null);
     assert.equal(resolveSetupBar(reconnect, ['github-connect']), 'github-reconnect');
-    assert.equal(resolveSetupBar(connect, ['github-connect']), null);
-    assert.equal(resolveSetupBar(connect, ['github-reconnect']), 'github-connect');
+    assert.equal(resolveSetupBar(connect, ['github-connect', 'github-reconnect']), 'github-connect');
 });
 
 test('a desktop session skips the GitHub prompts and falls through to the other rows', () => {

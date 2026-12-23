@@ -10,6 +10,7 @@ use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationCost;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -35,12 +36,12 @@ final class BoardValueData
     /**
      * @return CountsShape
      */
-    public static function counts(Automation $automation): array
+    public static function counts(Automation $automation, User $viewer): array
     {
         $since = CarbonImmutable::now()->subDays(self::DAYS);
-        $runs = $automation->runs()->where('created_at', '>=', $since)->get(['id', 'state', 'asked_at']);
-        $rows = self::pullRequests($automation, $since);
-        $memory = AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('created_at', '>=', $since)->with('createdBy')->get();
+        $runs = app(AutomationAccess::class)->openRuns($automation, $viewer)->where('created_at', '>=', $since)->get(['id', 'state', 'asked_at']);
+        $rows = self::pullRequests($automation, $viewer, $since);
+        $memory = app(AutomationAccess::class)->onlyOpen(AutomationMemoryVersion::query(), 'repository', $viewer)->where('automation_id', $automation->id)->where('created_at', '>=', $since)->with('createdBy')->get();
 
         return [
             'days' => self::DAYS,
@@ -63,7 +64,7 @@ final class BoardValueData
      */
     public static function value(Automation $automation, User $viewer): array
     {
-        $readings = $automation->readings()->latest('id')->limit(self::POINTS_SHOWN * 3)->get()->reverse()->groupBy('name');
+        $readings = $automation->readings()->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id')))->latest('id')->limit(self::POINTS_SHOWN * 3)->get()->reverse()->groupBy('name');
         $series = $readings->sortByDesc(fn ($group): int => $group->count())->take(3)->map(fn ($group, $name): array => [
             'name' => (string) $name,
             'unit' => $group->last()?->unit,
@@ -72,7 +73,7 @@ final class BoardValueData
 
         return [
             'series' => array_values($series),
-            'markers' => array_values(self::pullRequests($automation, null, $viewer, self::MARKERS_SHOWN)->map(fn (ThreadRepository $row): array => [
+            'markers' => array_values(self::pullRequests($automation, $viewer, null, self::MARKERS_SHOWN, true)->map(fn (ThreadRepository $row): array => [
                 'number' => (int) $row->pull_request_number,
                 'title' => $row->pull_request_title,
                 'url' => $row->pull_request_url,
@@ -97,7 +98,7 @@ final class BoardValueData
 
         return [
             'month' => $cost->forMonth($automation, CarbonImmutable::now()),
-            'byRun' => $cost->forRuns(array_values($automation->runs()->latest('id')->limit(BoardRunsData::RUNS_SHOWN)->pluck('id')->map(fn ($id): int => (int) $id)->all())),
+            'byRun' => $cost->forRuns(array_values(app(AutomationAccess::class)->openRuns($automation, $viewer)->latest('id')->limit(BoardRunsData::RUNS_SHOWN)->pluck('id')->map(fn ($id): int => (int) $id)->all())),
         ];
     }
 
@@ -106,13 +107,13 @@ final class BoardValueData
      *
      * @return Collection<int, ThreadRepository>
      */
-    private static function pullRequests(Automation $automation, ?CarbonImmutable $since, ?User $viewer = null, ?int $limit = null): Collection
+    private static function pullRequests(Automation $automation, User $viewer, ?CarbonImmutable $since, ?int $limit = null, bool $onlyOpenThreads = false): Collection
     {
-        $started = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'));
+        $started = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', app(AutomationAccess::class)->openRuns($automation, $viewer)->select('id'));
 
         // A title or link of a pull request only goes to a person who may open its thread; a count needs no viewer.
         // The visibility check is a subquery so a private thread costs no query of its own.
-        if ($viewer !== null) {
+        if ($onlyOpenThreads) {
             $started->visibleTo($viewer);
         }
 

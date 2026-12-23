@@ -4,6 +4,8 @@ import type { ModelFamily, PickerAccount, Routing } from '@/types/claudeAccounts
 export type RepositorySummary = {
     slug: string;
     name: string;
+    /** What the viewer may do in it on GitHub. */
+    access: 'admin' | 'write' | 'read';
     ciLabel: string;
     setupStatus: string;
     sandboxBaseVersion: number | null;
@@ -166,12 +168,22 @@ export type RepositoryClaudeAccounts = {
 /** A repository the GitHub App can see that is not on Yak yet. Mirrors InstallationRepositories::addable(). */
 export type AddableRepository = GitHubSearchRepo & { archived: boolean };
 
+/** Why the person sees the repositories they see. Mirrors App\Http\Resources\RepositoryAccessData. */
+export type RepositoryAccess = {
+    state: 'not_connected' | 'reading' | 'unreachable' | 'late' | 'ready';
+    login: string | null;
+    readAt: string | null;
+    canConnect: boolean;
+};
+
 /** The `catalog` prop of the add page: a background read, `loading` until the first answer lands. */
 export type AddableCatalog = {
     state: 'loading' | 'ready' | 'refreshing' | 'unreachable';
     repositories: AddableRepository[];
     error: string | null;
     onYakCount: number;
+    /** Yak cannot ask GitHub in this person's name until they connect their account, for the first time or again. */
+    connect: 'connect' | 'reconnect' | null;
 };
 
 /** One row of the setup progress page. Mirrors RepositorySetupProgressData::rows(). */

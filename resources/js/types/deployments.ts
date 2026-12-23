@@ -13,6 +13,15 @@ export type DeploymentRow = {
     hibernatesAfter: string;
 };
 
+export type DeploymentFilters = {
+    /** `active` leaves out the previews that are gone. */
+    scope: 'active' | 'all';
+    status: string[];
+    repo: string[];
+    sort: 'last_accessed' | 'branch';
+    options: { statuses: { value: string; label: string }[]; repos: string[] };
+};
+
 export type DeploymentDetail = {
     id: string;
     hostname: string;
@@ -59,6 +68,3 @@ export type DeploymentLogEntry = {
     error: boolean;
 };
 
-export type DeploymentFilters = {
-    status: string;
-};
