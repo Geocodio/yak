@@ -24,8 +24,11 @@ let awaitedPath: string | null = null;
 /** Set by the opening page while it shows. */
 let showFailure: (() => void) | null = null;
 
-/** The links loaded ahead by the address that was asked, which is all that an error says. */
-const loadedAhead = new Map<string, string>();
+/** The links that load ahead right now, by the address that was asked, which is all that an error says. */
+const loadingAhead = new Map<string, string>();
+
+/** The link that the pointer rests on while another thread still loads. */
+let waitingLink: string | null = null;
 
 /** Not in the phone's web view or the frame of the side panel: there the app or the page around it opens the thread. */
 function opensThread(href: string): boolean {
@@ -50,17 +53,20 @@ function loadHistoryAhead(path: string): void {
 
 function loadAhead(href: string): void {
     loadHistoryAhead(new URL(href).pathname);
-    loadedAhead.set(href.split('#')[0], href);
     router.prefetch(
         href,
         // Inertia gives this answer only to a visit with the same options, `onNetworkError` and `onHttpException` included.
         {
-            // An answer that arrives when its thread is already open refreshes that page in place.
-            replace: true,
-            preserveState: true,
-            preserveScroll: true,
-            // An error page is not kept: the click asks the server again. Inertia stores the answer right after this.
-            onPrefetched: (response) => {
+            onStart: () => void loadingAhead.set(href.split('#')[0], href),
+            onFinish: () => {
+                loadingAhead.delete(href.split('#')[0]);
+                loadWaitingLink();
+            },
+            onPrefetched: (response, visit) => {
+                // Inertia also shows the answer by itself when the address on screen is the one that was asked, which
+                // the opening page already has. Only the click that waits for the answer may show it.
+                visit.url = new URL('about:blank');
+                // An error page is not kept: the click asks the server again. Inertia stores the answer right after this.
                 if (response.status >= 400) {
                     window.setTimeout(() => forget(href));
                 }
@@ -68,6 +74,18 @@ function loadAhead(href: string): void {
         },
         { cacheFor: KEPT_FOR },
     );
+}
+
+/** A pointer that moves down the list costs the server one thread at a time, not one for every row on the way. */
+function loadWaitingLink(): void {
+    if (waitingLink === null || loadingAhead.size > 0) {
+        return;
+    }
+    const href = waitingLink;
+    waitingLink = null;
+    if (opensThread(href)) {
+        loadAhead(href);
+    }
 }
 
 /** True when the page on screen is a thread that a visit from another page opened. */
@@ -88,7 +106,7 @@ export function failOpening(): boolean {
 
 /** True for a lost load ahead that nobody has clicked yet, which nobody needs to hear about. */
 export function dropLostLoadAhead(error: Error & { url?: string }): boolean {
-    const href = loadedAhead.get(error.url ?? '');
+    const href = loadingAhead.get(error.url ?? '');
     if (href === undefined) {
         return false;
     }
@@ -138,9 +156,13 @@ export function installThreadOpening(): void {
             return;
         }
         restedOn = link;
+        waitingLink = null;
         window.clearTimeout(timer);
         if (link !== null) {
-            timer = window.setTimeout(() => loadAhead(link.href), REST_MS);
+            timer = window.setTimeout(() => {
+                waitingLink = link.href;
+                loadWaitingLink();
+            }, REST_MS);
         }
     });
     document.addEventListener('pointerdown', (event) => {
@@ -148,6 +170,7 @@ export function installThreadOpening(): void {
         const link = event.pointerType !== 'touch' && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey ? threadLink(event) : null;
         if (link !== null) {
             window.clearTimeout(timer);
+            waitingLink = null;
             loadAhead(link.href);
         }
     });
