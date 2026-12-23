@@ -112,6 +112,18 @@ it('ends the rest when the person opens the idea in the phone app', function () 
     expect(($this->state)())->toBe(IdeaState::Growing);
 });
 
+it('ends the rest when the person opens the thread of an idea whose day has come', function () {
+    ($this->change)(['action' => 'rest', 'until' => now()->addWeek()->toDateString(), 'timezone' => 'UTC']);
+    $this->travel(8)->days();
+    expect(($this->state)())->toBe(IdeaState::Awake);
+
+    $this->actingAs($this->priya)->post(route('threads.seen', $this->idea), ['opened' => true]);
+    expect(($this->state)())->toBe(IdeaState::Awake);
+
+    $this->actingAs($this->jane)->post(route('threads.seen', $this->idea), ['opened' => true]);
+    expect(($this->state)())->toBe(IdeaState::Growing);
+});
+
 it('keeps resting when the person looks before the day', function () {
     ($this->change)(['action' => 'rest', 'until' => now()->addWeek()->toDateString(), 'timezone' => 'UTC']);
 
@@ -170,6 +182,15 @@ it('lets an idea go and brings it back as it was, and deletes nothing', function
 
     ($this->change)(['action' => 'bring_back']);
     expect(($this->state)())->toBe(IdeaState::Resting);
+});
+
+it('brings a let-go idea back when somebody writes in it, and not when they only look', function () {
+    ($this->change)(['action' => 'let_go']);
+    $this->actingAs($this->jane)->post(route('threads.seen', $this->idea), ['opened' => true]);
+    expect(($this->state)())->toBe(IdeaState::LetGo);
+
+    app(ThreadComments::class)->add($this->idea->refresh(), $this->jane, 'Let us try this after all.');
+    expect(($this->state)())->toBe(IdeaState::Growing);
 });
 
 it('lets everybody who can write change it, and hides the rest of the threads', function () {
