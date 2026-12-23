@@ -202,3 +202,18 @@ test('a long list of sub-threads scrolls inside the sidebar and never makes the 
     await expect.poll(() => last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
 });
+
+test('a sub-thread with a long title never makes the sidebar scroll sideways', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const parent = props.threadList.threads.find((row: { id: string }) => row.id === 'parent01');
+        Object.assign(parent.children[0], { id: 'child001', name: 'Move every checkout service to the new address format and keep the old one readable' });
+    });
+    const child = page.getByTestId('thread-row-child001');
+    await expect(child).toBeVisible();
+
+    expect(await child.evaluate((row) => {
+        const list = row.closest('.overflow-y-auto') as HTMLElement;
+
+        return list.scrollWidth - list.clientWidth;
+    })).toBe(0);
+});

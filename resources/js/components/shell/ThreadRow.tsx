@@ -78,7 +78,8 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                     className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-1.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 max-md:h-10', active && 'bg-brand-soft font-medium hover:bg-brand-soft', state === 'closed' && 'opacity-70')}
                 >
                     {isReviewing ? <Eye size={14} aria-hidden className="shrink-0 text-accent-text" data-testid={`thread-review-${row.id}`} /> : <StateIcon state={state} size={14} />}
-                    <span className={cn('truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
+                    {/* `relative` lets the cut-off title clip its screen-reader text too, which would make the list scroll sideways. */}
+                    <span className={cn('relative truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                         {row.name ?? row.title}
                         <span className="sr-only">, {isReviewing ? 'needs review' : word.toLowerCase()}</span>
                     </span>
