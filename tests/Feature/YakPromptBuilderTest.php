@@ -47,6 +47,14 @@ test('system prompt tells the agent which tools every sandbox has', function (bo
         ->toContain('`pdftotext`');
 })->with([false, true]);
 
+test('system prompt keeps test networks off the address the sandbox needs', function (bool $isThread) {
+    config()->set('yak.threads.auth_proxy_url', 'http://10.55.0.1:8787');
+
+    expect(YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: $isThread ? new Thread : null))
+        ->toContain('SANDBOX NETWORK: This sandbox reaches Claude and DNS through `10.55.0.1`')
+        ->toContain('a range that contains `10.55.0.1`');
+})->with([false, true]);
+
 test('system prompt lists the tools an installation adds, also when the prompt is customised', function () {
     config()->set('yak.sandbox.base_extras_description', '`ogr2ogr` to convert shapefiles.');
     Prompt::updateOrCreate(['slug' => 'system'], ['content' => 'Custom rules.', 'is_customized' => true]);
