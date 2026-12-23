@@ -30,6 +30,7 @@ import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { MoveRepositoryDialog } from '@/components/threads/header/MoveRepositoryDialog';
 import { PanelFrameHeader } from '@/components/threads/header/PanelFrameHeader';
 import { ThreadHeader } from '@/components/threads/header/ThreadHeader';
+import { LinearMentions } from '@/components/threads/linear/LinearMentions';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { SiblingTabs } from '@/components/threads/stack/SiblingTabs';
 import { AccessRequestCard } from '@/components/threads/share/AccessRequestCard';
@@ -102,7 +103,7 @@ const DESKTOP_QUERY = '(min-width: 900px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -731,6 +732,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 
     return (
+        <LinearMentions mentions={linearMentions ?? null} threadId={thread.id}>
         <OpenSubThreadContext.Provider value={openSubThread}>
         <OpenApiRequestContext.Provider value={openApiRequest}>
         <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
@@ -848,6 +850,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         </OpenPreviewPageContext.Provider>
         </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>
+        </LinearMentions>
     );
 }
 

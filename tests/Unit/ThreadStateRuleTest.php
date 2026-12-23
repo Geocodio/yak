@@ -13,6 +13,8 @@ function stateFacts(array $overrides = []): array
         'needsYouLabel' => null,
         'isWorking' => false,
         'isQueued' => false,
+        'isAwaitingChecks' => false,
+        'hasOpenCard' => false,
         'isRecordingWalkthrough' => false,
         'isFixingConflicts' => false,
         'isOwner' => true,
@@ -76,6 +78,7 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
     'a turn runs' => [stateFacts(['isWorking' => true, 'pullRequests' => [statePullRequest()]]), ThreadState::Working, null],
     'a walkthrough records' => [stateFacts(['isWorking' => true, 'isRecordingWalkthrough' => true, 'pullRequests' => [statePullRequest()]]), ThreadState::Working, 'Recording walkthrough'],
     'queued' => [stateFacts(['isQueued' => true]), ThreadState::Working, 'Queued'],
+    'checks run before the pull request opens' => [stateFacts(['isAwaitingChecks' => true]), ThreadState::ChecksRunning, 'Checks running'],
     'checks pending' => [stateFacts(['pullRequests' => [statePullRequest(['ciStatus' => 'pending'])]]), ThreadState::ChecksRunning, 'Checks running'],
     'Yak still reviewing holds the review' => [stateFacts(['pullRequests' => [statePullRequest(['isYakReviewRunning' => true])]]), ThreadState::ChecksRunning, 'Yak reviewing'],
     'reviewed while Yak fixes its findings' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'isYakFixing' => true])]]), ThreadState::Working, 'Fixing review feedback'],
@@ -105,6 +108,21 @@ it('takes the most urgent sub-thread state, but not a sub-thread that is ready',
         ->and($urgent['subline'])->toBe('1 of 2 sub-threads · needs you')
         ->and($ready['state'])->toBe(ThreadState::YourTurn);
 });
+
+it('is not the turn of the owner while a sub-thread goes on, unless the family has something to act on', function (array $facts, ThreadState $state, ?string $subline) {
+    $decision = decideState(stateFacts($facts));
+
+    expect($decision['state'])->toBe($state)
+        ->and($decision['subline'])->toBe($subline);
+})->with([
+    'one works, one is done' => [['childStates' => [ThreadState::YourTurn, ThreadState::Working]], ThreadState::Working, null],
+    'one waits for its checks' => [['childStates' => [ThreadState::YourTurn, ThreadState::ChecksRunning]], ThreadState::ChecksRunning, null],
+    'work comes before checks' => [['childStates' => [ThreadState::ChecksRunning, ThreadState::Working]], ThreadState::Working, null],
+    'one works, one asks the owner' => [['childStates' => [ThreadState::Working, ThreadState::NeedsYou]], ThreadState::NeedsYou, '1 of 2 sub-threads · needs you'],
+    'one works, the checks of another failed' => [['childStates' => [ThreadState::YourTurn, ThreadState::Working], 'pullRequests' => [statePullRequest(['ciStatus' => 'failing', 'mergeableState' => 'blocked'])]], ThreadState::YourTurn, 'Checks failed'],
+    'one works, but a card on the page waits for the owner' => [['hasOpenCard' => true, 'childStates' => [ThreadState::Working]], ThreadState::YourTurn, null],
+    'all are done' => [['childStates' => [ThreadState::YourTurn, ThreadState::YourTurn]], ThreadState::YourTurn, null],
+]);
 
 it('lets a thread collect dust only in the quiet states', function () {
     $old = CarbonImmutable::parse('2026-12-06 12:00');
