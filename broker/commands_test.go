@@ -124,16 +124,20 @@ func TestARestartedBrokerReplaysNothing(t *testing.T) {
 	}
 }
 
-func TestTheContainerIsWrittenAfterTheStopSignal(t *testing.T) {
+func TestAStartAfterTheStopSignalWritesItsContainerAndStartsNoRunner(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := newRedisClient(server.Addr(), "", "")
 	t.Cleanup(func() { _ = client.Close() })
-	b := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(&lockedBuffer{}, nil)))
+	spawner := &fakeSpawner{}
+	b := New(client, spawner, nil, slog.New(slog.NewTextHandler(&lockedBuffer{}, nil)))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	b.startRunner(ctx, &channelState{name: "threads:1"}, command{Container: "c1", Start: []byte(`{}`)})
 	if got := server.HGet("broker:containers", "threads:1"); got != "c1" {
 		t.Fatalf("container = %q", got)
+	}
+	if startedCount(spawner) != 0 {
+		t.Fatal("a runner started after the stop signal")
 	}
 }
 

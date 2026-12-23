@@ -555,6 +555,10 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 	if done := b.cleaned[state.container]; done != nil {
 		<-done
 	}
+	// killAll may be over already, so nothing would end a runner that starts now.
+	if ctx.Err() != nil {
+		return
+	}
 	if err := b.spawner.KillRunner(ctx, state.container, state.name); err != nil {
 		b.logger.Warn("kill before start failed", "channel", state.name, "error", err)
 	}
