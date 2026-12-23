@@ -313,14 +313,21 @@ func TestUpWaitsUntilAnUnchangedWorktreeIsRemoved(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, "README.md")); err != nil {
 				t.Fatal(err)
 			}
-		case 3:
-			h.local.Git("worktree", "remove", "--force", dir)
+		case 3: // .git can go before the rest does, while the checkout around it has changes
+			h.write(dir, "rest.txt", "x")
+			if err := os.Remove(filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+		case 4:
+			if err := os.RemoveAll(dir); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	if _, err := h.up(PrepareOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); polls != 3 || len(sent.Agents) != 1 || !sent.Agents[0].Restart || len(sent.Worktrees) != 0 {
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); polls != 4 || len(sent.Agents) != 1 || !sent.Agents[0].Restart || len(sent.Worktrees) != 0 {
 		t.Fatalf("%d polls, sent %+v", polls, sent)
 	}
 }

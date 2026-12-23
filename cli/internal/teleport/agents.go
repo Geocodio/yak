@@ -122,6 +122,10 @@ func awaitsRemoval(a session.Agent) bool {
 	if _, err := os.Stat(a.WorktreePath); a.WorktreePath == "" || err != nil {
 		return false
 	}
+	// Without its .git file, git would answer for the checkout around it.
+	if _, err := os.Stat(filepath.Join(a.WorktreePath, ".git")); err != nil {
+		return true
+	}
 	worktree := gitx.Repo{Dir: a.WorktreePath}
 	status, err := worktree.Run("status", "--porcelain")
 	if err != nil {
