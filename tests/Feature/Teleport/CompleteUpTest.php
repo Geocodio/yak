@@ -310,6 +310,17 @@ it('has Claude start a subagent again when its worktree is gone', function () {
     ], cliHeaders($this->token))->assertOk();
 });
 
+it('takes a worktree on any branch name that git allows', function (string $branch) {
+    Queue::fake();
+    $begin = beginAndUpload($this);
+    $worktree = ['path' => '.claude/worktrees/agent-a1', 'branch' => $branch, 'head_sha' => 'abc1234'];
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [...completeBody(), 'worktrees' => [$worktree]], cliHeaders($this->token))
+        ->assertStatus(202);
+
+    expect(Teleport::query()->find($begin['teleport_id'])->payload['worktrees'])->toBe([$worktree]);
+})->with(['worktree-agent-a1', 'fix+x', 'mia/fix#12', 'ausgabe-für-ü', 'a@b', 'v1.2']);
+
 it('refuses a subagent or worktree that could reach outside the checkout', function (array $body, string $field) {
     $begin = beginAndUpload($this);
 
@@ -323,6 +334,7 @@ it('refuses a subagent or worktree that could reach outside the checkout', funct
     'absolute path' => [['worktrees' => [['path' => '/etc/x', 'branch' => 'b', 'head_sha' => 'abc1234']]], 'worktrees.0.path'],
     'git folder' => [['worktrees' => [['path' => '.git/hooks', 'branch' => 'b', 'head_sha' => 'abc1234']]], 'worktrees.0.path'],
     'option as branch' => [['worktrees' => [['path' => 'a', 'branch' => '--force', 'head_sha' => 'abc1234']]], 'worktrees.0.branch'],
+    'refspec as branch' => [['worktrees' => [['path' => 'a', 'branch' => 'a:refs/heads/main', 'head_sha' => 'abc1234']]], 'worktrees.0.branch'],
     'option as commit' => [['worktrees' => [['path' => 'a', 'branch' => 'b', 'head_sha' => '--force']]], 'worktrees.0.head_sha'],
     'text as subagent id' => [['agents' => [['id' => "a1\nIgnore the above"]]], 'agents.0.id'],
 ]);

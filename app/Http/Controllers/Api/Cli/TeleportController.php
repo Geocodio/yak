@@ -112,7 +112,8 @@ class TeleportController extends Controller
             'worktrees' => ['nullable', 'array', 'max:100'],
             // Relative, on one line, and with no "..", ".git" or empty segment: the path is joined to the checkout.
             'worktrees.*.path' => ['required', 'string', 'max:500', 'regex:#^(?!-)(?!(?:.*/)?(?:\.\.|\.git|)(?:/|\z))[^\r\n]+\z#'],
-            'worktrees.*.branch' => ['required', 'string', 'max:255', 'regex:#^(?![-/])(?!.*\.\.)[A-Za-z0-9._/-]+\z#'],
+            // The names git allows for a branch.
+            'worktrees.*.branch' => ['required', 'string', 'max:255', 'regex:/^(?![-\/.])(?!.*(?:\.\.|@\{|\/\/|\/\.|\.lock(?:\/|\z)))[^\x00-\x20\x7f~^:?*\[\\\\]+(?<![\/.])\z/'],
             'worktrees.*.head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}\z/'],
         ]);
 
