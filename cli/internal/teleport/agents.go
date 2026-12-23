@@ -340,7 +340,9 @@ func bringWorktreesBack(ctx context.Context, d Deps, repo gitx.Repo, remote stri
 	for _, w := range worktrees {
 		if _, err := repo.Run("cat-file", "-e", w.HeadSHA+"^{commit}"); err != nil && w.SavedBranch != "" {
 			// A failed fetch shows below as a head that cannot be merged.
-			_ = d.gitNetwork(ctx, repo, "fetch", "--quiet", remote, "refs/heads/"+w.SavedBranch)
+			_ = d.working("Fetching "+w.SavedBranch, func() error {
+				return d.gitNetwork(ctx, repo, "fetch", "--quiet", remote, "refs/heads/"+w.SavedBranch)
+			})
 		}
 		why := "it is not on this computer"
 		if _, ok := insideRepo(repo.Dir, filepath.Join(repo.Dir, filepath.FromSlash(w.Path))); ok {
