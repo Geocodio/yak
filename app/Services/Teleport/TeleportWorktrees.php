@@ -46,7 +46,7 @@ class TeleportWorktrees
 
         foreach ($worktrees as $worktree) {
             $path = "{$checkout}/{$worktree['path']}";
-            $known = collect($thread->moved_worktrees)->keyBy('path');
+            $known = array_column($thread->moved_worktrees ?? [], null, 'path');
             $replaced = $known[$worktree['path']]['replaced_commit'] ?? null;
 
             // An earlier teleport can have left the worktree here with work of its own.
@@ -57,8 +57,14 @@ class TeleportWorktrees
             }
 
             // Stored at once: a retry after a later failure finds the join done and could not tell Claude about it.
-            $known[$worktree['path']] = [...Arr::only($worktree, ['path', 'branch', 'head_sha']), 'saved_branch' => $known[$worktree['path']]['saved_branch'] ?? null, ...($replaced === null ? [] : ['replaced_commit' => $replaced])];
-            $thread->forceFill(['moved_worktrees' => $known->values()->all()])->save();
+            $known[$worktree['path']] = [
+                'path' => $worktree['path'],
+                'branch' => $worktree['branch'],
+                'head_sha' => $worktree['head_sha'],
+                'saved_branch' => $known[$worktree['path']]['saved_branch'] ?? null,
+                ...($replaced === null ? [] : ['replaced_commit' => $replaced]),
+            ];
+            $thread->forceFill(['moved_worktrees' => array_values($known)])->save();
         }
     }
 

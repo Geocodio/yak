@@ -96,6 +96,24 @@ it('keeps the saved branch of a worktree that a new sandbox could not get back',
         ->and($this->thread->moved_worktrees[0])->not->toHaveKey('is_missing');
 });
 
+it('keeps the earlier worktrees and their saved branches on a second teleport up', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+    $saved = $this->thread->moved_worktrees[0];
+    $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a2', 'main']);
+    $main = $this->git->git(['rev-parse', 'main']);
+    $second = ['path' => '.claude/worktrees/agent-a2', 'branch' => 'worktree-agent-a2', 'head_sha' => $main];
+
+    $this->teleport->forceFill(['payload' => ['worktrees' => [$second]]])->save();
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+    expect($this->thread->moved_worktrees)->toBe([$saved, [...$second, 'saved_branch' => null]]);
+
+    // The first one comes up again, and its branch on GitHub is still known.
+    $this->teleport->forceFill(['payload' => ['worktrees' => [['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $main]]]])->save();
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+    expect(array_column($this->thread->moved_worktrees, 'saved_branch', 'path'))->toBe([MOVED_WORKTREE => $this->savedBranch, '.claude/worktrees/agent-a2' => null]);
+});
+
 it('tells the computer where the work of a moved worktree is', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);
