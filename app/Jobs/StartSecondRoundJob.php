@@ -16,6 +16,12 @@ class StartSecondRoundJob implements ShouldQueue
 {
     use Queueable;
 
+    /** The queue's workers give one try, and GitHub can fail for a moment. */
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [30, 120];
+
     public function __construct(public readonly int $repositoryId, public readonly int $prNumber, public readonly string $trigger)
     {
         $this->onQueue('yak-interactive');

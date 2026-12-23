@@ -109,7 +109,9 @@ it('starts a review when the last Yak thread is resolved', function () {
 });
 
 it('looks at the commits outside the webhook job, whose time is short', function (object $job) {
-    expect($job->queue)->toBe('yak-interactive');
+    // The workers of this queue give one try unless the job says otherwise.
+    expect($job->queue)->toBe('yak-interactive')
+        ->and($job->tries)->toBe(3);
 })->with([
     'threads resolved' => fn () => new StartSecondRoundJob(1, 7, 'threads_resolved'),
     'quiet period' => fn () => new QuietPeriodReviewJob(1, 7, 'sha-new'),

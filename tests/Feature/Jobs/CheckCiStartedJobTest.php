@@ -139,6 +139,16 @@ function runPushWorkflowCheck(YakTask $task): void
     app()->call([new OpenWithoutPushCiJob($task), 'handle']);
 }
 
+it('never opens a pull request ahead of another CI system', function () {
+    $task = ciStartTask('drone');
+    $task->update(['status' => TaskStatus::AwaitingCi]);
+    fakePushWorkflows('pull_request:', []);
+
+    runPushWorkflowCheck($task);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
 it('looks again when GitHub does not show the pushed branch yet', function () {
     $task = ciStartTask();
     $task->update(['status' => TaskStatus::AwaitingCi]);

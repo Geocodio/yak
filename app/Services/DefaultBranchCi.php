@@ -13,11 +13,13 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -402,20 +404,7 @@ class DefaultBranchCi
 
         foreach ($parked->filter($isReady) as $task) {
             try {
-                if ($this->claimDefaultBranchHead($task, $repository) === null) {
-                    continue;
-                }
-
-                $isBehind = $this->isBranchBehind($repository, (string) $task->branch_name);
-                $result = $isBehind ? $this->syncBranch($task, $repository) : $this->repeatFailedJobs($repository, (string) $task->branch_name);
-
-                if ($result === true) {
-                    $this->resumeAwaitingCi($task);
-                } elseif ($result === false) {
-                    $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
-                    TaskLogger::info($task, 'Default branch passes now, but the branch could not be updated or checked again -- retrying');
-                    ProcessCIResultJob::dispatch($task, passed: false, output: $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT);
-                }
+                Cache::lock("default-branch-wait:task:{$task->id}", 60)->get(fn () => $this->updateParkedTask($task->refresh(), $repository));
             } catch (Throwable $e) {
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
@@ -423,16 +412,46 @@ class DefaultBranchCi
     }
 
     /**
+     * Updates the branch of a parked task, or checks it again when it has everything already. An error of GitHub leaves
+     * the task parked, for the next look.
+     */
+    private function updateParkedTask(YakTask $task, Repository $repository): void
+    {
+        if ($task->status !== TaskStatus::AwaitingCi || $task->waiting_on_default_branch_at === null || $this->isBeingWorkedOn($task->thread)) {
+            return;
+        }
+
+        $isBehind = $this->isBranchBehind($repository, (string) $task->branch_name);
+        $result = $isBehind ? $this->syncBranch($task, $repository) : $this->repeatFailedJobs($repository, (string) $task->branch_name);
+
+        if ($result === true) {
+            // The branch has this head now, so another failure on it is no reason to update the branch again.
+            $this->claimDefaultBranchHead($task, $repository);
+            $this->resumeAwaitingCi($task);
+        } elseif ($result === false) {
+            $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+            TaskLogger::info($task, 'Default branch passes now, but the branch could not be updated or checked again -- retrying');
+            ProcessCIResultJob::dispatch($task, passed: false, output: $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT);
+        }
+    }
+
+    /** Whether a turn of the thread runs now: its push would meet a branch that moved under it. */
+    private function isBeingWorkedOn(?Thread $thread): bool
+    {
+        return $thread !== null && ThreadTurns::activeTurn($thread) !== null;
+    }
+
+    /**
      * Updates the branch of a thread repo that waits, or checks it again when it has everything already: the default
      * branch can pass on the same commit after a re-run. When neither works the failure goes back to the agent. The
-     * branch of a closed thread, or of one on a person's computer, is not Yak's to touch.
+     * branch of a closed thread, or of one on a person's computer, is not Yak's to touch, and a running turn goes first.
      */
     private function updateWaitingThreadBranch(ThreadRepository $row, Repository $repository): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
         $branch = (string) (filled($row->branch) ? $row->branch : $thread?->branch);
 
-        if ($row->waiting_on_default_branch_at === null || $row->hasEnded() || $branch === '' || $thread?->isOpen() !== true || ! app(ThreadOwnership::class)->yakMayRunTurns($thread)) {
+        if ($row->waiting_on_default_branch_at === null || $row->hasEnded() || $branch === '' || $thread?->isOpen() !== true || ! app(ThreadOwnership::class)->yakMayRunTurns($thread) || $this->isBeingWorkedOn($thread)) {
             return;
         }
 
@@ -453,17 +472,24 @@ class DefaultBranchCi
         return $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0;
     }
 
-    /** Whether GitHub runs the failed jobs of the branch's newest commit again. */
+    /**
+     * Whether the failed jobs of the branch's newest commit run again. False only when GitHub refuses for good; when it
+     * cannot be read or answers with an error, this throws, so nobody works on a failure that the branch did not cause.
+     */
     private function repeatFailedJobs(Repository $repository, string $branch): bool
     {
         $installationId = (int) config('yak.channels.github.installation_id');
-        $sha = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $branch);
-        $failed = $sha === null ? [] : array_filter(
-            $this->gitHub->listWorkflowRunsForCommit($installationId, $repository->github_full_name, $sha),
-            fn (array $run): bool => $run['status'] === 'completed' && in_array($run['conclusion'], ['failure', 'timed_out'], true),
+        $runs = $this->gitHub->latestCommitWorkflowRunsForBranch($installationId, $repository->github_full_name, $branch);
+        $answers = array_map(
+            fn (array $run): Response => $this->gitHub->rerunFailedJobsResponse($installationId, $repository->github_full_name, $run['id']),
+            array_filter($runs, fn (array $run): bool => in_array($run['conclusion'] ?? null, ['failure', 'timed_out'], true)),
         );
 
-        return array_filter(array_map(fn (array $run): bool => $this->gitHub->rerunFailedJobs($installationId, $repository->github_full_name, (int) $run['id']), $failed)) !== [];
+        if (array_any($answers, fn (Response $answer): bool => $answer->successful()) || array_any($runs, GitHubAppService::isUnfinishedWorkflowRun(...))) {
+            return true;
+        }
+
+        return array_all($answers, GitHubAppService::isLastingRefusal(...)) ? false : throw new RuntimeException('GitHub did not run the failed jobs again.');
     }
 
     /**
