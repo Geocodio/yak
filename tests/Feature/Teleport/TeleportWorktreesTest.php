@@ -193,6 +193,19 @@ it('does not keep worktrees for a thread without a repository', function () {
     expect($thread->moved_worktrees)->toBeNull();
 });
 
+it('keeps a worktree that Claude makes after a rebuild out of the thread branch', function () {
+    $this->thread->forceFill(['moved_worktrees' => []])->save();
+    rebuildCheckout($this->git);
+    $this->git->git(['checkout', '-q', '-b', $this->git->branch], $this->git->workspace);
+    app(TeleportWorktrees::class)->restore($this->thread);
+    $this->git->git(['worktree', 'add', '-b', 'worktree-agent-new', "{$this->git->workspace}/.claude/worktrees/agent-new"], $this->git->workspace);
+    file_put_contents("{$this->git->workspace}/own.txt", 'work of the thread');
+
+    app(WipPreserver::class)->preserve($this->thread);
+
+    expect($this->git->git(['ls-tree', '-r', '--name-only', $this->git->branch]))->toContain('own.txt')->not->toContain('.claude');
+});
+
 it('leaves the worktrees of a thread that never moved a subagent alone', function () {
     $this->thread->forceFill(['moved_worktrees' => null])->save();
     $this->git->calls = [];
