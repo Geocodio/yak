@@ -125,6 +125,22 @@ it('forgets a removed worktree once its work was squashed into the thread branch
         ->and($this->thread->moved_worktrees)->toBe([]);
 });
 
+it('pushes the thread branch when it moves to work that was squashed into the default branch', function () {
+    $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(WipPreserver::class)->preserveAll($this->thread);
+    $squashed = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', "{$this->savedBranch}^{tree}", '-p', 'main', '-m', 'Squashed']);
+    $this->git->git(['update-ref', 'refs/heads/main', $squashed]);
+    $this->git->git(['fetch', '-q', 'origin'], $this->git->workspace);
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(WipPreserver::class)->preserveAll($this->thread);
+
+    $this->git->git(['merge', '--ff-only', 'worktree-agent-a1'], $this->git->workspace);
+    app(WipPreserver::class)->preserveAll($this->thread);
+
+    expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+});
+
 it('does not rebuild a worktree that Claude removed, and still knows its branch', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);

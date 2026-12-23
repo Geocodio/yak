@@ -174,15 +174,18 @@ class TeleportWorktrees
     }
 
     /**
-     * Whether merging the commit would change nothing on one of the branches, so squashed and cherry-picked work counts too.
+     * Whether the thread's branch has the work, also squashed or cherry-picked, or the default branch has its commits. A
+     * squash into the default branch does not count: the thread can still move to the commits themselves and need a push.
      */
     private function isMerged(Thread $thread, string $checkout, string $sha, string $defaultBranch): bool
     {
-        return array_any([$thread->branch, $defaultBranch], function (?string $branch) use ($thread, $checkout, $sha): bool {
-            $merged = $this->git($thread, $checkout, ['merge-tree', '--write-tree', "refs/remotes/origin/{$branch}", $sha]);
+        if ($this->git($thread, $checkout, ['merge-base', '--is-ancestor', $sha, "refs/remotes/origin/{$defaultBranch}"])->successful()) {
+            return true;
+        }
 
-            return $merged->successful() && trim($merged->output()) === trim($this->git($thread, $checkout, ['rev-parse', "refs/remotes/origin/{$branch}^{tree}"])->output());
-        });
+        $merged = $this->git($thread, $checkout, ['merge-tree', '--write-tree', "refs/remotes/origin/{$thread->branch}", $sha]);
+
+        return $merged->successful() && trim($merged->output()) === trim($this->git($thread, $checkout, ['rev-parse', "refs/remotes/origin/{$thread->branch}^{tree}"])->output());
     }
 
     /**
