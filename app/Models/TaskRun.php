@@ -46,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $automation_run_id The run of an automation whose thread this turn belongs to.
  * @property CarbonImmutable|null $completion_dispatched_at
  * @property CarbonImmutable|null $child_outcome_recorded_at
+ * @property CarbonImmutable|null $saving_since When the turn ended, while its changes still wait to be stored and pushed.
  */
 #[ScopedBy(VisibleTaskRunScope::class)]
 class TaskRun extends Model
@@ -93,6 +94,7 @@ class TaskRun extends Model
             'runner_errors' => 'array',
             'runner_failure' => 'array',
             'completion_dispatched_at' => 'datetime',
+            'saving_since' => 'datetime',
             'cost_usd' => 'decimal:4',
             'recorded_cost_usd' => 'decimal:4',
         ];

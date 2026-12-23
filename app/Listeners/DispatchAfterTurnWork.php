@@ -110,7 +110,7 @@ class DispatchAfterTurnWork
         $claimed = TaskRun::query()
             ->whereKey($run->id)
             ->whereNull('completion_dispatched_at')
-            ->update(['completion_dispatched_at' => now()]);
+            ->update(['completion_dispatched_at' => now(), 'saving_since' => $this->savesChanges($run) ? now() : null]);
 
         if ($claimed !== 1) {
             return;
@@ -127,7 +127,7 @@ class DispatchAfterTurnWork
             dispatch($job);
         } catch (\Throwable $exception) {
             // The claim is given back so a later event queues the work instead of it being lost.
-            TaskRun::query()->whereKey($run->id)->update(['completion_dispatched_at' => null]);
+            TaskRun::query()->whereKey($run->id)->update(['completion_dispatched_at' => null, 'saving_since' => null]);
 
             if ($run->thread !== null) {
                 app(ThreadSandbox::class)->releaseHold($run->thread);
@@ -135,5 +135,13 @@ class DispatchAfterTurnWork
 
             throw $exception;
         }
+    }
+
+    /** Whether the finisher stores and pushes what the turn changed, which the thread page shows while it waits. */
+    private function savesChanges(TaskRun $run): bool
+    {
+        $thread = $run->thread;
+
+        return $run->turn_state === TurnState::Completed && $thread !== null && $thread->hasRepository() && ! $thread->isWorkspaceOnly() && $run->task?->answer_only !== true;
     }
 }

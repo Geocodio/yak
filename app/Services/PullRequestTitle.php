@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Ai\Agents\PullRequestTitleWriter;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\PullRequestDescription\WorkReport;
 use Illuminate\Support\Facades\Log;
 
 class PullRequestTitle
@@ -19,15 +20,17 @@ class PullRequestTitle
 
         $isPublic = Repository::isPublicByName((string) $task->repo);
 
-        if ($isPublic && ! filled($task->result_summary)) {
+        $report = WorkReport::forTask($task);
+
+        if ($isPublic && ! filled($report)) {
             return null;
         }
 
         // The request of a public repo's task stays out of the prompt: its answer becomes a public title.
         $input = $isPublic ? '' : "Task request:\n{$task->description}";
 
-        if (filled($task->result_summary)) {
-            $input .= ($isPublic ? '' : "\n\n") . "What was done:\n{$task->result_summary}";
+        if (filled($report)) {
+            $input .= ($isPublic ? '' : "\n\n") . "What was done:\n{$report}";
         }
 
         return $this->write($input, ['task_id' => $task->id]);
