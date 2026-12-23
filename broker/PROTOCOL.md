@@ -11,12 +11,13 @@ A channel is one runner's pipe. Its name is `threads:{threadId}` for a thread, o
 | `broker:channels` | set | PHP | Names of the channels the broker serves. PHP adds a channel before its first command and removes it when the runner ends for good. |
 | `broker:containers` | hash | broker | Channel name to the container its runner last ran in, so a restarted broker can kill leftovers. |
 | `broker:alive` | key | broker | Heartbeat the app reads to tell whether the broker is up. |
+| `broker:host@<server>` | key | broker | Runner servers only. JSON written every 5 s with a 30 s expiry: `at` (Unix seconds), `memory_total` and `memory_available` (bytes; available is `MemAvailable` plus the ZFS cache above its minimum), `load1`, `cpu_threads`, `pool_used` and `pool_total` (bytes of the `default` Incus pool, `null` while unknown). No reading is written when a `/proc` file is missing or odd, so a missing or old key means the server is not reachable. |
 | `{channel}:in` | stream | PHP | Commands to the broker. Consumer group `broker`. |
 | `{channel}:out` | stream | broker | Runner lines and broker lines. Consumer group `drivers`. |
 | `{channel}:dead` | stream | PHP | Entries of `:out` that kept failing, with `entry_id`, `reason`, `failed_at` and the original fields. |
 | `broker:attempts` | hash | PHP | Failed handling count per `channel|entryId`, so the retry cap survives a driver restart. |
 
-A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix.
+A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix.
 
 Both sides use a Redis connection without a key prefix. Nothing secret is ever written to Redis: `start_runner` carries only the thread's placeholder, and real credentials go from the app to the auth proxy over a local Unix socket.
 

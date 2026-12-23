@@ -96,6 +96,11 @@ type Broker struct {
 	gaveUp atomic.Bool
 	// firstWait and longestWait bound the backoff between append tries.
 	firstWait, longestWait time.Duration
+	// hostEvery and hostExpiry set how often broker:host is written and how long it lives.
+	// poolEvery and poolLimit set how often the storage pool is read and how long a read may take.
+	hostEvery, hostExpiry, poolEvery, poolLimit time.Duration
+	hostWarnMu                                  sync.Mutex
+	hostWarnedAt                                time.Time
 
 	mu       sync.Mutex
 	channels map[string]*channelState
@@ -121,6 +126,7 @@ func WithServer(name string) Option {
 	}
 }
 
+// key returns the Redis key of base for this broker's server.
 func (b *Broker) key(base string) string { return base + b.suffix }
 
 // WithRestartCap sets the runner restart cap per channel.
@@ -136,7 +142,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -149,6 +155,13 @@ func (b *Broker) Run(ctx context.Context) error {
 	context.AfterFunc(ctx, func() { close(b.stopping) })
 	if err := b.startup(ctx); err != nil {
 		return err
+	}
+	if b.suffix != "" {
+		b.wg.Add(1)
+		go func() {
+			defer b.wg.Done()
+			b.publishHostReadings(ctx, hostFiles{}, incusPool)
+		}()
 	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()

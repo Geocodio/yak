@@ -47,7 +47,9 @@ func twoBrokers(t *testing.T) (*redis.Client, *fakeSpawner, *fakeSpawner) {
 	onMain, onRunner := &fakeSpawner{}, &fakeSpawner{}
 	runBrokerOn(t, server.Addr(), onMain)
 	runBrokerOn(t, server.Addr(), onRunner, WithServer("runner-1"))
-	time.Sleep(50 * time.Millisecond)
+	waitFor(t, func() bool {
+		return client.Exists(context.Background(), "broker:alive", "broker:alive@runner-1").Val() == 2
+	})
 	return client, onMain, onRunner
 }
 
