@@ -143,3 +143,36 @@ test('offers a retry when loading more threads fails', async ({ yak, page }) => 
     await expect(page.getByTestId('thread-log-row-older001')).toBeVisible();
     await expect(page.getByText('Could not load more threads.')).toHaveCount(0);
 });
+
+test('a column hidden after scrolling starts the scroll at page 2 again, so no rows go missing', async ({ yak, page }) => {
+    const saved = await yak.open('threads/log');
+    const first = saved.props.rows;
+    yak.answer('GET', '/threads/log', ({ query }) => {
+        if (query.page === undefined) {
+            return;
+        }
+        const next = Number(query.page);
+        const rows = { ...first, current_page: next, data: [{ ...first.data[0], id: `onpage0${next}`, title: `On page ${next}` }] };
+
+        return { json: { ...saved, props: { ...saved.props, rows }, scrollProps: { rows: { ...saved.scrollProps.rows, currentPage: next, previousPage: next - 1, nextPage: next + 1 } } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+    });
+    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+        yak.props.arrangement = body;
+    });
+    const pagesAsked = () => yak.sentTo('GET', '/threads/log').flatMap(({ query }) => query.page ?? []);
+    const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
+    await scrollDown();
+    await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
+
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-details').click();
+    await page.getByTestId('view-detail-cost').click();
+    await yak.waitForSent('PATCH', '/settings/lists/thread-log');
+    await expect(page.getByTestId('thread-log-row-onpage02')).toHaveCount(0);
+    const askedBefore = pagesAsked().length;
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await scrollDown();
+
+    await expect.poll(() => pagesAsked()[askedBefore]).toBe('2');
+});

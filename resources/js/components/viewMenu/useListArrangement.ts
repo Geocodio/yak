@@ -27,8 +27,8 @@ export function useListArrangement<Row>({ list, saved, groupings, columns }: { l
     return {
         isShown,
         shownColumns,
-        /** Changes with the groups, for the `key` of an infinite scroll. */
-        groupKey: levelKeys.join('/'),
+        /** Changes with every saved arrangement, for the `key` of an infinite scroll: a save sends page 1 again. */
+        groupKey: JSON.stringify(saved),
         levels: levelKeys.flatMap((key) => groupings.find((grouping) => grouping.key === key) ?? []),
         groupEntries: saved === null ? [] : [groupSubmenu({ options: groupings, group: arrangement.group, subgroup: arrangement.subgroup, onChange: arrange })],
         columnEntries: (saved === null
