@@ -8,6 +8,7 @@ use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Enums\RepositoryMode;
 use App\Enums\RepositoryPermission;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationEffect;
@@ -36,6 +37,7 @@ use App\Services\Automations\Guardrails;
 use App\Services\Automations\Tools\AutomationInventoryHandler;
 use App\Services\Automations\Tools\ProposeAutomationHandler;
 use App\Services\Repositories\RepositoryPeople;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -316,6 +318,34 @@ it('waits for a listed repository that is read any minute, so that its run is no
     $this->artisan('yak:run-automations')->assertSuccessful();
 
     expect($automation->runs()->orderBy('repository')->pluck('repository')->all())->toBe(['acme/open', 'acme/secret']);
+});
+
+it('does not wait for a repository whose read the queue stopped', function () {
+    $this->secret->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All]);
+    expect(app(AutomationRunner::class)->waitsForGitHub($automation))->toBeTrue();
+
+    (new SyncRepositoryPeopleJob($this->secret->id))->failed(new TimeoutExceededException);
+
+    expect(app(AutomationRunner::class)->waitsForGitHub($automation))->toBeFalse();
+});
+
+it('asks once which repositories are unread, however many the person cannot open', function () {
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All]);
+    $queries = function () use ($automation): int {
+        app(RepositoryPeople::class)->forget();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        app(AutomationRunner::class)->waitsForGitHub($automation);
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $queries();
+    $few = $queries();
+    Repository::factory()->count(5)->create(['people_read_at' => now()]);
+
+    expect($queries())->toBe($few);
 });
 
 it('keeps a follow-up in an unread repository while its automation can work in another one', function () {

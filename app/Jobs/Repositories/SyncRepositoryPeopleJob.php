@@ -56,4 +56,14 @@ class SyncRepositoryPeopleJob implements ShouldBeUnique, ShouldQueue
             Log::warning('Could not read who can open a repository on GitHub', ['repository_id' => $repository->id, 'error' => $exception->getMessage()]);
         }
     }
+
+    /** The queue stops a read that takes too long, and only this hears of it. */
+    public function failed(?Throwable $exception): void
+    {
+        $repository = Repository::query()->find($this->repositoryId);
+
+        if ($repository !== null) {
+            app(RepositoryPeople::class)->rememberFailedRead($repository);
+        }
+    }
 }

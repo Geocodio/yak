@@ -54,6 +54,9 @@ class RepositoryPeople
     /** @var list<string>|null */
     private ?array $known = null;
 
+    /** @var list<string>|null */
+    private ?array $unread = null;
+
     /** @var array<int, list<string>> the repositories of the thread families that a list read at once, by root id */
     private array $families = [];
 
@@ -66,6 +69,7 @@ class RepositoryPeople
     {
         $this->visible = [];
         $this->known = null;
+        $this->unread = null;
         $this->families = [];
         $this->rememberedSince = null;
     }
@@ -123,9 +127,7 @@ class RepositoryPeople
             return RepositoryEntry::GitHubNotConnected;
         }
 
-        $readAt = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first(['id', 'people_read_at']);
-
-        return $readAt !== null && ! $this->isRead($readAt) ? RepositoryEntry::NotReadYet : RepositoryEntry::Closed;
+        return in_array($slug, $this->unreadSlugs(), true) ? RepositoryEntry::NotReadYet : RepositoryEntry::Closed;
     }
 
     /** When Yak last read from GitHub who can open a repository, of whichever repository that was. */
@@ -338,10 +340,16 @@ class RepositoryPeople
             $this->readPeopleOf($repository, $installationId);
             Cache::forget(self::readFailedKey($repository->slug));
         } catch (Throwable $exception) {
-            Cache::put(self::readFailedKey($repository->slug), true, now()->addMinutes(self::LATE_MINUTES));
+            $this->rememberFailedRead($repository);
 
             throw $exception;
         }
+    }
+
+    /** Also for a read that the queue stopped because it took too long, which throws nothing here. */
+    public function rememberFailedRead(Repository $repository): void
+    {
+        Cache::put(self::readFailedKey($repository->slug), true, now()->addMinutes(self::LATE_MINUTES));
     }
 
     /** Whether the last read of the repository failed, so nobody can say when Yak will know who can open it. */
@@ -515,6 +523,14 @@ class RepositoryPeople
     private function openSlugs(User $user): array
     {
         return [...array_map(strval(...), array_keys($this->permissions($user))), ...self::NO_REPOSITORY];
+    }
+
+    /** @return list<string> the repositories that Yak has not read, or not for so long that the read counts no more */
+    private function unreadSlugs(): array
+    {
+        $this->forgetWhenOld();
+
+        return $this->unread ??= array_values(Repository::query()->withoutVisibilityScope()->get(['id', 'slug', 'people_read_at'])->reject($this->isRead(...))->map(fn (Repository $repository): string => $repository->slug)->all());
     }
 
     /** @return list<string> */
