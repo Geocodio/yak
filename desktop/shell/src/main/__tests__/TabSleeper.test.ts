@@ -6,12 +6,14 @@ import { historyForWake, SLEEP_AFTER_MS, TabSleeper, type SleepView } from '../s
 class FakePage extends EventEmitter {
     isGone = false;
     refusesToClose = false;
-    canSleep: unknown = true;
+    /** What the page answers; undefined is a page of an older Yak, without the function. */
+    yakCanSleep: (() => unknown) | undefined = () => true;
     isLoadingMainFrame = vi.fn(() => false);
     isCurrentlyAudible = vi.fn(() => false);
     isDevToolsOpened = vi.fn(() => false);
     isCrashed = vi.fn(() => false);
-    executeJavaScript = vi.fn(() => (this.canSleep instanceof Error ? Promise.reject(this.canSleep) : Promise.resolve(this.canSleep)));
+    /** Runs the script as the page would, so the question itself is tested. */
+    executeJavaScript = vi.fn(async (script: string): Promise<unknown> => new Function('yakCanSleep', `return ${script}`)(this.yakCanSleep));
     entries = [{ title: 'Home', url: 'https://yak.example.test/' }, { title: 'Two', url: 'https://yak.example.test/threads/2' }];
     navigationHistory = { getAllEntries: () => this.entries, getActiveIndex: () => this.entries.length - 1 };
 
@@ -87,9 +89,10 @@ describe('TabSleeper', () => {
         ['plays sound', () => page.isCurrentlyAudible.mockReturnValue(true)],
         ['has its developer tools open', () => page.isDevToolsOpened.mockReturnValue(true)],
         ['has crashed', () => page.isCrashed.mockReturnValue(true)],
-        ['holds something of the person', () => (page.canSleep = false)],
-        ['does not know the question', () => (page.canSleep = undefined)],
-        ['cannot answer', () => (page.canSleep = new Error('gone'))],
+        ['holds something of the person', () => (page.yakCanSleep = () => false)],
+        ['does not know the question', () => (page.yakCanSleep = undefined)],
+        ['cannot answer', () => (page.yakCanSleep = () => { throw new Error('gone'); })],
+        ['answers something else than yes', () => (page.yakCanSleep = () => 'yes')],
     ])('aTabThat %s staysAwake', async (_name, arrange) => {
         arrange();
         await pass(SLEEP_AFTER_MS);
