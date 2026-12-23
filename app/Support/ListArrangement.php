@@ -27,7 +27,7 @@ final class ListArrangement
         'thread-log' => ['source', 'starter', 'repo', 'pull_request', 'cost', 'last_activity'],
         'pr-reviews' => ['file', 'severity', 'category', 'reactions'],
         'deployments' => ['repo', 'status', 'last_accessed', 'url'],
-        'repositories' => ['ci', 'setup', 'base', 'status', 'default', 'tasks_total', 'tasks_7d', 'review', 'approval'],
+        'repositories' => ['access', 'ci', 'setup', 'base', 'status', 'default', 'tasks_total', 'tasks_7d', 'review', 'approval'],
     ];
 
     /**

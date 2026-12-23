@@ -132,6 +132,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "changelogUnread": true,
         "yakUpdate": null,
@@ -221,6 +227,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "changelogUnread",
         "yakUpdate",

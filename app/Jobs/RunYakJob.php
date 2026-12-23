@@ -24,6 +24,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\RepoDetector;
 use App\Services\TaskLogger;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
@@ -121,7 +122,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         $repository = Repository::where('slug', $this->task->repo)->first();
 
         if ($repository === null) {
-            $activeSlugList = array_values(Repository::selectable()->where('is_active', true)->get()->map(fn (Repository $repository): string => $repository->slug)->all());
+            $activeSlugList = RepoDetector::activeSlugsFor($this->task->startedBy);
             $activeSlugs = implode(', ', $activeSlugList);
             $message = $this->task->repo === 'unknown'
                 ? "Could not determine which repo to use. Add `repo: <slug>` to the task description, or mark a repo as default. Active repos: {$activeSlugs}."

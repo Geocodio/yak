@@ -345,6 +345,18 @@ it('gives a Linear issue the repository named in it, and none otherwise', functi
         ->and($all->events()->orderBy('id')->pluck('repository')->all())->toBe(['acme/web', null]);
 });
 
+it('wakes no automation on all repositories for a name that two repositories share', function () {
+    Queue::fake();
+    foreach (['acme/my-cli', 'umbrella/my-cli'] as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug]);
+    }
+    $all = listensTo(['linear.issue_created']);
+
+    postLinear(['action' => 'create', 'data' => ['id' => 'c', 'title' => 'Fix', 'description' => 'repo: my-cli']]);
+
+    expect($all->events()->count())->toBe(0);
+});
+
 it('gives the result of a team automation that ran in a private thread only to that person', function () {
     $owner = User::factory()->create();
     $mine = listensTo(['automation.result']);

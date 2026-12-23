@@ -30,7 +30,7 @@ test('a reconnect that finishes before the page listens still shows, clears the 
     await expect(page.getByTestId('setup-bar')).toHaveAttribute('data-state', 'github-reconnect');
 
     await expect(page.getByTestId('connect-github.connect')).toContainText('GitHub connected');
-    await expect(page.getByTestId('connect-github.connect')).toContainText('Signed in as jane-cooper');
+    await expect(page.getByTestId('connect-github.connect')).toContainText('You are jane-cooper there.');
     await expect(page.getByTestId('setup-bar')).not.toHaveAttribute('data-state', 'github-reconnect');
 
     await page.reload();

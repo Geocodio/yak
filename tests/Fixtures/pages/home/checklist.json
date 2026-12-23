@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +69,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -101,7 +101,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -132,6 +132,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -144,6 +150,7 @@
         },
         "welcome": {
             "hasRepository": false,
+            "isNewInstallation": true,
             "hasClaudeAccount": false,
             "hasChannel": false,
             "addRepositoryUrl": "/repos/create",
@@ -158,7 +165,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -190,7 +197,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -221,7 +228,6 @@
             ]
         },
         "defaultRepo": null,
-
         "defaultVisibility": "team",
         "lastPicks": null,
         "myPullRequests": {
@@ -232,7 +238,7 @@
         }
     },
     "url": "/",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "6a9f09b9871aa1794065a5d485de46bb",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -244,6 +250,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

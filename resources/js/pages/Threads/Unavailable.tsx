@@ -14,7 +14,7 @@ const POLL_MS = 10_000;
 
 function words({ state, owner, request }: ThreadUnavailableData): { title: string; text: string } {
     if (state === 'missing') {
-        return { title: 'Yak cannot find this thread', text: 'It may have been deleted, or the link is not complete.' };
+        return { title: 'Yak cannot find this thread', text: 'It may have been deleted, the link may not be complete, or you cannot open its repository on GitHub.' };
     }
 
     if (owner === null) {

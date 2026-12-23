@@ -128,12 +128,12 @@ test.describe('the skills', () => {
 });
 
 test.describe('the review settings of a repository', () => {
-    test('says that no fallback owner is set while the gate is enforced', async ({ yak, page }) => {
+    test('says that no fallback owner is set while the gate is on', async ({ yak, page }) => {
         await yak.open('settings/repository-review');
 
         await expect(page.getByText('Concerns present')).toBeVisible();
         await expect(page.getByTestId('co-owner-gate-status')).toBeVisible();
-        await expect(page.getByText('Enforce is on, but no fallback owner is set.')).toBeVisible();
+        await expect(page.getByText('No fallback owner is set.')).toBeVisible();
         await expect(page.getByText('No fallback owner', { exact: true })).toBeVisible();
     });
 
@@ -152,7 +152,7 @@ test.describe('the review settings of a repository', () => {
 
         const status = page.getByTestId('co-owner-gate-status');
         await expect(status).toContainText('The gate is off for this repository.');
-        await expect(status).toContainText('Held-change checks are not run while it is off.');
+        await expect(status).toContainText('people with only read access on GitHub can open pull requests through Yak alone');
         await expect(status).toContainText('Not used while the gate is off.');
     });
 });

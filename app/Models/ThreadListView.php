@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Repositories\RepositoryPeople;
 use Database\Factories\ThreadListViewFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -90,6 +91,8 @@ class ThreadListView extends Model
             ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('is_shared', true))
             ->orderBy('id')
             ->get()
+            // A shared view that filters on a repository the viewer cannot open on GitHub does not show to them, so it names none.
+            ->filter(fn (self $view): bool => $view->user_id === $user->id || array_all($view->repos, fn (string $slug): bool => app(RepositoryPeople::class)->canSeeSlug($user, $slug)))
             ->map(fn (self $view): array => [
                 'id' => $view->id,
                 'name' => $view->name,

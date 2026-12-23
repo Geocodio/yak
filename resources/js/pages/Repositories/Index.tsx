@@ -6,20 +6,22 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { REPOSITORY_FIELDS, REPOSITORY_SORTS, arrangeRepositories, repositoryOptions, type RepositoryPicks, type RepositorySort } from '@/components/repositories/repositoryList';
+import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { withHeadings } from '@/components/viewMenu/groupedRows';
 import { GroupHeadingRow } from '@/components/viewMenu/GroupHeadingRow';
 import { filterField, filterSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
 import { useListArrangement } from '@/components/viewMenu/useListArrangement';
 import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
+import { clockTime } from '@/lib/format';
 import { rowLinkHandlers } from '@/lib/visitRow';
+import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import repos from '@/routes/repos';
 import type { ListArrangement } from '@/types/lists';
 import type { RepositorySummary } from '@/types/repositories';
 import type { PageProps } from '@/types/shared';
 
 type Props = PageProps<{
-    canAdd: boolean;
     repositories: RepositorySummary[];
     arrangement: ListArrangement | null;
 }>;
@@ -36,6 +38,7 @@ function setupTone(status: string): 'ok' | 'warn' | 'fail' | 'info' | 'idle' {
 }
 
 const COLUMNS = [
+    { key: 'access', label: 'Your access' },
     { key: 'ci', label: 'CI system' },
     { key: 'setup', label: 'Setup' },
     { key: 'base', label: 'Base' },
@@ -47,7 +50,10 @@ const COLUMNS = [
     { key: 'approval', label: 'Auto-approval' },
 ];
 
-export default function Index({ canAdd, repositories, arrangement }: Props) {
+export default function Index({ repositories, arrangement }: Props) {
+    const { access, view } = useRepositoryAccess(repositories.length > 0, ['repositories']);
+    const isConnected = access?.state !== 'not_connected';
+    const isListShown = isConnected && repositories.length > 0;
     const { isShown, shownColumns, levels, groupEntries, columnEntries } = useListArrangement({ list: 'repositories', saved: arrangement, groupings: REPOSITORY_FIELDS, columns: COLUMNS });
     const [picked, setPicked] = useState<RepositoryPicks>({});
     const [sort, setSort] = useState<RepositorySort>('active');
@@ -78,7 +84,7 @@ export default function Index({ canAdd, repositories, arrangement }: Props) {
         },
     ];
 
-    const actions = useMemo<PaletteAction[]>(() => (canAdd ? [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }] : []), [canAdd]);
+    const actions = useMemo<PaletteAction[]>(() => (isConnected ? [{ id: 'repositories-add', label: 'Add repository', keywords: ['new', 'create', 'connect', 'github'], href: repos.create.url() }] : []), [isConnected]);
     useCommandPaletteActions('Repositories', actions);
 
     return (
@@ -87,7 +93,7 @@ export default function Index({ canAdd, repositories, arrangement }: Props) {
             <PageHeader
                 crumbs={['Repositories']}
                 actions={
-                    canAdd ? (
+                    isListShown ? (
                         <Button variant="primary" icon={<Plus size={13} />} onClick={() => router.visit(repos.create.url())}>
                             Add repository
                         </Button>
@@ -95,19 +101,25 @@ export default function Index({ canAdd, repositories, arrangement }: Props) {
                 }
             />
 
-            {repositories.length > 0 && (
+            {isListShown && (
                 <div className="px-2 py-2 sm:px-3">
                     <ViewMenu title="All repositories" sections={sections} filters={names} onClearFilters={clearFilters} testId="repositories-view" />
                 </div>
             )}
 
-            <div className="min-h-0 flex-1 overflow-auto">
-                {repositories.length > 0 && shown.length === 0 ? (
+            {/* The table can be wider than the page, so the keyboard must reach it to scroll. */}
+            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Repositories">
+                {isListShown && access?.state === 'late' && access.readAt !== null && (
+                    <p className="m-3 rounded-control bg-warn-soft px-3.5 py-2.5 text-[13px]" role="status" data-testid="access-late">
+                        GitHub does not answer. This list shows the access that Yak read at {clockTime(new Date(access.readAt))}. Yak keeps trying.
+                    </p>
+                )}
+                {isListShown && shown.length === 0 ? (
                     <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-[13px] text-muted" data-testid="repositories-empty-filtered">
                         <p className="text-body">No repositories match these filters.</p>
                         <Button variant="secondary" onClick={clearFilters}>Clear filters</Button>
                     </div>
-                ) : repositories.length > 0 ? (
+                ) : isListShown ? (
                     <StackedTable className="w-full max-md:px-4">
                         <StackedThead>
                             <Tr>
@@ -139,6 +151,15 @@ export default function Index({ canAdd, repositories, arrangement }: Props) {
                                         </span>
                                         {repo.name !== repo.slug && <span className="block text-[11px] text-muted">{repo.name}</span>}
                                     </StackedTd>
+                                    {isShown('access') && (
+                                        <StackedTd label="Your access">
+                                            {repo.access === 'read' ? (
+                                                <span title="You can read it on GitHub. A risky change that you ask for waits for somebody who can write to it.">Read</span>
+                                            ) : (
+                                                <span className="text-muted">{repo.access === 'admin' ? 'Admin' : 'Write'}</span>
+                                            )}
+                                        </StackedTd>
+                                    )}
                                     {isShown('ci') && (
                                         <StackedTd label="CI system" className="text-muted">
                                             {repo.ciLabel}
@@ -217,9 +238,7 @@ export default function Index({ canAdd, repositories, arrangement }: Props) {
                         </StackedTbody>
                     </StackedTable>
                 ) : (
-                    <div className="flex flex-col items-center gap-3 px-4 py-16 text-center text-[13px] text-muted sm:px-5">
-                        <p>{canAdd ? 'No repositories yet. Add one so Yak can clone and work on it.' : 'No repositories yet. An admin can add one so Yak can clone and work on it.'}</p>
-                    </div>
+                    view !== null && <div className="px-4 py-12 sm:py-16"><RepositoryAccessCard view={view} /></div>
                 )}
             </div>
         </>

@@ -1,3 +1,4 @@
+import RepositoryAccessCheckController from './RepositoryAccessCheckController'
 import RepositoryController from './RepositoryController'
 import BulkRepositoryController from './BulkRepositoryController'
 import GitHubRepoSearchController from './GitHubRepoSearchController'
@@ -13,6 +14,7 @@ import RepositoryAutomationBudgetController from './RepositoryAutomationBudgetCo
 import RepositoryClaudeAccountController from './RepositoryClaudeAccountController'
 
 const Repositories = {
+    RepositoryAccessCheckController: Object.assign(RepositoryAccessCheckController, RepositoryAccessCheckController),
     RepositoryController: Object.assign(RepositoryController, RepositoryController),
     BulkRepositoryController: Object.assign(BulkRepositoryController, BulkRepositoryController),
     GitHubRepoSearchController: Object.assign(GitHubRepoSearchController, GitHubRepoSearchController),

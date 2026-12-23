@@ -40,7 +40,7 @@
             ],
             "merged": [],
             "unthreadedPullRequests": {
-                "state": "ready",
+                "state": "unreachable",
                 "items": []
             },
             "views": []
@@ -80,7 +80,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -112,7 +112,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -142,6 +142,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane-cooper",
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -276,11 +282,12 @@
                 }
             ],
             "error": null,
-            "onYakCount": 1
+            "onYakCount": 1,
+            "connect": null
         }
     },
     "url": "/repos/create",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "6a9f09b9871aa1794065a5d485de46bb",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -292,6 +299,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

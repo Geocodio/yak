@@ -60,12 +60,14 @@ test('marks the target without taking focus from a field the person is typing in
         field.id = 'typing';
         document.body.appendChild(field);
         field.focus();
+        field.addEventListener('blur', () => field.setAttribute('data-lost-cursor', ''));
     });
 
     await fromApp(page, { v: 1, type: 'focus', fragment: 'card-question' });
 
     await expect(page.locator('#card-question')).toHaveAttribute('data-fragment-target', /.*/);
     await expect(page.locator('#typing')).toBeFocused();
+    await expect(page.locator('#typing')).not.toHaveAttribute('data-lost-cursor');
 });
 
 test('tells the app when the element a focus message names is not on the page', async ({ yak, page }) => {

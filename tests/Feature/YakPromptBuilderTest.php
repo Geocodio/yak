@@ -154,7 +154,7 @@ test('system prompt tells Claude what each sub-thread kind sees and that results
     expect($prompt)
         ->toContain('`research` is read-only with no branch or pull request')
         ->toContain('may take `repo` to look at another repository')
-        ->toContain('The `gh` CLI reaches every repository Yak is installed on; to read another repository\'s code, start a `research` sub-thread with `repo`')
+        ->toContain('The `gh` CLI reads the repositories of this thread and the other ones that everyone who can see this thread can open on GitHub. It finds no others, also when Yak is installed on them. To read another repository\'s code, start a `research` sub-thread with `repo`')
         ->toContain('comes back to this thread as a message on its own')
         ->toContain('do not tell the person to go check it');
 });

@@ -31,6 +31,9 @@ class RunAutomationsCommand extends Command
     /** Minutes after which a run whose job never started counts as lost: the day of its retryUntil, plus a margin. */
     private const int QUEUED_STEPS_MINUTES = 24 * 60 + 15;
 
+    /** Minutes that a scheduled run waits while Yak has not read on GitHub who can open its repository. */
+    private const int GITHUB_WAIT_MINUTES = 60;
+
     public function handle(AutomationRunner $runner, AutomationSchedule $schedule, AutomationOutcomes $outcomes): int
     {
         $now = CarbonImmutable::now();
@@ -41,6 +44,13 @@ class RunAutomationsCommand extends Command
             ->pluck('id');
 
         foreach ($due as $id) {
+            // A missed time does not come back, so it waits a while for the first read of who can open the repository.
+            $recentlyDue = Automation::query()->whereKey($id)->where('trigger', AutomationTrigger::Time->value)->where('next_run_at', '>', $now->subMinutes(self::GITHUB_WAIT_MINUTES))->first();
+
+            if ($recentlyDue !== null && $runner->waitsForGitHub($recentlyDue)) {
+                continue;
+            }
+
             $automation = $this->claim($id, $now, $schedule);
 
             if ($automation === null) {

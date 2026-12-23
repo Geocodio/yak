@@ -2,6 +2,7 @@
 
 namespace App\Channels\Slack;
 
+use App\Channels\RepositoryEntryReply;
 use App\Enums\TaskStatus;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -131,6 +132,14 @@ class InteractiveWebhookController extends Controller
             return response()->json(['ok' => true]);
         }
 
+        $slackUserId = (string) ($payload['user']['id'] ?? '');
+        $person = $slackUserId === '' ? null : app(SlackUserResolver::class)->userFor($slackUserId);
+
+        // A button in a thread someone cannot see answers nothing, so a click never shows that the thread exists.
+        if (! RepositoryEntryReply::mayReply($person, $task)) {
+            return response()->json(['ok' => true, 'skipped' => 'no_access']);
+        }
+
         TaskLogger::info($task, 'Clarification received via button', ['option' => $optionText]);
 
         // Slack hides the click feedback after a moment but doesn't
@@ -142,12 +151,10 @@ class InteractiveWebhookController extends Controller
         // status synchronously, and the submitter reports whether it
         // accepted the answer.
         if ($isRepoChoice) {
-            RepoClarificationResolver::resolve($task, $optionText);
+            RepoClarificationResolver::resolve($task, $optionText, picker: $person);
             $resolved = $task->fresh()?->status !== TaskStatus::AwaitingClarification;
         } else {
-            $slackUserId = (string) ($payload['user']['id'] ?? '');
             $name = UserNameResolver::resolve($slackUserId);
-            $person = $slackUserId === '' ? null : app(SlackUserResolver::class)->userFor($slackUserId);
             $resolved = app(ClarificationAnswerSubmitter::class)->submitReply($task, $optionText, $name ?? 'Slack user', 'slack', $person);
 
             // A held step keeps the answer from Claude for now, so it waits in the queue like a typed reply. The buttons

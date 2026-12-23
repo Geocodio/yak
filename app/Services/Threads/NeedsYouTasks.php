@@ -90,7 +90,7 @@ class NeedsYouTasks
             ->whereJsonContains('asked_user_ids', $user->id);
 
         $query = YakTask::withoutGlobalScopes();
-        VisibleTaskScope::constrain($query, 'tasks', $user->id);
+        VisibleTaskScope::constrain($query, 'tasks', $user);
 
         return $query->where(function (Builder $query) use ($user, $coOwnerTaskIds, $includesCoOwnerOnOpenThread): void {
             $query->where(fn (Builder $coOwner) => $coOwner->whereIn('tasks.id', $coOwnerTaskIds)

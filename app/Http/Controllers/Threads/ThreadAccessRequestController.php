@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccessRequests;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,8 @@ class ThreadAccessRequestController extends Controller
         $thread = Thread::query()->withoutGlobalScopes()->where('public_id', $threadId)->firstOrFail();
 
         $user = $request->user() ?? abort(401);
+        // The owner cannot let anyone into a repository, so the answer is the one of a thread that does not exist.
+        abort_unless(app(RepositoryPeople::class)->canSeeThread($user, $thread), 404);
         $this->accessRequests->ask($user, $thread);
 
         if ($request->expectsJson()) {
