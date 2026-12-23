@@ -18,7 +18,7 @@ import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
-import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
+import { WORKSPACE_SLUG, isRepositorySlug } from '@/threads/workspaceRepository';
 import { namesSentence, othersOf } from '@/threads/presence/people';
 import { useThreadPresence } from '@/threads/presence/threadPresence';
 import { pullRequestStateText } from '@/lib/pullRequests';
@@ -152,7 +152,6 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     // The claim and the sub-thread controls stand on the second line, so it stays while a row has one.
     const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status');
-    const isRepositoryNamed = row.repo !== '' && row.repo !== WORKSPACE_SLUG;
     const [isExpanded, setIsExpanded] = useState(true);
     const claim = useClaimThread(row.id);
     const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
@@ -225,7 +224,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                 </span>
                             ) : null}
                             {claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') ? <StatusLine row={row} isQuiet={isClaimable} /> : null}
-                            {shows('repo') && isRepositoryNamed ? <span className="min-w-12 truncate font-mono text-[11px]" data-testid={`thread-repo-${row.id}`}>{row.repo}</span> : null}
+                            {shows('repo') && isRepositorySlug(row.repo) ? <span className="min-w-12 truncate font-mono text-[11px]" data-testid={`thread-repo-${row.id}`}>{row.repo}</span> : null}
                             {row.failureCount > 1 ? (
                                 <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" data-testid={`thread-failure-count-${row.id}`}>
                                     ×{row.failureCount}

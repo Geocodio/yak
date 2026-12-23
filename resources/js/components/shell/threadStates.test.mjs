@@ -137,3 +137,9 @@ test('a stored arrangement keeps what is known and never groups twice by the sam
     assert.deepEqual(readArrangement({ grouping: 'repo', subgroup: 'repo', order: 'size', details: ['time', 'mood'] }), { grouping: 'repo', subgroup: null, order: 'newest', details: ['time'] });
     assert.deepEqual(readArrangement({ grouping: 'none', subgroup: 'state', details: [] }), { grouping: 'none', subgroup: null, order: 'newest', details: [] });
 });
+
+test('a thread without a repository, or one that still waits for it, is under No repository', () => {
+    const data = list({ threads: [row('a', 'working', { repo: 'workspace' }), row('b', 'needs_you', { repo: 'unknown' }), row('c', 'working', { repo: 'acme/app' })] });
+
+    assert.deepEqual(listGroups(data, by('repo')).map((group) => [group.title, group.rows.length]), [['acme/app', 1], ['No repository', 2]]);
+});

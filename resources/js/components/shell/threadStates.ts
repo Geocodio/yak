@@ -1,4 +1,4 @@
-import { WORKSPACE_SLUG } from '../../threads/workspaceRepository.ts';
+import { isRepositorySlug } from '../../threads/workspaceRepository.ts';
 import type { ThreadListData, ThreadListGrouping, ThreadListOrder, ThreadListRow, ThreadRowDetail, UnthreadedPullRequest, ViewerState } from '@/types/shell';
 
 /** Highest priority first: the order of the state groups and of the starred rows. */
@@ -109,7 +109,7 @@ function placeOf(row: ThreadListRow, grouping: Exclude<ThreadListGrouping, 'none
         case 'date':
             return { key: row.group, title: DAYS[row.group] };
         case 'repo':
-            return row.repo === '' || row.repo === WORKSPACE_SLUG ? { key: 'none', title: NO_REPOSITORY } : { key: row.repo, title: row.repo };
+            return isRepositorySlug(row.repo) ? { key: row.repo, title: row.repo } : { key: 'none', title: NO_REPOSITORY };
         case 'source':
             return { key: row.source.key, title: row.source.label };
         case 'starter':
