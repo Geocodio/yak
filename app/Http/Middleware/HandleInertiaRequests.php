@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Channels\ChannelRegistry;
 use App\Enums\TaskStatus;
 use App\Http\Resources\ChangelogPopoutData;
+use App\Http\Resources\LookData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\RepositoryAccessData;
@@ -126,6 +127,10 @@ class HandleInertiaRequests extends Middleware
             ...(EnsureNotDesktopSession::isDesktopSession($request) ? ['isDesktopSession' => true] : []),
             // Present, and true, only on a full page load in a Mac browser of a person with the Mac app: the page offers to open there.
             ...(! $isEmbed && $user instanceof User && self::mayOfferMacApp($request) && $user->hasMacDevice() ? ['hasMacApp' => true] : []),
+            // Present only while the person's look is not the default; `?look=classic` in any address leaves it out.
+            ...(! $isEmbed && $user instanceof User && $request->query('look') !== 'classic' && ! $user->currentLook()->isDefault()
+                ? ['look' => LookData::from($user->currentLook())]
+                : []),
             'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),

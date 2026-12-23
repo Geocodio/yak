@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\Look;
 use App\Enums\PushTokenKind;
 use App\Enums\ThreadVisibility;
 use App\Enums\WritingStyle;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Push\Apns\ApnsConfig;
 use App\Services\Push\PushEvent;
+use Closure;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -29,6 +31,7 @@ use Throwable;
 /**
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
+ * @property array<string, mixed>|null $look
  * @property int $dust_after_days
  * @property string $thread_list_grouping
  * @property list<string>|null $thread_list_collapsed
@@ -93,6 +96,7 @@ class User extends Authenticatable
             'push_event_preferences' => 'array',
             'thread_list_collapsed' => 'array',
             'list_arrangements' => 'array',
+            'look' => 'array',
         ];
     }
 
@@ -269,6 +273,59 @@ class User extends Authenticatable
         }, fn (): Throwable => new HttpException(503, 'Yak is still saving another change to your notifications. Try again in a moment.'));
 
         $this->forceFill(['push_event_preferences' => $merged])->syncOriginalAttribute('push_event_preferences');
+    }
+
+    public function currentLook(): Look
+    {
+        return Look::read($this->look);
+    }
+
+    /**
+     * Replaces only the given parts of the stored look, so parts that this release does not know survive.
+     *
+     * @param  array<string, string>  $changes
+     * @return array{previous: Look, look: Look}
+     */
+    public function changeLook(array $changes): array
+    {
+        return $this->writeLook(fn (array $stored): array => [...$stored, 'version' => Look::VERSION, ...$changes]);
+    }
+
+    /**
+     * Removes the parts this release knows and keeps the rest.
+     *
+     * @return array{previous: Look, look: Look}
+     */
+    public function resetLook(): array
+    {
+        return $this->writeLook(fn (array $stored): ?array => array_diff_key($stored, array_flip(Look::KEYS)) ?: null);
+    }
+
+    /**
+     * Under a row lock, so two quick changes from two devices both stick.
+     *
+     * @param  Closure(array<mixed>): (array<mixed>|null)  $change
+     * @return array{previous: Look, look: Look}
+     */
+    private function writeLook(Closure $change): array
+    {
+        [$previous, $stored] = ShortLockWait::transaction(function () use ($change): array {
+            $locked = self::query()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+
+            if (Look::isNewer($locked->look)) {
+                throw new HttpException(409, 'A newer version of Yak saved your look. Reload the page and try again.');
+            }
+
+            $previous = $locked->currentLook();
+            $stored = $change($locked->look ?? []);
+            $locked->forceFill(['look' => $stored])->save();
+
+            return [$previous, $stored];
+        }, fn (): Throwable => new HttpException(503, 'Yak is still saving another change to your look. Try again in a moment.'));
+
+        $this->forceFill(['look' => $stored])->syncOriginalAttribute('look');
+
+        return ['previous' => $previous, 'look' => Look::read($stored)];
     }
 
     /**

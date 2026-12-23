@@ -330,6 +330,8 @@ function desktopCoverageAllowed(): array
             'settings.notifications.preferences',
             'settings.lists.update',
             'settings.thread-list.update',
+            'settings.look.update',
+            'settings.look.reset',
             'settings.people.update',
             'settings.ssh-keys.refresh',
             'settings.video.logo.destroy',

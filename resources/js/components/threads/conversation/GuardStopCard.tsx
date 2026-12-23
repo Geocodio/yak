@@ -19,7 +19,7 @@ export function GuardStopCard({ notice, threadId, readonly }: { notice: ThreadNo
                             type="button"
                             data-testid="thread-continue"
                             onClick={() => router.post(continueMethod.url(threadId), {}, { preserveScroll: true })}
-                            className="mt-3 rounded-card bg-accent px-3 py-1.5 text-[13px] font-medium text-white"
+                            className="mt-3 rounded-card bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink"
                         >
                             Keep going
                         </button>

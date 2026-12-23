@@ -11,6 +11,7 @@ use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Controllers\Settings\LimitsController;
 use App\Http\Controllers\Settings\LinearConnectionController;
 use App\Http\Controllers\Settings\ListArrangementController;
+use App\Http\Controllers\Settings\LookController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -51,6 +52,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/agents-md', [AgentsMdController::class, 'edit'])->name('settings.agents-md');
     Route::put('settings/agents-md/{scope}', [AgentsMdController::class, 'update'])->whereIn('scope', ['team', 'personal'])->name('settings.agents-md.update');
     Route::put('settings/writing-style', [WritingStyleController::class, 'update'])->name('settings.writing-style.update');
+
+    Route::get('settings/look', [LookController::class, 'edit'])->name('settings.look');
+    Route::patch('settings/look', [LookController::class, 'update'])->name('settings.look.update');
+    Route::delete('settings/look', [LookController::class, 'destroy'])->name('settings.look.reset');
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');

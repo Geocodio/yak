@@ -68,7 +68,7 @@ export function AnsweredQuestionsCard({ answered }: { answered: ThreadAnsweredQu
 
 function ChosenMark() {
     return (
-        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-pill bg-ok text-white">
+        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-pill bg-ok text-accent-ink">
             <Check className="size-2.5" strokeWidth={3.5} aria-hidden />
         </span>
     );
