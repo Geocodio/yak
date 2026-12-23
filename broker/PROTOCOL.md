@@ -10,6 +10,7 @@ A channel is one runner's pipe. Its name is `threads:{threadId}` for a thread, o
 |---|---|---|---|
 | `broker:channels` | set | PHP | Names of the channels the broker serves. PHP adds a channel before its first command and removes it when the runner ends for good. |
 | `broker:containers` | hash | broker | Channel name to the container its runner last ran in, so a restarted broker can kill leftovers. |
+| `broker:generations` | hash | broker | Channel name to the highest generation the channel has had, written at every `start_runner` and refused start. A restarted broker continues from the larger of this and the highest generation in `:out`, because an old runner can still write lines after a new one has started. A missing field is normal. |
 | `broker:alive` | key | broker | Heartbeat the app reads to tell whether the broker is up. |
 | `broker:host@<server>` | key | broker | Runner servers only. JSON written every 5 s with a 30 s expiry: `at` (Unix seconds), `memory_total` and `memory_available` (bytes; available is `MemAvailable` plus the ZFS cache above its minimum), `load1`, `cpu_threads`, `pool_used` and `pool_total` (bytes of the `default` Incus pool, `null` while unknown). No reading is written when a `/proc` file is missing or odd, so a missing or old key means the server is not reachable. |
 | `{channel}:in` | stream | PHP | Commands to the broker. Consumer group `broker`. |
@@ -17,7 +18,7 @@ A channel is one runner's pipe. Its name is `threads:{threadId}` for a thread, o
 | `{channel}:dead` | stream | PHP | Entries of `:out` that kept failing, with `entry_id`, `reason`, `failed_at` and the original fields. |
 | `broker:attempts` | hash | PHP | Failed handling count per `channel|entryId`, so the retry cap survives a driver restart. |
 
-A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix. The name comes from `YAK_BROKER_SERVER` (section 6).
+A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:generations@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix. The name comes from `YAK_BROKER_SERVER` (section 6).
 
 Both sides use a Redis connection without a key prefix. Nothing secret is ever written to Redis: `start_runner` carries only the thread's placeholder, and real credentials go from the app to the auth proxy over a local Unix socket.
 
@@ -63,7 +64,7 @@ Broker lines are objects whose `type` starts with `broker.`. Trust the `origin` 
 | `broker.kill_done` | `generation` | A `kill` command's script returned. |
 | `broker.line_dropped` | `bytes` | A runner stdout line longer than 8 MiB was discarded without being forwarded; `bytes` is its size. Consumers log a warning and continue. |
 
-A restarted broker reads the newest `:out` entries of each channel one at a time (up to 20, normally 2) and continues from the highest generation and sequence among them (a late copy can sit last); a channel whose entries cannot be read waits and is announced once they can, so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
+A restarted broker reads the newest `:out` entries of each channel one at a time (up to 20, normally 2) and continues from the highest sequence among them (a late copy can sit last) and the larger of the highest generation among them and `broker:generations`. Every channel recovers in its own goroutine: one whose reads fail waits and is announced (`broker.restarted` is its first line) once they work, and no other channel waits for it, so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
 
 ## 2. PHP interface
 
