@@ -61,6 +61,7 @@ import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
 import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
+import ThreadStepImageController from './ThreadStepImageController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
@@ -133,6 +134,7 @@ const Threads = {
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
     Preview: Object.assign(Preview, Preview),
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
+    ThreadStepImageController: Object.assign(ThreadStepImageController, ThreadStepImageController),
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),

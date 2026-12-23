@@ -826,6 +826,8 @@ return [
         'stop_to_destroy_hours' => (int) env('YAK_THREADS_STOP_TO_DESTROY_HOURS', 72),
         'max_destroy_after_hours' => (int) env('YAK_THREADS_MAX_DESTROY_AFTER_HOURS', 168),
         'session_retention_days' => (int) env('YAK_THREADS_SESSION_RETENTION_DAYS', 30),
+        // Days a copy of an image that a tool returned to Claude is kept, whether its thread is open or closed.
+        'step_image_retention_days' => (int) env('YAK_THREADS_STEP_IMAGE_RETENTION_DAYS', 14),
         'stream_catchup_minutes' => (int) env('YAK_THREADS_STREAM_CATCHUP_MINUTES', 10),
         'awake_cap' => (int) env('YAK_THREADS_AWAKE_CAP', 8),
         // Most places that automation work may hold awake at once; kept below the global cap so people always have one.

@@ -352,9 +352,10 @@ class ThreadEventProjector
             return $content;
         }
 
+        // An image part has no text; it must not leave an empty line that reads as output.
         return implode("\n", array_map(
-            fn (mixed $part): string => is_array($part) ? (string) ($part['text'] ?? '') : '',
-            (array) $content,
+            fn (array $part): string => (string) $part['text'],
+            array_filter((array) $content, fn (mixed $part): bool => is_array($part) && isset($part['text'])),
         ));
     }
 
