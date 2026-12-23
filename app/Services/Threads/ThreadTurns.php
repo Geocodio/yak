@@ -1118,6 +1118,11 @@ class ThreadTurns
 
         try {
             if (in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)) {
+                // The turn can have moved to another account since the caller read it.
+                if ($run->claude_account_id !== null && $run->claude_account_id !== $account->id) {
+                    $account = ClaudeAccount::query()->findOrFail($run->claude_account_id);
+                }
+
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }

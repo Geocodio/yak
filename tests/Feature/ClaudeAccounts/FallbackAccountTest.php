@@ -24,11 +24,14 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function (): void {
     Queue::fake();
@@ -237,4 +240,15 @@ it('leaves a thread alone while its turn is being started', function (): void {
 
     expect($thread->fresh()->claude_account_id)->toBe($this->main->id)
         ->and($turn->fresh()->claude_account_id)->toBe($this->main->id);
+});
+
+it('starts a turn on the account it moved to, also when the account was read before the move', function (): void {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn')->byDefault();
+    $thread = Thread::factory()->create(['claude_account_id' => $this->backup->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $turn = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'claude_account_id' => $this->backup->id, 'turn_state' => TurnState::Pending, 'finished_at' => null]);
+    $fakes['concurrency']->shouldReceive('acquire')->once()->withArgs(fn (ClaudeAccount $account): bool => $account->is($this->backup))->andReturnTrue();
+
+    (new ReflectionMethod(ThreadTurns::class, 'advance'))->invoke(app(ThreadTurns::class), $thread, $turn, $this->main);
 });

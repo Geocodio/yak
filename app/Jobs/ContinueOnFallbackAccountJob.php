@@ -83,6 +83,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
     private function move(int $threadId, ClaudeAccount $from, ClaudeAccount $to, AccountConcurrency $concurrency): bool
     {
         $locks = [];
+        $lockedRunIds = [];
 
         try {
             foreach (TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->pluck('id') as $runId) {
@@ -94,9 +95,10 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
                 }
 
                 $locks[] = $lock;
+                $lockedRunIds[] = $runId;
             }
 
-            return DB::transaction(fn (): bool => $this->moveLocked($threadId, $from, $to, $concurrency));
+            return DB::transaction(fn (): bool => $this->moveLocked($threadId, $from, $to, $concurrency, $lockedRunIds));
         } finally {
             foreach ($locks as $lock) {
                 $lock->release();
@@ -104,7 +106,10 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
         }
     }
 
-    private function moveLocked(int $threadId, ClaudeAccount $from, ClaudeAccount $to, AccountConcurrency $concurrency): bool
+    /**
+     * @param  list<int>  $lockedRunIds  the turns whose start is held off
+     */
+    private function moveLocked(int $threadId, ClaudeAccount $from, ClaudeAccount $to, AccountConcurrency $concurrency, array $lockedRunIds): bool
     {
         $thread = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($threadId);
 
@@ -115,7 +120,8 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
 
         $runs = TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->get();
 
-        if ($runs->contains(fn (TaskRun $run): bool => $run->getAttribute('turn_state') === TurnState::Running)) {
+        // A turn made since the locks were taken can be starting already.
+        if ($runs->contains(fn (TaskRun $run): bool => $run->getAttribute('turn_state') === TurnState::Running || ! in_array($run->id, $lockedRunIds, true))) {
             return false;
         }
 
