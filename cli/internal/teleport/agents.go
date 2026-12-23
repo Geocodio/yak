@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/geocodio/yak/cli/internal/api"
+	"github.com/geocodio/yak/cli/internal/clash"
 	"github.com/geocodio/yak/cli/internal/config"
 	"github.com/geocodio/yak/cli/internal/gitx"
 	"github.com/geocodio/yak/cli/internal/session"
@@ -331,7 +332,9 @@ func bringWorktreesBack(ctx context.Context, d Deps, repo gitx.Repo, remote stri
 		if _, ok := insideRepo(repo.Dir, filepath.Join(repo.Dir, filepath.FromSlash(w.Path))); ok {
 			local := gitx.Repo{Dir: filepath.Join(repo.Dir, filepath.FromSlash(w.Path)), Env: repo.Env}
 			why = "it is on another branch here"
-			if branch, _, _ := local.CurrentBranch(); branch == w.Branch {
+			if report, err := clash.Check(local, w.HeadSHA); err != nil || !report.Empty() {
+				why = "this computer cannot hold its files"
+			} else if branch, _, _ := local.CurrentBranch(); branch == w.Branch {
 				before, _ := local.Head()
 				if _, err := local.Run("merge", "--ff-only", "--quiet", w.HeadSHA); err == nil {
 					if after, _ := local.Head(); after != before {

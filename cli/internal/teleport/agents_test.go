@@ -191,10 +191,16 @@ func TestDownBringsBackTheWorkInSubagentWorktrees(t *testing.T) {
 	yak := testrepo.Clone(t, h.origin)
 	yak.Git("switch", "-q", "yak/fix")
 	var sent []api.SavedWorktree
-	for _, id := range []string{"a1", "a2", "a3"} {
+	for _, id := range []string{"a1", "a2", "a3", "a4"} {
 		branch := "worktree-agent-" + id
 		h.local.Git("worktree", "add", "-q", filepath.Join(h.cwd, ".claude/worktrees/agent-"+id), "-b", branch)
 		yak.Git("switch", "-q", "-c", "yak/fix-"+branch, setup.lastUp)
+		if id == "a4" {
+			if err := os.Symlink("../../../../outside", filepath.Join(yak.Dir, "escape")); err != nil {
+				t.Fatal(err)
+			}
+			yak.Git("add", "escape")
+		}
 		head := yak.Commit(map[string]string{"yak-" + id + ".txt": "from yak\n"}, "in the worktree")
 		yak.Git("push", "-q", "origin", "yak/fix-"+branch)
 		sent = append(sent, api.SavedWorktree{MovedWorktree: api.MovedWorktree{Path: ".claude/worktrees/agent-" + id, Branch: branch, HeadSHA: head}, SavedBranch: "yak/fix-" + branch})
@@ -215,6 +221,9 @@ func TestDownBringsBackTheWorkInSubagentWorktrees(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(h.cwd, ".claude/worktrees/agent-a1/yak-a1.txt")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Lstat(filepath.Join(h.cwd, ".claude/worktrees/agent-a4/escape")); err == nil {
+		t.Fatal("a symlink that leaves the worktree was written")
+	}
 	if head, _ := second.Head(); head != here {
 		t.Fatal("the commit made here was moved away")
 	}
@@ -222,6 +231,7 @@ func TestDownBringsBackTheWorkInSubagentWorktrees(t *testing.T) {
 		"Updated the subagent worktree .claude/worktrees/agent-a1",
 		"agent-a2 was not updated, because it has other changes here. Its work is on GitHub in the branch yak/fix-worktree-agent-a2.",
 		"agent-a3 was not updated, because it is not on this computer.",
+		"agent-a4 was not updated, because this computer cannot hold its files.",
 	} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("missing %q in:\n%s", want, h.out)
