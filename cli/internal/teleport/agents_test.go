@@ -183,6 +183,17 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 }
 
+func TestUpGoesOnWhenThePausedWorktreeWasDeleted(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Refactor", filepath.Join(h.cwd, ".claude/worktrees/agent-a1"), true, agentCall+agentStopped)
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); len(sent.Agents) != 1 || !sent.Agents[0].Restart || len(sent.Worktrees) != 0 {
+		t.Fatalf("sent %+v", sent)
+	}
+}
+
 func TestUpLeavesNoWorktreeRefBehindUnseen(t *testing.T) {
 	cases := map[string]struct {
 		arrange  func(h *harness, stop context.CancelFunc)

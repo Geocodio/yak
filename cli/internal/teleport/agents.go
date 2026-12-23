@@ -137,7 +137,7 @@ func (m *agentMove) commitWorktrees(d Deps, repo gitx.Repo, opts PrepareOptions)
 		}
 		rel, ok := insideRepo(repo.Dir, a.WorktreePath)
 		if !ok {
-			return refuse("it lies outside this checkout or is gone")
+			return refuse("it lies outside this checkout")
 		}
 		worktree := gitx.Repo{Dir: a.WorktreePath}
 		prepared, err := PrepareUp(d.Prompter, worktree, opts)
@@ -155,7 +155,12 @@ func (m *agentMove) commitWorktrees(d Deps, repo gitx.Repo, opts PrepareOptions)
 		m.worktrees = append(m.worktrees, api.MovedWorktree{Path: rel, Branch: prepared.Branch, HeadSHA: prepared.Head})
 		return nil
 	}
-	for _, a := range m.paused {
+	for i, a := range m.paused {
+		if _, err := os.Stat(a.WorktreePath); a.WorktreePath != "" && os.IsNotExist(err) {
+			// Somebody deleted it after an earlier run paused the subagent.
+			m.paused[i].WorktreeRemoved = true
+			continue
+		}
 		if err := add(a, true); err != nil {
 			return err
 		}
