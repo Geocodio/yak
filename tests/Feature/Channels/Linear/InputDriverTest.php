@@ -117,3 +117,14 @@ it('names a repository that is switched off too, so its event wakes no automatio
     expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli')
         ->and((new LinearInputDriver)->detectRepo("Broken.\nRepo: acme/nothing"))->toBeNull();
 })->with(['https://github.com/acme/my-cli', 'my-cli']);
+
+it('loses no repository that an issue names by a short name', function (array $slugs, bool $isActive, string $found) {
+    foreach ($slugs as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug, 'is_active' => $isActive]);
+    }
+
+    expect((new LinearInputDriver)->detectRepo('repo: my-cli'))->toBe($found);
+})->with([
+    'one that is switched off' => [['acme/my-cli'], false, 'acme/my-cli'],
+    'two that share it' => [['acme/my-cli', 'umbrella/my-cli'], true, 'my-cli'],
+]);

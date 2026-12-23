@@ -151,14 +151,25 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * The slug of the repository that an issue names with `repo: owner/name` or a link, for an event without a person. One
-     * that is switched off counts too: without a slug its event would wake every automation on all repositories.
+     * The slug of the repository that an issue names with `repo: owner/name` or a link, for an event without a person.
+     * Without a slug the event wakes every automation on all repositories, so one that is switched off keeps its slug, and
+     * a name that several repositories share stays as it is, which is no repository.
      */
     public function detectRepo(string $description): ?string
     {
         $name = RepositoryMention::repoLine($description)?->name;
 
-        return $name === null ? null : (RepoDetector::named($name, null) ?? Repository::resolveFromGitHub(null, $name))?->slug;
+        if ($name === null) {
+            return null;
+        }
+
+        $matching = RepoDetector::matching($name, null);
+
+        return match (count($matching)) {
+            0 => Repository::resolveFromGitHub(null, $name)->slug ?? Repository::query()->where('slug', 'like', '%/' . addcslashes($name, '%_\\'))->value('slug'),
+            1 => $matching[0]->slug,
+            default => $name,
+        };
     }
 
     /**
