@@ -13,7 +13,7 @@ There are two kinds of account owner.
 | Who can add it | Anyone who signs in to Yak | Yak admins only |
 | Who can use it | Only you. An admin can route team work to their own account (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
 | Who replaces or removes it | You | Yak admins |
-| Used for | Threads you start | Team work without another route, and people with no account of their own |
+| Used for | Threads you start | Team work without another route, people with no account of their own, and the [fallback](#fallback-account) |
 
 Admins manage the Yak accounts (see [Admins](#admins)). Anyone else sees them marked **Shared** and can read them but not change them.
 
@@ -102,7 +102,7 @@ When an admin routes work to their own account, only that work runs on it. Nobod
 
 ### When a routed account stops
 
-Team work never moves to another account by itself. When the routed account reaches a usage limit or needs a new secret, the work stops and Yak tells you:
+Team work moves to another account by itself only when an admin chose a [fallback account](#fallback-account), and only at a usage limit. Otherwise, and always when the account needs a new secret, the work stops and Yak tells you:
 
 - The owner gets a notification, once per limit. For a Yak account, the admins get it.
 - The `Yak review` check on the pull request says that the review stopped, and when the limit resets.
@@ -114,7 +114,24 @@ From the banner you can:
 - Choose **Change account** to move all its team work for good.
 - Choose **Replace secret**, when the secret is the problem.
 
-Stopped reviews do not run again by themselves. When the account can work again, or another one stands in, choose **Run N reviews**, or comment `/yak review` on the pull request.
+Stopped reviews do not run again by themselves, except when the fallback account takes over. When the account can work again, or another one stands in, choose **Run N reviews**, or comment `/yak review` on the pull request.
+
+### Fallback account
+
+Under **Fallback for team work** on Settings > Claude accounts, an admin can choose a shared account that takes team work while another account waits for its usage limit. It is **Off** until you choose one. You need at least two shared accounts.
+
+When an account that runs team work reaches its limit, the fallback covers it until the reset. That is every shared account, and every account that team work is routed to. Yak then:
+
+- runs reviews, observations and setup of that account on the fallback,
+- starts new threads that Yak opens by itself, and new threads of people without their own account, on the fallback,
+- runs the reviews that stopped on that account again,
+- moves the blocked threads that Yak opened and that never ran a turn to the fallback, and starts them.
+
+Every thread that already ran a turn waits for the reset. Its Claude conversation cannot safely continue on another account: Claude Code can refuse it with a 403 error when the account belongs to another organization, and Yak cannot tell which organization a token belongs to. Its notice says that a new thread can start on the fallback now.
+
+A thread on a person's own account never moves, and neither does a thread on a shared account that the person picked. Yak never uses a person's own account as the fallback. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
+
+**Stop using** in the banner sends the work back to wait, until that limit resets. **Use <fallback> until the reset** starts it again.
 
 ## Turn limit per account
 
@@ -130,6 +147,8 @@ Claude can reject a request in two ways, and Yak treats them differently:
 
 - A **usage limit** (HTTP 429 with the `usage_limit_reached` error) means the account has used its plan or quota for now. Yak blocks the thread.
 - A **short rate limit** (a 429 without that error) is a brief slowdown. Yak does not block anything and the turn carries on.
+
+When an account has used 90% of its weekly limit, Yak warns its owner once for that week, or the admins for a Yak account: a push notification, an email and, if Slack direct messages are on, a Slack direct message. The warning says when the limit resets and, when there is a fallback account, that team work moves there.
 
 When an account hits a usage limit:
 
