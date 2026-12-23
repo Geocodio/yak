@@ -126,7 +126,7 @@ class ThreadList
         $quietIdeaIds = self::quietIdeaIds($user);
         // A search finds an idea wherever it is, also one that rests or was let go.
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
-            ->when($status === 'open' && $searchText === '', fn (Builder $query) => $query->whereNotIn('threads.id', $quietIdeaIds))
+            ->when($status === 'open' && $searchText === '', fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
             // Only the web sidebar drops a closing thread; the apps show it as `closing`.
             ->when($withSidebarExtras && $status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
@@ -270,7 +270,8 @@ class ThreadList
             ->where('visibility', ThreadVisibility::Team)
             // A review ends on its pull request, and that has an author.
             ->whereDoesntHave('tasks', fn (Builder $tasks) => $tasks->where('mode', TaskMode::Review))
-            ->whereKeyNot([...$listed->pluck('id')->all(), ...$quietIdeaIds])
+            ->where(fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
+            ->whereKeyNot($listed->pluck('id')->all())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             // Without a dust setting nothing leaves by itself.
@@ -323,7 +324,7 @@ class ThreadList
      */
     private static function mineRoots(User $user, array $quietIdeaIds): Collection
     {
-        return self::rootsQuery($user, 'open')->whereNotIn('threads.id', $quietIdeaIds)->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
+        return self::withoutQuietIdeas(self::rootsQuery($user, 'open'), $quietIdeaIds)->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
     }
 
     /**
@@ -966,22 +967,30 @@ class ThreadList
     }
 
     /**
-     * The open ideas that stay out of the list: those let go, and those that rest and ask nothing of the viewer.
+     * Leaves out the ideas that were let go and those that rest quietly, {@see quietIdeaIds()}.
+     *
+     * @param  Builder<Thread>  $query
+     * @param  list<int>  $quietIdeaIds
+     * @return Builder<Thread>
+     */
+    private static function withoutQuietIdeas(Builder $query, array $quietIdeaIds): Builder
+    {
+        return $query->whereNull('threads.idea_let_go_at')->whereNotIn('threads.id', $quietIdeaIds);
+    }
+
+    /**
+     * The open ideas that rest and ask nothing of the viewer.
      *
      * @return list<int>
      */
     private static function quietIdeaIds(User $user): array
     {
-        $ideas = app(ThreadIdeas::class)->visibleTo($user)->where('threads.status', 'open')
-            ->where(fn (Builder $query) => $query->ideaIn(IdeaState::LetGo)->orWhere(fn (Builder $resting) => $resting->ideaIn(IdeaState::Resting)))
-            ->with('children')
-            ->get();
-        $resting = $ideas->whereNull('idea_let_go_at');
+        $resting = app(ThreadIdeas::class)->visibleTo($user)->ideaIn(IdeaState::Resting)->where('threads.status', 'open')->with('children')->get();
         $family = $resting->concat($resting->flatMap(fn (Thread $idea) => $idea->children));
         $waits = $family->isEmpty() ? [] : ThreadWaits::for($family, $user);
         $askingIds = $family->filter(fn (Thread $thread): bool => ($waits[$thread->id]['isForViewer'] ?? false) === true)->map(fn (Thread $thread): int => $thread->parent_thread_id ?? $thread->id)->all();
 
-        return array_values(array_diff($ideas->pluck('id')->all(), $askingIds));
+        return array_values(array_diff($resting->pluck('id')->all(), $askingIds));
     }
 
     /**

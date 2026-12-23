@@ -177,6 +177,16 @@ it('shows a resting idea that asks something as needing the person', function ()
     expect(ThreadList::for($this->jane)['needsYouCount'])->toBe(0);
 });
 
+it('keeps a resting idea in the sidebar while its sub-thread asks the person something', function () {
+    ($this->change)(['action' => 'rest']);
+    $child = Thread::factory()->child($this->idea->refresh())->create(['brief_by_user_id' => $this->jane->id]);
+    expect(sidebarOf($this->jane))->toBe([]);
+
+    $child->update(['open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]]]);
+
+    expect(sidebarOf($this->jane))->toBe([$this->idea->public_id])->and(ThreadList::for($this->jane)['needsYouCount'])->toBe(1);
+});
+
 it('tells only the person who asked for the day', function () {
     $this->idea->update(['idea_rested_at' => now()->subMonth(), 'idea_rested_by_user_id' => $this->priya->id, 'idea_rests_until' => now()->toDateString(), 'idea_wakes_at' => now()->startOfDay()]);
 
