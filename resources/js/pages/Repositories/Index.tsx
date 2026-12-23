@@ -5,6 +5,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { REPOSITORY_FIELDS, REPOSITORY_SORTS, arrangeRepositories, repositoryOptions, type RepositoryPicks, type RepositorySort } from '@/components/repositories/repositoryList';
 import { withHeadings } from '@/components/viewMenu/groupedRows';
 import { GroupHeadingRow } from '@/components/viewMenu/GroupHeadingRow';
 import { filterField, filterSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
@@ -34,14 +35,6 @@ function setupTone(status: string): 'ok' | 'warn' | 'fail' | 'info' | 'idle' {
     return SETUP_TONE[status] ?? 'idle';
 }
 
-/** What a repository can be grouped by and filtered on: the page has every row, so it does both by itself. */
-const FIELDS = [
-    { key: 'status', label: 'Status', titleOf: (repo: RepositorySummary) => (repo.isActive ? 'Active' : 'Inactive') },
-    { key: 'setup', label: 'Setup', titleOf: (repo: RepositorySummary) => ucfirst(repo.setupStatus) },
-    { key: 'review', label: 'PR review', titleOf: (repo: RepositorySummary) => (repo.prReviewEnabled ? 'Review on' : 'Review off') },
-    { key: 'ci', label: 'CI system', titleOf: (repo: RepositorySummary) => repo.ciLabel },
-];
-
 const COLUMNS = [
     { key: 'ci', label: 'CI system' },
     { key: 'setup', label: 'Setup' },
@@ -54,46 +47,32 @@ const COLUMNS = [
     { key: 'approval', label: 'Auto-approval' },
 ];
 
-/** The server sends the active repositories first, then the default one, then by name. */
-const SORTS = { active: 'Active first', name: 'A to Z', tasks_7d: 'Most tasks this week', tasks_total: 'Most tasks' };
-type Sort = keyof typeof SORTS;
-
-const COMPARE: Record<Sort, (a: RepositorySummary, b: RepositorySummary) => number> = {
-    active: () => 0,
-    name: (a, b) => a.slug.localeCompare(b.slug),
-    tasks_7d: (a, b) => b.tasks7d - a.tasks7d,
-    tasks_total: (a, b) => b.tasksTotal - a.tasksTotal,
-};
-
 export default function Index({ canAdd, repositories, arrangement }: Props) {
-    const { isShown, shownColumns, levels, groupEntries, columnEntries } = useListArrangement({ list: 'repositories', saved: arrangement, groupings: FIELDS, columns: COLUMNS });
-    const [picked, setPicked] = useState<Record<string, string[]>>({});
-    const [sort, setSort] = useState<Sort>('active');
-    const names = FIELDS.flatMap(({ key }) => picked[key] ?? []);
+    const { isShown, shownColumns, levels, groupEntries, columnEntries } = useListArrangement({ list: 'repositories', saved: arrangement, groupings: REPOSITORY_FIELDS, columns: COLUMNS });
+    const [picked, setPicked] = useState<RepositoryPicks>({});
+    const [sort, setSort] = useState<RepositorySort>('active');
+    const names = REPOSITORY_FIELDS.flatMap(({ key }) => picked[key] ?? []);
     const clearFilters = () => setPicked({});
-    const matches = (repo: RepositorySummary, except?: string) => FIELDS.every(({ key, titleOf }) => key === except || (picked[key] ?? []).length === 0 || picked[key].includes(titleOf(repo)));
-    const shown = repositories
-        .filter((repo) => matches(repo))
-        .sort((a, b) => levels.reduce((order, { titleOf }) => order || titleOf(a).localeCompare(titleOf(b)), 0) || COMPARE[sort](a, b));
+    const shown = arrangeRepositories(repositories, { picks: picked, levels, sort });
     const sections: MenuSection[] = [
         {
             key: 'arrange',
             entries: [
                 filterSubmenu({
-                    fields: FIELDS.map(({ key, label, titleOf }) =>
+                    fields: REPOSITORY_FIELDS.map((field) =>
                         filterField({
-                            key,
-                            label,
-                            options: [...new Set(repositories.map(titleOf))].sort().map((title) => ({ key: title, label: title, count: repositories.filter((repo) => titleOf(repo) === title && matches(repo, key)).length })),
-                            picked: picked[key] ?? [],
-                            onChange: (next) => setPicked({ ...picked, [key]: next }),
+                            key: field.key,
+                            label: field.label,
+                            options: repositoryOptions(repositories, picked, field),
+                            picked: picked[field.key] ?? [],
+                            onChange: (next) => setPicked({ ...picked, [field.key]: next }),
                         }),
                     ),
                     active: names,
                     onClear: clearFilters,
                 }),
                 ...groupEntries,
-                sortSubmenu({ options: (Object.keys(SORTS) as Sort[]).map((key) => ({ key, label: SORTS[key] })), picked: sort, onChange: (key) => setSort(key as Sort) }),
+                sortSubmenu({ options: Object.entries(REPOSITORY_SORTS).map(([key, label]) => ({ key, label })), picked: sort, onChange: (key) => setSort(key as RepositorySort) }),
                 ...columnEntries,
             ],
         },
