@@ -6,9 +6,11 @@ use App\Channels\GitHub\AppService;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryEntry;
 use App\Enums\RepositoryPermission;
+use App\Enums\RepositoryRole;
 use App\Models\Repository;
 use App\Models\RepositoryPerson;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
@@ -16,6 +18,7 @@ use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -60,6 +63,9 @@ class RepositoryPeople
     /** @var array<int, list<string>> the repositories of the thread families that a list read at once, by root id */
     private array $families = [];
 
+    /** @var array<int, list<string>> what these families hold from elsewhere, by root id */
+    private array $reads = [];
+
     private ?CarbonImmutable $rememberedSince = null;
 
     public function __construct(private readonly AppService $github) {}
@@ -71,6 +77,7 @@ class RepositoryPeople
         $this->known = null;
         $this->unread = null;
         $this->families = [];
+        $this->reads = [];
         $this->rememberedSince = null;
     }
 
@@ -274,22 +281,27 @@ class RepositoryPeople
     }
 
     /**
-     * The repositories of the thread's family that would become known to somebody who cannot open them, when its text goes
-     * into a team thread with these repositories. Yak shows that thread to whoever can open all of them. GitHub shows its
+     * Which of the `$known` repositories would become known to somebody who cannot open them, when text of them goes into a
+     * team thread with these repositories. Yak shows that thread to whoever can open all of them. GitHub shows its
      * pull requests to everybody who can open the repository of each, also to people without a Yak account.
      *
      * @param  list<string>  $changed  the repositories that get a pull request
      * @param  list<string>  $context
+     * @param  list<string>  $known
      * @return list<string>
      */
-    public function closedToReadersOf(array $changed, array $context, Thread $thread): array
+    public function closedToReadersOf(array $changed, array $context, array $known): array
     {
+        if ($known === []) {
+            return [];
+        }
+
         $target = Repository::query()->withoutVisibilityScope()->where('is_workspace', false)->whereIn('slug', [...$changed, ...$context])->get();
         $published = $target->whereIn('slug', $changed);
         $viewers = User::query();
         $target->each(fn (Repository $repository) => $this->scopePeople($viewers, $repository));
 
-        return array_values(array_filter($this->repositoriesOfFamily($thread), function (string $slug) use ($published, $viewers): bool {
+        return array_values(array_filter($known, function (string $slug) use ($published, $viewers): bool {
             $repository = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first();
 
             // Nobody can be checked for a repository that Yak no longer has.
@@ -301,8 +313,8 @@ class RepositoryPeople
                 return false;
             }
 
-            // Yak knows only some of the people who can open an internal repository.
-            if ($repository->github_visibility !== GitHubVisibility::Internal && $published->contains('github_visibility', GitHubVisibility::Internal)) {
+            // Yak knows only some of the people who can open an internal repository, and everybody opens a public one.
+            if ($published->contains(fn (Repository $open): bool => $open->github_visibility !== GitHubVisibility::Private && ($open->github_visibility !== GitHubVisibility::Internal || $repository->github_visibility !== GitHubVisibility::Internal))) {
                 return true;
             }
 
@@ -336,13 +348,39 @@ class RepositoryPeople
     }
 
     /**
-     * The repositories whose text the thread's family holds without using them.
+     * Whether a pull request of the thread's family would tell somebody on GitHub about a repository they cannot open. Only
+     * text that came from elsewhere counts, as in the build of an idea.
+     */
+    public function pullRequestsTellTooMuch(Thread $thread): bool
+    {
+        $known = $this->readsOf($thread);
+
+        if ($known === []) {
+            return false;
+        }
+
+        $family = Thread::query()->withoutGlobalScopes()->where(fn (Builder $members) => $members->whereKey(self::rootId($thread))->orWhere('root_thread_id', self::rootId($thread)));
+        $slugs = ThreadRepository::query()->whereIn('thread_id', $family->select('id'))->get(['repo', 'role'])->groupBy(fn (ThreadRepository $repository): string => $repository->role === RepositoryRole::Context ? 'context' : 'changed')
+            ->map(fn (Collection $repositories): array => array_values($repositories->pluck('repo')->map(strval(...))->unique()->all()));
+
+        return $this->closedToReadersOf($slugs['changed'] ?? [], $slugs['context'] ?? [], $known) !== [];
+    }
+
+    /**
+     * The repositories whose text the thread's family holds from elsewhere.
      *
      * @return list<string>
      */
     public function readsOf(Thread $thread): array
     {
-        return array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($thread))->pluck('repo')->map(strval(...))->all());
+        // A preview asks about a thread that is not saved.
+        if (! $thread->exists) {
+            return [];
+        }
+
+        $this->forgetWhenOld();
+
+        return $this->reads[self::rootId($thread)] ??= array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($thread))->pluck('repo')->map(strval(...))->all());
     }
 
     /** @param  list<string>  $slugs */
@@ -350,7 +388,7 @@ class RepositoryPeople
     {
         $rootId = self::rootId($reader);
         DB::table('thread_repository_reads')->insertOrIgnore(array_map(fn (string $slug): array => ['root_thread_id' => $rootId, 'repo' => $slug], $slugs));
-        unset($this->families[$rootId]);
+        unset($this->families[$rootId], $this->reads[$rootId]);
     }
 
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
@@ -659,12 +697,17 @@ class RepositoryPeople
 
         $family = DB::table('threads')->where(fn (QueryBuilder $members) => $members->whereIn('threads.id', $rootIds)->orWhereIn('threads.root_thread_id', $rootIds));
         $root = 'coalesce(threads.root_thread_id, threads.id) as root_id';
-        $extras = (clone $family)->join('thread_repositories', 'thread_repositories.thread_id', '=', 'threads.id')->selectRaw("{$root}, thread_repositories.repo as slug");
-        $reads = DB::table('thread_repository_reads')->whereIn('root_thread_id', $rootIds)->select('root_thread_id as root_id', 'repo as slug');
+        $extras = (clone $family)->join('thread_repositories', 'thread_repositories.thread_id', '=', 'threads.id')->selectRaw("{$root}, thread_repositories.repo as slug, 0 as is_read");
+        $reads = DB::table('thread_repository_reads')->whereIn('root_thread_id', $rootIds)->selectRaw('root_thread_id as root_id, repo as slug, 1 as is_read');
         $slugs = [];
+        $this->reads = array_fill_keys($rootIds, []) + $this->reads;
 
-        foreach ($family->selectRaw("{$root}, threads.repo as slug")->union($extras)->union($reads)->get() as $row) {
+        foreach ($family->selectRaw("{$root}, threads.repo as slug, 0 as is_read")->union($extras)->union($reads)->get() as $row) {
             $slugs[(int) $row->root_id][] = (string) $row->slug;
+
+            if ((int) $row->is_read === 1) {
+                $this->reads[(int) $row->root_id][] = (string) $row->slug;
+            }
         }
 
         return $slugs;

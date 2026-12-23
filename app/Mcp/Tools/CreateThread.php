@@ -188,7 +188,8 @@ class CreateThread extends YakTool
 
         if ($visibility === ThreadVisibility::Team) {
             app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
-            $closed = app(RepositoryPeople::class)->closedToReadersOf($changed, $context, $idea);
+            $people = app(RepositoryPeople::class);
+            $closed = $people->closedToReadersOf($changed, $context, $people->repositoriesOfFamily($idea));
 
             if ($closed !== []) {
                 throw new ToolRefused('Not everybody who would see this build or its pull request can open ' . implode(', ', $closed) . ' on GitHub, which this idea read. Start it with visibility private, or say so to the person.');

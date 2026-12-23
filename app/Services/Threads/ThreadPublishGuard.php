@@ -9,6 +9,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\PushHold;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
@@ -38,7 +39,9 @@ class ThreadPublishGuard
      */
     public static function onlyOwnerCan(Thread $thread, string $action): string
     {
-        return 'This thread is private. Only ' . self::ownerName($thread) . " can {$action}.";
+        $why = self::requiresAcknowledgement($thread) ? 'This thread is private.' : 'This thread holds text of a repository that not everybody who can read its pull request can open.';
+
+        return "{$why} Only " . self::ownerName($thread) . " can {$action}.";
     }
 
     public static function ownerName(Thread $thread): string
@@ -48,13 +51,19 @@ class ThreadPublishGuard
 
     /**
      * Whether a private thread still needs its owner's confirmation. One on the main thread counts for the whole family,
-     * one on a sub-thread for that sub-thread.
+     * one on a sub-thread for that sub-thread. The build of an idea needs it for the team as well while its pull request
+     * would tell somebody about a repository they cannot open: after it was shared, or after it got another repository.
      */
     public static function waitsForOwner(Thread $thread): bool
     {
-        return self::requiresAcknowledgement($thread)
-            && $thread->publish_acknowledged_at === null
-            && $thread->rootThread()->publish_acknowledged_at === null;
+        return $thread->publish_acknowledged_at === null
+            && $thread->rootThread()->publish_acknowledged_at === null
+            && self::needsConfirmation($thread);
+    }
+
+    private static function needsConfirmation(Thread $thread): bool
+    {
+        return self::requiresAcknowledgement($thread) || app(RepositoryPeople::class)->pullRequestsTellTooMuch($thread);
     }
 
     /**
@@ -151,7 +160,7 @@ class ThreadPublishGuard
      */
     public static function acknowledge(Thread $thread): void
     {
-        if (! self::requiresAcknowledgement($thread) || $thread->publish_acknowledged_at !== null) {
+        if ($thread->publish_acknowledged_at !== null || ! self::needsConfirmation($thread)) {
             return;
         }
 

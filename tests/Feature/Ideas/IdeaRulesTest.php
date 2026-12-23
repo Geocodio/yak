@@ -21,6 +21,7 @@ use App\Models\RepositoryPerson;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
+use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -359,4 +360,42 @@ it('shows an idea no title from a repository that it has not read', function () 
 
     callFrom($this->idea, 'read_thread', ['thread' => $source->public_id]);
     expect($find($this->idea))->toContain('Rotate the keys');
+});
+
+it('keeps the pull request of a build for its owner while its readers would learn of a repository they cannot open', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret, $docs] = array_map(fn (string $slug) => Repository::factory()->create(['slug' => $slug]), ['acme/widgets', 'acme/secret', 'acme/docs']);
+    [$priya, $sam] = User::factory()->count(2)->create();
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, $sam);
+    letOpen($secret, RepositoryPermission::Write, $this->jane, $sam);
+    letOpen($docs, RepositoryPermission::Write, $this->jane, $sam, $priya);
+    $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+
+    // Everybody who reads acme/widgets may know acme/secret, so a team build publishes by itself.
+    [, $build] = buildFromIdea(['visibility' => 'team']);
+    expect(ThreadPublishGuard::waitsForOwner($build))->toBeFalse();
+
+    // A repository that it changes later has other readers, also when a sub-thread works in it.
+    $extra = $build->repositories()->create(['repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/repos/docs']);
+    expect(ThreadPublishGuard::waitsForOwner($build))->toBeTrue()
+        ->and(app(ThreadAccess::class)->canPublish($sam, $build))->toBeFalse()
+        ->and(app(ThreadAccess::class)->canPublish($this->jane, $build))->toBeTrue();
+    $extra->delete();
+    $child = Thread::factory()->child($build)->create(['repo' => 'acme/docs']);
+    ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Primary]);
+    expect(ThreadPublishGuard::holdsBack($child))->toBeTrue();
+    $child->delete();
+
+    // Sharing a private build does not send its work to GitHub; the owner still says yes.
+    letOpen($widgets, RepositoryPermission::Write, $priya);
+    [, $private] = buildFromIdea();
+    app(ThreadSharing::class)->apply($private, $this->jane, ThreadShareMode::Everyone);
+    $private->refresh();
+    expect($private->visibility)->toBe(ThreadVisibility::Team)->and(ThreadPublishGuard::waitsForOwner($private))->toBeTrue();
+    ThreadPublishGuard::acknowledge($private);
+    expect(ThreadPublishGuard::waitsForOwner($private->refresh()))->toBeFalse();
+
+    // Any other team thread publishes as before.
+    expect(ThreadPublishGuard::waitsForOwner(Thread::factory()->create(['repo' => 'acme/widgets'])))->toBeFalse();
 });
