@@ -60,6 +60,22 @@ export function clearClosedQuestionDrafts(openQuestionIds: string[]): void {
     forget((key) => key.includes(':open_question:') && !openQuestionIds.some((id) => key.includes(`:open_question:${id}:`)));
 }
 
+/** Forgets the picked answers of a review's questions that somebody sent or Yak withdrew; one draft holds the answers of all its steps. */
+export function clearClosedReviewDrafts(questionsId: number | null, openStepIds: string[]): void {
+    for (const [key, { value }] of drafts) {
+        if (!key.includes(':review-question:')) {
+            continue;
+        }
+        const open = key.endsWith(`:review-question:${questionsId}`) ? Object.entries(value as Record<string, unknown>).filter(([stepId]) => openStepIds.includes(stepId)) : [];
+
+        if (open.length === 0) {
+            drafts.delete(key);
+        } else {
+            drafts.set(key, { value: Object.fromEntries(open), isChanged: true });
+        }
+    }
+}
+
 /** Forgets every draft, for a reader who leaves the thread. */
 export function clearAllCardDrafts(): void {
     drafts.clear();

@@ -71,6 +71,32 @@ test('an open question lets the tab sleep again once it is answered', async ({ y
     await expect.poll(() => canSleep(page)).toBe(true);
 });
 
+for (const { name, close } of [
+    { name: 'a teammate answers the question', close: { isSent: true, answer: { choices: ['Include them'], other: null, byName: 'Priya Shah', at: '2026-03-02T09:31:00+00:00' } } },
+    { name: 'Yak withdraws the question', close: { removedReason: 'The code settled it.' } },
+]) {
+    test(`a picked review answer lets the tab sleep again once ${name}`, async ({ yak, page }) => {
+        await openInMacApp(page);
+        await yak.open('thread/reviews/state-questions');
+        await page.getByTestId('review-bar-action').click();
+        const answer = page.getByTestId('review-question-s1').getByRole('radio', { name: 'Leave them out' });
+        await expect(answer).toBeVisible();
+        expect(await canSleep(page)).toBe(true);
+
+        await answer.click();
+        await expect.poll(() => canSleep(page)).toBe(false);
+
+        // The answer waits in the page while another item is open, so nothing of the question is on the screen.
+        await page.getByTestId('review-item-finding:1').click();
+        await expect(answer).toHaveCount(0);
+        expect(await canSleep(page)).toBe(false);
+
+        Object.assign(yak.props.reviews.address.questions.steps[0], close);
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'question-closed' });
+        await expect.poll(() => canSleep(page)).toBe(true);
+    });
+}
+
 test('a sub-thread open beside the thread keeps the tab awake', async ({ yak, page }) => {
     await openInMacApp(page);
     await page.setViewportSize({ width: 1440, height: 900 });
