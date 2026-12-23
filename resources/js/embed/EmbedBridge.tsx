@@ -172,9 +172,7 @@ function useExternalAnchors(isActive: boolean, embed: ReturnType<typeof useEmbed
 
 /** Sets the address fragment, which `useFragmentScroll` follows; the same fragment again scrolls again. */
 function focusFragment(fragment: string): void {
-    if (window.location.hash === `#${fragment}`) {
-        window.dispatchEvent(new HashChangeEvent('hashchange'));
-    } else {
-        window.location.hash = fragment;
-    }
+    // Not through `location.hash`: the browser would move the cursor to the target by itself, also from a field the person types in.
+    window.history.replaceState(window.history.state, '', `#${fragment}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
