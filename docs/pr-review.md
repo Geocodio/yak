@@ -19,7 +19,7 @@ You can ask for a review at any time, unless one is queued or running or Yak is 
 
 Yak never reviews the same commit twice by itself. A review that you ask for runs, and so does a retry of a review that failed.
 
-Yak also skips the review when the last review was clean (nothing open but nits) and the new commits only merge the default branch into the pull request, with no conflict to resolve. The pull request keeps the status that review gave it. Yak reads each merge on GitHub and compares what it brought in with what the default branch changed. A merge where somebody resolved a conflict or edited a line is reviewed, and so is anything Yak cannot compare. Yak still reviews such a merge when its own approval was standing, because a new commit withdraws the approval.
+Yak also skips the review when the last review was clean (nothing open but nits) and the new commits only merge the default branch into the pull request, with no conflict to resolve. The pull request keeps the status that review gave it. Yak checks each merge commit byte for byte: a file that only the default branch changed must be that branch's file, and a file that both sides changed must be what git's own merge gives. A merge where somebody resolved a conflict or edited a line is reviewed, and so is anything Yak cannot check. Yak still reviews such a merge when its own approval was standing, because a new commit withdraws the approval.
 
 ### When Yak fixes by itself
 

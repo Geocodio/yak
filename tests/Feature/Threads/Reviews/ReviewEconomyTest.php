@@ -37,10 +37,15 @@ function reviewTasks(): int
     return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('status', TaskStatus::Pending)->count();
 }
 
-/** GitHub after one merge of main into the branch: what the merge brought in, and what main changed. */
-function fakeMergedHead(object $test, string $brought, string $changed, int $parents = 2): void
+/**
+ * GitHub after one merge of main into the branch.
+ *
+ * @param  array<string, string>  $files  the content of app/Money.php at the merge base, on the branch, on main and in the merge
+ * @param  bool  $isBranchChange  whether the branch changed the file itself too
+ */
+function fakeMergedHead(object $test, array $files, bool $isBranchChange, int $parents = 2): void
 {
-    $file = fn (string $patch): array => ['files' => [['filename' => 'app/Money.php', 'status' => 'modified', 'patch' => $patch]]];
+    $compare = fn (?string $content): array => ['status' => 'diverged', 'merge_base_commit' => ['sha' => 'base0'], 'files' => $content === null ? [] : [['filename' => 'app/Money.php', 'status' => 'modified', 'sha' => sha1($content)]]];
     $test->head = 'merge1';
     ($test->row)()->update(['pull_request_head_sha' => 'merge1', 'pull_request_head_moved_at' => now()]);
 
@@ -49,9 +54,20 @@ function fakeMergedHead(object $test, string $brought, string $changed, int $par
         'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($test->pullRequest)()),
         'api.github.com/repos/acme/app/git/commits/merge1' => Http::response(['parents' => array_slice([['sha' => $test->reviewed], ['sha' => 'main2']], 0, $parents)]),
         'api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'ahead']),
-        "api.github.com/repos/acme/app/compare/{$test->reviewed}...merge1" => Http::response($file($brought)),
-        "api.github.com/repos/acme/app/compare/{$test->reviewed}...main2" => Http::response($file($changed)),
+        "api.github.com/repos/acme/app/compare/{$test->reviewed}...main2" => Http::response($compare($files['main'])),
+        "api.github.com/repos/acme/app/compare/main2...{$test->reviewed}" => Http::response($compare($isBranchChange ? $files['branch'] : null)),
+        "api.github.com/repos/acme/app/compare/{$test->reviewed}...merge1" => Http::response($compare($files['merge'])),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=base0' => Http::response($files['base']),
+        "api.github.com/repos/acme/app/contents/app/Money.php?ref={$test->reviewed}" => Http::response($files['branch']),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=main2' => Http::response($files['main']),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=merge1' => Http::response($files['merge']),
     ]);
+}
+
+/** Five lines, with the given ones replaced, so changes to different lines merge without a conflict. */
+function moneyFile(array $changed = []): string
+{
+    return implode("\n", array_replace(['one', 'two', 'three', 'four', 'five', 'six', 'seven'], $changed)) . "\n";
 }
 
 it('leaves a pull request with only nits finished: no fix turn and nothing to fix', function (): void {
@@ -97,24 +113,31 @@ it('starts a third round for a must-fix only, and lists open should-fix findings
     'should-fix' => ['should_fix', null, 'rounds'],
 ]);
 
-it('reviews nothing when the commits since a clean review only merge main', function (): void {
-    fakeMergedHead($this, "@@ -1,3 +1,3 @@\n a\n-b\n+c", "@@ -7,3 +9,3 @@\n a\n-b\n+c");
+it('reviews nothing when the commits since a clean review only merge main', function (bool $isBranchChange): void {
+    $branch = $isBranchChange ? moneyFile([0 => 'branch']) : moneyFile();
+    fakeMergedHead($this, [
+        'base' => moneyFile(), 'branch' => $branch, 'main' => moneyFile([6 => 'main']),
+        'merge' => moneyFile($isBranchChange ? [0 => 'branch', 6 => 'main'] : [6 => 'main']),
+    ], $isBranchChange);
 
     expect(($this->loop)()->advance($this->url))->toBeNull()
         ->and(reviewTasks())->toBe(0)
         ->and($this->review->refresh()->merged_head_sha)->toBe('merge1')
         ->and(ReviewStatusData::for(($this->row)())['key'])->toBe('ready');
-});
+})->with(['only main changed the file' => false, 'both changed other lines of it' => true]);
 
-it('reviews the merge when it is more than a clean merge of main', function (string $brought, int $parents): void {
-    fakeMergedHead($this, $brought, "@@ -1 +1 @@\n-b\n+c", $parents);
+it('reviews the merge when it is more than a clean merge of main', function (array $branch, array $main, array $merge, bool $isBranchChange, int $parents): void {
+    fakeMergedHead($this, ['base' => moneyFile(), 'branch' => moneyFile($branch), 'main' => moneyFile($main), 'merge' => moneyFile($merge)], $isBranchChange, $parents);
     $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
 
     expect(($this->loop)()->advance($this->url))->toBe('review')
         ->and($this->review->refresh()->merged_head_sha)->toBeNull();
 })->with([
-    'a resolved conflict' => ["@@ -1 +1 @@\n-mine\n+c", 2],
-    'an ordinary commit' => ["@@ -1 +1 @@\n-b\n+c", 1],
+    'a resolved conflict' => [[3 => 'branch'], [3 => 'main'], [3 => 'main'], true, 2],
+    'a change the merge added' => [[], [6 => 'main'], [1 => 'sneaked', 6 => 'main'], false, 2],
+    'a line moved while merging' => [[0 => 'branch'], [6 => 'main'], [0 => 'branch', 4 => 'main', 6 => 'seven'], true, 2],
+    'the branch side dropped' => [[0 => 'branch'], [6 => 'main'], [6 => 'main'], true, 2],
+    'an ordinary commit' => [[], [6 => 'main'], [6 => 'main'], false, 1],
 ]);
 
 it('never reads a commit twice by itself, and does when a person asks', function (): void {
