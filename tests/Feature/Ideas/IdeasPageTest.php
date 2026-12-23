@@ -45,7 +45,7 @@ it('shows a private idea and its count to nobody else, and a team idea with its 
         ->and($page['letGoCount'])->toBe(0)
         ->and(json_encode($page))->not->toContain('Offline maps', 'Time zones', 'Dark invoices');
 
-    ThreadShare::query()->create(['thread_id' => $shared->id, 'user_id' => $this->priya->id]);
+    ThreadShare::factory()->create(['thread_id' => $shared->id, 'user_id' => $this->priya->id]);
 
     expect(array_column(ideasPageOf($this->priya)['ideas']['data'], 'title'))->toContain('Faster search')
         ->and(ideasPageOf($this->jane)['ideas']['data'][0]['ownerName'])->toBeNull()

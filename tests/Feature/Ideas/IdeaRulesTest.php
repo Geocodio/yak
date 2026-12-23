@@ -173,7 +173,7 @@ it('lets everybody who can write in a private idea start a build for the team', 
     Repository::factory()->create(['slug' => 'acme/widgets']);
     ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
     [$priya, $outsider] = User::factory()->count(2)->create();
-    ThreadShare::query()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
+    ThreadShare::factory()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
 
     [$result, $build] = buildFromIdea(['visibility' => 'team'], $priya);
     expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team)->and($build->owner_user_id)->toBe($priya->id);
@@ -344,7 +344,7 @@ it('remembers the repositories of a thread that sends text into the idea, and ta
     $send = fn (): YakToolResult => callFrom($source, 'send_message', ['to' => $this->idea->public_id, 'text' => 'The keys rotate weekly']);
     $knows = fn (): array => app(RepositoryPeople::class)->repositoriesOfFamily($this->idea);
 
-    ThreadShare::query()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
+    ThreadShare::factory()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
     $result = $send();
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who sees that idea can open')->and($knows())->toBe([])
         ->and(app(ThreadAccess::class)->canSee($priya, $this->idea))->toBeTrue();
