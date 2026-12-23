@@ -46,7 +46,7 @@ A command is handled at least once after a dropped connection (the broker reads 
 Fields:
 
 - `generation`: integer, starts at 1 and increments on every `start_runner`. A driver ignores lines of an older generation than the channel's current one.
-- `sequence`: integer, monotonic per channel across generations. Handling is idempotent per sequence. While Redis is away the broker keeps retrying a line, so after an outage a line can arrive twice with the same generation and sequence; the thread driver and one-shot runs each handle it once.
+- `sequence`: integer, monotonic per channel across generations. Handling is idempotent per sequence. While Redis is away the broker keeps retrying a line, so after an outage a line can arrive twice with the same generation and sequence, and a copy that sat in a send buffer can also arrive after newer lines; the thread driver and one-shot runs each handle a line once. Commands still waiting when the broker stops are dropped at its next start; the driver sends again what never started.
 - `line`: one raw JSON line exactly as the runner wrote it, or a broker line.
 - `origin`: `broker` for lines the broker wrote itself, empty for runner lines. Runner output cannot set this field.
 
@@ -62,7 +62,7 @@ Broker lines are objects whose `type` starts with `broker.`. Trust the `origin` 
 | `broker.kill_done` | `generation` | A `kill` command's script returned. |
 | `broker.line_dropped` | `bytes` | A runner stdout line longer than 8 MiB was discarded without being forwarded; `bytes` is its size. Consumers log a warning and continue. |
 
-A restarted broker reads the last `:out` entry of each channel to continue its generation and sequence, so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
+A restarted broker reads the last 200 `:out` entries of each channel and continues from the highest generation and sequence among them (a late copy can sit last), so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
 
 ## 2. PHP interface
 

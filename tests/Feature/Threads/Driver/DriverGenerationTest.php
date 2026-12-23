@@ -53,6 +53,7 @@ it('publishes a streamed line that arrives twice once', function () {
     $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 1, $delta));
     $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 1, $delta));
     $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 2, $delta));
+    $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 1, $delta));
 
     Event::assertDispatchedTimes(ThreadActivity::class, 2);
 });

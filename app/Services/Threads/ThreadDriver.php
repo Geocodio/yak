@@ -132,7 +132,7 @@ class ThreadDriver
             return;
         }
 
-        if (($this->lastStreamed[$threadId] ?? null) === [$entry->generation, $entry->sequence]) {
+        if (isset($this->lastStreamed[$threadId]) && [$entry->generation, $entry->sequence] <= $this->lastStreamed[$threadId]) {
             return;
         }
 

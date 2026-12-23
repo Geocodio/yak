@@ -247,3 +247,35 @@ func (r *recordingRevoker) list() []string {
 	defer r.mu.Unlock()
 	return append([]string(nil), r.revoked...)
 }
+
+// restartedLine starts a broker on a server that holds the given out entries and returns the broker.restarted entry.
+func restartedLine(t *testing.T, entries [][2]int) map[string]any {
+	t.Helper()
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	for _, entry := range entries {
+		app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": entry[0], "sequence": entry[1], "line": "{}"}})
+	}
+	startBroker(t, server, &fakeSpawner{}, &refuseAppends{})
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == int64(len(entries)+1) })
+	return app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
+}
+
+func TestARestartedBrokerContinuesFromTheHighestNumbersNotTheLastEntry(t *testing.T) {
+	for name, test := range map[string]struct {
+		entries              [][2]int
+		generation, sequence string
+	}{
+		"a late copy after newer lines": {[][2]int{{1, 82}, {1, 83}, {1, 21}}, "1", "84"},
+		"generation compares first":     {[][2]int{{2, 5}, {1, 90}}, "2", "6"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			last := restartedLine(t, test.entries)
+			if last["generation"] != test.generation || last["sequence"] != test.sequence {
+				t.Fatalf("restart line %v", last)
+			}
+		})
+	}
+}

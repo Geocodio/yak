@@ -22,6 +22,8 @@ const (
 	// outStreamMaxLength caps a channel's out stream even when nobody acknowledges it.
 	outStreamMaxLength = 200000
 	forgetWait         = 30 * time.Second
+	// recentOutEntries is how many entries a restarted broker reads to find the newest numbers.
+	recentOutEntries = 200
 )
 
 type command struct {
@@ -232,9 +234,14 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 
 	state := &channelState{name: name}
 	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
-	if last, err := b.redis.XRevRangeN(ctx, b.key(name+":out"), "+", "-", 1).Result(); err == nil && len(last) == 1 {
-		state.generation = toInt(last[0].Values["generation"])
-		state.sequence = toInt(last[0].Values["sequence"])
+	// A late copy of an old line can sit after newer ones, so the last entry alone may be behind.
+	if recent, err := b.redis.XRevRangeN(ctx, b.key(name+":out"), "+", "-", recentOutEntries).Result(); err == nil {
+		for _, entry := range recent {
+			generation, sequence := toInt(entry.Values["generation"]), toInt(entry.Values["sequence"])
+			if generation > state.generation || generation == state.generation && sequence > state.sequence {
+				state.generation, state.sequence = generation, sequence
+			}
+		}
 	}
 	b.mu.Lock()
 	b.channels[name] = state
