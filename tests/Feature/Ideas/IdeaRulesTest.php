@@ -348,7 +348,7 @@ it('remembers the repositories of a thread that sends text into the idea, and ta
 
     ThreadShare::factory()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
     $result = $send();
-    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who sees that idea can open')->and($knows())->toBe([])
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who sees that thread can open')->and($knows())->toBe([])
         ->and(app(ThreadAccess::class)->canSee($priya, $this->idea))->toBeTrue();
 
     letOpen($secret, RepositoryPermission::Read, $priya);
@@ -489,4 +489,40 @@ it('lets a private thread that follows a build wait for its owner too', function
 
     // A person who starts a private thread themselves agrees to its pull request with that click.
     expect(ThreadPublishGuard::waitsForOwner($start($plain)))->toBeFalse()->and(ThreadPublishGuard::waitsForOwner($start($build)))->toBeTrue();
+});
+
+it('lets an idea send text into a running thread only when everybody there can open what it read', function () {
+    askGitHubWhoOpensRepositories();
+    [$widgets, $secret] = array_map(fn (string $slug) => Repository::factory()->create(['slug' => $slug]), ['acme/widgets', 'acme/secret']);
+    $priya = User::factory()->create();
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, $priya);
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    $thread = Thread::factory()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team, 'claude_account_id' => ClaudeAccount::factory()->system()->create(['validated_at' => now()])->id]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets', 'role' => RepositoryRole::Primary]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+    $send = fn (): YakToolResult => callFrom($this->idea, 'send_message', ['to' => $thread->public_id, 'text' => 'The keys rotate weekly']);
+
+    $result = $send();
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who sees that thread can open')
+        ->and(app(ThreadAccess::class)->canSee($priya, $thread))->toBeTrue()
+        ->and(ThreadPublishGuard::waitsForOwner($thread))->toBeFalse();
+
+    // Jane alone sees it now, and Priya still reads its pull request on GitHub.
+    $thread->update(['visibility' => ThreadVisibility::Private, 'publish_acknowledged_at' => now()]);
+    $result = $send();
+    expect($result->isError)->toBeFalse($result->content)
+        ->and(app(RepositoryPeople::class)->repositoriesOfFamily($thread))->toContain('acme/secret')
+        ->and(ThreadPublishGuard::waitsForOwner($thread->fresh()))->toBeTrue();
+
+    // The same message once more asks nothing new.
+    ThreadPublishGuard::acknowledge($thread->refresh());
+    $send();
+    expect(ThreadPublishGuard::waitsForOwner($thread->fresh()))->toBeFalse();
+
+    // A thread that reads this one holds text of the idea too, although neither is an idea.
+    $reader = Thread::factory()->private($this->jane)->create(['repo' => 'acme/widgets']);
+    expect(callFrom($reader, 'read_thread', ['thread' => $thread->public_id])->isError)->toBeFalse()
+        ->and(app(RepositoryPeople::class)->repositoriesOfFamily($reader))->toContain('acme/secret');
 });
