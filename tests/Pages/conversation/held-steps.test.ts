@@ -145,6 +145,60 @@ test('an answered step is a row that opens to the step, and the answer is marked
     await expect(page.getByTestId('thread-message-intent')).toHaveCount(0);
 });
 
+const mergeStep = { title: 'Merge pull request', command: null, inputs: [{ label: 'Repo', value: 'acme/shop', isCode: false }, { label: 'After push', value: 'Yes', isCode: false }], reason: 'Destructive or unwanted actions' };
+
+test('a held tool shows its inputs by name, and a long one is cut with Show all', async ({ yak, page }) => {
+    const body = 'The totals round once now.\n'.repeat(20);
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { ...mergeStep, inputs: [...mergeStep.inputs, { label: 'Body', value: body, isCode: false }] }));
+
+    const inputs = card(page).getByTestId('held-step-inputs');
+    await expect(inputs.locator('dt')).toHaveText(['Repo', 'After push', 'Body']);
+    await expect(page.getByTestId('held-step-reason')).toHaveText('Why it was held: Destructive or unwanted actions');
+    await expect(inputs.getByRole('button')).toHaveCount(1);
+
+    await inputs.getByRole('button', { name: 'Show all' }).click();
+
+    await expect(inputs.getByRole('region', { name: 'Full Body' })).toBeVisible();
+    expect(await inputs.getByTestId('held-step-input').last().textContent()).toBe(body);
+});
+
+test('an input that is open stays open when Claude names the step', async ({ yak, page }) => {
+    const body = 'The totals round once now.\n'.repeat(20);
+    const inputs = [{ label: 'Summary', value: body, isCode: false }, { label: 'Body', value: body, isCode: false }];
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { ...mergeStep, inputs }));
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+    await card(page).getByRole('button', { name: 'Show all' }).last().click();
+    await expect(card(page).getByRole('region', { name: 'Full Body' })).toBeVisible();
+
+    Object.assign(yak.props.holds[0], { title: 'Merge the rounding fix', inputs: [{ label: 'Tool', value: 'Merge pull request', isCode: false }, ...inputs] });
+    yak.append('hold', { open: true });
+
+    await expect(card(page)).toContainText('Merge the rounding fix');
+    await expect(card(page).getByRole('region')).toHaveCount(1);
+    await expect(card(page).getByRole('region', { name: 'Full Body' })).toBeVisible();
+});
+
+test('a held tool without input says so', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { ...mergeStep, inputs: [] }));
+
+    await expect(card(page)).toContainText('This step has no input.');
+});
+
+test('the row that takes the focus after an answer is tinted with its title underlined, without an outline', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], mergeStep));
+    yak.answer('POST', answerUrl, takeAnswer(yak));
+
+    await page.getByTestId('held-step-allow-once').focus();
+    await page.keyboard.press('Enter');
+
+    const summary = page.getByTestId('held-step-row').locator('summary');
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText('Merge pull request · Allowed once');
+    await expect(summary).toHaveCSS('outline-style', 'none');
+    await expect(summary).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(summary.locator('b')).toHaveCSS('text-decoration-line', 'underline');
+});
+
 test('a step held while the page is open is announced', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => {
         props.holds = [];
@@ -220,9 +274,9 @@ test('a long step is cut, and Show all opens the whole of it', async ({ yak, pag
 
     const text = card(page).getByTestId('held-step-command-text');
     await expect(text).toHaveCSS('white-space', 'pre');
-    await card(page).getByTestId('held-step-command-toggle').click();
+    await card(page).getByTestId('held-step-command-text-toggle').click();
 
-    await expect(card(page).getByTestId('held-step-command-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(card(page).getByTestId('held-step-command-text-toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(text).toHaveCSS('white-space', 'pre-wrap');
     await expect(card(page).getByRole('region', { name: 'Full command' })).toBeVisible();
     expect(await text.textContent()).toBe(command);

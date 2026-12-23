@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/geocodio/yak/cli/internal/api"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 // Repo is a repository known to the fake Yak.
@@ -42,11 +43,13 @@ type Server struct {
 	mu  sync.Mutex
 	srv *httptest.Server
 
-	Repos        map[string]Repo
-	Threads      map[int]*Thread
-	Devices      map[int]*Device
-	User         api.User
-	MinProtocol  int
+	Repos       map[string]Repo
+	Threads     map[int]*Thread
+	Devices     map[int]*Device
+	User        api.User
+	MinProtocol int
+	// Protocol is the newest protocol the server speaks; New sets it to the client's.
+	Protocol     int
 	SlowDownNext int
 	// NoClaudeAccount leaves new threads without an assigned Claude account, as on a first teleport up.
 	NoClaudeAccount bool
@@ -59,6 +62,10 @@ type Server struct {
 	SSHNoKeySettingsURL string
 	// MCPMissing makes POST /mcp answer 404; MCPStream makes it answer as text/event-stream.
 	MCPMissing, MCPStream bool
+	// ContextRepo is a slug that every teleport up gets back as context, like a public repo beside a private one.
+	ContextRepo string
+	// NoFirstTurn makes the first turn after a teleport up fail to start.
+	NoFirstTurn bool
 
 	faults   []*Fault
 	codes    map[string]*pendingCode // by device_code
@@ -79,9 +86,9 @@ func New(t testing.TB) *Server {
 		Threads:     map[int]*Thread{},
 		Devices:     map[int]*Device{},
 		User:        api.User{ID: 3, Name: "Mia Hansen", Email: "mia@acme.test"},
-		MinProtocol: 1,
-		codes:       map[string]*pendingCode{},
-		nextID:      1,
+		MinProtocol: 1, Protocol: version.ProtocolVersion,
+		codes:  map[string]*pendingCode{},
+		nextID: 1,
 	}
 	s.srv = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.srv.Close)
@@ -142,12 +149,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, body []byte) {
 	defer s.mu.Unlock()
 	s.requests = append(s.requests, RequestLog{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Clone(), body})
 
-	w.Header().Set("X-Yak-Protocol", "1")
+	w.Header().Set("X-Yak-Protocol", strconv.Itoa(s.Protocol))
 	w.Header().Set("X-Yak-Min-Protocol", strconv.Itoa(s.MinProtocol))
 	client, _ := strconv.Atoi(r.Header.Get("X-Yak-Protocol"))
 	if client < s.MinProtocol {
 		writeErr(w, 426, "protocol_too_old", "This yak command is too old for Yak. Update the Yak plugin.", map[string]any{
-			"min_protocol": s.MinProtocol, "current_protocol": 1, "client_protocol": client,
+			"min_protocol": s.MinProtocol, "current_protocol": s.Protocol, "client_protocol": client,
 		})
 		return
 	}
@@ -170,7 +177,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, body []byte) {
 	case r.Method == "GET" && p == "/me":
 		writeJSON(w, 200, map[string]any{
 			"device": device.info(), "user": s.User,
-			"protocol": map[string]int{"current": 1, "min": s.MinProtocol}, "base_url": s.srv.URL,
+			"protocol": map[string]int{"current": s.Protocol, "min": s.MinProtocol}, "base_url": s.srv.URL,
 		})
 	case r.Method == "POST" && p == "/mcp":
 		s.mcpRoute(w, body)

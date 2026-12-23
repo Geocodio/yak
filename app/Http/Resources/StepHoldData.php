@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\TurnOrigin;
+use App\Support\ToolCallText;
 
 /**
  * The held steps of a thread, oldest first, as the conversation shows them: every open one and the latest answered
@@ -16,7 +17,7 @@ use App\Services\Threads\TurnOrigin;
  * resources/js/types/threads.ts.
  *
  * @phpstan-type HoldPerson array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: string, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, isCheckingAccess: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
+ * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: ?string, inputs: list<array{label: string, value: string, isCode: bool}>, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, isCheckingAccess: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
  */
 final class StepHoldData
 {
@@ -54,9 +55,10 @@ final class StepHoldData
                 'id' => $hold->public_id,
                 'toolUseId' => $hold->tool_use_id,
                 'kind' => $hold->kind->value,
-                'title' => (string) ($hold->title ?? $hold->tool_name),
-                'command' => self::command($hold),
-                'reason' => $hold->reason,
+                'title' => $hold->displayTitle(),
+                'command' => $command = self::command($hold),
+                'inputs' => $command === null ? self::inputs($hold) : [],
+                'reason' => self::reason($hold->reason),
                 'resultSaid' => $hold->result_said,
                 'source' => $hold->source,
                 'similarScope' => $hold->similar_scope,
@@ -75,22 +77,50 @@ final class StepHoldData
     }
 
     /**
-     * Exactly what a person approves, as stored: a shell command in full with any flag set on it; for any other tool its
-     * name and every input field, the field itself when it is the only one.
+     * The shell command a person approves, in full, with any flag set on it; null for any other tool.
      */
-    private static function command(StepHold $hold): string
+    private static function command(StepHold $hold): ?string
     {
         $input = $hold->tool_input;
         $command = $input['command'] ?? null;
 
-        if ($hold->tool_name === 'Bash' && is_string($command)) {
-            $flags = array_filter(array_intersect_key($input, array_flip(self::BASH_FLAGS)), fn (mixed $value): bool => $value !== null && $value !== false);
-
-            return $command . implode('', array_map(fn (string $name, mixed $value): string => "\n{$name}: " . json_encode($value), array_keys($flags), $flags));
+        if ($hold->tool_name !== 'Bash' || ! is_string($command)) {
+            return null;
         }
 
-        $only = count($input) === 1 ? reset($input) : null;
+        $flags = array_filter(array_intersect_key($input, array_flip(self::BASH_FLAGS)), fn (mixed $value): bool => $value !== null && $value !== false);
 
-        return $hold->tool_name . "\n" . (is_string($only) ? $only : (string) json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        return $command . implode('', array_map(fn (string $name, mixed $value): string => "\n{$name}: " . json_encode($value), array_keys($flags), $flags));
+    }
+
+    /**
+     * Every input of a tool that is not a shell command. Claude may word the title, so the tool is named too unless the
+     * title is its name.
+     *
+     * @return list<array{label: string, value: string, isCode: bool}>
+     */
+    private static function inputs(StepHold $hold): array
+    {
+        $tool = ToolCallText::name($hold->tool_name);
+
+        return [
+            ...($hold->displayTitle() === $tool ? [] : [['label' => 'Tool', 'value' => $tool, 'isCode' => false]]),
+            ...ToolCallText::inputs($hold->tool_input),
+        ];
+    }
+
+    /**
+     * The safety check puts a category in brackets before its reason, or gives only that: "[Destructive or Unwanted
+     * Actions]" reads as "Destructive or unwanted actions".
+     */
+    private static function reason(?string $reason): ?string
+    {
+        if ($reason === null || preg_match('/^\s*\[([^\[\]]+)\]\s*(.*)$/s', $reason, $parts) !== 1) {
+            return $reason;
+        }
+
+        $category = (string) preg_replace_callback('/(?<= )[A-Z](?=[a-z])/', fn (array $letter): string => strtolower($letter[0]), trim($parts[1]));
+
+        return $parts[2] === '' ? $category : "{$category}: {$parts[2]}";
     }
 }

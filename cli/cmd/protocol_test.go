@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/geocodio/yak/cli/internal/fakeyak"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 const tooOldCopy = "This version of yak is too old for Yak."
@@ -23,7 +24,7 @@ func TestTooOldStopsEveryCommandWithCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newTeleportRig(t)
 			r.srv.Threads[42] = &fakeyak.Thread{ID: 42, Repo: "acme/widgets", OwnerSide: "yak"}
-			r.srv.MinProtocol = 2
+			r.srv.MinProtocol = version.ProtocolVersion + 1
 			for i, a := range args {
 				if a == "SERVER" {
 					args[i] = r.srv.URL()
@@ -42,7 +43,7 @@ func TestTooOldStopsEveryCommandWithCopy(t *testing.T) {
 func TestTooOldTouchesNothingLocally(t *testing.T) {
 	r := newTeleportRig(t)
 	r.local.Git("switch", "-q", "-c", "feat")
-	r.srv.MinProtocol = 2
+	r.srv.MinProtocol = version.ProtocolVersion + 1
 	before := r.local.Git("for-each-ref")
 	code := Run(r.ctx, []string{"teleport", "--session", cmdSession})
 	if code != 1 {

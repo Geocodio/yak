@@ -17,6 +17,7 @@ use App\Services\Teleport\TeleportEnvironmentNote;
 use App\Services\Teleport\TeleportExtras;
 use App\Services\Teleport\Teleports;
 use App\Services\Teleport\TeleportUpCompleter;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\EnvironmentNote;
@@ -163,6 +164,11 @@ class PrepareTeleportUpJob implements ShouldQueue
         // The repository has no template yet: a failed setup, or one that outlasts the slot wait, hands the thread over waiting.
         // It restores by itself once setup has run.
         if ($waitsForRepository && ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed || $this->slotWaitExpired($teleport))) {
+            // The restore that runs after setup knows only the branch, so the worktrees would be lost.
+            if (($teleport->payload['worktrees'] ?? []) !== []) {
+                throw new RuntimeException("{$thread->repo} is not set up on Yak yet, so the subagent worktrees cannot move. Run yak teleport again after its setup.");
+            }
+
             $teleport->progressStep(TeleportStep::Restore, 'waiting', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo));
 
             return 'waiting_for_repository';
@@ -260,6 +266,7 @@ class PrepareTeleportUpJob implements ShouldQueue
     {
         try {
             $report = $extras->prepare($thread, $teleport);
+            app(TeleportWorktrees::class)->prepare($thread, $teleport);
         } catch (RuntimeException $exception) {
             $teleport->progressStep(TeleportStep::FetchBranch, 'failed');
 

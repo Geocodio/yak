@@ -164,6 +164,7 @@ func runTeleport(ctx *Context, args []string) int {
 	deps := teleport.Deps{
 		API: client, Prompter: prompter, Out: ctx.Stdout, Config: cfg, ConfigDir: ctx.ConfigDir,
 		Now: ctx.Now, Sleep: ctx.Sleep, Env: ctx.Env, Home: home, Live: ctx.LiveOutput,
+		Protocol: me.Protocol.Current, ProcessAlive: hook.ProcessAlive,
 	}
 	bg, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -231,7 +232,7 @@ func teleportUp(bg context.Context, ctx *Context, deps teleport.Deps, f teleport
 		}
 	}
 	_, err := teleport.Up(bg, deps, teleport.UpInput{
-		Cwd: ctx.Cwd, SessionID: f.session, Message: f.message, AddDirs: f.addDirs,
+		Cwd: ctx.Cwd, SessionID: f.session, Message: f.message, AddDirs: f.addDirs, InSession: f.inSession,
 		Options: teleport.PrepareOptions{
 			Interactive: ctx.Interactive && !f.yes, IncludeSecrets: f.includeSecrets,
 		},

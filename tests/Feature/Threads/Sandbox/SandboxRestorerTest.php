@@ -10,6 +10,8 @@ use App\Enums\ThreadSessionKind;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
@@ -109,6 +111,32 @@ test('a branch that was never pushed starts from the template checkout', functio
 
     expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue()
         ->and($git->git(['branch', '--show-current'], $git->workspace))->toBe('yak/never-pushed');
+});
+
+test('the worktree of a moved subagent is rebuilt with the sandbox', function () {
+    $git = useLocalGit($this);
+    $thread = destroyedThread(['branch' => $git->branch, 'moved_worktrees' => [
+        ['path' => 'wt/a1', 'branch' => 'worktree-agent-a1', 'head_sha' => $git->git(['rev-parse', 'main']), 'saved_branch' => null],
+        ['path' => 'wt/a2', 'branch' => 'worktree-agent-a2', 'head_sha' => 'abc1234', 'saved_branch' => 'yak/saved'],
+    ]]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'branch' => $git->branch, 'sandbox_path' => $git->workspace]);
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeTrue()
+        ->and(file_exists("{$git->workspace}/wt/a1/README.md"))->toBeTrue()
+        ->and($thread->restoreSteps()->where('step', RestoreStepName::CheckoutBranch)->value('output'))->toContain('Could not rebuild the subagent worktree wt/a2. Its work is on the branch yak/saved');
+});
+
+test('a restore that stops before the worktrees keeps what is known about them', function () {
+    $git = useLocalGit($this);
+    $worktree = ['path' => 'wt/a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'abc1234', 'saved_branch' => 'yak/saved'];
+    $thread = destroyedThread(['branch' => $git->branch, 'moved_worktrees' => [$worktree]]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'branch' => $git->branch, 'sandbox_path' => $git->workspace]);
+    $git->git(['remote', 'set-url', 'origin', '/nowhere'], $git->workspace);
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse();
+    app(TeleportWorktrees::class)->save($thread->refresh());
+
+    expect($thread->moved_worktrees)->toBe([[...$worktree, 'is_missing' => true]]);
 });
 
 test('setup script runs with build credentials in env only', function () {
