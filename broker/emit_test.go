@@ -86,7 +86,7 @@ func outageBroker(t *testing.T, viaProxy bool, options ...Option) *outage {
 		o.proxy = newSwallowProxy(t, addr)
 		addr = o.proxy.listener.Addr().String()
 	}
-	client := redis.NewClient(&redis.Options{Addr: addr})
+	client := newRedisClient(addr, "", "")
 	t.Cleanup(func() { _ = client.Close() })
 	o.broker = New(client, o.spawner, nil, slog.New(slog.NewTextHandler(o.logs, nil)), options...)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -122,14 +122,16 @@ func (o *outage) waitForRetry(t *testing.T) {
 	waitFor(t, func() bool { return strings.Contains(strings.Join(o.logs.Lines(), "\n"), "retrying") })
 }
 
-func (o *outage) stopWithin(t *testing.T, limit time.Duration) {
+func (o *outage) stopWithin(t *testing.T, limit time.Duration) time.Duration {
 	t.Helper()
+	start := time.Now()
 	o.cancel()
 	select {
 	case <-o.done:
 	case <-time.After(limit):
 		t.Fatal("Run did not return")
 	}
+	return time.Since(start)
 }
 
 func TestLinesWrittenDuringAnOutageArriveInOrder(t *testing.T) {
@@ -210,7 +212,7 @@ func TestStoppingWithAHangingRedisEndsAtOnceForWaitingLines(t *testing.T) {
 		go o.broker.emitLine(o.state, 1, fmt.Sprintf("waiting-%d", i), false)
 	}
 	time.Sleep(200 * time.Millisecond)
-	o.stopWithin(t, 15*time.Second)
+	t.Logf("Run ended %v after the cancel", o.stopWithin(t, 12*time.Second))
 }
 
 func TestExitLinesArriveAfterStoppingWithAHealthyRedis(t *testing.T) {

@@ -133,7 +133,7 @@ func TestMainWiringStartsListener(t *testing.T) {
 	t.Setenv("YAK_BROKER_CREDENTIAL_SOCKET", socketPath)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	handle, err := runProxy(ctx, discardLogger)
+	handle, err := runProxy(ctx, "", discardLogger)
 	if err != nil || handle.Revoker == nil {
 		t.Fatalf("runProxy: %v", err)
 	}
@@ -142,4 +142,38 @@ func TestMainWiringStartsListener(t *testing.T) {
 		t.Fatal(err)
 	}
 	connection.Close()
+}
+
+func TestServerName(t *testing.T) {
+	for raw, want := range map[string]string{"": "", "runner-1": "runner-1"} {
+		if got, err := serverName(raw); err != nil || got != want {
+			t.Errorf("serverName(%q) = %q, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"Runner 1", "local", "-x", " runner-1", "a" + strings.Repeat("b", 31)} {
+		_, err := serverName(raw)
+		if err == nil || !strings.Contains(err.Error(), "YAK_BROKER_SERVER") || !strings.Contains(err.Error(), raw) {
+			t.Errorf("serverName(%q) error = %v", raw, err)
+		}
+	}
+	if _, err := serverName("a" + strings.Repeat("b", 30)); err != nil {
+		t.Errorf("31 characters: %v", err)
+	}
+}
+
+func TestRunnerServerRunsNoProxy(t *testing.T) {
+	t.Setenv("YAK_BROKER_PROXY_ADDR", "")
+	handle, err := runProxy(context.Background(), "runner-1", discardLogger)
+	if err != nil || handle.Revoker == nil {
+		t.Fatalf("runProxy: %v", err)
+	}
+	handle.Revoker.Revoke("anything")
+}
+
+func TestRunnerServerWithProxyAddressIsAnError(t *testing.T) {
+	t.Setenv("YAK_BROKER_PROXY_ADDR", "127.0.0.1:0")
+	_, err := runProxy(context.Background(), "runner-1", discardLogger)
+	if err == nil || !strings.Contains(err.Error(), "runs no auth proxy") {
+		t.Fatalf("error = %v", err)
+	}
 }

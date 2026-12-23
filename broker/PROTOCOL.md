@@ -17,7 +17,7 @@ A channel is one runner's pipe. Its name is `threads:{threadId}` for a thread, o
 | `{channel}:dead` | stream | PHP | Entries of `:out` that kept failing, with `entry_id`, `reason`, `failed_at` and the original fields. |
 | `broker:attempts` | hash | PHP | Failed handling count per `channel|entryId`, so the retry cap survives a driver restart. |
 
-A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix.
+A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix. The name comes from `YAK_BROKER_SERVER` (section 6).
 
 Both sides use a Redis connection without a key prefix. Nothing secret is ever written to Redis: `start_runner` carries only the thread's placeholder, and real credentials go from the app to the auth proxy over a local Unix socket.
 
@@ -115,11 +115,13 @@ The secret is never written to disk or logged. The proxy may keep a reply in mem
 | Variable | Meaning |
 |---|---|
 | `YAK_BROKER_REDIS_ADDR` | Redis address, default `127.0.0.1:6379`. |
+| `YAK_BROKER_REDIS_USER` | Redis user name. Empty on the main server (the default user). A runner server uses its own user. |
 | `YAK_BROKER_REDIS_PASSWORD` | Redis password. |
+| `YAK_BROKER_SERVER` | Server name, empty on the main server. Matches `^[a-z][a-z0-9-]{0,30}$` and is never `local`; anything else is a startup error. A name makes this a runner server: every key gets the `@<name>` suffix (section 1) and no auth proxy runs. |
 | `YAK_BROKER_CREDENTIALS_FILE` | Credentials file to check when a `start_runner` has no `credentials_path`. |
 | `YAK_BROKER_SHARED_CLAUDE_REFRESH_SHA256` | Comma list of sha256 hex digests of the refresh tokens of the shared Yak Claude account(s) that may appear as `claudeAiOauth`. |
 | `YAK_BROKER_CREDENTIAL_SOCKET` | Unix socket the auth proxy listens on, default `/var/lib/yak/credentials/redeem.sock`. |
-| `YAK_BROKER_PROXY_ADDR` | TCP address the auth proxy listens on. Required: unset is a startup error. |
+| `YAK_BROKER_PROXY_ADDR` | TCP address the auth proxy listens on. Required on the main server (unset is a startup error) and must be empty on a runner server (set is a startup error). |
 | `YAK_BROKER_PROXY_HOST_CIDRS` | Comma list of CIDRs allowed to connect besides the sandbox bridge subnet. A bad entry is a startup error. |
 | `YAK_BROKER_PROXY_UPSTREAM` | Upstream base URL, default `https://api.anthropic.com`. |
 

@@ -192,7 +192,7 @@ func TestPoolMemoryReportsAGoodValueForFiveMinutes(t *testing.T) {
 		t.Fatal("a pool never read must be null")
 	}
 	memory.store(5, 9, start)
-	for age, wantSet := range map[time.Duration]bool{poolStaleAfter: true, poolStaleAfter + time.Second: false} {
+	for age, wantSet := range map[time.Duration]bool{5 * time.Minute: true, 5*time.Minute + time.Second: false} {
 		var reading hostReading
 		memory.fill(&reading, start.Add(age))
 		if (reading.PoolUsed != nil && reading.PoolTotal != nil) != wantSet || (reading.PoolUsed == nil) != (reading.PoolTotal == nil) {
