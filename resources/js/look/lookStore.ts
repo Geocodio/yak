@@ -268,8 +268,9 @@ export function startLook(initialPage: Page): void {
     });
     router.on('finish', (event) => void visits.delete(event.detail.visit.id));
     router.on('success', (event) => {
-        const visit = visits.get(event.detail.visitId ?? '');
-        if (visit !== undefined && (visit.isPartial || visit.saveMoment !== saveMoments)) {
+        // A page loaded ahead of its click has no start here, so it may be older than any save of this tab.
+        const { isPartial, saveMoment } = visits.get(event.detail.visitId ?? '') ?? { isPartial: false, saveMoment: 0 };
+        if (isPartial || saveMoment !== saveMoments) {
             return;
         }
         set({ saved: lookOfPage(event.detail.page) });

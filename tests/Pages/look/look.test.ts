@@ -349,3 +349,32 @@ for (const word of ['app', 'color']) {
         await expect(page.locator('[data-testid^="palette-action-look-theme-"]')).toHaveCount(0);
     });
 }
+
+test.describe('on a phone', () => {
+    test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+
+    test('a tab page loaded ahead of a save does not bring the old look back', async ({ yak, page }) => {
+        answerSaves(yak);
+        let answerPrefetch = (): void => undefined;
+        const isAnswered = new Promise<void>((resolve) => { answerPrefetch = resolve; });
+        const repositories = savedPage('repositories/index');
+        yak.answer('GET', '/repos', async () => {
+            await isAnswered;
+
+            return { json: repositories, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+        });
+        await yak.open('settings/look');
+        await yak.waitForSent('GET', '/repos');
+        await page.getByTestId('look-theme-forest').click();
+        await page.getByTestId('look-keep').click();
+        await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
+
+        await page.getByRole('link', { name: 'Repos', exact: true }).click();
+        answerPrefetch();
+
+        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page.getByTestId('look-bar')).toHaveCount(0);
+        await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+        expect(yak.sentTo('GET', '/repos')).toHaveLength(1);
+    });
+});
