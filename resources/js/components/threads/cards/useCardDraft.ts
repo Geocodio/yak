@@ -1,20 +1,23 @@
-import { useCallback, useState, type SetStateAction } from 'react';
+import { useCallback, useRef, useState, type SetStateAction } from 'react';
 
-const drafts = new Map<string, unknown>();
+/** What each field holds, and whether that is something other than the field starts with. */
+const drafts = new Map<string, { value: unknown; isChanged: boolean }>();
 
 /**
  * State of a card that survives the card being mounted somewhere else, as when a rotation moves it between the
  * conversation and the area above the composer. Without a key it is plain state.
  */
 export function useCardDraft<T>(key: string | undefined, initial: T): [T, (next: SetStateAction<T>) => void] {
-    const [value, setValue] = useState<T>(() => (key !== undefined && drafts.has(key) ? (drafts.get(key) as T) : initial));
+    const [value, setValue] = useState<T>(() => (key !== undefined && drafts.has(key) ? (drafts.get(key)?.value as T) : initial));
+    const initialRef = useRef(initial);
+    initialRef.current = initial;
     const set = useCallback(
         (next: SetStateAction<T>) =>
             setValue((previous) => {
                 const resolved = typeof next === 'function' ? (next as (previous: T) => T)(previous) : next;
 
                 if (key !== undefined) {
-                    drafts.set(key, resolved);
+                    drafts.set(key, { value: resolved, isChanged: JSON.stringify(resolved) !== JSON.stringify(initialRef.current) });
                 }
 
                 return resolved;
@@ -27,7 +30,8 @@ export function useCardDraft<T>(key: string | undefined, initial: T): [T, (next:
 
 /** True while a card holds something the person picked or typed and did not send; it lives only in this page. */
 export function holdsCardDrafts(): boolean {
-    return drafts.size > 0;
+    // The failure of an action is on the card too, but nobody typed it.
+    return [...drafts].some(([key, { isChanged }]) => isChanged && !key.endsWith(':error'));
 }
 
 /** The key of one field of one card of one thread. */

@@ -37,6 +37,21 @@ test('a picked answer keeps the tab awake until it is sent', async ({ yak, page 
     await expect.poll(() => canSleep(page)).toBe(false);
 });
 
+test('a repository card keeps the tab awake only while a repository is picked', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/families/awaiting-repository');
+    const repository = page.getByTestId('repository-option').first();
+
+    await expect(repository).toBeVisible();
+    expect(await canSleep(page)).toBe(true);
+
+    await repository.click();
+    await expect.poll(() => canSleep(page)).toBe(false);
+
+    await repository.click();
+    await expect.poll(() => canSleep(page)).toBe(true);
+});
+
 test('an open question lets the tab sleep again once it is answered', async ({ yak, page }) => {
     await openInMacApp(page);
     await yak.open('thread/conversation/question');
