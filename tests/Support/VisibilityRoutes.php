@@ -319,6 +319,7 @@ class VisibilityRoutes
             // The viewer's own writing style; no thread data.
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
+            'settings.lists.update',
             'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',

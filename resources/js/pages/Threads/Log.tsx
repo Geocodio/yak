@@ -1,34 +1,96 @@
 import { Head, InfiniteScroll, router, usePoll } from '@inertiajs/react';
 import type { InfiniteScrollRef } from '@inertiajs/core';
-import { Button, IconButton, Menu, PageHeader, Sheet, Spinner } from '@geocodio/console-ui';
-import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react';
+import { Button, IconButton, PageHeader, Spinner } from '@geocodio/console-ui';
+import { Search } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { openPalette } from '@/components/Sidebar';
-import { CLEARED_FILTERS, ClearFiltersButton, hasActiveFilters, ThreadLogFilterControls, type FilterPatch } from '@/components/threads/log/ThreadLogFilters';
 import { ThreadLogTable } from '@/components/threads/log/ThreadLogTable';
+import { filterField, filterSubmenu, sortSubmenu } from '@/components/viewMenu/menuSpec';
+import { useListArrangement } from '@/components/viewMenu/useListArrangement';
+import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
 import { pollInfiniteScroll } from '@/lib/pollInfiniteScroll';
 import { log as threadLog } from '@/routes/threads';
 import type { PageProps } from '@/types/shared';
-import type { ThreadLogCounts, ThreadLogFacets, ThreadLogFilters, ThreadLogPage, ThreadLogSort } from '@/types/threadLog';
+import type { ListArrangement } from '@/types/lists';
+import { THREAD_LOG_STATUSES, type ThreadLogCounts, type ThreadLogFacets, type ThreadLogFilters, type ThreadLogPage, type ThreadLogRow, type ThreadLogSort } from '@/types/threadLog';
 
 type Props = PageProps<{
     rows: ThreadLogPage;
     counts: ThreadLogCounts;
     filters: ThreadLogFilters;
     facets: ThreadLogFacets;
+    arrangement: ListArrangement | null;
 }>;
+
+type FilterPatch = Partial<ThreadLogFilters>;
+
+const CLEARED_FILTERS: FilterPatch = { status: [], sources: [], starters: [], repo: [], pull_request: [], needs_co_owner: false, search: '' };
+
+const PULL_REQUEST_OPTIONS = [
+    { key: 'open', label: 'Open' },
+    { key: 'merged', label: 'Merged' },
+    { key: 'closed', label: 'Closed' },
+    { key: 'held', label: 'Held for a co-owner' },
+    { key: 'none', label: 'No pull request' },
+];
+
+const DAYS: Record<ThreadLogRow['day'], string> = { today: 'Today', this_week: 'This week', older: 'Older' };
+
+const GROUPINGS = [
+    { key: 'status', label: 'Status', titleOf: (row: ThreadLogRow) => row.status.label },
+    { key: 'day', label: 'Last activity', titleOf: (row: ThreadLogRow) => DAYS[row.day] },
+    { key: 'repo', label: 'Repository', titleOf: (row: ThreadLogRow) => row.repo ?? 'No repository' },
+    { key: 'source', label: 'Source', titleOf: (row: ThreadLogRow) => row.source.label },
+    { key: 'starter', label: 'Started by', titleOf: (row: ThreadLogRow) => row.starter.name },
+];
+
+const COLUMNS = [
+    { key: 'source', label: 'Source' },
+    { key: 'starter', label: 'Started by' },
+    { key: 'repo', label: 'Repository' },
+    { key: 'pull_request', label: 'Pull request' },
+    { key: 'cost', label: 'Cost' },
+    { key: 'last_activity', label: 'Last activity' },
+];
 
 const SORT_OPTIONS: { label: string; sort: ThreadLogSort; direction: 'asc' | 'desc' }[] = [
     { label: 'Newest activity', sort: 'last_activity', direction: 'desc' },
     { label: 'Oldest activity', sort: 'last_activity', direction: 'asc' },
     { label: 'Source', sort: 'source', direction: 'asc' },
     { label: 'Started by', sort: 'starter', direction: 'asc' },
-    { label: 'Repo', sort: 'repo', direction: 'asc' },
+    { label: 'Repository', sort: 'repo', direction: 'asc' },
 ];
 
-function activeFilterCount(filters: ThreadLogFilters): number {
-    return [filters.status.length > 0, filters.sources.length > 0, filters.starters.length > 0, filters.repo !== '', filters.pull_request !== '', filters.needs_co_owner, filters.search !== ''].filter(Boolean).length;
+/** The names of the filters that are on, as the title and the menu show them. The search shows in its own field. */
+function filterNames(filters: ThreadLogFilters, facets: ThreadLogFacets): string[] {
+    return [
+        ...filters.status.map((key) => THREAD_LOG_STATUSES.find((status) => status.key === key)?.label ?? key),
+        ...filters.sources.map((key) => facets.sources.find((source) => source.key === key)?.label ?? key),
+        ...filters.starters.map((key) => facets.starters.find((starter) => starter.key === key)?.name ?? key),
+        ...filters.repo,
+        ...filters.pull_request.map((key) => (key === 'open' || key === 'merged' || key === 'closed' ? `${PULL_REQUEST_OPTIONS.find((option) => option.key === key)?.label} PR` : (PULL_REQUEST_OPTIONS.find((option) => option.key === key)?.label ?? key))),
+        ...(filters.needs_co_owner ? ['Needs a co-owner'] : []),
+    ];
+}
+
+function SearchField({ value, onSubmit }: { value: string; onSubmit: (search: string) => void }) {
+    const [draft, setDraft] = useState(value);
+    const submit = () => draft.trim() !== value && onSubmit(draft.trim());
+
+    return (
+        <input
+            type="search"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onBlur={submit}
+            onKeyDown={(event) => event.key === 'Enter' && submit()}
+            placeholder="Search titles"
+            aria-label="Search titles"
+            data-testid="thread-log-search"
+            className="h-8 w-48 rounded-control border border-hair-strong bg-panel px-2.5 text-[12.5px] text-body placeholder:text-muted max-md:h-10 max-md:w-full"
+        />
+    );
 }
 
 function queryFor(filters: ThreadLogFilters) {
@@ -36,8 +98,8 @@ function queryFor(filters: ThreadLogFilters) {
         status: filters.status.length > 0 ? filters.status : undefined,
         sources: filters.sources.length > 0 ? filters.sources : undefined,
         starters: filters.starters.length > 0 ? filters.starters : undefined,
-        repo: filters.repo || undefined,
-        pull_request: filters.pull_request || undefined,
+        repo: filters.repo.length > 0 ? filters.repo : undefined,
+        pull_request: filters.pull_request.length > 0 ? filters.pull_request : undefined,
         needs_co_owner: filters.needs_co_owner ? 1 : undefined,
         search: filters.search || undefined,
         sort: filters.sort === 'last_activity' && filters.direction === 'desc' ? undefined : filters.sort,
@@ -45,10 +107,10 @@ function queryFor(filters: ThreadLogFilters) {
     };
 }
 
-export default function Log({ rows, counts, filters, facets }: Props) {
+export default function Log({ rows, counts, filters, facets, arrangement }: Props) {
     // Poll only the rows and counts so the infinite scroll keeps the pages already loaded; see pollInfiniteScroll.
     usePoll(15000, pollInfiniteScroll(['rows', 'counts', 'facets']));
-    const [filtersOpen, setFiltersOpen] = useState(false);
+    const { isShown, shownColumns, groupKey, levels, groupEntries, columnEntries } = useListArrangement({ list: 'thread-log', saved: arrangement, groupings: GROUPINGS, columns: COLUMNS });
     const [loadMoreFailed, setLoadMoreFailed] = useState(false);
     const scrollRef = useRef<InfiniteScrollRef>(null);
 
@@ -62,10 +124,43 @@ export default function Log({ rows, counts, filters, facets }: Props) {
         navigate({ sort: column, direction });
     };
 
-    const isFiltered = hasActiveFilters(filters);
-    const filterCount = activeFilterCount(filters);
-    const sortLabel = SORT_OPTIONS.find((option) => option.sort === filters.sort && option.direction === filters.direction)?.label ?? 'Sort';
-    const scrollKey = JSON.stringify(queryFor(filters));
+    const names = filterNames(filters, facets);
+    const isFiltered = names.length > 0 || filters.search !== '';
+    const scrollKey = JSON.stringify([queryFor(filters), groupKey]);
+    const sections = [
+        {
+            key: 'arrange',
+            entries: [
+                filterSubmenu({
+                    fields: [
+                        filterField({ key: 'status', label: 'Status', options: THREAD_LOG_STATUSES, picked: filters.status, onChange: (status) => navigate({ status }) }),
+                        filterField({ key: 'pull-request', label: 'Pull request', options: PULL_REQUEST_OPTIONS, picked: filters.pull_request, onChange: (pull_request) => navigate({ pull_request }) }),
+                        filterField({ key: 'repo', label: 'Repository', options: facets.repos.map((repo) => ({ key: repo, label: repo, isMono: true })), picked: filters.repo, onChange: (repo) => navigate({ repo }) }),
+                        filterField({ key: 'source', label: 'Source', options: facets.sources, picked: filters.sources, onChange: (sources) => navigate({ sources }) }),
+                        filterField({ key: 'starter', label: 'Started by', options: facets.starters.map(({ key, name, count }) => ({ key, label: name, count })), picked: filters.starters, onChange: (starters) => navigate({ starters }) }),
+                    ],
+                    switches:
+                        counts.needsCoOwner > 0 || filters.needs_co_owner
+                            ? [{ kind: 'choice', key: 'co-owner', label: 'Needs a co-owner', count: counts.needsCoOwner, isPicked: filters.needs_co_owner, onSelect: () => navigate({ needs_co_owner: !filters.needs_co_owner }), testId: 'filter-co-owner' }]
+                            : [],
+                    active: names,
+                    onClear: () => navigate({ ...CLEARED_FILTERS, search: filters.search }),
+                }),
+                ...groupEntries,
+                sortSubmenu({
+                    options: SORT_OPTIONS.map((option) => ({ key: `${option.sort}-${option.direction}`, label: option.label })),
+                    picked: `${filters.sort}-${filters.direction}`,
+                    onChange: (key) => {
+                        const option = SORT_OPTIONS.find(({ sort, direction }) => `${sort}-${direction}` === key);
+                        if (option) {
+                            navigate({ sort: option.sort, direction: option.direction });
+                        }
+                    },
+                }),
+                ...columnEntries,
+            ],
+        },
+    ];
 
     return (
         <>
@@ -79,39 +174,10 @@ export default function Log({ rows, counts, filters, facets }: Props) {
                 </IconButton>
             </PageHeader>
 
-            <div className="hidden flex-wrap items-center gap-2 border-b border-hair px-4 py-2 sm:px-5 lg:flex" data-testid="thread-log-filters">
-                <ThreadLogFilterControls filters={filters} facets={facets} counts={counts} onChange={navigate} />
-                <span className="flex-1" />
-                {isFiltered && <ClearFiltersButton onClick={() => navigate(CLEARED_FILTERS)} />}
+            <div className="flex flex-wrap items-center gap-2 px-2 py-2 sm:px-3" data-testid="thread-log-toolbar">
+                <ViewMenu title="All threads" sections={sections} filters={names} onClearFilters={() => navigate({ ...CLEARED_FILTERS, search: filters.search })} testId="thread-log-view" className="flex-1" />
+                <SearchField key={filters.search} value={filters.search} onSubmit={(search) => navigate({ search })} />
             </div>
-
-            <div className="flex items-center gap-2 px-4 py-2.5 lg:hidden" data-testid="thread-log-filters-phone">
-                <Button variant={filterCount > 0 ? 'secondary' : 'tertiary'} icon={<SlidersHorizontal size={13} />} data-testid="open-filters" onClick={() => setFiltersOpen(true)} className="rounded-pill">
-                    Filters{filterCount > 0 ? ` ${filterCount}` : ''}
-                </Button>
-                <Menu
-                    trigger={
-                        <span className="flex items-center gap-1.5 text-[12px]">
-                            {sortLabel}
-                            <ChevronDown size={12} className="text-faint" />
-                        </span>
-                    }
-                    className="h-8 rounded-pill px-3"
-                    data-testid="open-sort"
-                    items={SORT_OPTIONS.map((option) => ({
-                        key: `${option.sort}-${option.direction}`,
-                        label: option.label,
-                        checked: option.sort === filters.sort && option.direction === filters.direction,
-                        onSelect: () => navigate({ sort: option.sort, direction: option.direction }),
-                    }))}
-                />
-                {isFiltered && <ClearFiltersButton onClick={() => navigate(CLEARED_FILTERS)} className="ml-auto" />}
-            </div>
-            <Sheet open={filtersOpen} onOpenChange={setFiltersOpen} side="bottom" title="Filters" data-testid="thread-log-filters-sheet">
-                <div className="flex flex-col gap-2 pb-2">
-                    <ThreadLogFilterControls filters={filters} facets={facets} counts={counts} onChange={navigate} block />
-                </div>
-            </Sheet>
 
             <div className="min-h-0 flex-1 overflow-auto" data-testid="thread-log-scroll">
                 {rows.data.length > 0 ? (
@@ -140,7 +206,7 @@ export default function Log({ rows, counts, filters, facets }: Props) {
                             </div>
                         )}
                     >
-                        <ThreadLogTable rows={rows.data} sort={filters.sort} direction={filters.direction} onSort={onSort} />
+                        <ThreadLogTable rows={rows.data} sort={filters.sort} direction={filters.direction} onSort={onSort} levels={levels} isShown={isShown} columns={2 + shownColumns.length} />
                     </InfiniteScroll>
                 ) : isFiltered ? (
                     <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted" data-testid="thread-log-empty-filtered">

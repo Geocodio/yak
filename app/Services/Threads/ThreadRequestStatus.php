@@ -23,6 +23,7 @@ use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * One status for the whole request of a thread. The first match wins:
@@ -96,6 +97,33 @@ final class ThreadRequestStatus
                 });
             }
         });
+    }
+
+    /**
+     * Sorts the threads by status, in the order of a person's attention: what needs somebody first, closed last.
+     *
+     * @param  Builder<Thread>  $threads
+     * @return Builder<Thread>
+     */
+    public static function orderByStatus(Builder $threads): Builder
+    {
+        $places = array_flip(['needs_you', 'waiting_for_co_owner', 'working', 'stopped', 'done', 'closed']);
+        $cases = '';
+        $bindings = [];
+
+        // The first case that holds wins, as the first key does in `for()`.
+        foreach (self::predicates() as $key => $predicate) {
+            $matching = Thread::query()->withoutGlobalScopes();
+            $predicate($matching);
+            $conditions = Str::after($matching->getGrammar()->compileWheres($matching->toBase()), 'where ');
+            $cases .= " when {$conditions} then {$places[$key]}";
+            array_push($bindings, ...$matching->getBindings());
+        }
+
+        /** @var literal-string $order Only the query grammar wrote it, and every value is bound. */
+        $order = "case{$cases} else {$places['done']} end";
+
+        return $threads->orderByRaw($order, $bindings);
     }
 
     /**

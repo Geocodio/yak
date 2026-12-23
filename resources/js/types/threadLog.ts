@@ -15,6 +15,8 @@ export type ThreadLogRow = {
     pullRequest: { number: number | null; url: string | null; state: string } | null;
     costUsd: number;
     lastActivityAt: string;
+    /** The day group, by the server's own days. */
+    day: 'today' | 'this_week' | 'older';
     followUpCount: number;
 };
 
@@ -30,8 +32,8 @@ export type ThreadLogFilters = {
     status: string[];
     sources: string[];
     starters: string[];
-    repo: string;
-    pull_request: string;
+    repo: string[];
+    pull_request: string[];
     needs_co_owner: boolean;
     search: string;
     sort: ThreadLogSort;

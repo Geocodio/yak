@@ -3,6 +3,8 @@ import { Badge, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, 
 import { ChevronDown } from 'lucide-react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
+import { withHeadings, type GroupLevel } from '@/components/viewMenu/groupedRows';
+import { GroupHeadingRow } from '@/components/viewMenu/GroupHeadingRow';
 import { formatUsd, formatWhen } from '@/lib/format';
 import { rowLinkHandlers } from '@/lib/visitRow';
 import type { ThreadLogRow, ThreadLogSort, ThreadLogTone } from '@/types/threadLog';
@@ -48,23 +50,41 @@ function SortHeader({ column, label, sort, direction, onSort, className }: { col
 }
 
 /** The thread log as a table from `md` up and as stacked rows on a phone. Rows are links. */
-export function ThreadLogTable({ rows, sort, direction, onSort }: { rows: ThreadLogRow[]; sort: ThreadLogSort; direction: 'asc' | 'desc'; onSort: (column: ThreadLogSort) => void }) {
+export function ThreadLogTable({ rows, sort, direction, onSort, levels, isShown, columns }: { rows: ThreadLogRow[]; sort: ThreadLogSort; direction: 'asc' | 'desc'; onSort: (column: ThreadLogSort) => void; levels: GroupLevel<ThreadLogRow>[]; isShown: (column: string) => boolean; columns: number }) {
     return (
-        <StackedTable className="w-full" data-testid="thread-log-table">
+        <StackedTable className="w-full max-md:px-4" data-testid="thread-log-table">
             <StackedThead>
                 <Tr>
                     <Th className="w-6" />
                     <Th>Thread</Th>
-                    <SortHeader column="source" label="Source" sort={sort} direction={direction} onSort={onSort} />
-                    <SortHeader column="starter" label="Started by" sort={sort} direction={direction} onSort={onSort} />
-                    <SortHeader column="repo" label="Repo" sort={sort} direction={direction} onSort={onSort} />
-                    <Th>Pull request</Th>
-                    <Th className="text-right">Cost</Th>
-                    <SortHeader column="last_activity" label="Last activity" sort={sort} direction={direction} onSort={onSort} className="text-right" />
+                    {isShown('source') && (
+                        <SortHeader column="source" label="Source" sort={sort} direction={direction} onSort={onSort} />
+                    )}
+                    {isShown('starter') && (
+                        <SortHeader column="starter" label="Started by" sort={sort} direction={direction} onSort={onSort} />
+                    )}
+                    {isShown('repo') && (
+                        <SortHeader column="repo" label="Repository" sort={sort} direction={direction} onSort={onSort} />
+                    )}
+                    {isShown('pull_request') && (
+                        <Th>Pull request</Th>
+                    )}
+                    {isShown('cost') && (
+                        <Th className="text-right">Cost</Th>
+                    )}
+                    {isShown('last_activity') && (
+                        <SortHeader column="last_activity" label="Last activity" sort={sort} direction={direction} onSort={onSort} className="text-right" />
+                    )}
                 </Tr>
             </StackedThead>
             <StackedTbody id="thread-log-body">
-                {rows.map((row) => (
+                {withHeadings(rows, levels).map((entry) => {
+                    if (entry.kind === 'heading') {
+                        return <GroupHeadingRow key={entry.key} heading={entry} columns={columns} />;
+                    }
+                    const { row } = entry;
+
+                    return (
                     <StackedTr key={row.id} className="cursor-pointer hover:bg-panel-2" data-testid={`thread-log-row-${row.id}`} data-status={row.status.key} {...rowLinkHandlers(row.url)}>
                         <StackedTd label="Status" className="w-6">
                             <span className={cn('inline-block size-2 rounded-full', DOT[row.status.tone])} role="img" aria-label={row.status.label} />
@@ -77,27 +97,40 @@ export function ThreadLogTable({ rows, sort, direction, onSort }: { rows: Thread
                                 </span>
                             </Link>
                         </StackedTd>
-                        <StackedTd label="Source" className="[overflow-wrap:anywhere] text-[12px] md:whitespace-nowrap">
-                            <SourceLink source={row.source} testId="thread-log-source" />
-                        </StackedTd>
-                        <StackedTd label="Started by" className="[overflow-wrap:anywhere] text-[12px] text-muted md:whitespace-nowrap">
-                            {row.starter.name}
-                        </StackedTd>
-                        <StackedTd label="Repo" className="[overflow-wrap:anywhere] font-mono text-[12px] text-muted md:whitespace-nowrap">
-                            {row.repo ?? '–'}
-                            {row.isPublic && <PublicRepoBadge iconOnly className="ml-1.5 align-middle" />}
-                        </StackedTd>
-                        <StackedTd label="Pull request" className="whitespace-nowrap text-[12px]">
-                            <PullRequestCell row={row} />
-                        </StackedTd>
-                        <StackedTd label="Cost" className="tnum whitespace-nowrap text-[12px] text-muted md:text-right">
-                            {row.costUsd > 0 ? formatUsd(row.costUsd) : '–'}
-                        </StackedTd>
-                        <StackedTd label="Last activity" className="whitespace-nowrap text-[12px] text-muted md:text-right">
-                            {formatWhen(row.lastActivityAt)}
-                        </StackedTd>
+                        {isShown('source') && (
+                            <StackedTd label="Source" className="[overflow-wrap:anywhere] text-[12px] md:whitespace-nowrap">
+                                <SourceLink source={row.source} testId="thread-log-source" />
+                            </StackedTd>
+                        )}
+                        {isShown('starter') && (
+                            <StackedTd label="Started by" className="[overflow-wrap:anywhere] text-[12px] text-muted md:whitespace-nowrap">
+                                {row.starter.name}
+                            </StackedTd>
+                        )}
+                        {isShown('repo') && (
+                            <StackedTd label="Repository" className="[overflow-wrap:anywhere] font-mono text-[12px] text-muted md:whitespace-nowrap">
+                                {row.repo ?? '–'}
+                                {row.isPublic && <PublicRepoBadge iconOnly className="ml-1.5 align-middle" />}
+                            </StackedTd>
+                        )}
+                        {isShown('pull_request') && (
+                            <StackedTd label="Pull request" className="whitespace-nowrap text-[12px]">
+                                <PullRequestCell row={row} />
+                            </StackedTd>
+                        )}
+                        {isShown('cost') && (
+                            <StackedTd label="Cost" className="tnum whitespace-nowrap text-[12px] text-muted md:text-right">
+                                {row.costUsd > 0 ? formatUsd(row.costUsd) : '–'}
+                            </StackedTd>
+                        )}
+                        {isShown('last_activity') && (
+                            <StackedTd label="Last activity" className="whitespace-nowrap text-[12px] text-muted md:text-right">
+                                {formatWhen(row.lastActivityAt)}
+                            </StackedTd>
+                        )}
                     </StackedTr>
-                ))}
+                    );
+                })}
             </StackedTbody>
         </StackedTable>
     );

@@ -120,7 +120,7 @@ Keys inside the open palette:
 
 ## Thread log
 
-The thread log (`/threads/log`, "Thread log" in the sidebar) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Filter by status, source, who started it, repository or pull request, search, and sort by newest activity, oldest activity, source, who started it or repository. A "Needs co-owner" chip lists threads waiting for a second person to approve. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
+The thread log (`/threads/log`, "Thread log" in the sidebar) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
 
 Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. Reviews are on the PR reviews pages.
 
@@ -130,15 +130,15 @@ Operations holds Repositories, Deployments, PR reviews and Observations.
 
 ### Repositories
 
-The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
+The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, PR review or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
 
 ### Deployments
 
-Every branch preview: repository, branch, status, last accessed and preview URL. Filter by Active, Running, Hibernated, Failed or All. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
+Every branch preview: repository, branch, status, last accessed and preview URL. Click **Active deployments** to include the ones that are gone, to filter by status or repository, and to group, sort and choose the columns. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
 
 ### PR reviews
 
-Feedback on the reviews Yak writes on pull requests. View all comments or group them by reviewer, and filter by repository, severity, scope, category, reviewer or reactions. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
+Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
 
 ### Observations
 
@@ -146,7 +146,7 @@ A timeline of what Yak noticed and what it decided, including the times it took 
 
 Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
 
-Filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
+Click **Everything** to filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
 ## Insights
 

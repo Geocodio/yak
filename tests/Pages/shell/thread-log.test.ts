@@ -15,12 +15,48 @@ test('lists threads from several sources and marks the log as the current page',
 test('picking a source puts it in the address and asks the server for it', async ({ yak, page }) => {
     await yak.open('threads/log');
 
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-filter').click();
     await page.getByTestId('filter-source').click();
     await page.getByTestId('filter-source-sentry').click();
 
     const sent = await yak.waitForSent('GET', '/threads/log', 2);
     expect(sent.query).toMatchObject({ 'sources[]': 'sentry' });
     await expect.poll(() => decodeURIComponent(new URL(page.url()).search)).toContain('sources[]=sentry');
+});
+
+test('grouping by a second level saves both and puts a heading where each group starts', async ({ yak, page }) => {
+    await yak.open('threads/log', (props) => {
+        props.arrangement!.group = 'source';
+    });
+    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+        yak.props.arrangement = body;
+    });
+    await expect(page.getByTestId('group-heading-0')).toHaveText(['Linear', 'Sentry', 'Dashboard']);
+
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-group').click();
+    // The menu that led here stays beside its submenu.
+    await expect(page.getByTestId('view-sort')).toBeVisible();
+    await page.getByTestId('view-subgroup-day').click();
+
+    expect((await yak.waitForSent('PATCH', '/settings/lists/thread-log')).body).toEqual({ group: 'source', subgroup: 'day', hidden: [] });
+    await expect(page.getByTestId('group-heading-1')).toHaveText(['Today', 'Today', 'Today', 'Older']);
+});
+
+test('a hidden column leaves the table at once', async ({ yak, page }) => {
+    await yak.open('threads/log');
+    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+        yak.props.arrangement = body;
+    });
+    await expect(page.getByRole('columnheader', { name: 'Cost' })).toBeVisible();
+
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-details').click();
+    await page.getByTestId('view-detail-cost').click();
+
+    await expect(page.getByTestId('thread-log-table').locator('th', { hasText: 'Cost' })).toHaveCount(0);
+    expect((await yak.waitForSent('PATCH', '/settings/lists/thread-log')).body).toMatchObject({ hidden: ['cost'] });
 });
 
 test('shows an empty log and an empty filtered log', async ({ yak, page }) => {
@@ -69,9 +105,14 @@ test.describe('on a phone', () => {
     test('filters from the sheet', async ({ yak, page }) => {
         await yak.open('threads/log');
 
-        await page.getByTestId('open-filters').click();
-        await page.getByTestId('thread-log-filters-sheet').getByTestId('filter-source').click();
+        await page.getByTestId('thread-log-view').click();
+        const sheet = page.getByRole('dialog', { name: 'View' });
+        await sheet.getByTestId('view-filter').click();
+        await page.getByTestId('filter-source').click();
         await page.getByTestId('filter-source-sentry').click();
+        // A submenu takes the sheet over, and Back returns to the one before it.
+        await page.getByTestId('view-menu-back').click();
+        await expect(page.getByTestId('filter-status')).toBeVisible();
 
         await expect.poll(() => decodeURIComponent(new URL(page.url()).search)).toContain('sources[]=sentry');
     });

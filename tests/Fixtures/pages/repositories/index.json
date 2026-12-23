@@ -275,6 +275,7 @@
             },
             "attentionCount": 2,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -431,7 +432,12 @@
                 "approvalLevel": 1,
                 "approvalMode": "off"
             }
-        ]
+        ],
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
+        }
     },
     "url": "/repos",
     "version": "a752d3a1d971501975a3054b5c202c6f",
@@ -491,6 +497,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],

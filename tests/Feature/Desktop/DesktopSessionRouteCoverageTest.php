@@ -327,6 +327,7 @@ function desktopCoverageAllowed(): array
             'settings.notifications.devices.test',
             'settings.notifications.devices.update',
             'settings.notifications.preferences',
+            'settings.lists.update',
             'settings.thread-list.update',
             'settings.people.update',
             'settings.ssh-keys.refresh',

@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -200,7 +201,50 @@
             "total": 1
         },
         "filters": {
-            "status": "active"
+            "scope": "active",
+            "status": [],
+            "repo": [],
+            "sort": "last_accessed",
+            "options": {
+                "statuses": [
+                    {
+                        "value": "running",
+                        "label": "Running"
+                    },
+                    {
+                        "value": "starting",
+                        "label": "Starting"
+                    },
+                    {
+                        "value": "pending",
+                        "label": "Pending"
+                    },
+                    {
+                        "value": "failed",
+                        "label": "Failed"
+                    },
+                    {
+                        "value": "hibernated",
+                        "label": "Hibernated"
+                    },
+                    {
+                        "value": "destroying",
+                        "label": "Destroying"
+                    },
+                    {
+                        "value": "destroyed",
+                        "label": "Destroyed"
+                    }
+                ],
+                "repos": [
+                    "a-repository-with-a-deliberately-long-slug-name"
+                ]
+            }
+        },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
         }
     },
     "url": "/deployments",

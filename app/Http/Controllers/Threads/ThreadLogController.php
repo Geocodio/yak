@@ -7,6 +7,7 @@ use App\Http\Requests\Threads\ThreadLogRequest;
 use App\Http\Resources\ThreadLogRowData;
 use App\Models\User;
 use App\Services\Threads\ThreadLogQuery;
+use App\Support\ListArrangement;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 use Inertia\Inertia;
@@ -21,9 +22,10 @@ class ThreadLogController extends Controller
         /** @var User $viewer */
         $viewer = $request->user();
         $filters = $request->filters();
+        $arrangement = ListArrangement::for($viewer, 'thread-log');
         $paginator = null;
-        $page = function () use (&$paginator, $viewer, $filters): LengthAwarePaginator {
-            return $paginator ??= ThreadLogQuery::for($viewer, $filters)
+        $page = function () use (&$paginator, $viewer, $filters, $arrangement): LengthAwarePaginator {
+            return $paginator ??= ThreadLogQuery::for($viewer, $filters, ListArrangement::levels($arrangement))
                 ->paginate(self::PER_PAGE, ['*'], 'page', Paginator::resolveCurrentPage());
         };
 
@@ -33,6 +35,7 @@ class ThreadLogController extends Controller
             )))->matchOn('data.id'),
             'counts' => fn () => ['total' => $page()->total(), 'needsCoOwner' => ThreadLogQuery::needsCoOwnerCount($viewer)],
             'filters' => $filters,
+            'arrangement' => $arrangement,
             'facets' => fn () => ThreadLogQuery::facets($viewer, $filters),
         ]);
     }

@@ -242,7 +242,7 @@ The review prompt is editable under **Prompts**, slug `tasks-review` (it starts 
 
 ## Dashboard
 
-The **PR reviews** page shows every finding Yak posted, with filters for severity, category, repo, scope and reviewer, and a toggle for comments with reactions. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
+The **PR reviews** page shows every finding Yak posted, with filters for severity, category, repository, scope, reviewer and comments with reactions, and groups by pull request, severity, category or repository. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
 
 - `/pr-reviews`: the main table.
 - `/pr-reviews/for/{repoSlug}/{prNumber}`: every Yak review of one PR, with a **Re-run review** button.

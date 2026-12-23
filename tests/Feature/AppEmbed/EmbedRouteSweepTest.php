@@ -22,7 +22,7 @@ function embedSweepUri(LaravelRoute $route): ?string
 {
     $method = collect($route->methods())->first(fn (string $method): bool => ! in_array($method, ['HEAD', 'OPTIONS'], true)) ?? 'GET';
     preg_match_all('/\{([^}?]+)\??\}/', $route->uri(), $found);
-    $candidates = ['aaaaaaaa', '1', '12345', 'abc', 'a.b', 'example', 'a/b', 'overview', 'review', 'team', 'traces', 'logs', 'metrics', 'spans', '00000000-0000-4000-8000-000000000000', str_repeat('a', 26)];
+    $candidates = ['aaaaaaaa', '1', '12345', 'abc', 'a.b', 'example', 'a/b', 'overview', 'review', 'team', 'deployments', 'traces', 'logs', 'metrics', 'spans', '00000000-0000-4000-8000-000000000000', str_repeat('a', 26)];
     $assignments = [[]];
 
     foreach ($found[1] as $parameter) {

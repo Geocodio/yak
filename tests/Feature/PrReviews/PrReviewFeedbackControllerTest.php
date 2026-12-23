@@ -37,7 +37,7 @@ test('index filters by severity', function () {
             ->has('comments.data', 1, fn (Assert $row) => $row
                 ->where('severity', 'must_fix')
                 ->etc())
-            ->where('filters.severity', 'must_fix'));
+            ->where('filters.severity', ['must_fix']));
 });
 
 test('index filters by category', function () {
