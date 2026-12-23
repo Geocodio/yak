@@ -130,3 +130,19 @@ test('a theme picked in the command palette is saved at once, with Undo', async 
     await yak.waitForSent('DELETE', '/settings/look');
     await expect(page.locator('body')).toHaveCSS('background-color', TODAY);
 });
+
+test('a look picked in this tab reaches the frame of a sub-thread', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    answerSaves(yak);
+    yak.serve('thread/families/sub-thread');
+    await yak.open('thread/families/pull-requests', undefined, '/threads/thread01#panel=thread:cd000001');
+    const frame = page.frameLocator('[data-testid="sub-thread-frame"]');
+    await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
+
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('forest');
+    await page.getByTestId('palette-action-look-theme-forest').click();
+
+    await expect(frame.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(frame.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+});
