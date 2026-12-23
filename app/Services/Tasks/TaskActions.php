@@ -36,6 +36,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Devices\ShortLockWait;
 use App\Services\IncusSandboxManager;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\TaskLogger;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadFactory;
@@ -357,20 +358,23 @@ class TaskActions
         return new TaskActionOutcome('rendering', 'Re-rendering the walkthrough.');
     }
 
-    public function reroute(YakTask $task, string $repoSlug): TaskActionOutcome
+    /**
+     * @param  User|null  $mover  the person who picks the repository, who must be able to open it on GitHub
+     */
+    public function reroute(YakTask $task, string $repoSlug, ?User $mover = null): TaskActionOutcome
     {
+        $this->repositoryToMoveTo($repoSlug, $mover);
         $this->stopTurnBeforeMove($task, $repoSlug);
 
         /** @var array{thread: ?Thread, from: string, to: string, statusBefore: TaskStatus, wasInFlight: bool}|null $moved */
-        $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug): ?array {
+        $moved = $this->locked($task, function (YakTask $locked) use ($repoSlug, $mover): ?array {
             $canReroute = ! in_array($locked->mode, [TaskMode::Setup, TaskMode::Review], true) && $locked->pr_url === null && ! $locked->buildsOnExistingBranch();
 
             if (! $canReroute) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_REROUTABLE, 'This task cannot be moved to another repo.');
             }
 
-            $newRepo = Repository::where('slug', $repoSlug)->where('is_active', true)->first()
-                ?? throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
+            $newRepo = $this->repositoryToMoveTo($repoSlug, $mover);
 
             if ($newRepo->slug === (string) $locked->repo) {
                 return null;
@@ -448,6 +452,18 @@ class TaskActions
         return new TaskActionOutcome('moved', "Task moved to {$moved['to']}.");
     }
 
+    /** @throws ValidationException when Yak does not have the repository, or the person who moves the task cannot open it */
+    private function repositoryToMoveTo(string $slug, ?User $mover): Repository
+    {
+        $repository = Repository::where('slug', $slug)->where('is_active', true)->first();
+
+        if ($repository === null || ($mover !== null && ! app(RepositoryPeople::class)->canSeeSlug($mover, $slug))) {
+            throw ValidationException::withMessages(['repo' => 'Repository not found or inactive.']);
+        }
+
+        return $repository;
+    }
+
     /**
      * A task that moves to another repository leaves its thread, so a turn
      * still running there is stopped first; when the stop does not leave the
@@ -510,6 +526,7 @@ class TaskActions
     {
         /** @var TaskMode $mode */
         $mode = $task->mode;
+        $description = $this->withQueuedReplies($task, $mode, $withNote);
 
         // cost_usd, duration_ms and num_turns are lifetime totals and
         // deliberately survive a retry: the failed attempt still cost money.
@@ -517,7 +534,9 @@ class TaskActions
         // for a new task, so the task gets the full CI-retry budget again.
         $task->update([
             'status' => TaskStatus::Pending,
-            'description' => $this->withQueuedReplies($task, $mode, $withNote),
+            'description' => $description,
+            // Stored, as text from outside could hold the line that starts the replies.
+            'original_description_length' => $task->original_description_length ?? ($description === $task->description ? null : mb_strlen(trim((string) $task->description))),
             'attempts_at_manual_retry' => $task->attempts,
             'auto_recovery_count' => $task->auto_recovery_count + ($isAutomatic ? 1 : 0),
             'error_log' => null,

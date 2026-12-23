@@ -84,6 +84,7 @@ test('a retry leaves queued requests queued', function () {
     retryThread($task);
 
     expect($task->fresh()->description)->toBe('Update Jane\'s title')
+        ->and($task->fresh()->original_description_length)->toBeNull()
         ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeTrue();
     Queue::assertPushed(RunYakJob::class);
 });
@@ -96,8 +97,24 @@ test('a retry folds Yak\'s own notes into the fresh run', function () {
     retryThread($task);
 
     expect($task->fresh()->description)->toBe("Update Jane's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
+        ->and($task->fresh()->original_description_length)->toBe(mb_strlen("Update Jane's title"))
         ->and(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class);
+});
+
+test('a second retry keeps where the original description ends', function () {
+    Queue::fake();
+    $task = YakTask::factory()->create(['source' => 'sentry', 'status' => TaskStatus::Failed, 'description' => 'Boom']);
+
+    foreach (['First note', 'Second note'] as $note) {
+        PendingSteeringMessage::queueFor($task, $note, 'ci');
+        retryThread($task);
+        YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Failed]);
+        $task->refresh();
+    }
+
+    expect($task->original_description_length)->toBe(4)
+        ->and($task->description)->toContain('First note')->toContain('Second note');
 });
 
 test('retry keeps the reply that restarted it in the conversation under its author', function () {
@@ -437,7 +454,7 @@ test('reroute validates the target repo exists', function () {
     $task = YakTask::factory()->create(['mode' => TaskMode::Fix, 'repo' => 'web', 'pr_url' => null]);
 
     $this->post(route('threads.move', $task->thread), ['repo' => 'does-not-exist'])
-        ->assertSessionHasErrors(['repo']);
+        ->assertSessionHas('error', 'Repository not found or inactive.');
 });
 
 test('reroute to an inactive repository flashes the reason on the task page', function () {

@@ -110,5 +110,7 @@ test('an idea is kept, with the repository picked for another mode', () => {
     assert.equal(draft.mode, 'idea');
     assert.deepEqual([restoreStartDraft(draft, offers).mode, restoreStartDraft(draft, offers).repo], ['idea', 'acme/app']);
     assert.equal(restoreStartDraft(draft, { ...offers, initialRepository: 'acme/app' }).mode, 'fix');
+    // Somebody without access to a repository gets the form without one, which suits an idea.
+    assert.equal(restoreStartDraft(draft, { ...offers, initialRepository: 'workspace' }).mode, 'idea');
     assert.equal(restoreStartDraft(EMPTY_DRAFT, { ...offers, initialMode: 'idea' }).mode, 'idea');
 });

@@ -6,10 +6,13 @@ import { AccountDialog } from '@/components/accounts/AccountDialog';
 import { YakMark } from '@/components/brand/YakMark';
 import type { StartExample, StartWork } from '@/components/start/StartFieldContext';
 import { useDocsUrl } from '@/lib/docsUrl';
-import { create as createRepository, edit as editRepository } from '@/routes/repos';
+import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
+import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
+import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData, RepositorySetupState } from '@/types/threads';
+import { NO_REPOSITORY } from './RepositoryPicker';
 import type { StartMode } from './startDraft';
 import { StartThreadForm } from './StartThreadForm';
 
@@ -50,33 +53,6 @@ function BlockingState({ testId, title, body, children }: { testId: string; titl
             <p className="mt-2 max-w-[440px] text-[13.5px] leading-[1.55] text-muted">{body}</p>
             {children}
         </div>
-    );
-}
-
-function NoRepositoryState({ onDismiss }: { onDismiss?: () => void }) {
-    const isAdmin = usePage<SharedProps>().props.auth.user?.isAdmin === true;
-
-    return (
-        <BlockingState
-            testId="new-thread-no-repository"
-            title="Add a repository first"
-            body={`Every thread works in a repository. Yak clones it, runs it in a sandbox, and opens its pull requests there. Setup takes a few minutes, once.${isAdmin ? '' : ' Ask an admin to add one.'}`}
-        >
-            <div className="mt-6 flex items-center gap-2">
-                {isAdmin && (
-                    <Link href={createRepository.url()} data-testid="new-thread-add-repository">
-                        <Button variant="primary" tabIndex={-1}>
-                            Add repository
-                        </Button>
-                    </Link>
-                )}
-                {onDismiss && (
-                    <Button variant="secondary" onClick={onDismiss} data-testid="new-thread-not-now">
-                        Not now
-                    </Button>
-                )}
-            </div>
-        </BlockingState>
     );
 }
 
@@ -143,12 +119,16 @@ function SetupStrip({ repo, snapshot }: { repo: string; snapshot: SetupSnapshot 
 
 /**
  * Wraps the start-a-thread form with the states in which a thread cannot
- * start yet (no repository, no usable Claude account) and the strip of a repository
+ * start yet (no repository this person can open, no usable Claude account) and the strip of a repository
  * whose setup is running or failed. A thread of such a repository is queued and waits for setup.
  */
 export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
     const { setup } = usePage<SharedProps>().props;
-    const [repo, setRepo] = useState(data.initialRepository ?? data.defaultRepo ?? '');
+    const { view } = useRepositoryAccess(data.repos.length > 0, reloadOnly);
+    const [isWithoutRepository, setIsWithoutRepository] = useState(false);
+    // An idea needs no repository, so the way to get one does not stand before it.
+    const initialRepository = view !== null && (isWithoutRepository || data.initialMode === 'idea') ? NO_REPOSITORY : data.initialRepository;
+    const [repo, setRepo] = useState(initialRepository ?? data.defaultRepo ?? '');
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
     const [liveBySlug, setLiveBySlug] = useState<Record<string, SetupSnapshot>>({});
 
@@ -194,9 +174,8 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
         router.reload({ only: [...reloadOnly, 'setup'] });
     }, [reloadOnly]);
 
-    // An idea needs no repository, so the way to add one does not stand before it.
-    if (data.repos.length === 0 && data.initialMode !== 'idea') {
-        return <NoRepositoryState onDismiss={onDismiss} />;
+    if (view !== null && initialRepository !== NO_REPOSITORY) {
+        return <RepositoryAccessCard view={view} onStartWithoutRepository={() => setIsWithoutRepository(true)} onDismiss={onDismiss} className={data.isEmbedded === true ? 'border-0 shadow-none' : undefined} />;
     }
 
     if (data.picker.accounts.every((account) => account.usable === false)) {
@@ -211,7 +190,7 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
     return (
         <>
             {snapshot !== null && selected !== undefined && isSettingUp && <SetupStrip repo={selected.slug} snapshot={snapshot} />}
-            <StartThreadForm {...data} onRepoChange={setRepo} isQueueing={isSettingUp} />
+            <StartThreadForm {...data} initialRepository={initialRepository} onRepoChange={setRepo} isQueueing={isSettingUp} />
         </>
     );
 }

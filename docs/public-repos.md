@@ -4,7 +4,7 @@ Anyone can write issues, comments and code on a public GitHub repo, and Yak read
 
 ## Who can start Yak
 
-The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user or they have write access to the repository. Bots never count as people. A pull request from a bot is not reviewed in a repo that counts as public, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
+The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user who can open that repository on GitHub, or they have write access to the repository. Bots never count as people. A pull request from a bot is not reviewed in a repo that counts as public, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
 
 ## When a repo counts as public
 

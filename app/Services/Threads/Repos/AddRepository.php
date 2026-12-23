@@ -48,6 +48,14 @@ class AddRepository
         // The slug Yak stores for a repository it knows, found by slug or GitHub name, is the one every check and the new row use.
         $lowered = mb_strtolower($slug);
         $slug = Repository::query()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug') ?? $slug;
+
+        // Nothing about the repository is looked up before everyone who asked here is known to be able to open it.
+        $refusal = $this->access->refusalForThread($thread, $slug);
+
+        if ($refusal !== null) {
+            return new AddRepositoryOutcome('no_access', message: $refusal);
+        }
+
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
         if ($existing !== null && ! ($role === RepositoryRole::Changes && $existing->role === RepositoryRole::Context)) {

@@ -74,6 +74,28 @@ test.describe('the Ideas page', () => {
         await expect(dialog.getByTestId('start-mode-idea')).toHaveAttribute('aria-pressed', 'true');
     });
 
+    test('asks for no GitHub account in the start form of an idea', async ({ yak, page }) => {
+        await yak.open('home/connect');
+        const { repos, picker, defaultRepo, defaultVisibility, lastPicks, repositoryAccess } = yak.props;
+        await yak.open('ideas/empty', (props) => {
+            props.newThread = { repos, picker, defaultRepo, defaultVisibility, lastPicks };
+            props.repositoryAccess = repositoryAccess;
+        });
+        yak.answer('POST', '/threads', () => {
+            yak.props.errors = { claude_account_id: 'No usable Claude account.' };
+        });
+        yak.answer('GET', '/ideas', () => {
+            yak.props.errors = {};
+        });
+
+        await page.getByTestId('idea-text').fill('What if customers could rename in bulk?');
+        await page.getByTestId('idea-start').click();
+
+        const dialog = page.getByTestId('new-thread-dialog');
+        await expect(dialog.getByTestId('start-mode-idea')).toHaveAttribute('aria-pressed', 'true');
+        await expect(dialog.getByTestId('repository-access')).toHaveCount(0);
+    });
+
     test('lets an idea go with an Undo, and brings one back', async ({ yak, page }) => {
         await yak.open(everyState);
         yak.answer('PUT', '/threads/dream002/idea', ({ body }) => {

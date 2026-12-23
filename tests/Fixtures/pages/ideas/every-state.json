@@ -325,6 +325,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "hasAwakeIdea": true,
         "yakUpdate": null,
@@ -513,6 +519,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "hasAwakeIdea",
         "yakUpdate",

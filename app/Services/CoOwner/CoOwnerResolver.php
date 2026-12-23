@@ -3,19 +3,22 @@
 namespace App\Services\CoOwner;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\RepositoryPermission;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Chooses the people Yak asks to co-own a held change: the co-owner tagged
  * when the task was created, whoever requested
- * changes last, then the repository's fallback owner. Only linked users with write access count, the
+ * changes last, then the repository's fallback owner, and when none of them
+ * can be asked, people who administer the repository on GitHub. Only linked users with write access count, the
  * requester is never asked, and at most three people are.
  *
  * @phpstan-type Outcome 'asked'|'not_linked'|'no_write_access'|'error'
- * @phpstan-type Kind 'tagged'|'changes_requester'|'fallback'
+ * @phpstan-type Kind 'tagged'|'changes_requester'|'fallback'|'repository_admin'
  */
 class CoOwnerResolver
 {
@@ -76,7 +79,27 @@ class CoOwnerResolver
             $record($fallback->name, 'fallback', $this->classify($repository, 'fallback', [$fallback], $skipIds(), self::MAX_ASKED - count($users)));
         }
 
+        if ($users === []) {
+            foreach ($this->administratorsOf($repository, $skipIds()) as $administrator) {
+                $record($administrator->name, 'repository_admin', $this->classify($repository, 'repository_admin', [$administrator], $skipIds(), self::MAX_ASKED - count($users)));
+            }
+        }
+
         return ['users' => $users, 'attempts' => $attempts];
+    }
+
+    /**
+     * @param  list<int>  $skipUserIds
+     * @return Collection<int, User>
+     */
+    private function administratorsOf(Repository $repository, array $skipUserIds): Collection
+    {
+        return User::query()
+            ->whereIn('github_id', $repository->people()->where('permission', RepositoryPermission::Admin)->select('github_id'))
+            ->whereNotIn('id', $skipUserIds)
+            ->orderBy('id')
+            ->limit(self::MAX_ASKED)
+            ->get();
     }
 
     /**

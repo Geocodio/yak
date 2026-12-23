@@ -631,6 +631,20 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Co-owner gate
+    |--------------------------------------------------------------------------
+    |
+    | `enforce` or `off`, for a repository whose `.yak/config.yml` does not say.
+    | With `enforce`, a risky change asked for by somebody without write access
+    | on GitHub waits for a person who has it before its pull request opens.
+    |
+    */
+    'co_owner_gate' => [
+        'default_mode' => 'enforce',
+    ],
+
     'pr_review' => [
         // Largest classifier prompt (concerns plus diff), in characters.
         'classifier_max_diff_characters' => 200000,

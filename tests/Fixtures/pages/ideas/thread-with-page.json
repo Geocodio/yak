@@ -187,6 +187,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -610,7 +616,7 @@
         "openLog": null
     },
     "url": "/threads/dream011",
-    "version": "e05e75d94243d5034a38ffb826f10a4e",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -622,6 +628,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

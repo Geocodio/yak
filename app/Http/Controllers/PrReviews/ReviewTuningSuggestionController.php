@@ -22,6 +22,8 @@ class ReviewTuningSuggestionController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        // A suggestion for a repository that the admin cannot open answers like one that does not exist.
+        abort_unless($suggestions->visible()->whereKey($suggestion->id)->exists(), 404);
 
         try {
             $suggestions->apply($suggestion, $user);
@@ -36,6 +38,8 @@ class ReviewTuningSuggestionController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        // A suggestion for a repository that the admin cannot open answers like one that does not exist.
+        abort_unless($suggestions->visible()->whereKey($suggestion->id)->exists(), 404);
 
         try {
             $suggestions->dismiss($suggestion, $user);
@@ -54,6 +58,8 @@ class ReviewTuningSuggestionController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+        // A suggestion for a repository that the admin cannot open answers like one that does not exist.
+        abort_unless($suggestions->visible()->whereKey($suggestion->id)->exists(), 404);
         $repository = $suggestions->repositoryOf($suggestion);
 
         if ($suggestion->state !== 'new' || $suggestion->kind !== 'path_excludes' || $repository === null || ! $suggestions->isLockedByFile($repository)) {

@@ -94,7 +94,7 @@ export function restoreStartDraft(
     return {
         repo,
         // A form opened for a repository or a pull request is about a change, whatever an earlier draft was for.
-        mode: initialMode ?? (initialRepository && draft.mode === 'idea' ? 'fix' : draft.mode) ?? 'fix',
+        mode: initialMode ?? (initialRepository && initialRepository !== noRepository && draft.mode === 'idea' ? 'fix' : draft.mode) ?? 'fix',
         repositories,
         claude_account_id: isAccountKnown ? (draft.claudeAccountId as string) : '',
         // A model and effort belong to the account they were picked for.

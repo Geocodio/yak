@@ -1,12 +1,12 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People. The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
 The icon rail on the left has four sections: Threads, Operations, Insights and Settings. Ideas, Automations and Observations have an icon of their own.
 
 ## Home
 
-The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page: a checklist (Add a repository, Add a Claude account, and an optional Connect a channel) and, once the first two are done, the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page. It first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 ## Command palette and keyboard shortcuts
 

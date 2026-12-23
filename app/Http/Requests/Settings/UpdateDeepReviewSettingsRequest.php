@@ -2,12 +2,13 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * The deep review values of every repository, or the overrides of one. Only an admin may change either.
+ * The deep review values of every repository, for a Yak admin, or the overrides of one, for whoever manages that repository.
  */
 class UpdateDeepReviewSettingsRequest extends FormRequest
 {
@@ -16,7 +17,9 @@ class UpdateDeepReviewSettingsRequest extends FormRequest
         /** @var User|null $user */
         $user = $this->user();
 
-        return $user?->isAdmin() === true;
+        $repository = $this->route('repository');
+
+        return $repository instanceof Repository ? $user?->can('manageRepository', $repository) === true : $user?->isAdmin() === true;
     }
 
     /** @return array<string, array<int, mixed>> */

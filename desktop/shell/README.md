@@ -28,10 +28,19 @@ npm run build
 - `src/main/connection/`, `src/main/retry/`: the retry schedule for a page that does not answer
 - `src/main/links/`: which links stay in the app, open a tab or leave for the browser, and the `yak-desktop://open` addresses (by installation id from Yak Quick, or by page address from a browser hand-off)
 - `src/main/bridge.ts`: the check of the sender of the page bridge
+- `src/main/sleep/`: unloads the page of a tab that was out of sight for ten minutes, and what its history is when it loads again
 - `src/preload/`: the `window.tabStrip` bridge for the strip and the bridge for Yak's pages
 - `src/pages/`: the local notice pages
 - `src/tabstrip/`: the tab strip (React)
 - `scripts/`: building and signing Yak Quick, and the update proof
+
+## Sleeping tabs
+
+A tab that nobody looked at for ten minutes gives its page's memory back (`TabSleeper`). It stays in the strip with its title, dimmed, and its last dot; a look at it loads the page again with its Back and Forward history. The page is asked for past the cache, because Chromium answers a restored history from the cache however old it is.
+
+These stay awake: the tab in front, a preview, a thread that works (its dot must change when it needs the person), and a tab with a notice, sound, open developer tools or a page still loading. The page has the last word through `yakCanSleep()` (`resources/js/lib/tabSleep.ts`), which says no while it holds something unsent or something that lives only in the page, such as a terminal. A page without that function, from an older Yak, never sleeps, and a form that guards `beforeunload` can still refuse.
+
+`OpeningNotice` covers a tab whose page takes longer than 0.4 s to appear, for a tab that wakes and for any other load of a tab. After 8 s it offers "Try again".
 
 ## Packaging, signing and updates
 
@@ -119,7 +128,10 @@ Not yet run. These need your own account and Mac settings.
 - [ ] With two installations, a notification names its installation in a prefix.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".
-- [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.
+- [ ] With the network off a tab says "You are offline", and opens by itself when the network returns; with Yak down it shows "does not answer" with the countdown.
+- [ ] A tab left alone for ten minutes gets a dimmed title and its process is gone in Activity Monitor; a click opens it as it is now, and Back still works.
+- [ ] A tab with a half-written message, a picked answer or an open terminal is still awake after ten minutes, and nothing in it is lost.
+- [ ] In dark mode no white shows while a tab opens.
 - [ ] Cmd+R with the network off shows the countdown, and the tab loads again when the network returns.
 - [ ] A session that ends while a thread is open signs in again without a login page.
 - [ ] After Cmd+Q on Yak, the menu bar icon and the hotkey stay.

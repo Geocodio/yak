@@ -109,11 +109,12 @@ it('caps annotations at 50', function () {
     expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, CHECK_SHA)['output']['annotations'])->toHaveCount(50);
 });
 
-it('says a key absent from config.yml is not set', function () {
+it('says what counts for a key absent from config.yml', function () {
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
     fakeConfigCheck(['config.yml' => "version: 1\n"]);
 
     expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, CHECK_SHA)['output']['summary'])
-        ->toContain('Co-owner gate: **not set** (keeps its current value).')
+        ->toContain('Co-owner gate: **not set**, so it is **enforce**.')
         ->not->toContain('Review approval');
 });
 

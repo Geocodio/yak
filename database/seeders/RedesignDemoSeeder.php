@@ -3,11 +3,13 @@
 namespace Database\Seeders;
 
 use App\Enums\ClaudeAccountKind;
+use App\Enums\RepositoryPermission;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Redesign\BuildsDemoThreads;
 use Database\Seeders\Redesign\MakesDemoFiles;
@@ -101,7 +103,14 @@ class RedesignDemoSeeder extends Seeder
         }
 
         foreach (['app' => 'App', 'mobile' => 'Mobile', 'website' => 'Website', 'docs' => 'Docs'] as $name => $label) {
-            Repository::query()->firstOrCreate(['slug' => "acme-{$name}"], Repository::factory()->make(['slug' => "acme-{$name}", 'name' => $label, 'github_full_name' => "acme/{$name}", 'git_url' => "https://github.com/acme/{$name}.git", 'ci_system' => 'github_actions'])->getAttributes());
+            $repository = Repository::query()->firstOrCreate(['slug' => "acme-{$name}"], Repository::factory()->make(['slug' => "acme-{$name}", 'name' => $label, 'github_full_name' => "acme/{$name}", 'git_url' => "https://github.com/acme/{$name}.git", 'ci_system' => 'github_actions'])->getAttributes());
+
+            foreach ([$this->jane, $this->priya, $this->sam] as $person) {
+                app(RepositoryPeople::class)->rememberAdder($repository, $person, $person->is_admin ? RepositoryPermission::Admin : RepositoryPermission::Write);
+            }
+
+            // No GitHub app reads the demo repositories again, so this read must not grow old.
+            $repository->update(['people_read_at' => now()->addYears(5)]);
         }
 
         if (! Repository::query()->where('slug', Repository::WORKSPACE_SLUG)->exists()) {
@@ -111,6 +120,10 @@ class RedesignDemoSeeder extends Seeder
 
     private function person(string $name, string $email, bool $isAdmin = false): User
     {
-        return User::query()->where('email', $email)->first() ?? User::factory()->create(['name' => $name, 'email' => $email, 'is_admin' => $isAdmin, 'github_login' => Str::slug($name)]);
+        $user = User::query()->where('email', $email)->first() ?? User::factory()->create(['name' => $name, 'email' => $email, 'is_admin' => $isAdmin]);
+        // Without a GitHub account nobody sees a repository. The number belongs to no real account.
+        $user->forceFill(['github_id' => $user->github_id ?? 9_000_000_000 + $user->id, 'github_login' => $user->github_login ?? Str::slug($name), 'github_linked_at' => $user->github_linked_at ?? now()])->save();
+
+        return $user;
     }
 }

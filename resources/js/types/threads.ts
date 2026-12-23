@@ -61,6 +61,8 @@ export type ThreadData = {
     /** When a second person first worked in the thread; null while one person has. */
     sharedWorkStartedAt: string | null;
     preview: ThreadPreviewData;
+    /** The last diff has nothing for a pull request; absent when it has, or when there is no diff yet. */
+    hasNothingToPublish?: true;
     /** A pull request asked for from this page: opening, held for a co-owner, or failed; null otherwise. */
     pullRequestOpening: { state: 'opening' | 'held' | 'failed'; error: string | null; at: string | null } | null;
 };

@@ -104,3 +104,27 @@ it('inlines the rendered promptContext markdown into the task body when present'
     expect($description->body)->toContain('Please handle this');
     expect($description->body)->toContain('## Primary directive');
 });
+
+it('finds the repository of an automation event by a link, its name and its short name', function (string $name) {
+    Repository::factory()->create(['slug' => 'my-cli', 'github_full_name' => 'acme/my-cli']);
+
+    expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli');
+})->with(['https://github.com/acme/my-cli', 'acme/my-cli', 'my-cli', 'My-CLI']);
+
+it('names a repository that is switched off too, so its event wakes no automation on all repositories', function (string $name) {
+    Repository::factory()->create(['slug' => 'my-cli', 'github_full_name' => 'acme/my-cli', 'is_active' => false]);
+
+    expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli')
+        ->and((new LinearInputDriver)->detectRepo("Broken.\nRepo: acme/nothing"))->toBeNull();
+})->with(['https://github.com/acme/my-cli', 'my-cli']);
+
+it('loses no repository that an issue names by a short name', function (array $slugs, bool $isActive, string $found) {
+    foreach ($slugs as $slug) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug, 'is_active' => $isActive]);
+    }
+
+    expect((new LinearInputDriver)->detectRepo('repo: my-cli'))->toBe($found);
+})->with([
+    'one that is switched off' => [['acme/my-cli'], false, 'acme/my-cli'],
+    'two that share it' => [['acme/my-cli', 'umbrella/my-cli'], true, 'my-cli'],
+]);

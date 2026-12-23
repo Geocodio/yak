@@ -131,6 +131,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -230,7 +236,6 @@
             ]
         },
         "defaultRepo": "acme/app",
-
         "defaultVisibility": "team",
         "lastPicks": null,
         "myPullRequests": {
@@ -254,6 +259,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

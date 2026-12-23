@@ -266,6 +266,7 @@ function desktopCoverageAllowed(): array
             'repos.bulk-store',
             'repos.store',
             'repos.toggle-active',
+            'repository-access.check',
             'repos.update',
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [

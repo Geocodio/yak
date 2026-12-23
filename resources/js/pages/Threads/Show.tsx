@@ -5,7 +5,7 @@ import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
-import { clearCardDrafts } from '@/components/threads/cards/useCardDraft';
+import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
 import { threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -68,7 +68,7 @@ import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
-import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
+import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -277,8 +277,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [reviewAnnouncement, setReviewAnnouncement] = useState('');
     const openQuestionCards = <OpenQuestionCards key={thread.id} questions={openQuestions} isShared={hasSharedWork} isOtherWorkRunning={board?.rows.some((row) => row.state === 'working' || row.state === 'starting')} isInline={isPhone} />;
     useEffect(() => clearCardDrafts(thread.id, card), [thread.id, card]);
+    useEffect(() => clearClosedQuestionDrafts(openQuestions.map((openQuestion) => openQuestion.id)), [openQuestions]);
+    const reviewQuestions = reviews?.address?.questions ?? null;
+    useEffect(() => clearClosedReviewDrafts(reviewQuestions?.id ?? null, shownSteps(reviewQuestions).filter((step) => !step.isSent).map((step) => step.id)), [reviewQuestions]);
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
-    useEffect(() => () => clearCardDrafts(thread.id, null), [thread.id]);
+    useEffect(() => clearAllCardDrafts, [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);

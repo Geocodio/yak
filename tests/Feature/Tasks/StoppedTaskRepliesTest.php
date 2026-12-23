@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -208,4 +209,19 @@ it('removes the files of the note when the retry is refused', function (): void 
     );
 
     expect(PendingSteeringMessage::count())->toBe(0)->and(TaskAttachment::count())->toBe(0);
+});
+
+it('moves a stopped task only into a repository that the person can open', function (): void {
+    Queue::fake();
+    askGitHubWhoOpensRepositories();
+    $jane = User::factory()->withGitHub(101, 'jane')->create();
+    letOpen(Repository::factory()->create(['slug' => 'acme/api']), RepositoryPermission::Write, $jane);
+    Repository::factory()->create(['slug' => 'acme/payroll', 'people_read_at' => now()]);
+    $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => TaskStatus::Failed, 'pr_url' => null]);
+    $reply = fn (string $text): string => app(StoppedTaskReplies::class)->handle($task->fresh(), $text, 'slack', 'Jane', authorUserId: $jane->id);
+
+    expect($reply('acme/payroll'))->toBe('Which repository? One of: acme/api.')
+        ->and($task->fresh()->repo)->toBe('unknown')
+        ->and($reply('acme/api'))->toBe('Working in acme/api now.')
+        ->and($task->fresh()->repo)->toBe('acme/api');
 });

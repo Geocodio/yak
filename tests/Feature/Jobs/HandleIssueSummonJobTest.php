@@ -5,6 +5,7 @@ use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\ClarificationQuestion;
 use App\Enums\HeldEventKind;
+use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadOwnerSide;
@@ -21,6 +22,7 @@ use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Tasks\OpenWork;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -411,6 +413,47 @@ it('never continues a private thread the person cannot see', function () {
     expect(PendingSteeringMessage::query()->count())->toBe(0)
         ->and(YakTask::query()->latest('id')->firstOrFail()->thread_id)->not->toBe($task->thread_id);
 });
+
+it('never continues a private thread for somebody Yak does not know', function () {
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    $task->thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    Cache::put('allowed-people:acme/web:5', true);
+
+    summonOnIssue('what is the state?', githubId: 5);
+
+    expect(PendingSteeringMessage::query()->count())->toBe(0)
+        ->and(YakTask::query()->latest('id')->firstOrFail()->thread_id)->not->toBe($task->thread_id);
+});
+
+it('continues no thread that also uses a repository which the person cannot open', function (bool $isKnown, bool $isOpen) {
+    askGitHubWhoOpensRepositories();
+    $other = Repository::factory()->create(['slug' => 'acme/payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
+    letOpen($this->repository, RepositoryPermission::Write, $this->person);
+    $isOpen && $isKnown ? letOpen($other, RepositoryPermission::Write, $this->person) : null;
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    ThreadRepository::factory()->create(['thread_id' => $task->thread_id, 'repo' => 'acme/payroll']);
+    Cache::put('allowed-people:acme/web:5', true);
+    Cache::put('allowed-people:acme/payroll:5', $isOpen);
+
+    summonOnIssue('also add a test', githubId: $isKnown ? TEST_GITHUB_PERSON_ID : 5);
+
+    expect(PendingSteeringMessage::query()->where('root_task_id', $task->id)->exists())->toBe($isOpen)
+        ->and(YakTask::query()->count())->toBe($isOpen ? 1 : 2);
+})->with(['a person of Yak' => true, 'somebody Yak does not know' => false])->with(['who can open it' => true, 'who cannot' => false]);
+
+it('continues nothing for somebody Yak does not know when a sub-thread uses a repository that is closed to them or gone', function (string $repo) {
+    Repository::factory()->create(['slug' => 'acme/payroll', 'github_full_name' => 'acme/payroll']);
+    $task = issueSummonWork(['status' => TaskStatus::Running]);
+    Cache::put('allowed-people:acme/web:5', true);
+    Cache::put('allowed-people:acme/payroll:5', false);
+    summonOnIssue('also add a test', githubId: 5);
+    expect(PendingSteeringMessage::query()->where('root_task_id', $task->id)->count())->toBe(1);
+
+    Thread::factory()->child($task->thread)->create(['repo' => $repo]);
+    summonOnIssue('and one more', commentId: 43, githubId: 5);
+
+    expect(PendingSteeringMessage::query()->where('root_task_id', $task->id)->count())->toBe(1)->and(YakTask::query()->count())->toBe(2);
+})->with(['acme/payroll', 'acme/gone']);
 
 it('continues work that moved to another repository', function () {
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true]);

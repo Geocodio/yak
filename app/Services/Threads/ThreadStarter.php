@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\ExistingWork;
 use App\DataTransferObjects\PendingExistingWork;
+use App\Enums\RepositoryEntry;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
@@ -25,6 +26,7 @@ use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -65,7 +67,7 @@ class ThreadStarter
      * @param  bool  $isIdea  the thread is an idea: it is on the Ideas page and its agent follows {@see IdeaRules}
      * @param  Closure(YakTask): void|null  $claim  runs in the transaction that creates the thread and its task, so a claim or a count is written with them or not at all
      *
-     * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
+     * @throws ValidationException when the starter cannot open a repository on GitHub, or an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
      */
     public function start(
@@ -101,6 +103,15 @@ class ThreadStarter
         // The branch or pull request belongs to the repository it was picked for. Another repository does not have it.
         if (($existingWork !== null || $pendingExistingWork !== null) && $repo !== $requestedPrimary) {
             throw ValidationException::withMessages([($existingWork?->pullRequest !== null || $pendingExistingWork?->pullRequest !== null) ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
+        }
+
+        // Work that Yak starts by itself has no person to check.
+        foreach ($starter === null ? [] : [$repo, ...array_column($extraRepositories, 'repo')] as $slug) {
+            $entry = app(RepositoryPeople::class)->entry($starter, $slug);
+
+            if ($entry !== RepositoryEntry::Open) {
+                throw ValidationException::withMessages(['repo' => $entry->sentence($slug)]);
+            }
         }
 
         $this->assertExtrasAllowed($starter, $repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
