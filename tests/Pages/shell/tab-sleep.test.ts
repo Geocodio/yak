@@ -97,6 +97,29 @@ for (const { name, close } of [
     });
 }
 
+test('an answer a teammate gave first does not come back with the next answer', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/reviews/state-questions');
+    const steps = yak.props.reviews.address.questions.steps;
+    const sent = { isSent: true, answer: { choices: [steps[0].options[0].label], other: null, byName: 'Priya Shah', at: '2026-03-02T09:31:00+00:00' } };
+    yak.answer('POST', '/threads/thread01/review-questions/1/send', () => void Object.assign(steps[1], sent));
+    await page.getByTestId('review-bar-action').click();
+    const [first, second] = [page.getByTestId('review-question-s1'), page.getByTestId('review-question-s2')];
+
+    await first.getByRole('radio').first().click();
+    Object.assign(steps[0], sent);
+    yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'teammate-answered' });
+    await expect(first).toHaveAttribute('data-sent', 'true');
+
+    await page.getByTestId('review-question-step-s2').click();
+    await second.getByRole('radio').first().click();
+    await expect.poll(() => canSleep(page)).toBe(false);
+    await page.getByTestId('review-send-answer').click();
+
+    await expect(page.getByTestId('review-question-s3')).toBeVisible();
+    await expect.poll(() => canSleep(page)).toBe(true);
+});
+
 test('a sub-thread open beside the thread keeps the tab awake', async ({ yak, page }) => {
     await openInMacApp(page);
     await page.setViewportSize({ width: 1440, height: 900 });
