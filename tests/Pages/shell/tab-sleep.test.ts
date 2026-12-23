@@ -1,5 +1,7 @@
 import type { Page } from 'playwright/test';
+import { appOrigin, openSharedFile, previewTab, serveFrames } from '../files/helpers.ts';
 import { expect, test } from '../support/yak.ts';
+import { openPalette } from './helpers.ts';
 
 /** The Mac app's bridge, which a browser does not have. */
 async function openInMacApp(page: Page): Promise<void> {
@@ -80,6 +82,97 @@ test('a sub-thread open beside the thread keeps the tab awake', async ({ yak, pa
 
     await subThread.click();
     await expect(page.getByTestId('sub-thread-frame')).toBeAttached();
+    expect(await canSleep(page)).toBe(false);
+});
+
+test('an open terminal keeps the tab awake', async ({ yak, page }) => {
+    await openInMacApp(page);
+    yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
+    await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
+    await yak.open('thread/changes/terminal');
+    const toggle = page.getByTestId('thread-dock-toggle-terminal');
+
+    await expect(toggle).toBeVisible();
+    expect(await canSleep(page)).toBe(true);
+
+    await toggle.click();
+    await expect(page.locator('.xterm')).toBeVisible();
+    expect(await canSleep(page)).toBe(false);
+});
+
+test('a page someone made keeps the tab awake while it is open', async ({ yak, page }) => {
+    await openInMacApp(page);
+    serveFrames(yak);
+    await yak.open('thread/files/shared-files', undefined, previewTab);
+    await openSharedFile(page);
+
+    await expect(page.getByTestId('output-frame')).toBeVisible();
+    expect(await canSleep(page)).toBe(false);
+
+    await page.getByTestId('thread-dock-toggle-preview').click();
+    await expect(page.getByTestId('output-frame')).toHaveCount(0);
+    expect(await canSleep(page)).toBe(true);
+});
+
+test('the app in the preview keeps the tab awake', async ({ yak, page }) => {
+    await openInMacApp(page);
+    serveFrames(yak);
+    const app = { name: 'web', url: `${appOrigin}/`, path: '/', isDefault: true, hasApi: false };
+    await yak.open('thread/files/editor', (props) => {
+        Object.assign(props.thread.preview, { apps: [app], state: 'ready' });
+        Object.assign(props.thread.preview.targets[0], { apps: [app], state: 'ready' });
+        delete props.appNotes;
+    }, previewTab);
+
+    await expect(page.getByTestId('preview-frame')).toBeVisible();
+    // The address counts as text in a field, so only an empty one shows that the frame itself matters.
+    await page.getByTestId('preview-path').fill('');
+    expect(await canSleep(page)).toBe(false);
+});
+
+test('an open dialog keeps the tab awake', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/composer/idle');
+    await expect(page.getByTestId('thread-composer')).toBeVisible();
+
+    await openPalette(page);
+    expect(await canSleep(page)).toBe(false);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await canSleep(page)).toBe(true);
+});
+
+test('an open confirmation keeps the tab awake', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/families/awaiting-repository');
+
+    await page.getByTestId('repository-cancel').click();
+    await expect(page.getByRole('alertdialog')).toBeVisible();
+    expect(await canSleep(page)).toBe(false);
+});
+
+test('an edited API request keeps the tab awake, also when the panel is closed', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/api-requests', undefined, previewTab);
+    const toggle = page.getByTestId('thread-dock-toggle-preview');
+    const value = page.getByLabel('min_total value', { exact: true });
+    const openRequest = async () => {
+        await page.getByTestId('preview-view-requests').click();
+        await page.getByTestId('api-request-item-apireq01').click();
+        await expect(value).toHaveValue('0.8');
+    };
+    await openRequest();
+
+    await toggle.click();
+    await expect(value).toHaveCount(0);
+    expect(await canSleep(page)).toBe(true);
+
+    await toggle.click();
+    await openRequest();
+    await value.fill('0.5');
+    await toggle.click();
+    await expect(value).toHaveCount(0);
     expect(await canSleep(page)).toBe(false);
 });
 
