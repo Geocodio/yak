@@ -30,7 +30,7 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('teleport-command')).toHaveCount(0);
     });
 
-    test('a private thread asks before Done lets the teleport push, and cancel sends nothing', async ({ yak, page }) => {
+    test('Done on a private thread sends the request at once, like on a team thread', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-from-yak', (props) => {
             props.publishWarning = true;
         });
@@ -38,15 +38,6 @@ test.describe('teleport', () => {
         await page.getByTestId('overview-fold-summary').click();
         await page.getByTestId('teleport-button').click();
         await page.getByTestId('teleport-done').click();
-        const question = page.getByTestId('private-publish-dialog');
-        await expect(question).toContainText('It moves through its branch on GitHub');
-        await question.getByRole('button', { name: 'Cancel' }).click();
-
-        await expect(question).toBeHidden();
-        expect(yak.sentTo('POST', '/threads/thread01/teleport-request')).toHaveLength(0);
-
-        await page.getByTestId('teleport-done').click();
-        await page.getByTestId('private-publish-confirm').click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/teleport-request')).body).toMatchObject({ acknowledged_private_publish: true });
     });

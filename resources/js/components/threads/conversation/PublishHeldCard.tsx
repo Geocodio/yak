@@ -18,9 +18,9 @@ export function PublishHeldCard({ notice, threadId, readonly }: { notice: Thread
     };
 
     return (
-        <div className="rounded-card bg-warn-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
+        <div className="rounded-card bg-panel-2 p-4" data-testid="thread-notice" data-kind={notice.kind}>
             <div className="flex items-start gap-3">
-                <CloudUpload className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
+                <CloudUpload className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium text-body">{notice.title}</p>
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>

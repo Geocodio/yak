@@ -10,7 +10,7 @@ test.describe('the Open PR button', () => {
         await openPullRequest(page).click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
-        await expect(page.getByTestId('private-publish-dialog')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
     });
 
     test('a private thread records a walkthrough and opens the pull request with one click', async ({ yak, page }) => {
@@ -41,7 +41,7 @@ test.describe('the Open PR button', () => {
         await openPullRequest(page).click();
 
         await expect(page.getByText('Opening the pull request')).toBeVisible();
-        await expect(page.getByTestId('private-publish-dialog')).toHaveCount(0);
+        await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(openPullRequest(page)).toContainText('Opening PR…');
         await expect(openPullRequest(page)).toBeDisabled();
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).not.toHaveProperty('acknowledged_private_publish');
