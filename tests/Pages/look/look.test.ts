@@ -1,3 +1,4 @@
+import type { Page } from 'playwright/test';
 import { composeLook } from '../../../resources/js/look/look.ts';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { answerPaletteSearch, openPalette } from '../shell/helpers.ts';
@@ -23,6 +24,13 @@ function answerSaves(yak: Yak): void {
     };
     yak.answer('PATCH', '/settings/look', ({ body }) => save(look({ ...saved, ...body })));
     yak.answer('DELETE', '/settings/look', () => save(look()));
+}
+
+async function pickInPalette(page: Page, theme: string): Promise<void> {
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill(theme);
+    await page.getByTestId(`palette-action-look-theme-${theme}`).click();
+    await expect(page.getByTestId('app-palette')).toHaveCount(0);
 }
 
 test.describe('on a computer in light mode', () => {
@@ -53,6 +61,50 @@ test.describe('on a computer in light mode', () => {
             document.body.append(frame);
         });
         await expect(page.frameLocator('iframe[name="report"]').locator('body')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    });
+
+    test('an open terminal takes a new theme at once', async ({ yak, page }) => {
+        answerSaves(yak);
+        yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
+        await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
+        await yak.open('thread/changes/terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+        const terminal = page.getByTestId('terminal-view').locator('.xterm-scrollable-element');
+        await expect(terminal).toHaveCSS('background-color', 'rgb(238, 240, 242)');
+
+        await pickInPalette(page, 'volt');
+        await expect(terminal).toHaveCSS('background-color', 'rgb(30, 39, 19)');
+        // Another theme of the same side: light or dark does not change, the colors do.
+        await pickInPalette(page, 'forest');
+        await expect(terminal).toHaveCSS('background-color', 'rgb(29, 38, 31)');
+    });
+
+    test('an open chart takes a new theme at once', async ({ yak, page }) => {
+        answerSaves(yak);
+        await yak.open('analytics/index');
+        const label = (color: string) => page.locator(`svg text[fill="${color}"]`).first();
+        await expect(label('#9598a1')).toBeAttached();
+
+        await pickInPalette(page, 'volt');
+        await expect(label('#6a6f66')).toBeAttached();
+        await pickInPalette(page, 'forest');
+        await expect(label('#696f6b')).toBeAttached();
+        await expect(label('#6a6f66')).toHaveCount(0);
+    });
+
+    test('colors with a fixed meaning take the dark side of a dark theme', async ({ yak, page }) => {
+        const values = () => page.evaluate(() => ['--risk-low-ink', '--defcon-1-fill', '--composer-shadow'].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
+        await yak.open('settings/look');
+        const light = await values();
+
+        await page.getByTestId('look-theme-forest').click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+        const dark = await values();
+        await page.getByTestId('look-theme-sand').click();
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+
+        expect(dark.filter((value, index) => value === '' || value === light[index])).toEqual([]);
+        expect(await values()).toEqual(light);
     });
 });
 
