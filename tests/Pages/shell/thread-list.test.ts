@@ -196,3 +196,26 @@ test('a long list of sub-threads scrolls inside the sidebar and never makes the 
     await expect.poll(() => last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
 });
+
+test('a tab that cannot be reached says so over the rows it had, and Try again loads it', async ({ yak, page }) => {
+    const { everyone } = await openWithLists(yak);
+    let isOffline = true;
+    await page.route('**/threads/list?*', (route) => (isOffline ? route.abort('internetdisconnected') : route.fulfill({ json: everyone })));
+
+    await pickThreadView(page, 'everyone');
+
+    const failed = page.getByTestId('thread-list-failed');
+    await expect(failed).toContainText('Could not load this list.');
+    await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+    await expect(page.getByTestId('thread-row-team0001')).toHaveCount(0);
+
+    // Still offline: the message stays.
+    await failed.getByRole('button', { name: 'Try again' }).click();
+    await expect(failed).toBeVisible();
+
+    isOffline = false;
+    await failed.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(page.getByTestId('thread-row-team0001')).toBeVisible();
+    await expect(failed).toHaveCount(0);
+});
