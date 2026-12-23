@@ -32,6 +32,7 @@ use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
 use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Models\LinearOauthConnection;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -67,6 +68,7 @@ class ThreadController extends Controller
         $viewer = $request->user() ?? abort(401);
         // Read before the page marks the thread as seen, so the unread line sits where this visit began.
         $linearRows = app(ThreadLinearIssues::class)->forThread($thread);
+        $linearConnection = LinearOauthConnection::active();
         $lastReadSequence = ThreadView::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->value('last_read_sequence');
 
         $page = ThreadShowData::build($thread, $viewer);
@@ -120,8 +122,9 @@ class ThreadController extends Controller
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
             'reviews' => ThreadReviewsData::for($thread, $viewer),
-            'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows),
+            'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
+            ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);
