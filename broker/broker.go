@@ -187,7 +187,7 @@ func (b *Broker) Run(ctx context.Context) error {
 	defer ticker.Stop()
 	for {
 		b.redis.Set(ctx, b.key(heartbeatKey), time.Now().Unix(), 15*time.Second)
-		b.refresh(ctx, "0")
+		b.refresh(ctx)
 		select {
 		case <-ctx.Done():
 			b.killAll()
@@ -233,7 +233,7 @@ func (b *Broker) startup(ctx context.Context) error {
 		}
 	}
 	for _, name := range names {
-		b.watch(ctx, name, "$", containers[name], b.cleaned[containers[name]])
+		b.watch(ctx, name, containers[name], b.cleaned[containers[name]])
 	}
 	return nil
 }
@@ -251,10 +251,9 @@ func (b *Broker) cleanContainer(ctx context.Context, container string) {
 	}
 }
 
-// refresh starts a reader for every channel that is not watched yet. A new
-// channel's group starts at 0 so a command written before the group existed
-// is still read.
-func (b *Broker) refresh(ctx context.Context, groupStart string) {
+// refresh starts a reader for every channel that is not watched yet. A command
+// written before it is still read.
+func (b *Broker) refresh(ctx context.Context) {
 	names, err := b.redis.SMembers(ctx, b.key(channelsKey)).Result()
 	if err != nil {
 		if ctx.Err() == nil {
@@ -267,7 +266,7 @@ func (b *Broker) refresh(ctx context.Context, groupStart string) {
 		_, known := b.channels[name]
 		b.mu.Unlock()
 		if !known {
-			b.watch(ctx, name, groupStart, "", nil)
+			b.watch(ctx, name, "", nil)
 		}
 	}
 }
@@ -280,7 +279,7 @@ func (b *Broker) refresh(ctx context.Context, groupStart string) {
 // sequence are not higher than the last ones, and the out stream does not tell those reliably: late
 // copies and an old runner's last lines can sit at its end. A channel starts far fewer runners than
 // one per second, so the clock is always ahead of the generations an earlier broker used.
-func (b *Broker) watch(ctx context.Context, name, groupStart, container string, cleaned <-chan struct{}) *channelState {
+func (b *Broker) watch(ctx context.Context, name, container string, cleaned <-chan struct{}) *channelState {
 	state := &channelState{name: name, container: container, generation: int(b.now().Unix()), forgotten: make(chan struct{})}
 	b.mu.Lock()
 	b.channels[name] = state
@@ -296,13 +295,22 @@ func (b *Broker) watch(ctx context.Context, name, groupStart, container string, 
 				return
 			}
 		}
-		in := b.key(name + ":in")
-		err := b.redis.XGroupCreateMkStream(ctx, in, groupName, groupStart).Err()
-		if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
-			b.logger.Warn("create group failed", "channel", name, "error", err)
+		// An old command left in the stream would run next to the one the app sends again after the restart.
+		for err := b.openCommands(ctx, state, cleaned != nil); err != nil; err = b.openCommands(ctx, state, cleaned != nil) {
+			if ctx.Err() == nil {
+				b.logger.Warn("open commands failed", "channel", name, "error", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second):
+			}
+			if member, err := b.redis.SIsMember(ctx, b.key(channelsKey), name).Result(); err == nil && !member {
+				b.forget(ctx, state)
+				return
+			}
 		}
 		if cleaned != nil {
-			b.skipBacklog(ctx, in)
 			b.emitBroker(state, "broker.restarted", nil)
 		}
 		b.readCommands(ctx, state)
@@ -310,30 +318,26 @@ func (b *Broker) watch(ctx context.Context, name, groupStart, container string, 
 	return state
 }
 
-// skipBacklog moves the group past every command already in the stream and
-// deletes those commands. The group moves to the last existing id, not to
-// "$", so a command written during startup is neither skipped nor left behind.
-func (b *Broker) skipBacklog(ctx context.Context, in string) {
-	last, err := b.redis.XRevRangeN(ctx, in, "+", "-", 1).Result()
-	if err != nil || len(last) == 0 {
-		if err != nil {
-			b.logger.Warn("read backlog failed", "stream", in, "error", err)
-		}
-		return
+// openCommands creates the channel's group and, after a restart, deletes every command written before, so
+// none of them is read. A command written after that is read. It can be repeated.
+func (b *Broker) openCommands(ctx context.Context, state *channelState, isRestart bool) error {
+	in := b.key(state.name + ":in")
+	err := b.redis.XGroupCreateMkStream(ctx, in, groupName, "0").Err()
+	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
+		return err
 	}
-	if err := b.redis.XGroupSetID(ctx, in, groupName, last[0].ID).Err(); err != nil {
-		b.logger.Warn("move group past backlog failed", "stream", in, "error", err)
+	if !isRestart {
+		return nil
 	}
-	entries, err := b.redis.XRange(ctx, in, "-", last[0].ID).Result()
-	if err != nil {
-		b.logger.Warn("list backlog failed", "stream", in, "error", err)
-		return
+	entries, err := b.redis.XRange(ctx, in, "-", "+").Result()
+	if err != nil || len(entries) == 0 {
+		return err
 	}
+	ids := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if err := b.redis.XDel(ctx, in, entry.ID).Err(); err != nil {
-			b.logger.Warn("delete skipped entry failed", "stream", in, "id", entry.ID, "error", err)
-		}
+		ids = append(ids, entry.ID)
 	}
+	return b.redis.XDel(ctx, in, ids...).Err()
 }
 
 const (
@@ -427,7 +431,7 @@ func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 
 // process handles each entry once and finishes it. An entry whose content was
 // deleted has no fields and is only acknowledged. After the stop signal it leaves
-// the rest of the batch, which skipBacklog deletes at the next start.
+// the rest of the batch, which openCommands deletes at the next start.
 func (b *Broker) process(ctx context.Context, state *channelState, messages []redis.XMessage, handled map[string]bool) {
 	for _, message := range messages {
 		if ctx.Err() != nil {

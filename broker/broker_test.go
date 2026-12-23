@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -360,16 +361,19 @@ func (h *hangingCleanup) KillAllRunners(ctx context.Context, container string) e
 	}
 }
 
-// failContainerReads fails every HGET of the container hash.
-type failContainerReads struct{}
+// failCalls fails the next calls of one command, like a Redis that is away.
+type failCalls struct {
+	command string
+	left    atomic.Int32
+}
 
-func (failContainerReads) DialHook(next redis.DialHook) redis.DialHook { return next }
-func (failContainerReads) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+func (f *failCalls) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (f *failCalls) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return next
 }
-func (failContainerReads) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+func (f *failCalls) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if cmd.Name() == "hget" {
+		if cmd.Name() == f.command && f.left.Add(-1) >= 0 {
 			return io.EOF
 		}
 		return next(ctx, cmd)
@@ -381,10 +385,45 @@ func TestStartingFailsWhenAContainerCannotBeRead(t *testing.T) {
 	app := appClient(t, server)
 	app.SAdd(context.Background(), "broker:channels", "threads:1")
 	client := newRedisClient(server.Addr(), "", "")
-	client.AddHook(failContainerReads{})
+	fail := &failCalls{command: "hget"}
+	fail.left.Store(1)
+	client.AddHook(fail)
 	t.Cleanup(func() { _ = client.Close() })
 	broker := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err := broker.Run(context.Background()); err == nil {
 		t.Fatal("Run went on without knowing the containers")
+	}
+}
+
+func TestOldCommandsAreSkippedOnceRedisAnswersAgain(t *testing.T) {
+	for _, command := range []string{"xgroup", "xrange", "xdel"} {
+		t.Run(command, func(t *testing.T) {
+			server := miniredis.RunT(t)
+			app := appClient(t, server)
+			ctx := context.Background()
+			app.SAdd(ctx, "broker:channels", "threads:1")
+			app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c1")}})
+			fail := &failCalls{command: command}
+			fail.left.Store(1)
+			client := newRedisClient(server.Addr(), "", "")
+			client.AddHook(fail)
+			spawner := &fakeSpawner{}
+			runCtx, cancel := context.WithCancel(ctx)
+			broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			done := make(chan struct{})
+			go func() { _ = broker.Run(runCtx); close(done) }()
+			t.Cleanup(func() {
+				cancel()
+				<-done
+				_ = client.Close()
+			})
+
+			waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 1 })
+			app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "new")}})
+			waitFor(t, func() bool { return startedCount(spawner) == 1 && app.XLen(ctx, "threads:1:in").Val() == 0 })
+			if started := spawner.process(0); started.container != "new" {
+				t.Fatalf("the old command started a runner in %s", started.container)
+			}
+		})
 	}
 }
