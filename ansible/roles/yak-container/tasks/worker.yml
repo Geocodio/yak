@@ -12,9 +12,8 @@
     volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
     env_file: /etc/yak/env
     env:
-      # The requeue hands back every reserved job, so it runs only when no worker of another
-      # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
-      YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or (yak_retiring_workers | length == 0)) else 'false' }}"
+      # The new workers wait with their first job until those of the previous release are told to stop, at the end of this file.
+      YAK_HOLD_JOBS: "true"
       # Reverb listens on loopback in the web container, whose nginx forwards /apps/ to it, so workers
       # send live updates through that container's port 80.
       REVERB_HOST: "{{ yak_container_name }}"
@@ -32,18 +31,93 @@
         ipv4_address: "{{ yak_worker_address }}"
         gw_priority: 10
 
-- name: Wait for the Yak worker container
-  community.docker.docker_container_info:
-    name: "{{ yak_worker_container_name }}"
-  register: yak_worker_post_start
-  retries: 12
-  delay: 5
-  until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
+- name: Check the workers of this release before any other worker stops
+  block:
+    - name: Wait for the Yak worker container
+      community.docker.docker_container_info:
+        name: "{{ yak_worker_container_name }}"
+      register: yak_worker_post_start
+      retries: 12
+      delay: 5
+      until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
 
-- name: Assert the Yak worker container reaches the auth proxy from its yak-app address
-  community.docker.docker_container_exec:
-    container: "{{ yak_worker_container_name }}"
-    command: "ip -4 route get {{ yak_auth_proxy_address.split(':')[0] }}"
-  register: yak_worker_proxy_route
-  changed_when: false
-  failed_when: "('src ' ~ yak_worker_address) not in yak_worker_proxy_route.stdout"
+    # A running container says nothing about the workers in it: one that cannot boot the app exits at once and is started again.
+    # A worker that has lived for ten seconds has booted. Before that the entrypoint sets the owner of every stored file and
+    # waits up to a minute for the database, so a healthy start can take minutes; the earlier workers keep working meanwhile.
+    - name: Wait until the queue workers of this release run
+      ansible.builtin.command:
+        cmd: docker top {{ yak_worker_container_name }} -eo pid,etimes,args
+      register: yak_worker_processes
+      retries: 60
+      delay: 5
+      until: yak_worker_processes.stdout is search('(?m)^\\s*\\d+\\s+\\d{2,}\\s+php /app/artisan queue:work')
+      changed_when: false
+      check_mode: false
+
+    - name: Assert the Yak worker container reaches the auth proxy from its yak-app address
+      community.docker.docker_container_exec:
+        container: "{{ yak_worker_container_name }}"
+        command: "ip -4 route get {{ yak_auth_proxy_address.split(':')[0] }}"
+      register: yak_worker_proxy_route
+      changed_when: false
+      failed_when: "('src ' ~ yak_worker_address) not in yak_worker_proxy_route.stdout"
+  rescue:
+    # A failed container would keep its address and take jobs, and the next deploy would find both addresses held.
+    - name: Take the failed worker container out of service while other workers run
+      ansible.builtin.command:
+        cmd: "{{ item }} {{ yak_worker_container_name }}"
+      loop:
+        - docker update --restart=no
+        - docker kill --signal=TERM
+      when: yak_retiring_workers | length > 0
+      changed_when: true
+      failed_when: false
+
+    # The deploy ends here, before the steps that undo a drain.
+    - name: Resume what a drain paused for this deploy
+      community.docker.docker_container_exec:
+        container: "{{ yak_container_name }}"
+        user: www-data
+        command: "php /app/artisan {{ item }}"
+      loop:
+        - yak:resume
+        - yak:resume-interrupted-tasks
+      when: yak_is_transition or yak_drain_before_deploy
+      failed_when: false
+
+    - name: Fail the deploy without stopping the workers that run
+      ansible.builtin.fail:
+        msg: "The workers of this release did not start ({{ ansible_failed_task.name }}). No other worker container was stopped. See docker logs {{ yak_worker_container_name }}."
+
+# Only now, with the new workers checked, do those of a previous release stop. They finish the job they hold and exit;
+# nothing waits for them here. Their restart policy goes first so the stop does not bring them back.
+- name: Stop restarting the retiring worker containers
+  ansible.builtin.command:
+    cmd: docker update --restart=no {{ item }}
+  loop: "{{ yak_retiring_workers }}"
+  changed_when: true
+
+- name: Ask the retiring worker containers to stop after their current job
+  ansible.builtin.command:
+    cmd: docker kill --signal=TERM {{ item }}
+  loop: "{{ yak_retiring_workers }}"
+  register: yak_retired_worker
+  # A worker that an earlier deploy already stopped may have exited since it was listed.
+  failed_when: yak_retired_worker.rc != 0 and 'is not running' not in yak_retired_worker.stderr
+  changed_when: true
+
+# The jobs that killed workers still hold go back to their queues. That takes every held job, so it runs only while nobody can
+# work on one: no other worker container was found, and the workers of this one still wait with their first job. They do while
+# the file is there, but no longer than 15 minutes (HoldJobsUntilOldWorkersStop), so an older file says nothing.
+- name: Hand back the jobs that killed workers left
+  ansible.builtin.command:
+    cmd: docker exec -u www-data {{ yak_worker_container_name }} sh -c '[ -z "$(find /etc/yak-holds-jobs -mmin -14 2>/dev/null)" ] || php /app/artisan yak:queue:requeue-orphans --no-interaction'
+  when: yak_is_transition or yak_retiring_workers | length == 0
+  changed_when: true
+  failed_when: false
+
+# The old workers take no new job any more, so none can meet a job class that only this release knows.
+- name: Let the workers of this release take jobs
+  ansible.builtin.command:
+    cmd: docker exec {{ yak_worker_container_name }} rm -f /etc/yak-holds-jobs
+  changed_when: true
