@@ -9,11 +9,17 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -27,13 +33,17 @@ class DefaultBranchCi
 
     public const string RESYNCED_LOG_MESSAGE = 'Branch updated from the default branch, waiting for CI';
 
+    private const string CONFLICT_OUTPUT = 'CI failed on the branch, and merging the default branch into it hit a merge conflict.';
+
+    private const string NOT_REPEATED_OUTPUT = 'CI failed on the branch. The same checks pass on the default branch, the branch is up to date with it, and the failed jobs could not run again.';
+
     private const array PASSING_CONCLUSIONS = ['success', 'skipped', 'neutral'];
 
     /** Enough lines of a job log to hold every failed test of a run. */
     private const int LOG_LINES = 5000;
 
-    /** Logs are read inside short jobs, so a commit with more failed checks than this is not compared by test. */
-    private const int MOST_LOGS = 4;
+    /** Time for the logs of all failed jobs together. A webhook job asks, and it must still have time to act on the answer. */
+    private const int SECONDS_FOR_LOGS = 6;
 
     public function __construct(private readonly GitHubAppService $gitHub, private readonly TestFailureParser $testFailureParser) {}
 
@@ -83,10 +93,9 @@ class DefaultBranchCi
     }
 
     /**
-     * The checks of the default branch that hold the failures of a commit, when the branch caused none of them: every
-     * failed test is failing there now, or, where no test is named, the same job is failing there. These are what to wait
-     * for, and a split run can name them differently from the branch's. Null when anything is new, when nothing failed,
-     * and when it cannot be told.
+     * The default branch's failing checks that explain every failed check of a commit, so the branch caused none of them:
+     * each failed test is failing on the default branch now, or, where a job names no test, the same job is failing there.
+     * Null when anything is new, when nothing failed, and when it cannot be told.
      *
      * @return list<string>|null
      */
@@ -109,40 +118,72 @@ class DefaultBranchCi
             }
 
             $onDefault = $this->checksOn($repository, $repository->default_branch, isTimeBounded: true);
-            // The default branch passing a job now wins over an older record of it.
+            // The default branch passing a check now wins over an older record of its failure.
             $recorded = CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $repository->default_branch)->get()
                 ->reject(fn (CiJobFailure $failure): bool => in_array($failure->job_name, $onDefault['passing'], true));
-            $failingTests = $recorded->flatMap(fn (CiJobFailure $failure): array => $failure->test_names ?? [])->all();
-
-            if ($failingTests !== [] && count($failed) > self::MOST_LOGS) {
-                return null;
-            }
-
-            $holders = [];
+            $logsEndAt = now()->addSeconds(self::SECONDS_FOR_LOGS);
+            $shared = [];
 
             foreach ($failed as $check) {
-                // A branch's own failures are not recorded, so its test names come from the log of the job.
-                $tests = $failingTests === [] ? [] : $this->failingTests($repository, $check['id']);
-                // A test is the same test in whichever job of a split run it lands.
-                $isShared = $tests !== []
-                    ? array_diff($tests, $failingTests) === []
-                    : in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']);
+                $causes = $this->sharedCauses($repository, $check, $onDefault, $recorded, $logsEndAt);
 
-                if (! $isShared) {
+                if ($causes === null) {
                     return null;
                 }
 
-                array_push($holders, ...($tests !== []
-                    ? $recorded->filter(fn (CiJobFailure $failure): bool => array_intersect($failure->test_names ?? [], $tests) !== [])->pluck('job_name')->all()
-                    : [$check['name']]));
+                array_push($shared, ...$causes);
             }
 
-            return array_values(array_unique($holders));
+            return array_values(array_unique($shared));
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the failures are on the default branch too', ['repository' => $repository->slug, 'ref' => $ref, 'error' => $e->getMessage()]);
 
             return null;
         }
+    }
+
+    /**
+     * The default branch's failing checks that explain one failed check, or null when it is new or cannot be explained.
+     *
+     * @param  array{id: int, name: string, isActionsJob: bool}  $check
+     * @param  array{failing: list<string>, passing: list<string>}  $onDefault
+     * @param  Collection<int, CiJobFailure>  $recorded
+     * @return list<string>|null
+     */
+    private function sharedCauses(Repository $repository, array $check, array $onDefault, Collection $recorded, CarbonInterface $logsEndAt): ?array
+    {
+        $isSameJobFailing = ! in_array($check['name'], $onDefault['passing'], true)
+            && (in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']));
+
+        if (! $isSameJobFailing && $recorded->isEmpty()) {
+            return null;
+        }
+
+        // A branch's own failures are not recorded, so its test names come from the log of the job. Only GitHub Actions has one.
+        $tests = $check['isActionsJob'] ? $this->failingTests($repository, $check['id'], $logsEndAt) : [];
+
+        if ($tests === []) {
+            return $isSameJobFailing ? [$check['name']] : null;
+        }
+
+        if ($tests === null) {
+            return null;
+        }
+
+        $causes = [];
+
+        foreach ($tests as $test) {
+            $failures = $recorded->filter(fn (CiJobFailure $failure): bool => in_array($test, $failure->test_names ?? [], true));
+            $cause = $failures->firstWhere('job_name', $check['name']) ?? $failures->first();
+
+            if ($cause === null) {
+                return null;
+            }
+
+            $causes[] = $cause->job_name;
+        }
+
+        return $causes;
     }
 
     /**
@@ -186,18 +227,6 @@ class DefaultBranchCi
 
             return false;
         }
-    }
-
-    /**
-     * Whether the default branch head already passed every named check.
-     *
-     * @param  list<string>  $checks
-     */
-    public function defaultBranchPasses(Repository $repository, array $checks): bool
-    {
-        $onDefault = $this->checksOn($repository, $repository->default_branch);
-
-        return $checks !== [] && array_diff($checks, $onDefault['passing']) === [];
     }
 
     /**
@@ -336,13 +365,11 @@ class DefaultBranchCi
     }
 
     /**
-     * Updates every task parked on the repository whose checks now pass on the default branch. A task
-     * whose update hits a merge conflict leaves the park and goes through the normal retry.
+     * Updates every task and thread branch that waits on the repository and whose checks now pass on the default branch.
+     * One whose update hits a merge conflict stops waiting and goes through the normal retry.
      */
     public function unparkReadyTasks(Repository $repository): void
     {
-        $this->unparkReadyThreadBranches($repository);
-
         $parked = YakTask::query()
             ->where('repo', $repository->slug)
             ->where('status', TaskStatus::AwaitingCi)
@@ -350,34 +377,34 @@ class DefaultBranchCi
             ->whereNull('pr_merged_at')
             ->whereNull('pr_closed_at')
             ->get();
+        $waiting = ThreadRepository::query()->where('repo', $repository->slug)->whereNotNull('waiting_on_default_branch_at')->get();
 
-        foreach ($parked as $task) {
+        if ($parked->isEmpty() && $waiting->isEmpty()) {
+            return;
+        }
+
+        try {
+            $passing = $this->checksOn($repository, $repository->default_branch)['passing'];
+        } catch (Throwable $e) {
+            Log::channel('yak')->warning('Could not read the checks that branches wait for', ['repository' => $repository->slug, 'error' => $e->getMessage()]);
+
+            return;
+        }
+
+        $isReady = fn (YakTask|ThreadRepository $holder): bool => filled($holder->default_branch_wait_checks) && array_diff($holder->default_branch_wait_checks, $passing) === [];
+
+        foreach ($waiting->filter($isReady) as $row) {
             try {
-                if (! $this->defaultBranchPasses($repository, (array) $task->default_branch_wait_checks)) {
-                    continue;
-                }
+                // Two green jobs can both find the branch ready.
+                Cache::lock("default-branch-wait:{$row->id}", 60)->get(fn () => $this->updateWaitingThreadBranch($row->refresh(), $repository));
+            } catch (Throwable $e) {
+                Log::channel('yak')->warning('Could not update a thread branch that waits on the default branch', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
+            }
+        }
 
-                if ($this->claimDefaultBranchHead($task, $repository) === null) {
-                    continue;
-                }
-
-                if ($this->isUpToDate($repository, (string) $task->branch_name)) {
-                    if ($this->rerunFailedJobs($repository, (string) $task->branch_name)) {
-                        $this->resumeAwaitingCi($task);
-                    }
-
-                    continue;
-                }
-
-                $result = $this->syncBranch($task, $repository);
-
-                if ($result === true) {
-                    $this->resumeAwaitingCi($task);
-                } elseif ($result === false) {
-                    $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
-                    TaskLogger::info($task, 'Default branch passes now, but updating the branch hit a merge conflict -- retrying');
-                    ProcessCIResultJob::dispatch($task, passed: false, output: 'CI failed on the branch, and merging the default branch into it hit a merge conflict.');
-                }
+        foreach ($parked->filter($isReady) as $task) {
+            try {
+                Cache::lock("default-branch-wait:task:{$task->id}", 60)->get(fn () => $this->updateParkedTask($task->refresh(), $repository));
             } catch (Throwable $e) {
                 Log::channel('yak')->warning('Could not unpark a task waiting on the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }
@@ -385,85 +412,106 @@ class DefaultBranchCi
     }
 
     /**
-     * The failed tests that the log of a job names. Empty when it is no GitHub Actions job or names none.
-     *
-     * @return list<string>
+     * Updates the branch of a parked task, or checks it again when it has everything already. An error of GitHub leaves
+     * the task parked, for the next look.
      */
-    private function failingTests(Repository $repository, int $jobId): array
+    private function updateParkedTask(YakTask $task, Repository $repository): void
     {
-        $log = $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, self::LOG_LINES, timeoutSeconds: 5);
-
-        return $log === null ? [] : array_values(array_unique(array_map(
-            fn (array $failure): string => CIBuildFailure::normalizeTestName($failure['test']),
-            $this->testFailureParser->parse($log),
-        )));
-    }
-
-    /** Whether the branch holds everything the default branch has, so there is nothing to merge into it. */
-    private function isUpToDate(Repository $repository, string $branch): bool
-    {
-        return $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) === 0;
-    }
-
-    /** Runs the failed jobs of the branch head again. False when none could be started. */
-    private function rerunFailedJobs(Repository $repository, string $branch): bool
-    {
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $branch);
-        $isStarted = false;
-
-        foreach ($head === null ? [] : $this->gitHub->listWorkflowRunsForCommit($installationId, $repository->github_full_name, $head) as $run) {
-            if ($run['status'] === 'completed' && in_array($run['conclusion'], ['failure', 'timed_out', 'cancelled'], true)) {
-                $isStarted = $this->gitHub->rerunFailedJobs($installationId, $repository->github_full_name, (int) $run['id']) || $isStarted;
-            }
+        if ($task->status !== TaskStatus::AwaitingCi || $task->waiting_on_default_branch_at === null || $this->isBeingWorkedOn($task->thread)) {
+            return;
         }
 
-        return $isStarted;
+        $isBehind = $this->isBranchBehind($repository, (string) $task->branch_name);
+        $result = $isBehind ? $this->syncBranch($task, $repository) : $this->repeatFailedJobs($repository, (string) $task->branch_name);
+
+        if ($result === true) {
+            // The branch has this head now, so another failure on it is no reason to update the branch again.
+            $this->claimDefaultBranchHead($task, $repository);
+            $this->resumeAwaitingCi($task);
+        } elseif ($result === false) {
+            $task->update(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
+            TaskLogger::info($task, 'Default branch passes now, but the branch could not be updated or checked again -- retrying');
+            ProcessCIResultJob::dispatch($task, passed: false, output: $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT);
+        }
+    }
+
+    /** Whether a turn of the thread runs now: its push would meet a branch that moved under it. */
+    private function isBeingWorkedOn(?Thread $thread): bool
+    {
+        return $thread !== null && ThreadTurns::activeTurn($thread) !== null;
     }
 
     /**
-     * Updates the thread repos that wait on the default branch once it passes their checks. On a merge conflict the
-     * failure goes back to the agent.
+     * Updates the branch of a thread repo that waits, or checks it again when it has everything already: the default
+     * branch can pass on the same commit after a re-run. When neither works the failure goes back to the agent. The
+     * branch of a closed thread, or of one on a person's computer, is not Yak's to touch, and a running turn goes first.
      */
-    private function unparkReadyThreadBranches(Repository $repository): void
+    private function updateWaitingThreadBranch(ThreadRepository $row, Repository $repository): void
     {
-        $waiting = ThreadRepository::query()->where('repo', $repository->slug)->whereNotNull('default_branch_wait_checks')
-            ->where('ci_status', 'failing')->where(fn ($query) => $query->whereNull('pull_request_state')->orWhere('pull_request_state', 'open'))->get();
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $branch = (string) (filled($row->branch) ? $row->branch : $thread?->branch);
 
-        foreach ($waiting as $row) {
-            try {
-                if (! $this->defaultBranchPasses($repository, (array) $row->default_branch_wait_checks)) {
-                    continue;
-                }
-
-                $installationId = (int) config('yak.channels.github.installation_id');
-                $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $repository->default_branch);
-
-                // Several jobs can turn green at once, and each default branch head is acted on once.
-                if ($head === null || ! Cache::add($this->threadSyncKey($row, $head), true, now()->addWeek())) {
-                    continue;
-                }
-
-                if ($this->isUpToDate($repository, (string) $row->branch)) {
-                    if ($this->rerunFailedJobs($repository, (string) $row->branch)) {
-                        $row->forceFill(['default_branch_wait_checks' => null])->recordChecks('running');
-                    }
-
-                    continue;
-                }
-
-                $response = $this->mergeDefaultBranch($installationId, $repository, (string) $row->branch, $row->pull_request_number);
-
-                if ($response->successful()) {
-                    $row->forceFill(['default_branch_wait_checks' => null])->recordChecks('running');
-                } elseif ($this->isMergeConflict($response, $row->pull_request_number !== null)) {
-                    $row->forceFill(['default_branch_wait_checks' => null])->save();
-                    RetryRepositoryCiJob::dispatch($row->id, 'CI failed on the branch, and merging the default branch into it hit a merge conflict.', $repository->default_branch);
-                }
-            } catch (Throwable $e) {
-                Log::channel('yak')->warning('Could not update a thread branch that waits on the default branch', ['thread_repository_id' => $row->id, 'error' => $e->getMessage()]);
-            }
+        if ($row->waiting_on_default_branch_at === null || $row->hasEnded() || $branch === '' || $thread?->isOpen() !== true || ! app(ThreadOwnership::class)->yakMayRunTurns($thread) || $this->isBeingWorkedOn($thread)) {
+            return;
         }
+
+        $isBehind = $this->isBranchBehind($repository, $branch);
+        $isPullRequest = $row->pull_request_number !== null;
+        $response = $isBehind ? $this->mergeDefaultBranch((int) config('yak.channels.github.installation_id'), $repository, $branch, $row->pull_request_number) : null;
+
+        if ($response?->successful() ?? $this->repeatFailedJobs($repository, $branch)) {
+            $row->recordChecks('running');
+        } elseif ($response === null || $this->isMergeConflict($response, $isPullRequest)) {
+            $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
+            RetryRepositoryCiJob::dispatch($row->id, $isBehind ? self::CONFLICT_OUTPUT : self::NOT_REPEATED_OUTPUT, $isBehind ? $repository->default_branch : null);
+        }
+    }
+
+    private function isBranchBehind(Repository $repository, string $branch): bool
+    {
+        return $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) > 0;
+    }
+
+    /**
+     * Whether the failed jobs of the branch's newest commit run again. False only when GitHub refuses for good; when it
+     * cannot be read or answers with an error, this throws, so nobody works on a failure that the branch did not cause.
+     */
+    private function repeatFailedJobs(Repository $repository, string $branch): bool
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $runs = $this->gitHub->latestCommitWorkflowRunsForBranch($installationId, $repository->github_full_name, $branch);
+        $answers = array_map(
+            fn (array $run): Response => $this->gitHub->rerunFailedJobsResponse($installationId, $repository->github_full_name, $run['id']),
+            array_filter($runs, fn (array $run): bool => in_array($run['conclusion'] ?? null, ['failure', 'timed_out'], true)),
+        );
+
+        if (array_any($answers, fn (Response $answer): bool => $answer->successful()) || array_any($runs, GitHubAppService::isUnfinishedWorkflowRun(...))) {
+            return true;
+        }
+
+        return array_all($answers, GitHubAppService::isLastingRefusal(...)) ? false : throw new RuntimeException('GitHub did not run the failed jobs again.');
+    }
+
+    /**
+     * The failed tests that the log of a job names, or null when they cannot be told: no log, no time left, or a name
+     * that Pest cut at the width of the terminal, which another test of that class can fit too.
+     *
+     * @return list<string>|null
+     */
+    private function failingTests(Repository $repository, int $jobId, CarbonInterface $logsEndAt): ?array
+    {
+        $secondsLeft = (int) now()->diffInSeconds($logsEndAt);
+        $log = $secondsLeft < 1 ? null : $this->gitHub->getJobLogExcerpt((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $jobId, self::LOG_LINES, timeoutSeconds: min(5, $secondsLeft));
+
+        if ($log === null) {
+            return null;
+        }
+
+        $tests = array_column($this->testFailureParser->parse($log), 'test');
+
+        return array_all($tests, fn (string $test): bool => str_contains($test, ' > ') && ! str_contains($test, "\u{2026}"))
+            ? array_values(array_unique(array_map(CIBuildFailure::normalizeTestName(...), $tests)))
+            : null;
     }
 
     /**

@@ -86,9 +86,9 @@ class FinishAddressRoundJob extends ThreadActionJob
                 }
             }
 
-            // The head needs no review of its own, so none would end the round.
+            // The head needs no review of its own, so none would end the round: the teammates are asked now.
             if ($isOpen && app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
-                $round->update(['state' => 'done']);
+                $round->update(['state' => 'skipped']);
                 $isOpen = false;
             }
 

@@ -37,7 +37,10 @@ export function ExistingThreadPanel({ work, thread, text, hasFiles, onStartAnywa
     const [problem, setProblem] = useState<string | null>(null);
     const panelRef = useRef<HTMLDivElement>(null);
     // It replaces the start button, so on a small screen it must not open out of sight.
-    useEffect(() => panelRef.current?.scrollIntoView({ block: 'nearest' }), []);
+    // Newer browsers return a promise from scrollIntoView, which React would take for a cleanup function.
+    useEffect(() => {
+        panelRef.current?.scrollIntoView({ block: 'nearest' });
+    }, []);
     const target = work.pullRequest === null ? 'branch' : 'pull request';
     const { owner } = thread;
     const hasText = text.trim() !== '';

@@ -28,8 +28,9 @@ class ReviewCoverage
 
     /**
      * Whether the head needs no review of its own: Yak read this commit already, or the last review was clean and the
-     * commits since only merge the default branch without a conflict, which this records on that review. An automatic
-     * trigger asks; a review that a person asks for runs whatever this says.
+     * commits since only merge the default branch without a conflict, which this records on that review. A later review
+     * that failed left the head without an answer. An automatic trigger asks; a review that a person asks for runs
+     * whatever this says.
      *
      * @param  array<string, mixed>  $pullRequest
      */
@@ -40,7 +41,7 @@ class ReviewCoverage
         $baseRef = (string) ($pullRequest['base']['ref'] ?? '');
         $read = $url === '' || $head === '' ? null : $this->latest($url, $baseRef);
 
-        if ($read === null) {
+        if ($read === null || $this->hasLastReviewFailed($url)) {
             return false;
         }
 
@@ -58,13 +59,16 @@ class ReviewCoverage
         return true;
     }
 
-    /** Whether the review stands, no later one failed, and nothing but nits is open. */
+    private function hasLastReviewFailed(string $prUrl): bool
+    {
+        return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $prUrl)->latest('id')->first()?->status === TaskStatus::Failed;
+    }
+
+    /** Whether the review stands, does not hold its approval for a review of the new head, and nothing but nits is open. */
     private function isClean(PrReview $review): bool
     {
-        $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $review->pr_url)->latest('id')->first();
-
         return $review->dismissed_at === null
-            && $task?->status !== TaskStatus::Failed
+            && ! in_array(ReviewApprovalPolicy::CHANGED_SINCE_REVIEW, (array) ($review->risk_assessment['reasons'] ?? []), true)
             && app(ThreadReviews::class)->openFindings((string) $review->pr_url)->every(fn (PrReviewFinding $finding): bool => $finding->isNit());
     }
 
