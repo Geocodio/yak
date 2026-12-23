@@ -8,12 +8,14 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Process\ProcessResult;
 use RuntimeException;
 
 /**
- * Rebuilds the git worktrees of the subagents that a teleport up brings, at the same path in the checkout, so a
- * subagent finds its folder again. The CLI pushed each head to a ref outside refs/heads.
+ * The git worktrees of the subagents that a teleport up brought. They are rebuilt at the same path in the checkout, so a
+ * subagent finds its folder again. The branch of the thread does not hold their work, so it is saved on branches of its
+ * own before a sandbox goes away and for a teleport down.
  */
 class TeleportWorktrees
 {
@@ -53,7 +55,95 @@ class TeleportWorktrees
             $this->create($thread, $checkout, $worktree);
         }
 
+        $known = collect($thread->moved_worktrees)->keyBy('path');
+        $brought = collect($worktrees)->keyBy('path')->map(fn (array $worktree): array => [...$worktree, 'saved_branch' => $known[$worktree['path']]['saved_branch'] ?? null]);
+        $thread->forceFill(['moved_worktrees' => $known->merge($brought)->values()->all()])->save();
         $teleport->forceFill(['payload' => [...($teleport->payload ?? []), 'worktree_conflicts' => array_filter($conflicts)]])->save();
+    }
+
+    /**
+     * Commits the work in every worktree and pushes what no branch on GitHub has to a branch beside the thread's. One
+     * that Claude removed is forgotten.
+     *
+     * @return bool True when work is held back, so this sandbox has the only copy of it.
+     */
+    public function save(Thread $thread): bool
+    {
+        if (blank($thread->moved_worktrees)) {
+            return false;
+        }
+
+        $checkout = $this->checkoutOf($thread);
+        $isHeld = false;
+        $kept = [];
+
+        foreach ($thread->moved_worktrees as $worktree) {
+            $path = "{$checkout}/{$worktree['path']}";
+
+            if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->failed()) {
+                continue;
+            }
+
+            $this->commitLooseFiles($thread, $path, $worktree['path']);
+            $worktree['head_sha'] = trim($this->mustGit($thread, $path, ['rev-parse', 'HEAD'], $worktree['path'])->output());
+
+            if ((int) trim($this->mustGit($thread, $path, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'], $worktree['path'])->output()) > 0) {
+                $isPushed = ThreadPublishGuard::publish($thread, function () use ($thread, $path, &$worktree): void {
+                    $worktree['saved_branch'] = $this->push($thread, $path, $worktree);
+                }, $thread->repo);
+                $isHeld = $isHeld || ! $isPushed;
+            }
+
+            $kept[] = $worktree;
+        }
+
+        $thread->forceFill(['moved_worktrees' => $kept])->save();
+
+        return $isHeld;
+    }
+
+    /**
+     * Rebuilds the worktrees in a new sandbox.
+     *
+     * @return list<string> what happened to each, for the output of the restore
+     */
+    public function restore(Thread $thread): array
+    {
+        $lines = [];
+
+        foreach ($thread->moved_worktrees ?? [] as $worktree) {
+            $checkout ??= $this->checkoutOf($thread);
+
+            try {
+                if ($worktree['saved_branch'] !== null) {
+                    $this->mustGit($thread, $checkout, ['fetch', 'origin', $worktree['saved_branch']], $worktree['path']);
+                }
+
+                $this->create($thread, $checkout, $worktree);
+                $lines[] = "Rebuilt the subagent worktree {$worktree['path']}";
+            } catch (RuntimeException) {
+                $lines[] = "Could not rebuild the subagent worktree {$worktree['path']}" . ($worktree['saved_branch'] === null ? '' : ". Its work is on the branch {$worktree['saved_branch']}");
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Never forced: when somebody else pushed to the branch, the work goes to one that carries its commit.
+     *
+     * @param  array{path: string, branch: string, head_sha: string, saved_branch: string|null}  $worktree
+     */
+    private function push(Thread $thread, string $path, array $worktree): string
+    {
+        $branch = "{$thread->branch}-{$worktree['branch']}";
+
+        if ($this->git($thread, $path, ['push', 'origin', "HEAD:refs/heads/{$branch}"])->failed()) {
+            $branch .= '-' . substr($worktree['head_sha'], 0, 7);
+            $this->mustGit($thread, $path, ['push', 'origin', "HEAD:refs/heads/{$branch}"], $worktree['path']);
+        }
+
+        return $branch;
     }
 
     /**
@@ -141,6 +231,6 @@ class TeleportWorktrees
 
     private function failure(string $name): RuntimeException
     {
-        return new RuntimeException("Bringing the subagent worktree {$name} to Yak failed.");
+        return new RuntimeException("Moving the subagent worktree {$name} failed.");
     }
 }

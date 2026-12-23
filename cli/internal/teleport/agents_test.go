@@ -12,6 +12,7 @@ import (
 	"github.com/geocodio/yak/cli/internal/api"
 	"github.com/geocodio/yak/cli/internal/config"
 	"github.com/geocodio/yak/cli/internal/gitx"
+	"github.com/geocodio/yak/cli/internal/gitx/testrepo"
 	"github.com/geocodio/yak/cli/internal/session"
 )
 
@@ -181,6 +182,50 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 	if !strings.Contains(h.out.String(), "Refactor (starts again, in a new worktree)") {
 		t.Fatal(h.out.String())
+	}
+}
+
+func TestDownBringsBackTheWorkInSubagentWorktrees(t *testing.T) {
+	h := newHarness(t)
+	setup := h.setupDown(true)
+	yak := testrepo.Clone(t, h.origin)
+	yak.Git("switch", "-q", "yak/fix")
+	var sent []api.SavedWorktree
+	for _, id := range []string{"a1", "a2", "a3"} {
+		branch := "worktree-agent-" + id
+		h.local.Git("worktree", "add", "-q", filepath.Join(h.cwd, ".claude/worktrees/agent-"+id), "-b", branch)
+		yak.Git("switch", "-q", "-c", "yak/fix-"+branch, setup.lastUp)
+		head := yak.Commit(map[string]string{"yak-" + id + ".txt": "from yak\n"}, "in the worktree")
+		yak.Git("push", "-q", "origin", "yak/fix-"+branch)
+		sent = append(sent, api.SavedWorktree{MovedWorktree: api.MovedWorktree{Path: ".claude/worktrees/agent-" + id, Branch: branch, HeadSHA: head}, SavedBranch: "yak/fix-" + branch})
+	}
+	// The second got a commit here too, and the third is gone.
+	second := gitx.Repo{Dir: filepath.Join(h.cwd, ".claude/worktrees/agent-a2")}
+	if _, err := second.Run("commit", "--allow-empty", "-qm", "here"); err != nil {
+		t.Fatal(err)
+	}
+	here, _ := second.Head()
+	h.local.Git("worktree", "remove", ".claude/worktrees/agent-a3")
+	setup.manifest.Worktrees = sent
+	h.srv.ScriptDownStates(42, setup.manifest, "ready")
+
+	if _, err := h.down(DownOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h.cwd, ".claude/worktrees/agent-a1/yak-a1.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if head, _ := second.Head(); head != here {
+		t.Fatal("the commit made here was moved away")
+	}
+	for _, want := range []string{
+		"Updated the subagent worktree .claude/worktrees/agent-a1",
+		"agent-a2 was not updated, because it has other changes here. Its work is on GitHub in the branch yak/fix-worktree-agent-a2.",
+		"agent-a3 was not updated, because it is not on this computer.",
+	} {
+		if !strings.Contains(h.out.String(), want) {
+			t.Fatalf("missing %q in:\n%s", want, h.out)
+		}
 	}
 }
 

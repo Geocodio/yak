@@ -319,6 +319,35 @@ func (m *agentMove) report(d Deps, checkouts []string, turnStarted *bool) {
 	}
 }
 
+// bringWorktreesBack moves the subagent worktrees of this checkout forward to the work Yak did in them. It never
+// merges or creates one; for work that does not fit it names the branch on GitHub.
+func bringWorktreesBack(ctx context.Context, d Deps, repo gitx.Repo, remote string, worktrees []api.SavedWorktree) {
+	for _, w := range worktrees {
+		if _, err := repo.Run("cat-file", "-e", w.HeadSHA+"^{commit}"); err != nil && w.SavedBranch != "" {
+			// A failed fetch shows below as a head that cannot be merged.
+			_ = d.gitNetwork(ctx, repo, "fetch", "--quiet", remote, "refs/heads/"+w.SavedBranch)
+		}
+		why := "it is not on this computer"
+		if _, ok := insideRepo(repo.Dir, filepath.Join(repo.Dir, filepath.FromSlash(w.Path))); ok {
+			local := gitx.Repo{Dir: filepath.Join(repo.Dir, filepath.FromSlash(w.Path)), Env: repo.Env}
+			why = "it is on another branch here"
+			if branch, _, _ := local.CurrentBranch(); branch == w.Branch {
+				before, _ := local.Head()
+				if _, err := local.Run("merge", "--ff-only", "--quiet", w.HeadSHA); err == nil {
+					if after, _ := local.Head(); after != before {
+						d.say("Updated the subagent worktree %s", w.Path)
+					}
+					continue
+				}
+				why = "it has other changes here"
+			}
+		}
+		if w.SavedBranch != "" {
+			d.say("! The subagent worktree %s was not updated, because %s. Its work is on GitHub in the branch %s.", w.Path, why, w.SavedBranch)
+		}
+	}
+}
+
 func labels(agents []session.Agent) []string {
 	var names []string
 	for _, a := range agents {

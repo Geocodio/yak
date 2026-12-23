@@ -229,7 +229,7 @@ it('leaves the thread on the device when a subagent worktree cannot come along',
 })->with([
     'its commit was never pushed' => [
         fn (object $test): array => ['worktrees' => [['path' => 'wt', 'branch' => 'gone', 'head_sha' => 'abc1234']]],
-        'Bringing the subagent worktree wt to Yak failed.',
+        'Moving the subagent worktree wt failed.',
     ],
     'the repository is not set up yet' => [
         function (object $test): array {

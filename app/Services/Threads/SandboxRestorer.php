@@ -14,6 +14,7 @@ use App\Models\ThreadRestoreStep;
 use App\Services\Datasets\DatasetAvailability;
 use App\Services\Datasets\DatasetClones;
 use App\Services\IncusSandboxManager;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\CommitAuthor;
@@ -185,6 +186,10 @@ class SandboxRestorer
             $this->mustRun($step, $thread, ['git', 'checkout', '-B', $branch]);
         } else {
             throw new RuntimeException("git fetch failed (exit {$fetch->exitCode()})");
+        }
+
+        foreach (app(TeleportWorktrees::class)->restore($thread) as $line) {
+            $this->append($step, "{$line}\n");
         }
 
         return true;

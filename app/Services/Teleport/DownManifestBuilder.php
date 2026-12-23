@@ -42,6 +42,7 @@ class DownManifestBuilder
             ],
             'repos' => $this->repos($thread, $teleport, $lastUp),
             'context_repos' => $thread->repositories->where('role', RepositoryRole::Context)->pluck('repo')->values()->all(),
+            'worktrees' => $thread->moved_worktrees ?? [],
             'last_up' => $lastUp,
             'session' => $this->session($thread),
             'memory' => $this->memory($thread, $teleport),

@@ -241,6 +241,13 @@ type MovedAgent struct {
 	Restart bool `json:"restart,omitempty"`
 }
 
+// SavedWorktree is a moved worktree on its way back. SavedBranch is the branch on GitHub with its work, or empty
+// when a branch that was there already has it.
+type SavedWorktree struct {
+	MovedWorktree
+	SavedBranch string `json:"saved_branch"`
+}
+
 // MovedWorktree is a subagent's git worktree, by its path in the primary repo. Its head is pushed to
 // refs/yak/worktrees/<branch>.
 type MovedWorktree struct {
@@ -344,7 +351,9 @@ type DownManifest struct {
 	// ContextRepos are the slugs of context repos that were not brought down.
 	ContextRepos []string    `json:"context_repos,omitempty"`
 	LastUp       *DownLastUp `json:"last_up"`
-	Session      struct {
+	// Worktrees are the subagent worktrees that an earlier teleport up moved.
+	Worktrees []SavedWorktree `json:"worktrees,omitempty"`
+	Session   struct {
 		SessionID       string        `json:"session_id"`
 		Files           []SessionFile `json:"files"`
 		OtherSessionIDs []string      `json:"other_session_ids"`

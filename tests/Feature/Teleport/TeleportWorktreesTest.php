@@ -1,0 +1,97 @@
+<?php
+
+use App\Enums\ThreadSandboxState;
+use App\Models\Repository;
+use App\Models\Teleport;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Services\Teleport\DownManifestBuilder;
+use App\Services\Teleport\TeleportWorktrees;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\WipPreserver;
+use Illuminate\Support\Facades\File;
+use Tests\Support\LocalGitSandboxManager;
+
+const MOVED_WORKTREE = '.claude/worktrees/agent-a1';
+
+beforeEach(function () {
+    $this->tempDir = sys_get_temp_dir() . '/yak-worktrees-' . uniqid();
+    mkdir($this->tempDir, 0777, true);
+    $this->git = LocalGitSandboxManager::withRepository($this->tempDir);
+    app()->instance(SandboxManager::class, $this->git);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
+    $this->thread = Thread::factory()->create(['repo' => 'acme/widgets', 'branch' => $this->git->branch, 'sandbox_state' => ThreadSandboxState::Running]);
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/widgets', 'branch' => $this->git->branch, 'sandbox_path' => $this->git->workspace]);
+
+    $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', 'main']);
+    $this->teleport = Teleport::factory()->up()->create(['thread_id' => $this->thread->id, 'payload' => ['worktrees' => [
+        ['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $this->git->git(['rev-parse', 'main'])],
+    ]]]);
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+    $this->folder = "{$this->git->workspace}/" . MOVED_WORKTREE;
+    $this->savedBranch = "{$this->git->branch}-worktree-agent-a1";
+});
+
+afterEach(fn () => File::deleteDirectory($this->tempDir));
+
+/** Replaces the checkout with a fresh clone, as a rebuilt sandbox has. */
+function rebuildCheckout(LocalGitSandboxManager $git): void
+{
+    File::deleteDirectory($git->workspace);
+    $git->git(['clone', '-q', $git->bare, $git->workspace], dirname($git->bare));
+}
+
+it('saves the work of a moved worktree before the sandbox goes away and brings it back', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+
+    expect(app(WipPreserver::class)->preserveAll($this->thread))->toBeFalse();
+    rebuildCheckout($this->git);
+    $lines = app(TeleportWorktrees::class)->restore($this->thread->refresh());
+
+    expect($lines)->toBe(['Rebuilt the subagent worktree ' . MOVED_WORKTREE])
+        ->and(file_get_contents("{$this->folder}/yak.txt"))->toBe('made on Yak')
+        ->and($this->git->git(['branch', '--show-current'], $this->folder))->toBe('worktree-agent-a1')
+        ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
+});
+
+it('tells the computer where the work of a moved worktree is', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+
+    $worktree = app(DownManifestBuilder::class)->build($this->teleport)['worktrees'][0];
+
+    expect($worktree)->toBe(['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $this->git->git(['rev-parse', 'HEAD'], $this->folder), 'saved_branch' => $this->savedBranch])
+        ->and($this->git->git(['show', "{$this->savedBranch}:yak.txt"]))->toBe('made on Yak');
+});
+
+it('pushes no branch when GitHub has the work already, and forgets a removed worktree', function () {
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('')
+        ->and($this->thread->moved_worktrees)->toHaveCount(1);
+
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->thread->moved_worktrees)->toBe([]);
+});
+
+it('never overwrites a saved branch that somebody pushed to', function () {
+    $this->git->git(['branch', $this->savedBranch, $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', 'main^{tree}', '-m', 'Unrelated'])]);
+    $theirs = $this->git->git(['rev-parse', $this->savedBranch]);
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+
+    app(TeleportWorktrees::class)->save($this->thread);
+
+    $saved = $this->thread->moved_worktrees[0]['saved_branch'];
+    expect($saved)->toStartWith("{$this->savedBranch}-")
+        ->and($this->git->git(['show', "{$saved}:yak.txt"]))->toBe('made on Yak')
+        ->and($this->git->git(['rev-parse', $this->savedBranch]))->toBe($theirs);
+});
+
+it('keeps the sandbox of a private thread that nobody published', function () {
+    $this->teleport->delete();
+    $this->thread->forceFill(['visibility' => 'private'])->save();
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+
+    expect(app(WipPreserver::class)->preserveAll($this->thread))->toBeTrue()
+        ->and($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('');
+});
