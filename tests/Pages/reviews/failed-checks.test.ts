@@ -18,6 +18,8 @@ test('the bar and the Review tab name the failed checks, each with a link to its
     await expect(detail.getByRole('link', { name: 'PHPStan' })).toHaveAttribute('href', 'https://github.com/acme/app/actions/runs/1/job/3');
     await expect(detail.getByRole('link', { name: '2 more' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/214/checks');
 
+    // Only the hash differs, so without this the browser keeps the first page and its data.
+    await page.goto('about:blank');
     await yak.open('thread/reviews/state-reviewed', failing([check('Lint', 4)]), '/threads/thread01#panel=review');
     await expect(page.getByTestId('review-status-detail')).toHaveText('Lint');
 });
