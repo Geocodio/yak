@@ -219,7 +219,8 @@ export function ViewMenu({ title, note, sections, filters, onClearFilters, testI
                     type="button"
                     title={`Remove filters: ${summary}`}
                     onClick={onClearFilters}
-                    className="flex h-7 min-w-0 items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10"
+                    // The name of the view keeps its room: the filters shrink long before it does.
+                    className="flex h-7 min-w-14 shrink-[100] items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10"
                     data-testid={`${testId}-filters`}
                 >
                     <span className="sr-only">Remove filters: </span>

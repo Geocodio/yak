@@ -114,6 +114,15 @@ test('a saved view takes the title and its filters, and Mine leaves it', async (
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
 });
 
+test('the name of a view stays whole beside long filters', async ({ yak, page }) => {
+    await openWithViews(yak, page, [{ ...mineView, name: 'Broken checks', repos: ['acme/app', 'acme/a-repository-with-a-long-name'] }]);
+    await pickThreadView(page, 'thread-view-pick-1');
+
+    const name = title(page).getByText('Broken checks');
+    await expect(name).toBeVisible();
+    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
 test('a change in a view marks it as edited, leaves the account alone, and updates the view on request', async ({ yak, page }) => {
     await openWithViews(yak, page, [{ ...mineView, grouping: 'state', options: {} }]);
     yak.answer('PATCH', '/threads/views/1', () => {});
