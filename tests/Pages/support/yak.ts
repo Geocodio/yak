@@ -49,9 +49,12 @@ function document(saved: SavedPage): string {
         + `<body><script data-page="app" type="application/json">${json}</script><div id="app"></div></body></html>`;
 }
 
+/** The props that a browser keeps between pages: the server marks them on every page, and a saved page leaves the mark out. */
+const onceProps = { threadList: { prop: 'threadList', expiresAt: null }, nav: { prop: 'nav', expiresAt: null } };
+
 /** A page that tests/Feature/Pages saved from the real server. Every call gives a fresh copy. */
 export function savedPage(name: string): SavedPage {
-    return JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')) as SavedPage;
+    return { ...JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')), onceProps: structuredClone(onceProps) } as SavedPage;
 }
 
 /** Who looks at the page. Give it as the change of `open`: `yak.open('thread/team', as(priya))`. */

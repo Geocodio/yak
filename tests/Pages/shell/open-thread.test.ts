@@ -4,16 +4,13 @@ import { pickThreadView } from './helpers.ts';
 
 const ADDRESS = '/threads/unread01';
 
-/** As the server marks what a browser keeps between pages. */
-const onceProps = { threadList: { prop: 'threadList', expiresAt: null }, nav: { prop: 'nav', expiresAt: null } };
-
 /**
  * The new thread page with a list, and a thread in that list that the server answers when the test lets it. As the real
  * server does, it leaves the sidebar out for a browser that says that it has it.
  */
 async function openList(yak: Yak, page: Page, change?: (props: Yak['props']) => void, listTab = 'mine') {
     const saved = savedPage('thread/conversation/long');
-    await yak.open('threads/new', change, undefined, (list) => Object.assign(list, { onceProps, version: saved.version }));
+    await yak.open('threads/new', change, undefined, (list) => Object.assign(list, { version: saved.version }));
     const { starred, needsYou, needsOwner, threads } = yak.props.threadList;
     const { title } = [...starred, ...needsYou, ...(needsOwner ?? []), ...threads].find((row: { id: string }) => row.id === 'unread01') as { title: string };
     const { threadList, nav } = yak.props;
@@ -22,7 +19,7 @@ async function openList(yak: Yak, page: Page, change?: (props: Yak['props']) => 
         const isSidebarKept = headers['x-yak-keeps-sidebar'] === '1' && headers['x-inertia-except-once-props'] === 'threadList,nav';
         const { threadList: _list, nav: _nav, ...props } = saved.props;
 
-        return { json: { ...saved, onceProps, url: ADDRESS, props: { ...props, listTab, thread, ...(isSidebarKept ? {} : { threadList, nav }) } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+        return { json: { ...saved, url: ADDRESS, props: { ...props, listTab, thread, ...(isSidebarKept ? {} : { threadList, nav }) } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     };
     let release = (): void => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -33,7 +30,16 @@ async function openList(yak: Yak, page: Page, change?: (props: Yak['props']) => 
         return answer(sent, headers);
     });
 
-    return { title, answer, release, row: page.getByTestId('thread-title-unread01').first() };
+    /**
+     * Leaves the background reads of both pages open. Inertia writes such an answer over the wrong page when it lands
+     * together with Back or Forward, so a test that uses those must not depend on its moment.
+     */
+    const answerOnlyClicks = (): void => {
+        yak.answer('GET', ADDRESS, (sent, headers) => (headers['x-yak-keeps-sidebar'] === '1' ? answer(sent, headers) : new Promise(() => {})));
+        yak.answer('GET', '/threads/new', (_, headers) => (headers['x-inertia-partial-data'] === undefined ? undefined : new Promise(() => {})));
+    };
+
+    return { title, answer, answerOnlyClicks, release, row: page.getByTestId('thread-title-unread01').first() };
 }
 
 test('a thread loads while the pointer rests on its row, so the click shows it without an opening page', async ({ yak, page }) => {
@@ -175,12 +181,143 @@ test('going back while a thread loads stays there, and forward opens the thread'
     await expect(page.getByTestId('thread-title')).toHaveText(title);
 });
 
+test('another link clicked while a thread loads wins, and the thread is not seen', async ({ yak, page }) => {
+    const { release, row } = await openList(yak, page);
+    let answerOther = (): void => {};
+    const isOtherHeld = new Promise<void>((resolve) => (answerOther = resolve));
+    yak.serve('automations/list');
+    yak.answer('GET', '/automations', async () => isOtherHeld);
+    await row.click();
+    await expect(page.getByTestId('thread-opening')).toBeVisible();
+    await page.getByTestId('rail-automations').click();
+    await yak.waitForSent('GET', '/automations');
+
+    const late = page.waitForResponse((response) => response.url().endsWith(ADDRESS));
+    release();
+    await (await late).finished();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+
+    await expect(page.getByTestId('thread-title')).toHaveCount(0);
+    answerOther();
+    await expect(page).toHaveURL(/\/automations$/);
+    await expect(page.getByTestId('thread-opening')).toHaveCount(0);
+    expect(yak.sentTo('POST', `${ADDRESS}/seen`)).toHaveLength(0);
+});
+
+test('a message that goes on in another thread says so when that thread does not load, and Retry opens it', async ({ yak, page }) => {
+    const saved = await yak.open('thread/composer/idle');
+    yak.answer('POST', '/threads/thread01/messages', { json: { status: 'sent', redirect: ADDRESS } });
+    yak.answer('GET', ADDRESS, { status: 500, body: 'Server Error' });
+    await page.getByTestId('thread-composer-input').fill('One more thing');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    await expect(page.getByTestId('job-failure')).toContainText('Could not open this thread');
+
+    yak.answer('GET', ADDRESS, { json: { ...saved, url: ADDRESS, props: { ...saved.props, thread: { ...saved.props.thread, id: 'unread01', title: 'The next thread' } } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } });
+    await page.getByTestId('job-failure').getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('thread-title')).toHaveText('The next thread');
+});
+
+test('a lost connection says so on a thread that was once loaded ahead, also after back and forward', async ({ yak, page }) => {
+    const { answerOnlyClicks, title, row } = await openList(yak, page);
+    answerOnlyClicks();
+    await row.click();
+    await expect(page.getByTestId('thread-title')).toHaveText(title);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Where to next?' })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByTestId('thread-title')).toHaveText(title);
+
+    await page.route(`**${ADDRESS}`, (route) => route.abort());
+    await row.click();
+
+    await expect(page.getByText('Could not reach the server').first()).toBeVisible();
+});
+
+test('a pointer that moves down the list loads one thread at a time, and then the one it rests on', async ({ yak, page }) => {
+    const { release, row } = await openList(yak, page);
+    const asked: string[] = [];
+    page.on('request', (request) => {
+        if (request.headers().purpose === 'prefetch' && request.url().includes('/threads/')) {
+            asked.push(new URL(request.url()).pathname);
+        }
+    });
+    await row.hover();
+    await expect.poll(() => asked).toEqual([ADDRESS]);
+    const others = await page.getByTestId('sidebar').locator(`a[href^="/threads/"]:has([data-testid^="thread-title-"]):not([href="${ADDRESS}"])`).all();
+    const last = others.slice(0, 3);
+    for (const other of last) {
+        await other.hover();
+        // Longer than the pointer has to rest on a row.
+        await page.clock.runFor(200);
+    }
+    expect(asked).toEqual([ADDRESS]);
+
+    release();
+
+    await expect.poll(() => asked).toEqual([ADDRESS, await last.at(-1)!.getAttribute('href')]);
+});
+
+test('a hover loads the messages too, so the click shows them without a skeleton', async ({ yak, page }) => {
+    const { release, row, title } = await openList(yak, page);
+    release();
+    const loaded = page.waitForResponse((response) => response.url().endsWith(ADDRESS));
+    await row.hover();
+    await (await loaded).finished();
+    await yak.waitForSent('GET', `${ADDRESS}/events`);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+    // From here on the server answers nothing about the messages.
+    yak.answer('GET', `${ADDRESS}/events`, () => new Promise(() => {}));
+
+    await row.click();
+
+    await expect(page.getByTestId('thread-title')).toHaveText(title);
+    await expect(page.getByTestId('thread-conversation-loading')).toHaveCount(0);
+});
+
+test('a thread that was opened or changed since is loaded again', async ({ yak, page }) => {
+    const { answerOnlyClicks, row, title } = await openList(yak, page);
+    answerOnlyClicks();
+    const ahead: string[] = [];
+    page.on('request', (request) => {
+        if (request.url().endsWith(ADDRESS) && request.headers().purpose === 'prefetch') {
+            ahead.push(request.url());
+        }
+    });
+    const hover = async () => {
+        await page.getByTestId('rail-automations').hover();
+        await row.hover();
+        await page.clock.runFor(200);
+    };
+    await hover();
+    await expect.poll(() => ahead.length).toBe(1);
+
+    // An action flushes what was loaded ahead of it.
+    const starred = page.waitForResponse((response) => response.url().endsWith(`${ADDRESS}/star`));
+    await page.getByTestId('thread-star-unread01').first().click();
+    await (await starred).finished();
+    await hover();
+    await expect.poll(() => ahead.length).toBe(2);
+
+    // So does opening it: the page has the unread line of that visit.
+    await row.click();
+    await expect(page.getByTestId('thread-title')).toHaveText(title);
+    await page.goBack();
+    await expect(page.getByTestId('thread-title')).toHaveCount(0);
+    await hover();
+    await expect.poll(() => ahead.length).toBe(3);
+});
+
 test('a modifier click, a middle click and a finger that scrolls the list load nothing ahead', async ({ yak, page }) => {
     const { row } = await openList(yak, page);
     await page.evaluate(() => document.addEventListener('click', (event) => event.preventDefault(), true));
     await row.dispatchEvent('pointerdown', { button: 0, metaKey: true, bubbles: true });
     await row.dispatchEvent('pointerdown', { button: 1, bubbles: true });
     await row.dispatchEvent('pointerdown', { button: 0, pointerType: 'touch', bubbles: true });
+    // A press that does load, sent after the others: their requests would have arrived before this one.
+    const other = page.getByTestId('sidebar').locator(`a[href^="/threads/"]:has([data-testid^="thread-title-"]):not([href="${ADDRESS}"])`).first();
+    await other.dispatchEvent('pointerdown', { button: 0, pointerType: 'mouse', bubbles: true });
+    await yak.waitForSent('GET', (await other.getAttribute('href')) as string);
 
     expect(yak.sentTo('GET', ADDRESS)).toHaveLength(0);
 });
