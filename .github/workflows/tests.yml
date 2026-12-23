@@ -44,6 +44,8 @@ jobs:
       DB_DATABASE: yak
       DB_USERNAME: root
       DB_PASSWORD: root
+      # Pest cuts test names at the terminal width, and a cut name cannot be compared with one that fails elsewhere.
+      COLUMNS: 400
 
     steps:
       - name: Checkout code
