@@ -56,6 +56,7 @@ use Illuminate\Support\Str;
  * @property bool $pushed_nothing
  * @property int $attempts
  * @property int $attempts_at_manual_retry
+ * @property int|null $original_description_length characters of the description before the replies that a retry added to it; null without such replies
  * @property int $auto_recovery_count
  * @property int|null $summon_review_comment_id
  * @property string|null $summon_quote
