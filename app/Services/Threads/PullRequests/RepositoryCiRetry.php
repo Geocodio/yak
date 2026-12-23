@@ -100,6 +100,10 @@ class RepositoryCiRetry
         if ($shared !== null) {
             $row->forceFill(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => $shared])->recordChecks('failing', $commitSha);
 
+            if ($headTask !== null) {
+                SendNotificationJob::dispatch($headTask, NotificationType::Progress, 'CI failed on ' . RepositoryTurnPrompts::pullRequestReference($row) . ', but ' . implode(', ', $shared) . " also fails on {$repository?->default_branch}. Not retrying; I'll update the branch once it passes there.");
+            }
+
             return;
         }
 

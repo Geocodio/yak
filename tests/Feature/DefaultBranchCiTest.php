@@ -431,6 +431,17 @@ test('a thread branch with a failure from the default branch waits without a tur
         ->and(sentTo('pulls/7/update-branch'))->toBeTrue();
 });
 
+test('a thread hears that its branch waits for the default branch', function () {
+    Queue::fake();
+    $row = ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create(['repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open']);
+    YakTask::factory()->success()->create(['thread_id' => $row->thread_id, 'repo' => 'org/widgets']);
+    fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'failure']);
+
+    app(RepositoryCiRetry::class)->handleResult($row, false, '## Security Audit', 'yak/fix');
+
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Progress && str_contains($job->message, 'Security Audit also fails on main'));
+});
+
 test('a merge conflict on a waiting thread branch ends the wait and goes to the agent', function () {
     Queue::fake();
     $row = waitingThreadBranch();
@@ -469,9 +480,12 @@ test('a waiting branch that is up to date gets its failed jobs again, or the age
     $row = waitingHolder($holder);
     fakeRepeatableRun($status);
 
+    // Several jobs can turn green at once.
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
     app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
 
     expect(sentTo('update-branch'))->toBeFalse()
+        ->and(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/rerun-failed-jobs')))->toHaveCount(1)
         ->and(($row ?? $this->task)->refresh()->waiting_on_default_branch_at)->toBeNull();
     $row === null
         ? Queue::assertPushed(ProcessCIResultJob::class, $isRepeated ? 0 : 1)
