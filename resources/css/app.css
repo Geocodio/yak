@@ -221,6 +221,12 @@
     from {
         opacity: 0;
         translate: 0 6px;
+        overflow-anchor: none;
+    }
+
+    /* Until the slide ends: a browser that anchors the scroll position to a sliding row moves the view along with it. */
+    99% {
+        overflow-anchor: none;
     }
 }
 
