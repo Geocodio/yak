@@ -170,11 +170,11 @@ function useExternalAnchors(isActive: boolean, embed: ReturnType<typeof useEmbed
     }, [isActive, embed]);
 }
 
-/** Sets the address fragment, which `useFragmentScroll` follows; the same fragment again scrolls again. */
+/**
+ * Sets the address fragment, which `useFragmentScroll` follows; the same fragment again scrolls again. Not through
+ * `location.hash`: the browser would then focus the target itself and take the cursor from a field in use.
+ */
 function focusFragment(fragment: string): void {
-    if (window.location.hash === `#${fragment}`) {
-        window.dispatchEvent(new HashChangeEvent('hashchange'));
-    } else {
-        window.location.hash = fragment;
-    }
+    window.history.replaceState(window.history.state, '', `#${fragment}`);
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
