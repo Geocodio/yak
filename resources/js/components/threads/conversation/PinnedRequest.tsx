@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import { usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUp, X } from 'lucide-react';
-import { Prose } from '@/components/Prose';
+import { LinearMentionsContext, Prose } from '@/components/Prose';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadMessage } from '@/types/threads';
@@ -105,7 +105,10 @@ export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller:
                                     <Timestamp at={message.sentAt} className={cn('cursor-pointer text-faint', !isExpanded && 'max-lg:hidden')} />
                                     <span className="sr-only">{isExpanded ? 'Show less' : 'Show the whole message'}</span>
                                 </span>
-                                <Prose html={message.bodyHtml} className={cn('text-[13px] [&_*]:my-0', isExpanded ? 'max-h-[40vh] overflow-y-auto' : 'line-clamp-2 max-lg:min-w-0 max-lg:line-clamp-1')} />
+                                {/* The whole text is a button here, so a ticket name in it stays text: a link would open Linear and the card at once. */}
+                                <LinearMentionsContext.Provider value={null}>
+                                    <Prose html={message.bodyHtml} className={cn('text-[13px] [&_*]:my-0', isExpanded ? 'max-h-[40vh] overflow-y-auto' : 'line-clamp-2 max-lg:min-w-0 max-lg:line-clamp-1')} />
+                                </LinearMentionsContext.Provider>
                             </button>
                             <div className="flex shrink-0 items-center gap-0.5">
                                 <button type="button" onClick={jump} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[12px] text-muted hover:bg-panel-2 hover:text-body" data-testid="thread-pinned-request-jump">

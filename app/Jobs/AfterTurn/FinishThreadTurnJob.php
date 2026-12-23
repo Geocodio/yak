@@ -22,6 +22,7 @@ use App\Services\Stacks\StackProgress;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\NothingToDo;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -30,6 +31,7 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadFactory;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\TurnResult;
@@ -93,6 +95,8 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
         // A task that moved to another thread while the turn ran is no longer this turn's to finish.
         if ($run->task->thread_id !== null && $run->task->thread_id !== $thread->id) {
+            $this->markSaved($run);
+
             return;
         }
 
@@ -172,6 +176,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 $this->pushUnpushedCommits($thread);
             }
 
+            // A released job has saved nothing yet.
+            if (! $isReleased) {
+                $this->markSaved($run);
+            }
+
             // The sandbox stays awake for a reply; yak:thread-sandboxes pauses it after wake_pause_grace_minutes without activity.
             $threadSandbox->releaseHold($thread);
 
@@ -223,6 +232,16 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             }
 
             $recorder->finish();
+
+            // Last of all, as the close removes the sandbox.
+            if (! $isReleased) {
+                try {
+                    app(NothingToDo::class)->closeAfterTurn($thread->refresh(), $run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+
             TaskContext::clear();
         }
     }
@@ -242,6 +261,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $this->reportFailure($e?->getMessage() ?? 'Job failed without exception');
         }
 
+        // No later attempt saves the changes, so the page stops saying that one will.
+        $this->markSaved($run);
+
         if ($run->thread !== null) {
             $this->pushBeforeRemovingSandbox($run->thread);
             $this->removeChildSandbox($run, $run->thread);
@@ -250,6 +272,23 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         // The finisher's own finally block never ran, so the activity ends here.
         try {
             app(LiveActivities::class)->turnSettled($run);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * The changes are stored and pushed, or the thread says why not. That covers the turns before this one too, because
+     * the sandbox holds all of their work.
+     */
+    private function markSaved(TaskRun $run): void
+    {
+        try {
+            $marked = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<=', $run->id)->whereNotNull('saving_since')->update(['saving_since' => null]);
+
+            if ($marked > 0) {
+                ThreadPageRevision::bump((int) $run->thread_id);
+            }
         } catch (\Throwable $exception) {
             report($exception);
         }

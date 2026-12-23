@@ -76,6 +76,27 @@ describe('SignInController', () => {
         expect(views.get(2)!.webContents.loadURL).toHaveBeenCalledWith(`${installation.url}/`);
     });
 
+    it('aTabThatTriesAgainDuringASlowRedeemSignsInAnew', () => {
+        const { views, redeem, signIn, landOnLogin } = setup();
+        redeem.mockReturnValue(new Promise(() => undefined));
+        landOnLogin(1);
+        signIn.resumeTab(1);
+        views.get(1)!.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: `${installation.url}/tasks` });
+        landOnLogin(1);
+        expect(redeem).toHaveBeenCalledTimes(2);
+    });
+
+    it('aWaiterTakesOverWhenTheOwnerTriesAgain', () => {
+        const { views, redeem, signIn, landOnLogin } = setup();
+        redeem.mockReturnValue(new Promise(() => undefined));
+        landOnLogin(1);
+        landOnLogin(2);
+        expect(redeem).toHaveBeenCalledTimes(1);
+        signIn.resumeTab(1);
+        expect(redeem).toHaveBeenCalledTimes(2);
+        expect(redeem).toHaveBeenLastCalledWith(views.get(2), installation, '/');
+    });
+
     it('aRedeemThatThrowsShowsCouldNotSignIn', async () => {
         const { notices, redeem, landOnLogin } = setup();
         redeem.mockRejectedValueOnce(new Error('boom'));

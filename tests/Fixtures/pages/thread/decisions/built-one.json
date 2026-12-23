@@ -212,6 +212,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "hasNothingToPublish": true,
             "hasRepository": true
         },
         "canDrive": true,
@@ -536,6 +537,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,

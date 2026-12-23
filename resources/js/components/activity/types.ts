@@ -5,12 +5,16 @@ export type StepCategory = Extract<ActivityCategory, 'command' | 'read' | 'edit'
 /** The query a connected service ran for a step: its SQL, or the request that names it. */
 export type StepQuery = { language: 'sql' | 'json'; text: string };
 
-/** The text an opened step shows. A task's steps leave it out and fetch it by `logId`; a thread's carry it. */
+/** An image a tool returned to Claude. Yak keeps it for a limited time, so its address can stop working. */
+export type StepImage = { url: string; width: number; height: number };
+
+/** What an opened step shows. A task's steps leave it out and fetch it by `logId`; a thread's carry it. */
 export type StepContent = {
     input?: string | null;
     output?: string | null;
     thought?: string | null;
     query?: StepQuery;
+    images?: StepImage[];
 };
 
 /** One step as the shared rows draw it, whether it came from a task's activity log or a thread's events. */

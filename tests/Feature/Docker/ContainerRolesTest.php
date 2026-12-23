@@ -35,6 +35,22 @@ it('runs every process when the container gets no command or the old supervisord
         ->and($dockerfile)->toContain('CMD ["all"]');
 });
 
+it('holds the jobs of a new worker container only when the deploy asks for it, before it notes the time of the deploy', function () {
+    $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
+    $hold = '[ "$role" = worker ] && [ "${YAK_HOLD_JOBS:-false}" = true ] && [ ! -e /etc/yak-deployed-at ]';
+
+    expect($entrypoint)->toContain("if {$hold}; then\n    touch " . config('yak.hold_jobs_file') . "\nfi")
+        ->and(strpos($entrypoint, $hold))->toBeLessThan((int) strpos($entrypoint, '> /etc/yak-deployed-at'));
+});
+
+it('stops a container that is told to stop while it still starts', function () {
+    $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
+
+    // PID 1 ignores a SIGTERM without a trap, so the trap comes before the first command that takes time.
+    expect($entrypoint)->toContain("\ntrap 'exit 143' TERM\n")
+        ->and(strpos($entrypoint, "trap 'exit 143' TERM"))->toBeLessThan((int) strpos($entrypoint, 'chown'));
+});
+
 it('migrates only in the all-in-one container and the one-off migrate command', function () {
     $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
 
@@ -43,10 +59,10 @@ it('migrates only in the all-in-one container and the one-off migrate command', 
         ->and(substr_count($entrypoint, 'php artisan migrate --force'))->toBe(1);
 });
 
-it('hands orphaned jobs back only from the all-in-one container or a worker container the deploy allows', function () {
+it('hands orphaned jobs back on start only in the all-in-one container', function () {
     $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
 
-    expect($entrypoint)->toMatch('/if \[ "\$role" = all \] \|\| \{ \[ "\$role" = worker \] && \[ "\$\{YAK_REQUEUE_ORPHANS:-false\}" = true \]; \}; then\n    php artisan yak:queue:requeue-orphans/');
+    expect($entrypoint)->toMatch('/if \[ "\$role" = all \]; then\n    php artisan yak:queue:requeue-orphans/');
 });
 
 it('gives cbox-init the graph of the container role', function () {

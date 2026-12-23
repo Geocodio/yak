@@ -9,4 +9,5 @@ enum ThreadCloseReason: string
     case Person = 'person';
     case MainThreadClosed = 'main_thread_closed';
     case AutomationQuiet = 'automation_quiet';
+    case NothingToDo = 'nothing_to_do';
 }

@@ -6,6 +6,7 @@ use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\Threads\CheckCommitChecksStartedJob;
@@ -14,6 +15,7 @@ use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -331,6 +333,22 @@ it('titles the task repository with the first line of the summary that is not a 
     $primary->forceFill(['ci_status' => 'passing'])->save();
 
     expect(openedPullRequest($primary)['title'])->toBe('Renamed the widget everywhere.');
+});
+
+it('titles and describes the task repository by the report of an earlier turn when the newest task only answered', function () {
+    Queue::fake();
+    [$thread, $primary] = publishFixture();
+    $report = "## Summary\n\nRenamed the widget everywhere.";
+    $task = YakTask::query()->where('thread_id', $thread->id)->sole();
+    $task->update(['repo' => 'acme/api', 'result_summary' => $report]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['type' => 'result', 'result' => $report]]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'result_summary' => 'Yes, I built it.']);
+    $primary->forceFill(['ci_status' => 'passing'])->save();
+
+    $opened = openedPullRequest($primary, ['Rename']);
+
+    expect($opened['title'])->toBe('Renamed the widget everywhere.')
+        ->and($opened['body'])->toContain('Renamed the widget everywhere.')->not->toContain('Yes, I built it');
 });
 
 it('titles and describes the task repository by its commits when the summary is a wrap-up line, not a report', function () {

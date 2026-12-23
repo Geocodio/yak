@@ -8,9 +8,11 @@
 </head>
 <body>
     <main>
-        <div id="spinner" class="spinner" hidden></div>
-        <h1 id="title"></h1>
-        <p id="detail" hidden></p>
+        <div id="spinner" class="spinner" aria-hidden="true" hidden></div>
+        <div role="status">
+            <h1 id="title"></h1>
+            <p id="detail" hidden></p>
+        </div>
         <a id="action" class="button" hidden></a>
     </main>
     <script>
@@ -18,6 +20,7 @@
         const name = query.get('name') || 'this installation';
         let seconds = Number(query.get('seconds')) || 0;
         const notices = {
+            opening: { title: 'Opening ' + name, spinner: true },
             couldNotSignIn: { title: 'Could not sign in to ' + name, action: 'Try again', href: 'yak-notice:retry' },
             signedOut: { title: 'Signed out of ' + name, action: 'Sign in', href: 'yak-notice:signIn' },
             startingQuick: { title: 'Starting Yak Quick', spinner: true },
@@ -26,23 +29,57 @@
             doesNotAnswer: { title: name + ' does not answer', detail: 'Trying again in ' + seconds + ' s', action: 'Try now', href: 'yak-notice:retry' },
             tooOld: { title: name + ' is too old for this app', detail: 'Ask whoever runs it to update Yak' },
         };
-        const notice = notices[query.get('notice')] || notices.couldNotSignIn;
-        document.getElementById('title').textContent = notice.title;
-        document.getElementById('spinner').hidden = !notice.spinner;
-        const detail = document.getElementById('detail');
-        detail.hidden = !notice.detail;
-        detail.textContent = notice.detail || '';
-        const action = document.getElementById('action');
-        action.hidden = !notice.action;
-        action.textContent = notice.action || '';
-        action.href = notice.href || '#';
-        if (notice.action) action.focus();
-        if (query.get('notice') === 'doesNotAnswer') {
+        const kind = query.get('notice');
+        const notice = notices[kind] || notices.couldNotSignIn;
+        const element = (id) => document.getElementById(id);
+        const action = element('action');
+
+        function say(title, detail) {
+            element('title').textContent = title;
+            element('detail').hidden = !detail;
+            element('detail').textContent = detail || '';
+        }
+
+        function offer(label, href) {
+            action.hidden = false;
+            action.textContent = label;
+            action.href = href;
+            action.focus();
+        }
+
+        say(notice.title, notice.detail);
+        element('spinner').hidden = !notice.spinner;
+        if (notice.action) offer(notice.action, notice.href);
+
+        if (kind === 'opening') {
+            // A server that takes the request and never answers fails only after minutes.
+            setTimeout(() => {
+                say(notice.title, 'This takes longer than usual');
+                offer('Try again', 'yak-notice:retry');
+            }, 8000);
+        }
+
+        if (kind === 'doesNotAnswer') {
+            // The notice stays until the page answers or fails again, so the try itself has to be visible.
+            const showTry = () => {
+                clearInterval(timer);
+                say(notice.title, 'Trying now');
+                action.classList.add('busy');
+                action.setAttribute('aria-disabled', 'true');
+            };
+            const showWait = () => {
+                if (navigator.onLine) say(notice.title, 'Trying again in ' + seconds + ' s');
+                else say('You are offline', name + ' opens when your connection is back');
+            };
             const timer = setInterval(() => {
                 seconds = Math.max(0, seconds - 1);
-                detail.textContent = 'Trying again in ' + seconds + ' s';
-                if (seconds === 0) clearInterval(timer);
+                if (seconds > 0) showWait();
+                else showTry();
             }, 1000);
+            showWait();
+            addEventListener('offline', showWait);
+            addEventListener('online', () => action.click());
+            action.addEventListener('click', showTry);
         }
     </script>
 </body>
