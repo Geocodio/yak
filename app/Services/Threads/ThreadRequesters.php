@@ -28,7 +28,7 @@ class ThreadRequesters
      * Task sources written by Yak itself or for a signed-in Yak user (whose id is the task's starter): a task under
      * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it.
      */
-    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair'];
+    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', PendingSteeringMessage::AGENT_SOURCE];
 
     /**
      * Sources `TurnSpeaker` treats as written by Yak that the gate still judges without an author: a Sentry alert

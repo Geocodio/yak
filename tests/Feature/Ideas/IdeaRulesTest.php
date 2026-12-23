@@ -21,6 +21,7 @@ use App\Services\Settings\AgentsMd;
 use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
@@ -105,7 +106,9 @@ it('starts a build that stays private and whose words are never taken for the pe
         ->and($build->visibility)->toBe(ThreadVisibility::Private)
         ->and($build->is_idea)->toBeFalse()
         ->and($build->repo)->toBe('acme/widgets')
-        ->and(ThreadPublishGuard::waitsForOwner($build))->toBeTrue();
+        ->and(ThreadPublishGuard::waitsForOwner($build))->toBeTrue()
+        // The co-owner check judges the person who asked for the build, and nobody without a name beside them.
+        ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($build)->map(fn (array $requester): ?int => $requester['user']?->id)->all())->toBe([$this->jane->id]);
 
     fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
     fakeSettingsBaselineGitHub();
