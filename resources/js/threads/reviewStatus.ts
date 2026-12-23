@@ -8,8 +8,8 @@ export type ReviewStatus = {
     counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
     at: string | null;
     reason: string | null;
-    /** What stands before the merge, the one to act on first. */
-    blockers: { kind: 'checks' | 'conflict' | 'draft' | 'teammate' | 'approval' | 'behind' | 'github' | 'findings' | 'checks_running'; name: string | null }[];
+    /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`. */
+    blockers: { kind: 'checks' | 'conflict' | 'draft' | 'teammate' | 'approval' | 'behind' | 'github' | 'findings' | 'checks_running'; name: string | null; url?: string }[];
     /** Filled once Yak is done; names are first names of people who use Yak. */
     people: { approvedBy: string[]; isAsked: boolean; askedAt: string | null; approvalsNeeded: number | null; canAssign: boolean; replyTo: string[]; isDecline: boolean };
     hasOpenQuestion: boolean;
@@ -27,6 +27,13 @@ export function namesOf(names: string[]): string {
 /** Who still has to review, by name. */
 export function waitingFor({ blockers }: Pick<ReviewStatus, 'blockers'>): string[] {
     return blockers.flatMap(({ kind, name }) => (kind === 'teammate' && name !== null ? [name] : []));
+}
+
+/** The failed checks to name beside "Checks failed", and how many more there are. Empty when nobody knows which failed. */
+export function failedChecks({ blockers }: Pick<ReviewStatus, 'blockers'>): { shown: { name: string; url: string }[]; more: number } {
+    const failed = blockers.flatMap(({ kind, name, url }) => (kind === 'checks' && name !== null && url !== undefined ? [{ name, url }] : []));
+
+    return { shown: failed.slice(0, 3), more: Math.max(0, failed.length - 3) };
 }
 
 /** What stands between a person and the merge when Yak is done. */

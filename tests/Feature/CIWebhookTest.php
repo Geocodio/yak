@@ -739,6 +739,7 @@ test('a failed check_suite stores each check on the primary thread repository ro
     expect($checks)->toHaveCount(2)
         ->and($checks['tests']['state'])->toBe('failing')
         ->and($checks['tests']['durationSeconds'])->toBe(125)
+        ->and($checks['tests']['url'])->toBe('https://github.com/org/my-repo/runs/1')
         ->and($checks['tests']['excerpt'])->toContain('3 tests failed')->toContain('AuthTest::testLogin failed')
         ->and($checks['lint']['state'])->toBe('passing')
         ->and($checks['lint']['excerpt'])->toBeNull();
