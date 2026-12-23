@@ -352,7 +352,7 @@
     }
 
     window.addEventListener('input', function (event) {
-        if (event.isTrusted && isEditable(event.target)) {
+        if (event.isTrusted && event.target === document.activeElement && isEditable(event.target)) {
             setTyping(true);
         }
     }, true);
