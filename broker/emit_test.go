@@ -20,6 +20,8 @@ import (
 type swallowProxy struct {
 	listener net.Listener
 	hang     atomic.Bool
+	// bytesPerSecond slows the link down while it is above zero.
+	bytesPerSecond atomic.Int64
 }
 
 func newSwallowProxy(t *testing.T, target string) *swallowProxy {
@@ -52,11 +54,16 @@ func (p *swallowProxy) copy(to, from net.Conn) {
 	defer to.Close()
 	defer from.Close()
 	buffer := make([]byte, 4096)
+	begun, total := time.Now(), 0
 	for {
 		count, err := from.Read(buffer)
 		if count > 0 && !p.hang.Load() {
 			if _, writeErr := to.Write(buffer[:count]); writeErr != nil {
 				return
+			}
+			if rate := p.bytesPerSecond.Load(); rate > 0 {
+				total += count
+				time.Sleep(time.Until(begun.Add(time.Duration(total) * time.Second / time.Duration(rate))))
 			}
 		}
 		if err != nil {
@@ -306,5 +313,42 @@ func TestPermanentErrorDropsTheLineAndGoesOn(t *testing.T) {
 	defer dead.Close()
 	if !isWorthRetrying(dead.Ping(context.Background()).Err()) {
 		t.Error("a dial error is worth retrying")
+	}
+}
+
+func TestTryLimitGrowsWithTheLine(t *testing.T) {
+	for size, want := range map[int]time.Duration{1_000: 5 * time.Second, 1_000_000: 15 * time.Second, 8 << 20: 88 * time.Second} {
+		if got := tryLimit(strings.Repeat("x", size)); got != want {
+			t.Errorf("%d bytes: %v, want %v", size, got, want)
+		}
+	}
+}
+
+func TestALongLineOnASlowLinkArrivesOnce(t *testing.T) {
+	o := outageBroker(t, true)
+	app := appClient(t, o.server)
+	before := app.XLen(context.Background(), "threads:1:out").Val()
+	o.proxy.bytesPerSecond.Store(250_000)
+	// 1.5 MB at 250 KB per second needs about 6 seconds, longer than a normal try.
+	o.spawner.process(0).Emit(strings.Repeat("y", 1_500_000))
+	waitFor(t, func() bool { return app.XLen(context.Background(), "threads:1:out").Val() > before })
+	count := 0
+	for _, entry := range o.outEntries() {
+		if line, _ := entry.Values["line"].(string); len(line) == 1_500_000 {
+			count++
+		}
+	}
+	if count != 1 || strings.Contains(strings.Join(o.logs.Lines(), "\n"), "retrying") {
+		t.Fatalf("the line arrived %d times, logs %v", count, o.logs.Lines())
+	}
+}
+
+func TestStoppingDuringALongTryReturnsAfterTheStopWait(t *testing.T) {
+	o := outageBroker(t, true, func(b *Broker) { b.stopWait = 500 * time.Millisecond })
+	o.proxy.bytesPerSecond.Store(50_000)
+	o.spawner.process(0).Emit(strings.Repeat("y", 1_500_000))
+	time.Sleep(300 * time.Millisecond)
+	if took := o.stopWithin(t, 5*time.Second); took > 3*time.Second {
+		t.Fatalf("Run took %v", took)
 	}
 }

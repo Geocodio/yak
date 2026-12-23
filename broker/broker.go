@@ -96,6 +96,9 @@ type Broker struct {
 	stopping chan struct{}
 	// gaveUp is set when a last try after stopping failed; appends then return at once.
 	gaveUp atomic.Bool
+	// stopWait is how long Run waits for its goroutines after killing the runners. A running Redis call
+	// cannot be cancelled, so a long append try could otherwise hold the shutdown past the service's limit.
+	stopWait time.Duration
 	// firstWait and longestWait bound the backoff between append tries.
 	firstWait, longestWait time.Duration
 	// hostEvery and hostExpiry set how often broker:host is written and how long it lives.
@@ -144,7 +147,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -173,7 +176,13 @@ func (b *Broker) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			b.killAll()
-			b.wg.Wait()
+			drained := make(chan struct{})
+			go func() { b.wg.Wait(); close(drained) }()
+			select {
+			case <-drained:
+			case <-time.After(b.stopWait):
+				b.logger.Warn("goroutines still running after the stop wait, exiting anyway")
+			}
 			return nil
 		case <-ticker.C:
 		}

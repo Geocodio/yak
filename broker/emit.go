@@ -11,6 +11,7 @@ import (
 
 const (
 	appendTryLimit     = 5 * time.Second
+	appendBytesPerStep = 100_000
 	appendLastTryLimit = 2 * time.Second
 	appendFirstWait    = 100 * time.Millisecond
 	appendLongestWait  = 2 * time.Second
@@ -31,6 +32,12 @@ func isWorthRetrying(err error) bool {
 	return strings.HasPrefix(reply.Error(), "LOADING")
 }
 
+// tryLimit is how long one append try of a line may take: a long line needs
+// longer on a slow link, so each 100 KB adds a second.
+func tryLimit(line string) time.Duration {
+	return appendTryLimit + time.Duration(len(line)/appendBytesPerStep)*time.Second
+}
+
 // isStopping reports whether the context given to Run has ended.
 func (b *Broker) isStopping() bool {
 	select {
@@ -47,6 +54,7 @@ func (b *Broker) isStopping() bool {
 // gaveUp, and every later append returns at once, so a hanging Redis cannot
 // hold the shutdown however many lines are waiting.
 func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
+	line, _ := values["line"].(string)
 	wait := b.firstWait
 	var lastLogged time.Time
 	for {
@@ -54,7 +62,7 @@ func (b *Broker) appendUntilTaken(stream string, values map[string]any) error {
 			return errGaveUp
 		}
 		stopping := b.isStopping()
-		limit := appendTryLimit
+		limit := tryLimit(line)
 		if stopping {
 			limit = appendLastTryLimit
 		}
