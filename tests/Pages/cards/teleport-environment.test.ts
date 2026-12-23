@@ -39,6 +39,7 @@ test.describe('teleport', () => {
         await page.getByTestId('teleport-button').click();
         await page.getByTestId('teleport-done').click();
         const question = page.getByTestId('private-publish-dialog');
+        await expect(question).toContainText('It moves through its branch on GitHub');
         await question.getByRole('button', { name: 'Cancel' }).click();
 
         await expect(question).toBeHidden();

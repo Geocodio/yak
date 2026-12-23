@@ -1,14 +1,10 @@
-/** The words of the confirmation before a private thread publishes. A pull request of a public repo says that it is public. */
+/** The words of the question before a private thread moves to a computer: it travels through its branch on GitHub. */
 export function privatePublishCopy(isPublicRepo: boolean): { title: string; message: string; confirmLabel: string } {
-    return isPublicRepo
-        ? {
-              title: 'Open a public pull request from a private thread?',
-              message: 'This thread is private, and the pull request is public. Opening it publishes its branch and a description written from the private conversation to a public repo on GitHub.',
-              confirmLabel: 'Open public pull request anyway',
-          }
-        : {
-              title: 'Open a pull request from a private thread?',
-              message: 'This thread is private. Opening a pull request publishes its branch and a description written from the private conversation to GitHub.',
-              confirmLabel: 'Open PR anyway',
-          };
+    return {
+        title: 'Push the branch of a private thread?',
+        message: isPublicRepo
+            ? 'This thread is private, and its repo is public. The thread moves through its branch on GitHub, where anyone can read the code.'
+            : 'This thread is private. It moves through its branch on GitHub, where everyone with access to the repo can read the code.',
+        confirmLabel: 'Push the branch',
+    };
 }

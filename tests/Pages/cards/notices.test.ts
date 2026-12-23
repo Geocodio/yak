@@ -201,6 +201,26 @@ test.describe('the notices with a button', () => {
         await expect(page.getByTestId('thread-continue')).toHaveCount(0);
     });
 
+    test('the Publish button keeps working until the job has published, so nobody presses it twice', async ({ yak, page }) => {
+        await yak.open('thread/cards/publish-held');
+        yak.answer('POST', '/threads/thread01/pull-request', () => {
+            yak.props.actionRuns = { 'pull-request.open': { id: 11, kind: 'pull-request.open', status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: null } };
+        });
+
+        await page.getByTestId('thread-publish-held').click();
+        await yak.waitForSent('POST', '/threads/thread01/pull-request');
+
+        await expect(page.getByTestId('thread-publish-held')).toHaveText('Publishing…');
+        await expect(page.getByTestId('thread-publish-held')).toBeDisabled();
+
+        yak.props.actionRuns = { 'pull-request.open': { id: 11, kind: 'pull-request.open', status: 'failed', message: 'Yak could not open the pull request. Try again in a moment.', result: null, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:04+00:00' } };
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'publish-failed' });
+
+        await expect(page.getByLabel('Notifications').getByText('Could not publish the work')).toBeVisible();
+        await expect(page.getByTestId('thread-publish-held')).toBeEnabled();
+    });
+
     test('asks the owner once to publish what the sub-threads made, and sends the agreement', async ({ yak, page }) => {
         await yak.open('thread/cards/publish-held');
         await expect(page.locator('[data-testid="thread-notice"][data-kind="publish_held"]')).toContainText('Publish 2 branches to GitHub?');
