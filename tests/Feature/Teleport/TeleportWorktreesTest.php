@@ -43,6 +43,15 @@ function rebuildCheckout(LocalGitSandboxManager $git): void
     $git->git(['clone', '-q', '--single-branch', '--branch', 'main', "file://{$git->bare}", $git->workspace], dirname($git->bare));
 }
 
+/** A commit of the computer on main whose README.md has the given contents. */
+function commitReadme(LocalGitSandboxManager $git, string $contents): string
+{
+    $lines = "100644 blob {$git->git(['rev-parse', 'main:.gitignore'])}\t.gitignore\n100644 blob {$git->git(['rev-parse', $contents])}\tREADME.md\n";
+    $tree = trim(Process::path($git->bare)->input($lines)->run(['git', 'mktree'])->output());
+
+    return $git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', 'main', '-m', 'On the computer']);
+}
+
 it('saves the work of a moved worktree before the sandbox goes away and brings it back', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
 
@@ -56,21 +65,22 @@ it('saves the work of a moved worktree before the sandbox goes away and brings i
         ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
 });
 
-it('joins the work of both sides in a repository whose commit hooks fail', function () {
+it('joins the work of both sides in a repository whose commit hooks fail', function (bool $isConflict) {
     foreach (['pre-merge-commit', 'commit-msg'] as $hook) {
         file_put_contents("{$this->git->workspace}/.git/hooks/{$hook}", "#!/bin/sh\nexit 1\n");
         chmod("{$this->git->workspace}/.git/hooks/{$hook}", 0755);
     }
 
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
-    $fromComputer = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'On the computer']);
+    $isConflict && file_put_contents("{$this->folder}/README.md", 'made on Yak');
+    $fromComputer = commitReadme($this->git, 'main:.gitignore');
     $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $fromComputer]);
     $this->teleport->forceFill(['payload' => ['worktrees' => [['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $fromComputer]]]])->save();
     app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
 
     expect(file_exists("{$this->folder}/yak.txt"))->toBeTrue()
-        ->and($this->thread->moved_worktrees[0])->not->toHaveKey('replaced_commit');
-});
+        ->and(isset($this->thread->moved_worktrees[0]['replaced_commit']))->toBe($isConflict);
+})->with(['without a conflict' => [false], 'with a conflict' => [true]]);
 
 it('pushes the thread branch once Claude merged the saved work into it', function () {
     $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
@@ -219,9 +229,7 @@ it('leaves the worktrees of a thread that never moved a subagent alone', functio
 
 it('remembers replaced work when a later worktree fails', function () {
     file_put_contents("{$this->folder}/README.md", 'made on Yak');
-    $blob = $this->git->git(['rev-parse', 'main:.gitignore']);
-    $tree = trim(Process::path($this->git->bare)->input("100644 blob {$blob}\tREADME.md\n")->run(['git', 'mktree'])->output());
-    $fromComputer = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', 'main', '-m', 'On the computer']);
+    $fromComputer = commitReadme($this->git, 'main:.gitignore');
     $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $fromComputer]);
     $this->teleport->forceFill(['payload' => ['worktrees' => [
         ['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $fromComputer],
