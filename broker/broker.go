@@ -559,12 +559,11 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 	if done := b.cleaned[state.container]; done != nil {
 		<-done
 	}
-	// killAll may be over already, so nothing would end a runner that starts now.
-	if ctx.Err() != nil {
-		return
-	}
 	if err := b.spawner.KillRunner(ctx, state.container, state.name); err != nil {
 		b.logger.Warn("kill before start failed", "channel", state.name, "error", err)
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	start := append([]byte(nil), cmd.Start...)
 	state.mu.Lock()
@@ -592,6 +591,12 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 		defer b.wg.Done()
 		b.pump(state, process, generation)
 	}()
+	// A stop during the start can come after killAll has passed this channel.
+	if ctx.Err() != nil {
+		killCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
+		defer cancel()
+		b.kill(killCtx, state)
+	}
 }
 
 // placeholderOf reads the auth proxy placeholder out of a start line.

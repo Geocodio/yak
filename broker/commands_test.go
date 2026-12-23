@@ -195,3 +195,45 @@ func TestACommandIsReadAfterThePhpSideDeletedTheStreamAndAddedItAgain(t *testing
 	h.command("threads:1", `{"type":"turn","uuid":"u1","text":"hi"}`)
 	waitFor(t, func() bool { return strings.Contains(strings.Join(h.spawner.process(0).stdin.Lines(), "\n"), `"u1"`) })
 }
+
+// stopDuring is a spawner that ends the broker's context in the middle of a kill or a start.
+type stopDuring struct {
+	*fakeSpawner
+	kill, start context.CancelFunc
+}
+
+func (s *stopDuring) KillRunner(ctx context.Context, container, channel string) error {
+	if s.kill != nil {
+		s.kill()
+	}
+	return s.fakeSpawner.KillRunner(ctx, container, channel)
+}
+
+func (s *stopDuring) Start(ctx context.Context, container string, uid int, cwd, channel string) (Process, error) {
+	if s.start != nil {
+		s.start()
+	}
+	return s.fakeSpawner.Start(ctx, container, uid, cwd, channel)
+}
+
+func TestAStopDuringAStartLeavesNoRunner(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := newRedisClient(server.Addr(), "", "")
+	t.Cleanup(func() { _ = client.Close() })
+	start := func(prepare func(*stopDuring, context.CancelFunc)) *fakeSpawner {
+		spawner := &stopDuring{fakeSpawner: &fakeSpawner{}}
+		ctx, cancel := context.WithCancel(context.Background())
+		prepare(spawner, cancel)
+		b := New(client, spawner, nil, slog.New(slog.NewTextHandler(&lockedBuffer{}, nil)))
+		b.startRunner(ctx, &channelState{name: "threads:1"}, command{Container: "c1", Start: []byte(`{}`)})
+		b.wg.Wait()
+		return spawner.fakeSpawner
+	}
+	if spawner := start(func(s *stopDuring, cancel context.CancelFunc) { s.kill = cancel }); startedCount(spawner) != 0 {
+		t.Fatal("a runner started after a stop during the kill")
+	}
+	// The first kill is the one before the start.
+	if spawner := start(func(s *stopDuring, cancel context.CancelFunc) { s.start = cancel }); len(spawner.killRunnerCalls()) != 2 {
+		t.Fatal("a runner that started during the stop was not killed")
+	}
+}
