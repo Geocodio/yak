@@ -43,6 +43,7 @@ func TestReadAgentsTellsRunningPausedAndEndedApart(t *testing.T) {
 	agent("killed", `,"spawnDepth":1`, call, now)
 	agent("resumed", `,"spawnDepth":1`, call, now.Add(time.Minute))
 	agent("paused", `,"spawnDepth":1,"finished":true`, call+stopped, now)
+	agent("parallel", `,"spawnDepth":1,"finished":true`, call+call+stopped+result, now)
 	agent("continued", `,"spawnDepth":1,"finished":true`, call+stopped+more+result, now)
 	agent("notified", `,"spawnDepth":1,"finished":true`, call+stopped+report, now)
 	agent("child", `,"spawnDepth":2,"finished":true,"parentAgentId":"waiting"`, call+stopped, now)
@@ -72,7 +73,7 @@ func TestReadAgentsTellsRunningPausedAndEndedApart(t *testing.T) {
 		return running, paused, workflows
 	}
 	running, paused, workflows := split(started)
-	if !reflect.DeepEqual(running, []string{"resumed", "running"}) || !reflect.DeepEqual(paused, []string{"notified", "paused", "waiting", "child"}) || !reflect.DeepEqual(workflows, []string{"review"}) {
+	if !reflect.DeepEqual(running, []string{"resumed", "running"}) || !reflect.DeepEqual(paused, []string{"notified", "parallel", "paused", "waiting", "child"}) || !reflect.DeepEqual(workflows, []string{"review"}) {
 		t.Fatalf("running %v, paused %v, workflows %v", running, paused, workflows)
 	}
 	if running, _, workflows := split(time.Time{}); running != nil || workflows != nil {

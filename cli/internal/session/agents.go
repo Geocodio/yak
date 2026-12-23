@@ -192,7 +192,8 @@ func readTail(path string) (isPaused bool, lastCall string) {
 		switch {
 		case row.Type == "user" && bytes.Contains(row.Message.Content, []byte(PauseReason)):
 			isPaused = true
-		case row.Type == "user" && !bytes.Contains(row.Message.Content, []byte("<task-notification>")):
+		// Only a new message continues it: the result of a parallel call can land after the refused one.
+		case row.Type == "user" && !bytes.Contains(row.Message.Content, []byte(`"tool_result"`)) && !bytes.Contains(row.Message.Content, []byte("<task-notification>")):
 			isPaused = false
 		case row.Type == "assistant":
 			var blocks []struct {
