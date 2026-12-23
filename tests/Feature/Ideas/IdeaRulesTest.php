@@ -418,3 +418,16 @@ it('asks nobody to connect GitHub in an idea, where gh never writes', function (
 
     expect(ThreadGitHubLinkRequest::query()->count())->toBe(0);
 });
+
+it('counts everybody as a reader of a repository that is public, or whose visibility nobody knows', function (?GitHubVisibility $visibility) {
+    $people = askGitHubWhoOpensRepositories();
+    [$open, $internal, $secret] = [
+        Repository::factory()->create(['slug' => 'acme/open', 'github_visibility' => $visibility]),
+        Repository::factory()->create(['slug' => 'acme/internal', 'github_visibility' => GitHubVisibility::Internal]),
+        Repository::factory()->create(['slug' => 'acme/secret']),
+    ];
+    // Everybody whom Yak knows can open all three.
+    array_map(fn (Repository $repository) => letOpen($repository, RepositoryPermission::Write, $this->jane), [$open, $internal, $secret]);
+
+    expect($people->closedToReadersOf(['acme/open'], [], ['acme/secret', 'acme/internal']))->toBe(['acme/secret', 'acme/internal']);
+})->with(['public' => [GitHubVisibility::Public], 'unknown' => [null]]);
