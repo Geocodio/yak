@@ -281,6 +281,7 @@ it('reads no thread that had private access in a turn that no person asked for',
     }],
     'a thread that works in files without a repo' => [fn (): array => [limitedToolsThread(), Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG])]],
     'a thread that has no repo yet' => [fn (): array => [limitedToolsThread(), Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY])]],
+    'a thread of another public repo' => [fn (): array => [limitedToolsThread(), Thread::factory()->create(['repo' => Repository::factory()->public()->create(['slug' => 'acme/other'])->slug])]],
     'a thread that ran before the repo became public' => [function (): array {
         $target = Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/opened'])->slug]);
         Repository::query()->where('slug', 'acme/opened')->update(['github_visibility' => GitHubVisibility::Public]);
