@@ -1,23 +1,34 @@
+import { openPalette } from '../shell/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 
 const openPullRequest = (page: import('playwright/test').Page) => page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request');
 
 test.describe('the Open PR button', () => {
-    test('a private thread asks before it opens a pull request, and cancel sends nothing', async ({ yak, page }) => {
+    test('a private thread opens the pull request with one click, which is the agreement to publish', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner');
 
         await openPullRequest(page).click();
-        await expect(page.getByTestId('private-publish-dialog')).toContainText('Opening a pull request publishes its branch');
-        await page.getByRole('button', { name: 'Cancel' }).click();
-
-        await expect(page.getByTestId('private-publish-dialog')).toBeHidden();
-        expect(yak.sentTo('POST', '/threads/thread01/pull-request')).toHaveLength(0);
-
-        await openPullRequest(page).click();
-        await page.getByTestId('private-publish-confirm').click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
-        await expect(page.getByTestId('private-publish-dialog')).toBeHidden();
+    });
+
+    test('a private thread records a walkthrough and opens the pull request with one click', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+
+        await page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request-menu').click();
+        await page.getByTestId('record-walkthrough-and-open-pull-request').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/messages')).body).toMatchObject({ intent: 'record_walkthrough_and_open_pr', acknowledged_private_publish: true });
+    });
+
+    test('a private thread opens the pull request from the command palette without a question', async ({ yak, page }) => {
+        await yak.open('thread/cards/private-owner');
+
+        await openPalette(page);
+        await page.getByTestId('app-palette').fill('pull request');
+        await page.getByTestId('palette-action-thread-create-pull-request').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
     });
 
     test('a team thread opens the pull request with no dialog and says so at once', async ({ yak, page }) => {
@@ -29,7 +40,6 @@ test.describe('the Open PR button', () => {
         await openPullRequest(page).click();
 
         await expect(page.getByText('Opening the pull request')).toBeVisible();
-        await expect(page.getByTestId('private-publish-dialog')).toHaveCount(0);
         await expect(openPullRequest(page)).toContainText('Opening PR…');
         await expect(openPullRequest(page)).toBeDisabled();
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).not.toHaveProperty('acknowledged_private_publish');

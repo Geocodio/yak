@@ -2,7 +2,6 @@ import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { updateThreadShare } from '@/components/threads/share/updateThreadShare';
-import { privatePublishCopy } from '@/components/threads/share/privatePublishCopy';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { toggleStar } from '@/lib/threadStar';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
@@ -115,7 +114,6 @@ export function headerActions({ threadId, parentThreadId = null, isOwner, visibi
                       label: isPublicRepo ? PUBLIC_PULL_REQUEST_LABEL : 'Open a pull request',
                       keywords: ['pr', 'create', 'publish', 'github', 'review'],
                       unavailable: pullRequestUnavailableReason(pullRequestOpeningState, hasNothingToPublish),
-                      confirm: publishWarning ? (({ title, message, confirmLabel }) => ({ title, body: message, confirmLabel }))(privatePublishCopy(isPublicRepo)) : undefined,
                       run: () => requestPullRequest(threadId, publishWarning),
                   },
               ]

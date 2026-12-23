@@ -66,7 +66,7 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 | SSH keys | **Add SSH key** |
 | Claude accounts | **Add Claude account**, and **Add Yak account** for admins |
 
-These ask first: **Make private (only me)**, **Close thread**, **Delete thread**, **Stop the turn**, **Take over**, **Split** and **Drop** on a sub-thread, and **Destroy the preview**. **Open a pull request** asks first when the thread is private, because the pull request would be visible on GitHub (see [Private threads](threads.md#sharing-and-private-threads)).
+These ask first: **Make private (only me)**, **Close thread**, **Delete thread**, **Stop the turn**, **Take over**, **Split** and **Drop** on a sub-thread, and **Destroy the preview**.
 
 Some thread actions follow the state of the thread. **Open a pull request** appears when you can drive the thread, it is open, it has changes and it has no pull request yet. It is disabled with a reason while the pull request is being opened ("The pull request is being opened") or waits for a co-owner ("Waiting for a co-owner"). **Stop the turn** says "No turn is running" when the thread is idle. **Open file** shows "Files are not available right now" when the sandbox is asleep and cannot list files.
 

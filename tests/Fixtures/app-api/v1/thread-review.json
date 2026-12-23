@@ -105,6 +105,7 @@
             }
         ],
         "nextAttachmentNumber": 1,
+        "savingSince": null,
         "state": "idle",
         "turn": null
     },
