@@ -18,24 +18,19 @@ return new class extends Migration
                 $table->index(['thread_id', 'type', 'sequence']);
             });
         }
-        if (! Schema::hasIndex('task_runs', ['thread_id', 'turn_state'])) {
+        if (! Schema::hasIndex('task_runs', ['turn_state', 'thread_id'])) {
             Schema::table('task_runs', function (Blueprint $table) {
-                $table->index(['thread_id', 'turn_state']);
+                // With thread_id first, MariaDB uses it for the foreign key, and every change of turn_state then locks the thread.
+                $table->index(['turn_state', 'thread_id']);
             });
         }
     }
 
     public function down(): void
     {
-        if (Schema::hasIndex('task_runs', ['thread_id', 'turn_state'])) {
-            // MariaDB drops the index of the foreign key once another one covers it, so the key gets its own back first.
-            if (! Schema::hasIndex('task_runs', ['thread_id'])) {
-                Schema::table('task_runs', function (Blueprint $table) {
-                    $table->index('thread_id', 'task_runs_thread_id_foreign');
-                });
-            }
+        if (Schema::hasIndex('task_runs', ['turn_state', 'thread_id'])) {
             Schema::table('task_runs', function (Blueprint $table) {
-                $table->dropIndex(['thread_id', 'turn_state']);
+                $table->dropIndex(['turn_state', 'thread_id']);
             });
         }
         if (Schema::hasIndex('thread_events', ['thread_id', 'type', 'sequence'])) {

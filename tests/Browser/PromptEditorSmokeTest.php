@@ -16,5 +16,5 @@ it('opens a prompt in the real editor, changes it and saves it', function () {
         ->assertNoJavascriptErrors();
     waitUntilSeen($page, 'Saved.');
 
-    expect(Prompt::where('slug', 'tasks-risk-profile')->first()?->content)->toEndWith('x');
+    waitUntilStored(fn () => expect((string) Prompt::where('slug', 'tasks-risk-profile')->first()?->content)->toEndWith('x'));
 });
