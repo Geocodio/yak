@@ -81,6 +81,8 @@ type Broker struct {
 	revoker  PlaceholderRevoker
 	logger   *slog.Logger
 	consumer string
+	// suffix ends every Redis key, so brokers on one Redis share none. Empty without a server name.
+	suffix string
 
 	exposure ExposureChecker
 
@@ -98,6 +100,17 @@ type Option func(*Broker)
 func WithExposureChecker(checker ExposureChecker) Option {
 	return func(b *Broker) { b.exposure = checker }
 }
+
+// WithServer gives the broker a server name; every key it uses ends in "@name".
+func WithServer(name string) Option {
+	return func(b *Broker) {
+		if name != "" {
+			b.suffix = "@" + name
+		}
+	}
+}
+
+func (b *Broker) key(base string) string { return base + b.suffix }
 
 // WithRestartCap sets the runner restart cap per channel.
 func WithRestartCap(limit int, window time.Duration, now func() time.Time) Option {
@@ -128,7 +141,7 @@ func (b *Broker) Run(ctx context.Context) error {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		b.redis.Set(ctx, heartbeatKey, time.Now().Unix(), 15*time.Second)
+		b.redis.Set(ctx, b.key(heartbeatKey), time.Now().Unix(), 15*time.Second)
 		b.refresh(ctx, "0")
 		select {
 		case <-ctx.Done():
@@ -143,7 +156,7 @@ func (b *Broker) Run(ctx context.Context) error {
 // startup skips every command written before this broker started, kills the
 // runners an earlier broker left behind and announces itself on each channel.
 func (b *Broker) startup(ctx context.Context) error {
-	names, err := b.redis.SMembers(ctx, channelsKey).Result()
+	names, err := b.redis.SMembers(ctx, b.key(channelsKey)).Result()
 	if err != nil {
 		return err
 	}
@@ -165,7 +178,7 @@ func (b *Broker) startup(ctx context.Context) error {
 // channel's group starts at 0 so a command written before the group existed
 // is still read.
 func (b *Broker) refresh(ctx context.Context, groupStart string) {
-	names, err := b.redis.SMembers(ctx, channelsKey).Result()
+	names, err := b.redis.SMembers(ctx, b.key(channelsKey)).Result()
 	if err != nil {
 		if ctx.Err() == nil {
 			b.logger.Warn("read channels failed", "error", err)
@@ -183,7 +196,7 @@ func (b *Broker) refresh(ctx context.Context, groupStart string) {
 }
 
 func (b *Broker) watch(ctx context.Context, name string, groupStart string) *channelState {
-	in := name + ":in"
+	in := b.key(name + ":in")
 	err := b.redis.XGroupCreateMkStream(ctx, in, groupName, groupStart).Err()
 	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
 		b.logger.Warn("create group failed", "channel", name, "error", err)
@@ -193,8 +206,8 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 	}
 
 	state := &channelState{name: name}
-	state.container, _ = b.redis.HGet(ctx, containersKey, name).Result()
-	if last, err := b.redis.XRevRangeN(ctx, name+":out", "+", "-", 1).Result(); err == nil && len(last) == 1 {
+	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
+	if last, err := b.redis.XRevRangeN(ctx, b.key(name+":out"), "+", "-", 1).Result(); err == nil && len(last) == 1 {
 		state.generation = toInt(last[0].Values["generation"])
 		state.sequence = toInt(last[0].Values["sequence"])
 	}
@@ -239,7 +252,7 @@ func (b *Broker) skipBacklog(ctx context.Context, in string) {
 // finish acknowledges and deletes a processed inbound entry. Entries never
 // outlive their processing, whether or not they parsed.
 func (b *Broker) finish(ctx context.Context, state *channelState, id string) {
-	in := state.name + ":in"
+	in := b.key(state.name + ":in")
 	if err := b.redis.XAck(ctx, in, groupName, id).Err(); err != nil {
 		b.logger.Warn("ack failed", "channel", state.name, "id", id, "error", err)
 	}
@@ -249,9 +262,9 @@ func (b *Broker) finish(ctx context.Context, state *channelState, id string) {
 }
 
 func (b *Broker) readCommands(ctx context.Context, state *channelState) {
-	in := state.name + ":in"
+	in := b.key(state.name + ":in")
 	for ctx.Err() == nil {
-		if member, err := b.redis.SIsMember(ctx, channelsKey, state.name).Result(); err == nil && !member {
+		if member, err := b.redis.SIsMember(ctx, b.key(channelsKey), state.name).Result(); err == nil && !member {
 			b.forget(ctx, state)
 			return
 		}
@@ -305,13 +318,13 @@ func (b *Broker) forget(ctx context.Context, state *channelState) {
 		b.kill(context.Background(), state)
 		return
 	}
-	if member, err := b.redis.SIsMember(context.Background(), channelsKey, state.name).Result(); err != nil || member {
+	if member, err := b.redis.SIsMember(context.Background(), b.key(channelsKey), state.name).Result(); err != nil || member {
 		return
 	}
-	if err := b.redis.Del(context.Background(), state.name+":in", state.name+":out", state.name+":dead").Err(); err != nil {
+	if err := b.redis.Del(context.Background(), b.key(state.name+":in"), b.key(state.name+":out"), b.key(state.name+":dead")).Err(); err != nil {
 		b.logger.Warn("delete channel streams failed", "channel", state.name, "error", err)
 	}
-	b.redis.HDel(context.Background(), containersKey, state.name)
+	b.redis.HDel(context.Background(), b.key(containersKey), state.name)
 }
 
 func (b *Broker) handle(ctx context.Context, state *channelState, message redis.XMessage) {
@@ -359,7 +372,7 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 	b.kill(ctx, state)
 	if cmd.Container != "" && cmd.Container != state.container {
 		state.container = cmd.Container
-		b.redis.HSet(ctx, containersKey, state.name, cmd.Container)
+		b.redis.HSet(ctx, b.key(containersKey), state.name, cmd.Container)
 	}
 	if err := b.spawner.KillRunner(ctx, state.container, state.name); err != nil {
 		b.logger.Warn("kill before start failed", "channel", state.name, "error", err)
@@ -537,7 +550,7 @@ func (b *Broker) emitLine(state *channelState, generation int, line string, from
 	if fromBroker {
 		values["origin"] = "broker"
 	}
-	err := b.redis.XAdd(context.Background(), &redis.XAddArgs{Stream: state.name + ":out", Values: values, MaxLen: outStreamMaxLength, Approx: true}).Err()
+	err := b.redis.XAdd(context.Background(), &redis.XAddArgs{Stream: b.key(state.name + ":out"), Values: values, MaxLen: outStreamMaxLength, Approx: true}).Err()
 	if err != nil {
 		b.logger.Error("append out entry failed", "channel", state.name, "error", err)
 	}
