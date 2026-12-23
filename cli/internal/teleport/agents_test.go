@@ -239,6 +239,18 @@ func TestDownBringsBackTheWorkInSubagentWorktrees(t *testing.T) {
 	}
 }
 
+func TestUpAsksWhetherClaudeStartedAfterASlowTeleport(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Write tests", "", true, agentCall+agentStopped)
+	h.srv.SlowCompleteForPolls(1)
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if out := h.out.String(); !strings.Contains(out, "1 subagent moved. Claude continues it on Yak:") || strings.Contains(out, "did not confirm") {
+		t.Fatal(out)
+	}
+}
+
 func TestUpSaysWhenClaudeDidNotStartOnYak(t *testing.T) {
 	for _, isSlow := range []bool{false, true} {
 		h := openSession(t, "feat")
