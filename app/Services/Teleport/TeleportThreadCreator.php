@@ -17,7 +17,6 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\YakPromptBuilder;
 use Illuminate\Support\Str;
@@ -61,7 +60,6 @@ class TeleportThreadCreator
         // The session on the computer holds what the first thread read.
         if ($continuedFrom !== null) {
             app(ConnectionSensitivity::class)->copyUses($continuedFrom, $thread);
-            app(RepositoryPeople::class)->copyReads($continuedFrom, $thread);
         }
 
         ThreadSession::query()->create([

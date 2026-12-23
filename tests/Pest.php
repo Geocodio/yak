@@ -61,7 +61,7 @@ pest()->extend(TestCase::class)
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
 
         // Most tests are not about who may open a repository on GitHub; askGitHubWhoOpensRepositories() brings the rule back.
-        app()->scoped(RepositoryPeople::class, OpenRepositoryPeople::class);
+        app()->bind(RepositoryPeople::class, OpenRepositoryPeople::class);
 
         // Most tests open pull requests for people without a GitHub account. The tests of the co-owner gate turn it on.
         config(['yak.co_owner_gate.default_mode' => 'off']);
@@ -108,7 +108,7 @@ pest()->extend(TestCase::class)
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->beforeEach(function (): void {
-        app()->scoped(RepositoryPeople::class, OpenRepositoryPeople::class);
+        app()->bind(RepositoryPeople::class, OpenRepositoryPeople::class);
         config(['yak.co_owner_gate.default_mode' => 'off']);
     })
     ->in('Contract', 'E2e');
@@ -118,7 +118,7 @@ pest()->extend(TestCase::class)
     ->beforeEach(function (): void {
         // Thread ids restart at 1 in every test while Redis outlives them, so each test gets its own event-window key space.
         config(['yak.threads.realtime_key_prefix' => uniqid('browser-', true) . ':']);
-        app()->scoped(RepositoryPeople::class, OpenRepositoryPeople::class);
+        app()->bind(RepositoryPeople::class, OpenRepositoryPeople::class);
         config(['yak.co_owner_gate.default_mode' => 'off']);
     })
     ->in('Browser');

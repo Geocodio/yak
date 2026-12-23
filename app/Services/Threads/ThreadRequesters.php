@@ -30,7 +30,7 @@ class ThreadRequesters
      * of an automation asks in the name of its maker, who is the starter. When an
      * outside text set it off, the co-owner gate still holds a change of Yak's own config files.
      */
-    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'automation', PendingSteeringMessage::AGENT_SOURCE];
+    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'automation'];
 
     /**
      * Sources `TurnSpeaker` treats as written by Yak that the gate still judges without an author: a Sentry alert

@@ -14,7 +14,6 @@ use App\Models\YakTask;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\SessionStore\SessionSync;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Facades\DB;
@@ -168,7 +167,6 @@ class ThreadFactory
             ->each(fn (int $userId) => ThreadShare::query()->create(['thread_id' => $to->id, 'user_id' => $userId]));
 
         app(ConnectionSensitivity::class)->copyUses($from, $to);
-        app(RepositoryPeople::class)->copyReads($from, $to);
 
         // The files go on in the new thread, so the Ideas page does not list the old one too.
         if ($from->is_idea) {

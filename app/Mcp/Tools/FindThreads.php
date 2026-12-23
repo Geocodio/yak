@@ -9,7 +9,6 @@ use App\Mcp\ToolCaller;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\StackListing;
 use App\Services\Threads\ThreadList;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -67,12 +66,7 @@ class FindThreads extends YakTool
                 continue;
             }
 
-            // The text of an idea goes on into a build. A title counts as such text, and a search must not make the idea
-            // remember every repository it finds, so it shows a title only from the repositories the idea already knows.
-            $title = $callingRoot?->is_idea === true && ! app(RepositoryPeople::class)->coversRepositories($callingRoot, $candidate)
-                ? '(read_thread shows the title)'
-                : ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name);
-            $lines[] = $candidate->public_id . ' | ' . $title . ' | ' . StackListing::state($candidate) . ' | ' . ($viewerState?->label() ?? 'unknown') . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
+            $lines[] = $candidate->public_id . ' | ' . ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name) . ' | ' . StackListing::state($candidate) . ' | ' . ($viewerState?->label() ?? 'unknown') . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
 
             if (count($lines) === $limit) {
                 break;

@@ -4,12 +4,8 @@ namespace App\Mcp;
 
 use App\Enums\PublicTextCheckKind;
 use App\Models\Thread;
-use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\PublicTextChecks;
-use App\Services\Threads\ThreadAccess;
-use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -56,10 +52,6 @@ class ThreadTarget
             throw new ToolRefused(self::NOT_FOUND);
         }
 
-        if ($caller->thread !== null && self::isIdeaText($target, $caller->thread)) {
-            self::rememberIdeaText($target, $caller->thread);
-        }
-
         return $target;
     }
 
@@ -81,53 +73,14 @@ class ThreadTarget
     }
 
     /**
-     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first. Text
-     * of an idea, or into one, goes only where everybody who sees the target can open the repositories behind it, as when a
-     * thread is read. The target remembers them, and asks its owner again when readers of its pull requests cannot.
+     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first.
      *
      * @throws ToolRefused
      */
     public static function carryFromCaller(ToolCaller $caller, Thread $target): void
     {
-        $isIdeaText = $caller->thread !== null && self::isIdeaText($caller->thread, $target);
-
-        if ($isIdeaText) {
-            $able = User::query();
-            app(RepositoryPeople::class)->scopePeopleOfThread($able, $caller->thread);
-
-            if (app(ThreadAccess::class)->peopleWhoCanSee($target)->whereNotIn('users.id', $able->select('users.id'))->exists()) {
-                throw new ToolRefused('Not everybody who sees that thread can open the repositories of this one on GitHub, so its text may not go there. Ask a person to do this from the thread page.');
-            }
-        }
-
         if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
-        }
-
-        if ($isIdeaText) {
-            self::rememberIdeaText($caller->thread, $target);
-        }
-    }
-
-    /**
-     * Whether text between two families comes from an idea or goes into one. A build and whatever else holds text of an
-     * idea counts as well: it goes on into pull requests, whose readers Yak cannot see.
-     */
-    private static function isIdeaText(Thread $from, Thread $to): bool
-    {
-        return ! $from->rootThread()->is($to->rootThread())
-            && ($to->rootThread()->is_idea || $from->rootThread()->is_idea || app(RepositoryPeople::class)->readsOf($from) !== []);
-    }
-
-    private static function rememberIdeaText(Thread $from, Thread $into): void
-    {
-        $people = app(RepositoryPeople::class);
-        $known = $people->readsOf($into);
-        $people->rememberReads($into, $from);
-
-        // Text of repositories that the owner already agreed to asks nothing new.
-        if (array_diff($people->readsOf($into), $known) !== [] && $people->closedToPullRequestReaders($into) !== []) {
-            ThreadPublishGuard::askAgain($into);
         }
     }
 

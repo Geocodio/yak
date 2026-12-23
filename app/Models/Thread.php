@@ -142,7 +142,7 @@ use Illuminate\Support\Str;
  * @property bool $opens_pull_request
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
- * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for, or who shaped the idea that a build came from.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries

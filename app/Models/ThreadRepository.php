@@ -7,10 +7,8 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadPageRevision;
-use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
@@ -124,14 +122,6 @@ class ThreadRepository extends Model
                 $row->pull_request_mergeable_state = 'unknown';
             }
         });
-
-        // One request asks for every row of a list who may open what a family uses, so it remembers the answer.
-        $forget = fn () => app(RepositoryPeople::class)->forget();
-        static::created($forget);
-        static::updated(fn (self $row) => $row->wasChanged(['role', 'repo']) ? $forget() : null);
-        static::deleted($forget);
-        static::created(fn (self $row) => $row->role === RepositoryRole::Context ? null : ThreadPublishGuard::repositoryIsChanged($row));
-        static::updated(fn (self $row) => $row->role === RepositoryRole::Context || ! $row->wasChanged('role') ? null : ThreadPublishGuard::repositoryIsChanged($row));
 
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {

@@ -148,7 +148,7 @@ final class ThreadNoticeData
     }
 
     /**
-     * Commits of a private thread, or of the build of an idea, that wait for the owner. The main thread asks for the whole family, a sub-thread says
+     * Commits of a private thread that wait for its owner. The main thread asks for the whole family, a sub-thread says
      * where the question is.
      *
      * @return Notice|null
@@ -164,7 +164,7 @@ final class ThreadNoticeData
         $publishes = $viewer !== null && $viewer->id === $thread->effectiveOwnerUserId() ? 'you publish' : ThreadPublishGuard::ownerName($thread) . ' publishes';
 
         if ($thread->isChild()) {
-            $notice = self::notice('publish_held', 'Not on GitHub yet', ThreadPublishGuard::whyHeld($thread) . ' This work is committed and waits in its sandbox. ' . ucfirst($publishes) . ' the work of all sub-threads from the main thread.', false, false, []);
+            $notice = self::notice('publish_held', 'Not on GitHub yet', 'The main thread is private, so this work is committed and waits in its sandbox. ' . ucfirst($publishes) . ' the work of all sub-threads from the main thread.', false, false, []);
 
             return [...$notice, 'canPublish' => false];
         }
@@ -174,7 +174,7 @@ final class ThreadNoticeData
         $whose = $names === [] ? 'Its commits wait' : 'The work of ' . Arr::join($names, ', ', ' and ') . ($waiting->count() > count($names) ? ' and of this thread' : '') . ' waits';
         $canPublish = app(ThreadAccess::class)->canPublish($viewer, $thread);
         $title = $canPublish ? "Publish {$branches} to GitHub?" : ($waiting->count() === 1 ? "{$branches} is not on GitHub yet" : "{$branches} are not on GitHub yet");
-        $notice = self::notice('publish_held', $title, ThreadPublishGuard::whyHeld($thread) . " {$whose} in the sandbox until {$publishes} it. Yak then pushes everything and opens the pull requests.", false, false, []);
+        $notice = self::notice('publish_held', $title, "This thread is private. {$whose} in the sandbox until {$publishes} it. Yak then pushes everything and opens the pull requests.", false, false, []);
 
         return [...$notice, 'canPublish' => $canPublish];
     }

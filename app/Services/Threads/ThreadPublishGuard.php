@@ -7,14 +7,11 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Models\Teleport;
 use App\Models\Thread;
-use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\CoOwner\PushHold;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
-use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -41,20 +38,7 @@ class ThreadPublishGuard
      */
     public static function onlyOwnerCan(Thread $thread, string $action): string
     {
-        return self::whyHeld($thread) . ' Only ' . self::ownerName($thread) . " can {$action}.";
-    }
-
-    /** Why the work waits, so the owner knows what a yes tells the readers of the pull request. */
-    public static function whyHeld(Thread $thread): string
-    {
-        $closed = app(RepositoryPeople::class)->closedToPullRequestReaders($thread);
-        $isPrivate = self::requiresAcknowledgement($thread);
-
-        if ($closed === []) {
-            return 'This thread is private.';
-        }
-
-        return ($isPrivate ? 'This thread is private, and it holds text of ' : 'This thread holds text of ') . Arr::join($closed, ', ', ' and ') . ', which not everybody who can read its pull request can open on GitHub.';
+        return 'This thread is private. Only ' . self::ownerName($thread) . " can {$action}.";
     }
 
     public static function ownerName(Thread $thread): string
@@ -64,19 +48,13 @@ class ThreadPublishGuard
 
     /**
      * Whether a private thread still needs its owner's confirmation. One on the main thread counts for the whole family,
-     * one on a sub-thread for that sub-thread. The build of an idea needs it for the team as well while its pull request
-     * would tell somebody about a repository they cannot open: after it was shared, or after it got another repository.
+     * one on a sub-thread for that sub-thread.
      */
     public static function waitsForOwner(Thread $thread): bool
     {
-        return $thread->publish_acknowledged_at === null
-            && $thread->rootThread()->publish_acknowledged_at === null
-            && self::needsConfirmation($thread);
-    }
-
-    private static function needsConfirmation(Thread $thread): bool
-    {
-        return self::requiresAcknowledgement($thread) || app(RepositoryPeople::class)->closedToPullRequestReaders($thread) !== [];
+        return self::requiresAcknowledgement($thread)
+            && $thread->publish_acknowledged_at === null
+            && $thread->rootThread()->publish_acknowledged_at === null;
     }
 
     /**
@@ -173,36 +151,13 @@ class ThreadPublishGuard
      */
     public static function acknowledge(Thread $thread): void
     {
-        if ($thread->publish_acknowledged_at !== null || ! self::needsConfirmation($thread)) {
+        if (! self::requiresAcknowledgement($thread) || $thread->publish_acknowledged_at !== null) {
             return;
         }
 
         $failedPush = $thread->unpushed_commits_error === self::HELD_MESSAGE ? [] : ['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null];
         $thread->forceFill(['publish_acknowledged_at' => now(), ...$failedPush])->save();
         ThreadPageRevision::bump($thread->rootThread()->id);
-    }
-
-    /**
-     * A thread starts to change a repository. The owner agreed for the repositories it had, so when readers of this one
-     * cannot open what the family holds from elsewhere, Yak asks again.
-     */
-    public static function repositoryIsChanged(ThreadRepository $repository): void
-    {
-        $people = app(RepositoryPeople::class);
-        $thread = $repository->thread()->withoutGlobalScopes()->first();
-
-        if ($thread !== null && $people->closedToReadersOf([$repository->repo], [], $people->readsOf($thread)) !== []) {
-            self::askAgain($thread);
-        }
-    }
-
-    /** Takes the owner's confirmation back for the whole family, and the tokens that push out of its running sandboxes. */
-    public static function askAgain(Thread $thread): void
-    {
-        $root = $thread->rootThread();
-        Thread::query()->withoutGlobalScopes()->where(fn ($family) => $family->whereKey($root->id)->orWhere('root_thread_id', $root->id))->update(['publish_acknowledged_at' => null]);
-        ThreadPageRevision::bump($root->id);
-        app(ThreadSharing::class)->syncSandboxKeys($root);
     }
 
     /**

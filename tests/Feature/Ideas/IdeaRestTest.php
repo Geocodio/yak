@@ -7,6 +7,7 @@ use App\Enums\ThreadListFilter;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RecordThreadStatesJob;
 use App\Models\Artifact;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadViewerState;
 use App\Models\User;
@@ -281,4 +282,12 @@ it('goes on in the new thread after /clear, and the page lists it once', functio
     $next = app(ThreadFactory::class)->continuing($this->idea, $task);
 
     $this->actingAs($this->jane)->get(route('ideas'))->assertInertia(fn ($page) => $page->has('ideas.data', 1)->where('ideas.data.0.id', $next->public_id)->whereNot('ideas.data.0.coverUrl', null));
+});
+
+it('becomes a change of the repository it moves to', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    $task = YakTask::factory()->create(['thread_id' => $this->idea->id, 'repo' => $this->idea->repo]);
+    $moved = app(ThreadFactory::class)->moved($this->idea, $task, 'acme/widgets');
+
+    expect($moved->is_idea)->toBeFalse()->and($moved->continued_from_thread_id)->toBe($this->idea->id)->and($this->idea->refresh()->is_idea)->toBeFalse();
 });

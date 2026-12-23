@@ -8,23 +8,17 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
-use App\Exceptions\ThreadActionRefused;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\ClaudeAccount;
-use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
-use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
-use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadAccountUnavailable;
-use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,11 +40,11 @@ class CreateThread extends YakTool
     ) {}
 
     /**
-     * Inside a thread, spawn_thread starts the helpers. Only an idea starts its build as a thread of its own.
+     * Inside a thread, spawn_thread starts the helpers.
      */
     public function hiddenIn(Thread $thread): bool
     {
-        return ! $thread->is_idea;
+        return true;
     }
 
     /**
@@ -108,14 +102,7 @@ class CreateThread extends YakTool
         $this->existingWork->precheck($repository->slug, $pullRequest, $branch);
         $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
-        $idea = $caller->thread;
-        $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($idea?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
-
-        if ($idea !== null) {
-            $roles = array_column($validated['repositories'] ?? [], 'role', 'repo');
-            $changed = [$repository->slug, ...array_keys($roles, RepositoryRole::Changes->value, true)];
-            $this->assertMayLeave($idea, $visibility, $changed, array_keys($roles, RepositoryRole::Context->value, true));
-        }
+        $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? $person->default_thread_visibility;
 
         try {
             $thread = $this->starter->start(
@@ -130,22 +117,10 @@ class CreateThread extends YakTool
                 source: ThreadSource::Cli,
                 visibility: $visibility,
                 pendingExistingWork: $continues,
-                // A person confirms the publish of a private thread that an agent started, on that thread.
-                isPublishConfirmed: $visibility === ThreadVisibility::Private && $idea === null,
-                // Claude wrote the request, so the new thread never takes its words for an approval of the person.
-                taskSource: $idea === null ? null : PendingSteeringMessage::AGENT_SOURCE,
-                claim: $idea === null ? null : function (YakTask $task) use ($idea): void {
-                    $build = Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id);
-                    $build->update(['asked_by_user_ids' => $this->requestersOf($idea)]);
-                    app(RepositoryPeople::class)->rememberReads($build, $idea);
-                },
+                isPublishConfirmed: $visibility === ThreadVisibility::Private,
             );
         } catch (ThreadAccountUnavailable $unavailable) {
             throw new ToolRefused($unavailable->getMessage());
-        }
-
-        if ($idea !== null) {
-            app(ConnectionSensitivity::class)->copyUses($idea, $thread);
         }
 
         if ($continues !== null) {
@@ -153,48 +128,6 @@ class CreateThread extends YakTool
         }
 
         return Response::text("Started thread {$thread->public_id}: " . route('threads.show', $thread));
-    }
-
-    /**
-     * The people who shaped the idea, whom the co-owner check of the build judges too: their words are in its request.
-     * Somebody without a Yak account stands as an id that no user has, so the check counts a person without access.
-     *
-     * @return list<int>|null
-     */
-    private function requestersOf(Thread $idea): ?array
-    {
-        return ThreadRequesters::withPeople(null, ...app(ThreadRequesters::class)->everyoneWhoAskedIn($idea)->map(fn (array $requester): int => $requester['user']->id ?? -1)->all());
-    }
-
-    /**
-     * What an idea knows may hold private text, so it goes to no public repository without a person, and to the team only
-     * when whoever sees the build or its pull request may use every sensitive connection and open every repository that
-     * the idea read. Everybody who can write in a private idea may start a build for the team, not only its owner:
-     * whoever shares an idea trusts these people with what it decided.
-     *
-     * @param  list<string>  $changed  the repositories that get a pull request
-     * @param  list<string>  $context
-     *
-     * @throws ToolRefused
-     * @throws ThreadActionRefused
-     */
-    private function assertMayLeave(Thread $idea, ThreadVisibility $visibility, array $changed, array $context): void
-    {
-        $public = app(RepositoryMix::class)->publicOf([...$changed, ...$context]);
-
-        if ($public !== []) {
-            throw new ToolRefused("{$public[0]} is public, so a person starts that thread. Save the full request as a shared file, and ask the person to read it and start it with New thread.");
-        }
-
-        if ($visibility === ThreadVisibility::Team) {
-            app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
-            $people = app(RepositoryPeople::class);
-            $closed = $people->closedToReadersOf($changed, $context, $people->repositoriesOfFamily($idea));
-
-            if ($closed !== []) {
-                throw new ToolRefused('Not everybody who would see this build or its pull request can open ' . implode(', ', $closed) . ' on GitHub, which this idea read. Start it with visibility private, or say so to the person.');
-            }
-        }
     }
 
     /**

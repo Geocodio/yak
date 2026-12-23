@@ -42,7 +42,7 @@ class AddRepository
         }
 
         if ($thread->is_idea && $role === RepositoryRole::Changes) {
-            return new AddRepositoryOutcome('invalid', message: 'An idea only reads repositories. Add it with the role context. The work on it is a new thread that you start with create_thread.');
+            return new AddRepositoryOutcome('invalid', message: 'An idea only reads repositories. Add it with the role context. A person starts the work on it as a new thread.');
         }
 
         // The slug Yak stores for a repository it knows, found by slug or GitHub name, is the one every check and the new row use.
@@ -76,8 +76,6 @@ class AddRepository
 
         if ($existing !== null) {
             $this->roles->promoteToChanges($existing);
-            // The change can make the thread wait for its owner; a token that pushes must not stay in the sandbox then.
-            $this->credentials->ensureFresh($thread->refresh());
 
             return new AddRepositoryOutcome('promoted', $existing->sandbox_path);
         }
@@ -111,7 +109,7 @@ class AddRepository
         ThreadRepositoryChanged::dispatch($thread, $repository);
 
         try {
-            $this->credentials->refresh($thread->refresh());
+            $this->credentials->refresh($thread);
         } catch (Throwable $exception) {
             $repository->update(['setup_status' => RepositorySetupStatus::Failed, 'setup_error' => 'Could not give the sandbox access to the repository.']);
             ThreadRepositoryChanged::dispatch($thread, $repository);

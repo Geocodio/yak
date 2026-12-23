@@ -193,14 +193,13 @@ class ThreadGitHubCredentials
 
     /**
      * What `gh` may read besides the repositories of the thread: only what everyone who sees the thread can open, because
-     * they all see what Claude found. An idea reads only what it added: its text can go into a build for other people, and
-     * Yak does not hear what `gh` read.
+     * they all see what Claude found.
      *
      * @return list<string>
      */
     private function readableSlugs(Thread $thread): array
     {
-        return $thread->hasPublicRepoLimits() || $thread->rootThread()->is_idea ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
+        return $thread->hasPublicRepoLimits() ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
     }
 
     /**
@@ -306,7 +305,7 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                // A person token reads and writes wherever the person may, so an idea, which only reads, and a thread whose push is held back keep the read-only agent token.
+                // A person token writes wherever the person may, so a thread whose push is held back keeps the read-only agent token.
                 $person = $identity->kind === 'person' && $access === 'write' ? $identity->person : null;
 
                 // No person token reaches a sandbox where an old shell of `yak` could still read it.
@@ -593,7 +592,7 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return $thread->rootThread()->is_idea || ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
+        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
     }
 
     /** Whether the tokens only read because somebody without write access asked, and Yak is not pushing right now. */

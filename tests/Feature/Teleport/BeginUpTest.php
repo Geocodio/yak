@@ -12,7 +12,6 @@ use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadSession;
 use App\Models\YakTask;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Teleport\TeleportThreadCreator;
 
 const BEGIN_SESSION = 'c2c2c2c2-0000-4000-8000-000000000003';
@@ -87,17 +86,6 @@ it('a session that goes on in a new thread keeps the rule of a sensitive connect
 
     $next = Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $closed->id)->sole();
     expect(ThreadConnectionUse::query()->where('root_thread_id', $next->id)->pluck('connection_id')->all())->toBe([$connection->id]);
-});
-
-it('a session that goes on in a new thread keeps what the first one read in other repositories', function () {
-    $closed = Thread::factory()->closed()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->device->user_id]);
-    ThreadSession::factory()->create(['thread_id' => $closed->id, 'session_id' => BEGIN_SESSION]);
-    app(RepositoryPeople::class)->rememberReads($closed, Thread::factory()->create(['repo' => 'acme/secret']));
-
-    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))->assertOk();
-
-    $next = Thread::query()->withoutGlobalScopes()->where('continued_from_thread_id', $closed->id)->sole();
-    expect(app(RepositoryPeople::class)->repositoriesOfFamily($next))->toEqualCanonicalizing(['acme/widgets', 'acme/secret']);
 });
 
 it('echoes a non-default branch and gives context repos no branch', function () {
