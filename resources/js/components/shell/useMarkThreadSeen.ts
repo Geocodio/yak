@@ -1,9 +1,10 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import type { ThreadListData } from '@/types/shell';
 import { csrfToken } from '@/lib/csrfToken';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { seen } from '@/routes/threads';
-
+import { OPENING_PAGE } from '@/threads/openThread';
 
 let pendingPosts = 0;
 
@@ -74,11 +75,13 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
  * Posts `threads.seen` once when a thread page opens and again when the person leaves it: another page, a hidden tab
  * or a closed page. The stored position is where the person left, so it is never posted while they scroll or read,
  * and a tab that is already hidden posts nothing more when it closes or moves on. A page opened in a background tab is opened
- * when the person first looks at it.
+ * when the person first looks at it. A thread that is still on its way is not seen yet: the post would move the position
+ * that its unread line is built from.
  */
 export function useMarkThreadSeen(url: string): void {
     const postedId = useRef<string | null>(null);
-    const threadId = threadIdOfUrl(url);
+    const isOpening = usePage().component === OPENING_PAGE;
+    const threadId = isOpening ? null : threadIdOfUrl(url);
 
     useEffect(() => {
         if (threadId === null) {

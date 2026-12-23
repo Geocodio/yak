@@ -39,6 +39,9 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    /** Sent by a visit that opens a thread from another page: the browser keeps the sidebar it has, which is live. */
+    public const string KEEPS_SIDEBAR_HEADER = 'X-Yak-Keeps-Sidebar';
+
     /** @var array<string, mixed>|null */
     private ?array $threadList = null;
 
@@ -49,7 +52,8 @@ class HandleInertiaRequests extends Middleware
      */
     /**
      * A background fetch (events, diff, share) that lands between an action's redirect and the page visit that follows
-     * it would age the flashed errors and messages away unseen, so a fetch keeps them for the visit.
+     * it would age the flashed errors and messages away unseen, so a fetch keeps them for the visit. So does a page that
+     * the browser loads ahead of a click.
      */
     public function handle(Request $request, Closure $next)
     {
@@ -61,7 +65,9 @@ class HandleInertiaRequests extends Middleware
 
         $response = parent::handle($request, $next);
 
-        if (! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors' && $request->hasSession()) {
+        $isFetch = ! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors';
+
+        if (($isFetch || self::isLoadedAhead($request)) && $request->hasSession()) {
             $request->session()->reflash();
         }
 
@@ -95,6 +101,8 @@ class HandleInertiaRequests extends Middleware
         // The phone's web view shows the conversation only: the drawer's data is never computed for it.
         $isEmbed = Auth::getDefaultDriver() === 'app-embed';
         $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user, withSidebarExtras: true) : null;
+        // The list costs more than the thread itself, so opening a thread does not wait for it. Every other answer has it.
+        $isSidebarSent = ! ($request->hasHeader(self::KEEPS_SIDEBAR_HEADER) && $request->routeIs('threads.show'));
 
         return [
             ...parent::share($request),
@@ -111,6 +119,10 @@ class HandleInertiaRequests extends Middleware
                 ],
             ],
             'flash' => function () use ($request) {
+                if (self::isLoadedAhead($request)) {
+                    return ['success' => null, 'error' => null, 'link' => null, 'connectedAccount' => null, 'id' => null];
+                }
+
                 $success = $request->session()->get('success');
                 $error = $request->session()->get('error');
 
@@ -133,13 +145,13 @@ class HandleInertiaRequests extends Middleware
             ...(! $isEmbed && $user instanceof User && $request->query('look') !== 'classic' && ! $user->currentLook()->isDefault()
                 ? ['look' => LookData::from($user->currentLook())]
                 : []),
-            'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
+            'threadList' => $isEmbed ? null : Inertia::once(fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null)->fresh($isSidebarSent),
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
-            'nav' => fn () => $isEmbed ? null : [
+            'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
-            ],
+            ])->fresh($isSidebarSent),
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
                 ? OperationsPanelData::for($user)
                 : null,
@@ -190,6 +202,12 @@ class HandleInertiaRequests extends Middleware
             && str_contains($userAgent, 'Macintosh')
             && ! str_contains($userAgent, ' YakDesktop/')
             && ! EnsureNotDesktopSession::isDesktopSession($request);
+    }
+
+    /** A page the browser asks for before the person clicks; they may never open it. */
+    private static function isLoadedAhead(Request $request): bool
+    {
+        return $request->header('Purpose') === 'prefetch';
     }
 
     private static function hasUnreadChangelog(User $user): bool
