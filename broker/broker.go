@@ -23,7 +23,8 @@ const (
 	// outStreamMaxLength caps a channel's out stream even when nobody acknowledges it.
 	outStreamMaxLength = 200000
 	// recentOutEntries is how many entries a restarted broker reads to find the newest numbers.
-	recentOutEntries = 200
+	recentOutEntries = 20
+	recentReadLimit  = 30 * time.Second
 )
 
 type command struct {
@@ -252,15 +253,7 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 
 	state := &channelState{name: name, forgotten: make(chan struct{})}
 	state.container, _ = b.redis.HGet(ctx, b.key(containersKey), name).Result()
-	// A late copy of an old line can sit after newer ones, so the last entry alone may be behind.
-	if recent, err := b.redis.XRevRangeN(ctx, b.key(name+":out"), "+", "-", recentOutEntries).Result(); err == nil {
-		for _, entry := range recent {
-			generation, sequence := toInt(entry.Values["generation"]), toInt(entry.Values["sequence"])
-			if generation > state.generation || generation == state.generation && sequence > state.sequence {
-				state.generation, state.sequence = generation, sequence
-			}
-		}
-	}
+	state.generation, state.sequence = b.lastNumbers(ctx, name)
 	b.mu.Lock()
 	b.channels[name] = state
 	b.mu.Unlock()
@@ -271,6 +264,40 @@ func (b *Broker) watch(ctx context.Context, name string, groupStart string) *cha
 		b.readCommands(ctx, state)
 	}()
 	return state
+}
+
+// lastNumbers returns the highest generation and sequence among the newest out entries, where a
+// restarted broker continues. A late copy of a timed-out line can sit after newer ones, but only the
+// one line in flight during an outage has copies, about one per try, so 20 entries are enough. An
+// error is repeated while it is worth retrying: going on from 0 would make the app drop every line.
+func (b *Broker) lastNumbers(ctx context.Context, name string) (generation, sequence int) {
+	for {
+		readCtx, cancel := context.WithTimeout(ctx, recentReadLimit)
+		recent, err := b.redis.WithTimeout(recentReadLimit).XRevRangeN(readCtx, b.key(name+":out"), "+", "-", recentOutEntries).Result()
+		cancel()
+		if err == nil {
+			for _, entry := range recent {
+				entryGeneration, entrySequence := toInt(entry.Values["generation"]), toInt(entry.Values["sequence"])
+				if entryGeneration > generation || entryGeneration == generation && entrySequence > sequence {
+					generation, sequence = entryGeneration, entrySequence
+				}
+			}
+			return generation, sequence
+		}
+		if !isWorthRetrying(err) {
+			b.logger.Error("read last out entries failed, starting numbers at 0", "channel", name, "error", err)
+			return 0, 0
+		}
+		if ctx.Err() != nil {
+			return 0, 0
+		}
+		b.logger.Warn("read last out entries failed, retrying", "channel", name, "error", err)
+		select {
+		case <-time.After(time.Second):
+		case <-ctx.Done():
+			return 0, 0
+		}
+	}
 }
 
 // skipBacklog moves the group past every command already in the stream and

@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"log/slog"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -277,5 +281,83 @@ func TestARestartedBrokerContinuesFromTheHighestNumbersNotTheLastEntry(t *testin
 				t.Fatalf("restart line %v", last)
 			}
 		})
+	}
+}
+
+// cutOutReads closes the connection of the first reads of an out stream. A hook cannot do this: the
+// broker reads that stream through a client with its own timeout, which carries no hooks.
+// go-redis repeats a failed read itself, so many reads are cut for the broker to see an error.
+type cutOutReads struct {
+	listener net.Listener
+	cut      atomic.Int32
+}
+
+func newCutOutReads(t *testing.T, target string, cuts int32) *cutOutReads {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := &cutOutReads{listener: listener}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			client, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			upstream, err := net.Dial("tcp", target)
+			if err != nil {
+				_ = client.Close()
+				continue
+			}
+			go func() { _, _ = io.Copy(client, upstream); _ = client.Close() }()
+			go func() {
+				defer upstream.Close()
+				defer client.Close()
+				buffer := make([]byte, 4096)
+				for {
+					count, err := client.Read(buffer)
+					if count > 0 {
+						if bytes.Contains(buffer[:count], []byte("xrevrange")) && bytes.Contains(buffer[:count], []byte(":out")) && proxy.cut.Add(1) <= cuts {
+							return
+						}
+						if _, err := upstream.Write(buffer[:count]); err != nil {
+							return
+						}
+					}
+					if err != nil {
+						return
+					}
+				}
+			}()
+		}
+	}()
+	return proxy
+}
+
+func TestARestartedBrokerNeverContinuesFromZeroAfterAFailedRead(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": 2, "sequence": 41, "line": "{}"}})
+	proxy := newCutOutReads(t, server.Addr(), 8)
+	client := newRedisClient(proxy.listener.Addr().String(), "", "")
+	logs := &lockedBuffer{}
+	runCtx, cancel := context.WithCancel(ctx)
+	broker := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(logs, nil)))
+	done := make(chan struct{})
+	go func() { _ = broker.Run(runCtx); close(done) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		_ = client.Close()
+	})
+
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 2 })
+	last := app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
+	if !strings.Contains(strings.Join(logs.Lines(), "\n"), "read last out entries failed, retrying") || last["generation"] != "2" || last["sequence"] != "42" {
+		t.Fatalf("logs %v, restart line %v", logs.Lines(), last)
 	}
 }
