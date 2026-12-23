@@ -56,6 +56,21 @@ it('warns a requester who only has read access', function () {
     expect(app(EarlyWarning::class)->evaluate($task))->not->toBeNull();
 });
 
+it('warns about the whole repository when it has no concerns file, and asks no model', function (?string $access, bool $isWarned) {
+    $user = User::factory()->create();
+    [$task, , $guesser] = earlyWarningFixture(['started_by_user_id' => $access === null ? null : $user->id]);
+    fakeYakFiles(['config.yml' => "version: 1\n"]);
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    $guesser->shouldNotReceive('guess');
+    fakeWriteAccess($access ?? 'read');
+
+    expect(app(EarlyWarning::class)->evaluate($task))->toBe($isWarned ? ['areas' => [], 'repoName' => 'o/r', 'fallbackName' => 'Ada'] : null);
+})->with([
+    'somebody with read access' => ['read', true],
+    'somebody with write access' => ['write', false],
+    'nobody Yak knows' => [null, false],
+]);
+
 it('stays quiet when the mode is not enforce', function () {
     [$task] = earlyWarningFixture(mode: 'off');
 

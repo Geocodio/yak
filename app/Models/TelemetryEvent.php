@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\VisibleRepoColumnScope;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\TelemetryEventFactory;
@@ -20,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $occurred_at
  * @property array<string, mixed>|null $properties
  */
-#[ScopedBy(VisibleTaskChildScope::class)]
+#[ScopedBy([VisibleTaskChildScope::class, VisibleRepoColumnScope::class])]
 class TelemetryEvent extends Model
 {
     /** @use HasFactory<TelemetryEventFactory> */

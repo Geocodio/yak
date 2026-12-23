@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Http\Controllers\Controller;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Repositories\InstallationRepositories;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,13 +15,13 @@ class GitHubCiDetectController extends Controller
     /**
      * Detects which CI system a GitHub repository uses, for the create-mode form to pre-select once a repo
      * is picked. The answer comes from a background read: `fetched.state` is `loading` until it lands, so
-     * the form asks again a moment later.
+     * the form asks again a moment later. A repository that is not this person's to add answers `none`, like one without CI.
      */
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, InstallationRepositories $installation): JsonResponse
     {
         $fullName = $request->string('full_name')->toString();
 
-        if (preg_match('#^[A-Za-z0-9-]+/[\w.-]+$#', $fullName) !== 1 || (int) config('yak.channels.github.installation_id') === 0) {
+        if (preg_match('#^[A-Za-z0-9-]+/[\w.-]+$#', $fullName) !== 1 || $installation->offeredTo($request->user() ?? abort(401), $fullName) === null) {
             return response()->json(['ciSystem' => 'none', 'state' => 'ready']);
         }
 
@@ -28,7 +29,7 @@ class GitHubCiDetectController extends Controller
             "github-ci-detect:{$fullName}",
             300,
             static fn (): array => ['ciSystem' => app(GitHubAppService::class)->detectCiSystem((int) config('yak.channels.github.installation_id'), $fullName)],
-            RemoteAudience::forUser((int) $request->user()?->id),
+            RemoteAudience::forUser($request->user()),
         );
 
         return response()->json([

@@ -47,7 +47,7 @@ class TaskActionController extends Controller
 
     public function reroute(RerouteAppTaskRequest $request, YakTask $task, TaskActions $actions): JsonResponse
     {
-        return $this->status($actions->reroute($task, $request->validated('repo')));
+        return $this->status($actions->reroute($task, $request->validated('repo'), $request->user()));
     }
 
     private function queued(Request $request, YakTask $task, ThreadActionQueue $queue, string $kind, string $action): JsonResponse

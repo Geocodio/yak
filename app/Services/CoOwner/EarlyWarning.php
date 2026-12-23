@@ -20,6 +20,8 @@ class EarlyWarning
     ) {}
 
     /**
+     * An empty list of areas means that every change of this person waits for a co-owner.
+     *
      * @return array{areas: list<array{name: string, risk: string}>, repoName: string, fallbackName: ?string}|null
      */
     public function evaluate(YakTask $task): ?array
@@ -42,8 +44,16 @@ class EarlyWarning
         }
 
         $concerns = $settings->concerns();
+        $fallbackName = $repository->defaultResponsibleUser?->name;
+        $warning = [
+            'areas' => [],
+            'repoName' => (string) $repository->github_full_name,
+            'fallbackName' => $fallbackName === null ? null : PersonName::first($fallbackName),
+        ];
+
+        // Without a list of concerns the gate holds every change of this person, so there is nothing to guess.
         if ($concerns === null) {
-            return null;
+            return $requester === null ? null : $warning;
         }
 
         $profileAreas = array_map(
@@ -64,12 +74,6 @@ class EarlyWarning
             return null;
         }
 
-        $fallbackName = $repository->defaultResponsibleUser?->name;
-
-        return [
-            'areas' => $areas,
-            'repoName' => (string) $repository->github_full_name,
-            'fallbackName' => $fallbackName === null ? null : PersonName::first($fallbackName),
-        ];
+        return [...$warning, 'areas' => $areas];
     }
 }

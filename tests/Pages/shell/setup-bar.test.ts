@@ -67,9 +67,10 @@ test('a person with no linked GitHub is asked to connect it, ahead of the Claude
 
     const bar = page.getByTestId('setup-bar');
     await expect(bar).toHaveAttribute('data-state', 'github-connect');
-    await expect(bar).toContainText('Connect GitHub and they open under your name.');
+    await expect(bar).toContainText('Connect GitHub to see your repositories');
     await expect(page.getByTestId('setup-bar-connect-github')).toHaveText('Connect GitHub');
-    await expect(page.getByTestId('setup-bar-dismiss')).toBeVisible();
+    // Without it Yak shows no repository at all, so the line stays until it is done.
+    await expect(page.getByTestId('setup-bar-dismiss')).toHaveCount(0);
 });
 
 test('the Mac app is not offered the GitHub bar, only the other setup rows', async ({ yak, page }) => {

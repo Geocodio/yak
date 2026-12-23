@@ -42,7 +42,7 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
         <div data-testid="co-owner-gate-status" className="space-y-3 rounded-card border border-hair bg-panel-2 p-4">
             <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-[13px] font-semibold">Co-owner gate</h3>
-                <Badge tone={isEnforced ? (isHealthy ? 'ok' : 'warn') : 'neutral'}>{isEnforced ? 'Enforce' : 'Off'}</Badge>
+                <Badge tone={isEnforced ? (isHealthy ? 'ok' : 'warn') : 'neutral'}>{isEnforced ? 'On' : 'Off'}</Badge>
                 <span className="ml-auto text-[12px] text-muted">
                     Read from <Mono>.yak/config.yml</Mono> on {branch}
                 </span>
@@ -52,7 +52,7 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
                 <div className="rounded-control bg-panel p-3 text-[12px]">
                     <div className="text-[13px] font-medium">The gate is off for this repository.</div>
                     <p className="text-muted">
-                        Set <Mono>co_owner_gate.mode: enforce</Mono> in <Mono>.yak/config.yml</Mono> and merge it to turn it on. Held-change checks are not run while it is off.
+                        <Mono>.yak/config.yml</Mono> switches it off, so people with only read access on GitHub can open pull requests through Yak alone. Remove <Mono>co_owner_gate</Mono> from the file to turn the gate on again.
                     </p>
                 </div>
             )}
@@ -61,9 +61,9 @@ export function CoOwnerGateStatus({ status, branch }: { status: Status; branch: 
                 <div data-testid="co-owner-gate-callout" className="flex flex-wrap items-start gap-3 rounded-card border border-hair bg-warn-soft p-3">
                     <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
                     <div className="min-w-0 flex-1 space-y-1">
-                        <div className="text-[13px] font-medium">Enforce is on, but no fallback owner is set.</div>
+                        <div className="text-[13px] font-medium">No fallback owner is set.</div>
                         <p className="text-[12px] text-muted">
-                            Held tasks go to the tagged co-owner or whoever last requested changes. Otherwise they wait for anyone with write access who linked GitHub. The <Mono>yak / config</Mono> check warns about this too.
+                            Held changes go to the tagged co-owner or whoever last requested changes, and otherwise to people who administer the repository on GitHub. The <Mono>yak / config</Mono> check warns about this too.
                         </p>
                     </div>
                 </div>

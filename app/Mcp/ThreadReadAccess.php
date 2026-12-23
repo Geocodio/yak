@@ -5,11 +5,13 @@ namespace App\Mcp;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 
 /**
- * The one rule for text of another thread: a private thread is shown only when everybody who can see the calling
- * thread can see it too, so a result never carries text to somebody who could not open its source.
+ * The one rule for text of another thread: it is shown only when everybody who can see the calling thread can see it
+ * too, so a result never carries text to somebody who could not open its source. Work that nobody asked for has no
+ * person to check, so it reads only team threads of the repositories that it works in itself.
  */
 class ThreadReadAccess
 {
@@ -22,16 +24,15 @@ class ThreadReadAccess
             return false;
         }
 
-        if ($callingRoot === null) {
-            return $target->isPrivate() ? $access->canSee($person, $target) : true;
+        if ($person === null) {
+            return $callingRoot !== null && ! $target->isPrivate() && app(RepositoryPeople::class)->coversRepositories($callingRoot, $target);
         }
 
-        if (! $target->isPrivate()) {
-            return true;
+        if (! $access->canSee($person, $target)) {
+            return false;
         }
 
-        return $person !== null
-            && $access->canSee($person, $target)
-            && $access->peopleWhoCanSee($callingRoot)->get()->every(fn (User $reader): bool => $access->canSee($reader, $target));
+        return $callingRoot === null
+            || $access->peopleWhoCanSee($callingRoot)->whereNotIn('users.id', $access->peopleWhoCanSee($target)->select('users.id'))->doesntExist();
     }
 }

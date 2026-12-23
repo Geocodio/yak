@@ -3,6 +3,7 @@
 namespace App\Http\Concerns;
 
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use Illuminate\Http\Request;
@@ -42,5 +43,13 @@ trait AuthorizesAutomation
         abort_unless(app(AutomationAccess::class)->canChange($automation, $user), 403);
 
         return $user;
+    }
+
+    /**
+     * What a run left behind belongs to the repository it worked in: for a person who cannot open that one, it is not there.
+     */
+    protected function authorizeRun(User $user, ?AutomationRun $run): void
+    {
+        abort_unless(app(AutomationAccess::class)->mayOpenRepository($user, $run?->repository), 404);
     }
 }

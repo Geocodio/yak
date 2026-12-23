@@ -1633,3 +1633,47 @@ details[open] > summary > .activity-chevron {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(250%); }
 }
+
+/* The connect-GitHub card: a dotted line between GitHub and Yak that runs while the two get connected. */
+.access-link {
+    width: 56px;
+    height: 6px;
+    margin: 0 10px;
+    background-image: radial-gradient(circle, var(--color-hair-strong) 1.8px, transparent 2.4px);
+    background-size: 14px 6px;
+    background-position: 0 0;
+}
+
+.access-link-moving {
+    background-image: radial-gradient(circle, var(--color-accent) 1.8px, transparent 2.4px);
+    animation: access-link-run 700ms linear infinite;
+}
+
+.access-link-broken {
+    background-image: radial-gradient(circle, var(--color-warn) 1.8px, transparent 2.4px);
+    mask-image: linear-gradient(90deg, #000 25%, transparent 25%, transparent 75%, #000 75%);
+}
+
+.access-card-state {
+    animation: access-card-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes access-link-run {
+    to {
+        background-position: 14px 0;
+    }
+}
+
+@keyframes access-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .access-link-moving,
+    .access-card-state {
+        animation: none;
+    }
+}

@@ -47,14 +47,14 @@ final class AutomationPageData
 
         return [
             'automation' => $card,
-            'guardrails' => BoardCardData::guardrails($automation),
+            'guardrails' => BoardCardData::guardrails($automation, $viewer),
             'memory' => BoardMemoryData::for($automation, $viewer),
-            'memoryEdits' => BoardRunsData::memoryEdits($automation),
+            'memoryEdits' => BoardRunsData::memoryEdits($automation, $viewer),
             'runs' => BoardRunsData::runs($automation, $viewer),
             'drafts' => BoardRunsData::waitingDrafts($automation, $viewer),
             'suggestions' => BoardLedgerData::suggestions($automation, $viewer),
             'effects' => BoardLedgerData::effects($automation, $card['canEdit'], $viewer),
-            'versions' => BoardLedgerData::versions($automation),
+            'versions' => BoardLedgerData::versions($automation, $viewer),
             'options' => $card['canEdit'] ? [
                 'repositories' => array_values(Repository::query()->where('is_active', true)->where('is_workspace', false)->orderBy('slug')->limit(300)->pluck('slug')->map(strval(...))->all()),
                 'people' => array_values(User::query()->orderBy('name')->limit(300)->get(['id', 'name'])->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->all()),

@@ -32,6 +32,19 @@ test('the demo seeder runs twice and the thread page opens for every team mate',
     }
 });
 
+test('everybody of the demo team sees the demo repositories and threads, also days later', function () {
+    askGitHubWhoOpensRepositories();
+    $this->seed(RedesignDemoSeeder::class);
+    $this->travel(3)->days();
+
+    foreach (['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com'] as $email) {
+        $person = User::query()->where('email', $email)->firstOrFail();
+
+        expect($this->actingAs($person)->get('/repos')->inertiaProps('repositories'))->toHaveCount(4);
+        $this->actingAs($person)->get(route('threads.show', demoStack()))->assertOk();
+    }
+});
+
 test('the demo seeder refuses to run in production', function () {
     $this->app->detectEnvironment(fn (): string => 'production');
 

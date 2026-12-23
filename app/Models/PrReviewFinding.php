@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\VisibleRepoColumnScope;
 use App\Services\ReviewFindings\ReferencedLines;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFindingFactory;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -41,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $proof_status
  * @property CarbonImmutable|null $created_at
  */
+#[ScopedBy(VisibleRepoColumnScope::class)]
 class PrReviewFinding extends Model
 {
     /** @use HasFactory<PrReviewFindingFactory> */

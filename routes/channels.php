@@ -6,6 +6,7 @@ use App\Models\Device;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Broadcast;
 
@@ -60,8 +61,12 @@ Broadcast::channel('thread-presence.{threadPublicId}', function (User $user, str
 
 /*
  * Outside-data changes: a person hears only about their own data, and a repository's channel is open to
- * every signed-in person, the same as the repository pages.
+ * whoever can open the repository, the same as its pages.
  */
 Broadcast::channel('user.{userId}', fn (User $user, string $userId): bool => (string) $user->id === $userId);
 
-Broadcast::channel('repository.{repositoryId}', fn (User $user, string $repositoryId): bool => ctype_digit($repositoryId) && Repository::query()->whereKey((int) $repositoryId)->exists());
+Broadcast::channel('repository.{repositoryId}', function (User $user, string $repositoryId): bool {
+    $repository = ctype_digit($repositoryId) ? Repository::query()->withoutVisibilityScope()->find((int) $repositoryId) : null;
+
+    return $repository !== null && app(RepositoryPeople::class)->canSee($user, $repository);
+});

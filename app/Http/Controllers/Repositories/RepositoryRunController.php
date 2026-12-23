@@ -31,7 +31,7 @@ class RepositoryRunController extends Controller
 
         $filters = ['kind' => $this->filter($request, 'kind'), 'status' => $this->filter($request, 'status')];
         $built = null;
-        $canManage = Gate::allows('manageRepositories');
+        $canManage = Gate::allows('manageRepository', $repository);
         $page = function () use (&$built, $repository, $filters, $task): array {
             if ($built !== null) {
                 return $built;

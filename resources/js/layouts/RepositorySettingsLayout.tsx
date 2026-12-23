@@ -89,7 +89,7 @@ export function RepositorySettingsLayout({ header, yakConfig, actionRuns = {}, r
                             ) : (
                                 <>
                                     <p className="mb-4 text-[13px] text-muted" data-testid="settings-read-only">
-                                        Only Yak admins change repository settings. You can read them here.
+                                        Only people who administer this repository on GitHub change its settings. You can read them here.
                                     </p>
                                     <fieldset disabled className="min-w-0 border-0 p-0">
                                         {children}
