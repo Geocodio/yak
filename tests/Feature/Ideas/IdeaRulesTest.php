@@ -237,3 +237,13 @@ it('keeps what the idea read in a repository away from teammates who cannot open
     [$result] = buildFromIdea(['visibility' => 'team']);
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('can open acme/billing on GitHub');
 });
+
+it('starts no build for the team when the idea read a repository that Yak removed', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    letOpen(Repository::factory()->create(['slug' => 'acme/widgets']), RepositoryPermission::Write, $this->jane);
+    $this->idea->repositories()->create(['repo' => 'acme/removed', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/removed']);
+
+    [$result, $build] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/removed')->and($build)->toBeNull();
+});
