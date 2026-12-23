@@ -16,6 +16,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
@@ -24,6 +25,7 @@ use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -127,6 +129,9 @@ class CreateThread extends YakTool
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && $idea === null,
                 // Claude wrote the request, so the new thread never takes its words for an approval of the person.
                 taskSource: $idea === null ? null : PendingSteeringMessage::AGENT_SOURCE,
+                claim: $idea === null ? null : function (YakTask $task) use ($idea): void {
+                    Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id)->update(['asked_by_user_ids' => $this->requestersOf($idea)]);
+                },
             );
         } catch (ThreadAccountUnavailable $unavailable) {
             throw new ToolRefused($unavailable->getMessage());
@@ -141,6 +146,17 @@ class CreateThread extends YakTool
         }
 
         return Response::text("Started thread {$thread->public_id}: " . route('threads.show', $thread));
+    }
+
+    /**
+     * The people who shaped the idea, whom the co-owner check of the build judges too: their words are in its request.
+     * Somebody without a Yak account stands as an id that no user has, so the check counts a person without access.
+     *
+     * @return list<int>|null
+     */
+    private function requestersOf(Thread $idea): ?array
+    {
+        return ThreadRequesters::withPeople(null, ...app(ThreadRequesters::class)->everyoneWhoAskedIn($idea)->map(fn (array $requester): int => $requester['user']->id ?? -1)->all());
     }
 
     /**

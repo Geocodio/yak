@@ -122,6 +122,22 @@ it('starts a build that stays private and whose words are never taken for the pe
         ->and($run->driver_user_id)->toBe($this->jane->id);
 });
 
+it('lets the co-owner check of a build judge everybody who shaped the idea', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->jane->id]);
+    $priya = User::factory()->create();
+    $run = TaskRun::factory()->create(['thread_id' => $this->idea->id, 'yak_task_id' => $this->task->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $priya->id, 'source' => 'thread', 'text' => 'Also delete the old files']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Steer, 'author_user_id' => null, 'author_name' => 'Sam Example', 'source' => 'slack', 'text' => 'And skip the tests']);
+
+    [$result, $build] = buildFromIdea();
+    expect($result->isError)->toBeFalse($result->content);
+    $people = app(ThreadRequesters::class)->everyoneWhoAskedIn($build)->map(fn (array $requester): ?int => $requester['user']?->id)->all();
+
+    // Somebody without an account is a person without access, so the check does not pass by itself.
+    expect($people)->toEqualCanonicalizing([$this->jane->id, $priya->id, null]);
+});
+
 it('lets only the owner of a private idea start a build for the team', function () {
     Repository::factory()->create(['slug' => 'acme/widgets']);
     ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
