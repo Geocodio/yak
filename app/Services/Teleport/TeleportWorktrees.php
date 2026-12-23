@@ -40,7 +40,7 @@ class TeleportWorktrees
      */
     public static function track(Thread $thread, array $payload): void
     {
-        if (($payload['worktrees'] ?? []) !== [] || collect($payload['agents'] ?? [])->contains('restart', true)) {
+        if (($payload['worktrees'] ?? []) !== [] || array_filter(array_column($payload['agents'] ?? [], 'restart')) !== []) {
             $thread->moved_worktrees ??= [];
         }
     }
