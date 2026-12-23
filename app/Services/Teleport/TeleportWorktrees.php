@@ -40,6 +40,11 @@ class TeleportWorktrees
      */
     public static function track(Thread $thread, array $payload): void
     {
+        // A thread without a repository has no GitHub to save the work to.
+        if ($thread->isWorkspaceOnly()) {
+            return;
+        }
+
         if (($payload['worktrees'] ?? []) !== [] || array_filter(array_column($payload['agents'] ?? [], 'restart')) !== []) {
             $thread->moved_worktrees ??= [];
         }

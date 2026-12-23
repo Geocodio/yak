@@ -169,6 +169,14 @@ it('keeps the new worktree of a subagent that Claude started again on Yak', func
         ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
 });
 
+it('does not keep worktrees for a thread without a repository', function () {
+    $thread = Thread::factory()->make(['repo' => Repository::WORKSPACE_SLUG]);
+
+    TeleportWorktrees::track($thread, ['agents' => [['id' => 'a1', 'restart' => true]]]);
+
+    expect($thread->moved_worktrees)->toBeNull();
+});
+
 it('leaves the worktrees of a thread that never moved a subagent alone', function () {
     $this->thread->forceFill(['moved_worktrees' => null])->save();
     $this->git->calls = [];
