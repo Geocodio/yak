@@ -822,9 +822,9 @@ class AppService
     }
 
     /**
-     * The name, conclusion and duration of every check run on a commit.
+     * The name, conclusion, duration and GitHub page of every check run on a commit.
      *
-     * @return list<array{name: string, conclusion: ?string, durationSeconds: ?int}>
+     * @return list<array{name: string, conclusion: ?string, durationSeconds: ?int, url: ?string}>
      */
     public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
@@ -845,6 +845,7 @@ class AppService
                 'name' => (string) ($run['name'] ?? ''),
                 'conclusion' => $run['conclusion'] ?? null,
                 'durationSeconds' => $started !== false && $completed !== false ? max(0, $completed - $started) : null,
+                'url' => $run['html_url'] ?? null,
             ];
         }
 
