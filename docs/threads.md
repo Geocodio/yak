@@ -53,6 +53,9 @@ Choose **None, added when needed** under Repositories to start a thread that has
 An idea is a thread for something you do not know enough about to ask for as a change. Pick **Idea** in the start form, or write one sentence on the [Ideas page](dashboard.md#ideas). An idea starts without a repository and only you can see it. Switch it to **Team** before you start, or share it later (see [Private threads](#sharing-and-private-threads)). Starting an idea does not change your default visibility or the repositories the form remembers.
 
 - Yak answers your first message with a page: a sample table, a before and after, a prototype you can click, a small calculator. The data is made up, and the page says so.
+- The newest page stands beside the conversation. An idea opens with it in Preview, and a page that Yak saves later shows there without a click. `where-are-we.html` opens only while there is no other page.
+- What you open yourself stays. After you choose another panel or another file, or close Preview, a new page is only a card in the conversation. Open Preview again, or pick the newest page, and new pages show by themselves again. A new page also waits while you write a note or fill in a field on the page.
+- On a phone you stay in Chat. A dot on the **Preview** tab says that there is a new page.
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
 - Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
 - An idea never becomes a pull request. Yak only reads the repositories it adds. When the idea is ready, ask for a ticket or a build. A build is a new thread with everything the idea decided in its request.

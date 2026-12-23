@@ -24,7 +24,8 @@ use Illuminate\Support\Str;
  */
 final class IdeaData
 {
-    private const string COVER = 'idea-cover.png';
+    /** The picture of an idea on the Ideas page. The agent keeps it up to date and does not speak of it. */
+    public const string COVER = 'idea-cover.png';
 
     /**
      * The ideas of one page, with a fixed number of queries.

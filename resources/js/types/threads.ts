@@ -3,6 +3,7 @@ import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
+import type { IdeaRest } from '@/types/ideas';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
@@ -386,6 +387,8 @@ export type ThreadPageData = {
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;
     sharedFiles: SharedFile[];
+    /** Present only when the thread works on an idea. */
+    idea?: { rest: IdeaRest | null };
     isLegacy: boolean;
     /** Yak's answers of a thread made from an old task, in time order; empty for other threads. */
     legacyAnswers: LegacyAnswer[];

@@ -50,3 +50,15 @@ it('saves the thread page of an idea', function (): void {
 
     SavedPage::thread('ideas/thread', $idea);
 });
+
+it('saves the thread page of an idea with a page, and leaves its cover out of the files', function (): void {
+    $idea = Thread::factory()->idea($this->jane)->create(['public_id' => 'dream011', 'title' => 'Dark invoices', 'last_activity_at' => now()]);
+    $task = YakTask::factory()->success()->create(['thread_id' => $idea->id, 'repo' => $idea->repo, 'description' => 'What if an invoice follows the theme of the reader?', 'started_by_user_id' => $this->jane->id, 'pr_url' => null]);
+
+    foreach (['first-sketch.html' => 10, 'dark-invoices.html' => 5, 'where-are-we.html' => 4, 'idea-cover.png' => 3] as $name => $minutesAgo) {
+        $file = Artifact::factory()->shared($name)->create(['yak_task_id' => $task->id, 'created_at' => now()->subMinutes($minutesAgo)]);
+        $file->forceFill(['public_id' => str_pad(strtoupper((string) preg_replace('/[^a-z]/', '', $name)), 26, '0')])->save();
+    }
+
+    SavedPage::thread('ideas/thread-with-page', $idea);
+});

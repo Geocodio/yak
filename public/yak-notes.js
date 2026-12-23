@@ -27,6 +27,17 @@
     var pointerTimer = null;
     var pointerPending = null;
 
+    // The page of an idea opens by itself while the person may be writing a message, so it takes the cursor only once they are in it.
+    if (window.name === 'yak-idea-page') {
+        var focusElement = HTMLElement.prototype.focus;
+
+        HTMLElement.prototype.focus = function () {
+            if (document.hasFocus()) {
+                focusElement.apply(this, arguments);
+            }
+        };
+    }
+
     function send(message) {
         window.parent.postMessage(message, parentOrigin);
     }
@@ -329,6 +340,26 @@
 
         return element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName);
     }
+
+    var isTyping = false;
+
+    // From the first change a person makes in a field until they leave it, so that nothing replaces the page under them.
+    function setTyping(on) {
+        if (on !== isTyping) {
+            isTyping = on;
+            send({ type: 'yak.notes.typing', on: on });
+        }
+    }
+
+    window.addEventListener('input', function (event) {
+        if (event.isTrusted && isEditable(event.target)) {
+            setTyping(true);
+        }
+    }, true);
+
+    window.addEventListener('focusout', function () {
+        setTyping(false);
+    }, true);
 
     window.addEventListener('keydown', function (event) {
         if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(event.target)) {

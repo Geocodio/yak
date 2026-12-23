@@ -12,6 +12,7 @@ export type FrameMessage =
     | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null; pageHeight: number | null }
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
+    | { type: 'yak.notes.typing'; on: boolean }
     | { type: 'yak.notes.location'; path: string };
 
 const MAX_SELECTOR = 1024;
@@ -137,6 +138,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
+        case 'yak.notes.typing':
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
         default:

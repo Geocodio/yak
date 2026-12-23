@@ -351,3 +351,22 @@ test('posts to any origin when the tag names no parent, as a shared file does', 
 
     expect(await messages(page, 'yak.notes.ready')).toHaveLength(1);
 });
+
+test('says that a person fills in a field, from the first change until they leave it', async ({ yak, page }) => {
+    await openBoard(yak, page);
+    await page.evaluate(() => {
+        const field = document.createElement('input');
+        field.id = 'seats';
+        document.body.prepend(field);
+        // A change by the page itself is nobody's typing.
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.locator('#seats').click();
+    expect(await messages(page, 'yak.notes.typing')).toEqual([]);
+
+    await page.keyboard.type('12');
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }]);
+
+    await page.locator('#seats').blur();
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }, { type: 'yak.notes.typing', on: false }]);
+});

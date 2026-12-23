@@ -36,7 +36,9 @@ trait SeedsDemoIdeas
         DB::transaction(function () use ($today, $viewer): void {
             $this->idea(self::IDEAS_MARKER, 'What if the map still works without a connection?', $viewer, ['last_activity_at' => $today->subWeeks(5), 'idea_rested_at' => $today->subWeeks(5), 'idea_rested_by_user_id' => $viewer->id, 'idea_rests_until' => $today->toDateString(), 'idea_wakes_at' => $today]);
 
-            $this->idea('Dark invoices', 'What if an invoice follows the theme of the reader?', $viewer, ['last_activity_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 2)]);
+            [, $invoices] = $this->idea('Dark invoices', 'What if an invoice follows the theme of the reader?', $viewer, ['last_activity_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 2)]);
+
+            $this->darkInvoicesPages($invoices);
 
             [$search, $task] = $this->idea('Faster search', 'What if search answers while people type?', $viewer, ['last_activity_at' => $this->start->addMinutes(50), 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'demo-idea'], hasCover: false, isAnswered: false);
             $this->prompt($search, $this->run_($search, $task, 50, null, TurnState::Running), (string) $task->description, $viewer);
@@ -50,6 +52,17 @@ trait SeedsDemoIdeas
             $this->idea('A desktop widget', 'What if the numbers of today are on the desktop?', $viewer, ['last_activity_at' => $today->subMonths(2), 'idea_let_go_at' => $today->subMonth()], hasCover: false);
             $this->idea('Stickers in comments', 'What if people can answer with a sticker?', $viewer, ['last_activity_at' => $today->subMonths(3), 'idea_let_go_at' => $today->subMonths(2)], hasCover: false);
         });
+    }
+
+    /**
+     * A page to try in place of the simple one, and the summary that the agent keeps from the first decision on.
+     */
+    private function darkInvoicesPages(YakTask $task): void
+    {
+        $page = Artifact::query()->shared()->where('yak_task_id', $task->id)->where('filename', 'dark-invoices.html')->firstOrFail();
+        Storage::disk('artifacts')->put((string) $page->disk_path, (string) file_get_contents(__DIR__ . '/pages/dark-invoices.html'));
+        $page->forceFill(['size_bytes' => Storage::disk('artifacts')->size((string) $page->disk_path)])->save();
+        $this->sharedPage($task, 'where-are-we.html', 'Where are we', '<h2>Decided</h2><p>The invoice follows the theme of the reader. (Jane)</p><h2>Still open</h2><p>What a printed invoice looks like.</p>');
     }
 
     /**

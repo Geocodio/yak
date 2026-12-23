@@ -96,6 +96,25 @@ it('shows the newest cover, and a new address for a new version', function () {
     expect(ideasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
 });
 
+it('keeps the cover out of the files of the idea, also when it is saved again', function () {
+    $idea = Thread::factory()->idea($this->jane)->create();
+    $task = YakTask::factory()->create(['thread_id' => $idea->id]);
+    $cover = Artifact::factory()->shared('idea-cover.png')->create(['yak_task_id' => $task->id]);
+    $names = fn (): array => array_column($this->actingAs($this->jane)->get(route('threads.show', $idea))->assertOk()->viewData('page')['props']['sharedFiles'], 'name');
+
+    // A turn that saved only the cover shows no file at all.
+    expect($names())->toBe([]);
+
+    Artifact::factory()->shared('maps.html')->create(['yak_task_id' => $task->id]);
+    ArtifactVersion::query()->create(['artifact_id' => $cover->id, 'version' => 2, 'size_bytes' => 10, 'content_hash' => sha1('2'), 'created_at' => now()]);
+    expect($names())->toBe(['maps.html'])
+        ->and(ideasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
+
+    // In any other thread a file of that name is a file like the others.
+    $idea->update(['is_idea' => false]);
+    expect($names())->toBe(['idea-cover.png', 'maps.html']);
+});
+
 it('says that Yak works on an idea and that one asks something', function () {
     $working = Thread::factory()->idea($this->jane)->create(['title' => 'Working', 'last_activity_at' => now()]);
     TaskRun::factory()->create(['thread_id' => $working->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $working->id])->id, 'turn_state' => TurnState::Running]);
