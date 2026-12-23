@@ -3,12 +3,17 @@
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Http\Resources\ReviewStatusData;
+use App\Jobs\Threads\StartReviewOfHeadJob;
+use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\ClaudeAccount;
+use App\Models\PrReview;
 use App\Models\PrTeammateReview;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewCoverage;
 use App\Services\Threads\Reviews\ReviewLoop;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -72,6 +77,7 @@ function moneyFile(array $changed = []): string
 
 it('leaves a pull request with only nits finished: no fix turn and nothing to fix', function (): void {
     addressFinding($this->review, 'consider');
+    ($this->row)()->update(['review_rounds' => 1]);
 
     expect(($this->loop)()->advance($this->url))->toBeNull()
         ->and(($this->keys)())->toBe([])
@@ -164,4 +170,73 @@ it('never reads a commit twice by itself, and does when a person asks', function
 
     expect(($this->loop)()->startReview($repository, ($this->pullRequest)()))->toBeNull()
         ->and(($this->loop)()->startReview($repository, ($this->pullRequest)(), isAskedByPerson: true))->not->toBeNull();
+});
+
+/** A merge that git makes by itself: main changed the file, the branch did not. */
+function fakeCleanMerge(object $test): void
+{
+    fakeMergedHead($test, ['base' => moneyFile(), 'branch' => moneyFile(), 'main' => moneyFile([6 => 'main']), 'merge' => moneyFile([6 => 'main'])], false);
+}
+
+function coversHead(object $test): bool
+{
+    return app(ReviewCoverage::class)->coversHead(Repository::query()->where('slug', 'acme/app')->firstOrFail(), ($test->pullRequest)());
+}
+
+it('reviews a merge that brings in code nobody reviewed', function (array $github): void {
+    // The first answer that fits a URL wins, so these stand in for the ones of the clean merge.
+    Http::fake($github);
+    fakeCleanMerge($this);
+
+    expect(coversHead($this))->toBeFalse()
+        ->and($this->review->refresh()->merged_head_sha)->toBeNull();
+})->with([
+    'a file main did not change' => [fn (): array => ['api.github.com/repos/acme/app/compare/a41c9e2000000000000000000000000000000000...merge1' => Http::response(['status' => 'ahead', 'files' => [
+        ['filename' => 'app/Money.php', 'status' => 'modified', 'sha' => sha1(moneyFile([6 => 'main']))], ['filename' => 'app/Sneaked.php', 'status' => 'added', 'sha' => 'sneaked'],
+    ]])]],
+    'a branch that is not main' => [fn (): array => ['api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'diverged'])]],
+]);
+
+it('lets a clean merge go without review only after a review that answered for the pull request', function (Closure $before, bool $isCovered): void {
+    $before($this->review);
+    fakeCleanMerge($this);
+
+    expect(coversHead($this))->toBe($isCovered);
+})->with([
+    'clean' => [fn (PrReview $review) => null, true],
+    'an open nit' => [fn (PrReview $review) => addressFinding($review, 'consider'), true],
+    'an open must-fix' => [fn (PrReview $review) => addressFinding($review, 'must_fix'), false],
+    'an approval that waits for a review of the new head' => [fn (PrReview $review) => $review->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::CHANGED_SINCE_REVIEW]]]), false],
+    'a later review that failed' => [fn (PrReview $review) => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $review->pr_url, 'status' => TaskStatus::Failed]), false],
+]);
+
+it('keeps the Yak review check on a merge that needs no review', function (): void {
+    addressFinding($this->review, 'consider');
+    ($this->row)()->update(['ci_status' => 'passing']);
+    Http::fake(['api.github.com/repos/acme/app/check-runs' => Http::response(['id' => 77])]);
+    fakeCleanMerge($this);
+
+    ($this->loop)()->advance($this->url);
+    Queue::assertPushed(UpdateReviewCheckJob::class);
+    app()->call([new UpdateReviewCheckJob($this->url), 'handle']);
+
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/check-runs') && $request['head_sha'] === 'merge1' && $request['conclusion'] === 'success');
+});
+
+it('reads the commit again on Continue after a repeated review of it failed', function (): void {
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $this->url, 'external_id' => $this->url, 'status' => TaskStatus::Failed]);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
+    $this->travel(1)->minutes();
+    ($this->loop)()->personActed($this->url, advances: false);
+
+    expect(($this->loop)()->advance($this->url))->toBe('review')
+        ->and(reviewTasks())->toBe(1);
+});
+
+it('reads a reviewed commit again when a person presses Review again', function (): void {
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
+
+    app()->call([new StartReviewOfHeadJob($this->url), 'handle']);
+
+    expect(reviewTasks())->toBe(1);
 });

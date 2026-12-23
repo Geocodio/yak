@@ -8,6 +8,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\QuietPeriodReviewJob;
+use App\Jobs\StartSecondRoundJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
@@ -43,7 +44,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.webhook_secret', 'secret');
     config()->set('yak.channels.github.installation_id', 12345);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class, AnswerReviewRequestJob::class]);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class, AnswerReviewRequestJob::class, StartSecondRoundJob::class]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',
         'github_full_name' => 'acme/app',
@@ -106,6 +107,13 @@ it('starts a review when the last Yak thread is resolved', function () {
 
     expect(roundReviews())->toBe(1);
 });
+
+it('looks at the commits outside the webhook job, whose time is short', function (object $job) {
+    expect($job->queue)->toBe('yak-interactive');
+})->with([
+    'threads resolved' => fn () => new StartSecondRoundJob(1, 7, 'threads_resolved'),
+    'quiet period' => fn () => new QuietPeriodReviewJob(1, 7, 'sha-new'),
+]);
 
 it('starts no review when someone without access resolves the last Yak thread', function () {
     fakeRoundGitHub([thread(true, 900)]);

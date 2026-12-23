@@ -25,6 +25,7 @@ use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
@@ -1437,27 +1438,9 @@ class WebhookController extends Controller
             }
         }
 
-        return $this->startSecondRound($request, $github, $prNumber, 'threads_resolved');
-    }
+        StartSecondRoundJob::dispatch($repository->id, $prNumber, 'threads_resolved');
 
-    private function startSecondRound(Request $request, AppService $github, int $prNumber, string $trigger): JsonResponse
-    {
-        $repository = $this->resolveRepositoryFromPayload($request);
-
-        if ($repository === null || ! $repository->is_active) {
-            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
-        }
-
-        $pullRequest = $github->getPullRequestOrFail(
-            (int) config('yak.channels.github.installation_id'),
-            $repository->github_full_name,
-            $prNumber,
-        );
-
-        $started = $pullRequest !== null
-            && app(StartSecondRound::class)->handle($repository, $pullRequest, $trigger);
-
-        return response()->json(['ok' => true, 'second_round' => $started]);
+        return response()->json(['ok' => true, 'dispatched' => true]);
     }
 
     /**
