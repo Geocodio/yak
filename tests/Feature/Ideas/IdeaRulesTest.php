@@ -10,6 +10,7 @@ use App\Exceptions\RepositoryRoleBlocked;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -140,26 +141,23 @@ it('lets the co-owner check of a build judge everybody who shaped the idea', fun
     expect($people)->toEqualCanonicalizing([$this->jane->id, $priya->id, null]);
 });
 
-it('lets only the owner of a private idea start a build for the team', function () {
+it('lets everybody who can write in a private idea start a build for the team', function () {
     Repository::factory()->create(['slug' => 'acme/widgets']);
     ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
-    $priya = User::factory()->create();
+    [$priya, $outsider] = User::factory()->count(2)->create();
     ThreadShare::query()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
 
     [$result, $build] = buildFromIdea(['visibility' => 'team'], $priya);
-    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Only Jane Cooper can start a build for the team')->and($build)->toBeNull();
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team)->and($build->owner_user_id)->toBe($priya->id);
 
     // Without a visibility the build of a private idea is private, whoever asks.
     [$result, $build] = buildFromIdea([], $priya);
     expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Private)->and($build->owner_user_id)->toBe($priya->id);
 
-    [$result, $build] = buildFromIdea(['visibility' => 'team']);
-    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
-
-    // Everybody can see a team idea, so its build may go to the team as well.
-    $this->idea->update(['visibility' => ThreadVisibility::Team]);
-    [$result, $build] = buildFromIdea(['visibility' => 'team'], $priya);
-    expect($result->isError)->toBeFalse($result->content)->and($build->owner_user_id)->toBe($priya->id);
+    // A build starts from a message in the idea, and nobody else can write one.
+    $this->actingAs($outsider)->post(route('threads.messages.store', $this->idea), ['message' => 'Build it for the team'])->assertNotFound();
+    expect(TaskRun::query()->where('driver_user_id', $outsider->id)->exists())->toBeFalse()
+        ->and(PendingSteeringMessage::query()->where('thread_id', $this->idea->id)->exists())->toBeFalse();
 });
 
 it('leaves the start in a public repository to a person', function (string $public, array $arguments) {
