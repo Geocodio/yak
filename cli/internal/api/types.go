@@ -236,6 +236,9 @@ type CompleteUpRequest struct {
 type MovedAgent struct {
 	ID          string `json:"id"`
 	Description string `json:"description,omitempty"`
+	// Restart means its worktree is gone: continued, it would work in the checkout of the main session, so Claude
+	// starts it again in a new worktree.
+	Restart bool `json:"restart,omitempty"`
 }
 
 // MovedWorktree is a subagent's git worktree, by its path in the primary repo. Its head is pushed to

@@ -292,6 +292,22 @@ it('starts a turn that continues the subagents that moved, also without a messag
     'a message' => ['Then open a PR', 'Then open a PR'],
 ]);
 
+it('has Claude start a subagent again when its worktree is gone', function () {
+    $begin = beginAndUpload($this);
+    $this->turns->shouldReceive('start')->once()->withArgs(function ($task, string $prompt) {
+        [$continued, $restarted] = explode('did not come along', $prompt);
+        expect($continued)->toContain('- a1 (Tests)')->not->toContain('b2')
+            ->and($restarted)->toContain('- b2 (Refactor)')->toContain('isolation: "worktree"')->not->toContain('a1');
+
+        return true;
+    });
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [
+        ...completeBody(),
+        'agents' => [['id' => 'a1', 'description' => 'Tests'], ['id' => 'b2', 'description' => 'Refactor', 'restart' => true]],
+    ], cliHeaders($this->token))->assertOk();
+});
+
 it('refuses a subagent or worktree that could reach outside the checkout', function (array $body, string $field) {
     $begin = beginAndUpload($this);
 

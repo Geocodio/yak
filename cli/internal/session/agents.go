@@ -23,6 +23,8 @@ type Agent struct {
 	Description    string
 	WorktreePath   string
 	WorktreeBranch string
+	// WorktreeRemoved means Claude Code removed its worktree, because it stopped before its first change.
+	WorktreeRemoved bool
 	// Running means the claude that has the session open still works on it.
 	Running bool
 	// Paused means a teleport stopped it, or stopped a subagent it waits for, and nothing continued it since.
@@ -78,6 +80,7 @@ func ReadAgents(projectDir, sessionID string, liveSince time.Time) (agents []Age
 			Description    string `json:"description"`
 			WorktreePath   string `json:"worktreePath"`
 			WorktreeBranch string `json:"worktreeBranch"`
+			Removed        bool   `json:"worktreeCleanlyRemoved"`
 			Finished       bool   `json:"finished"`
 			ParentAgentID  string `json:"parentAgentId"`
 			SpawnDepth     int    `json:"spawnDepth"`
@@ -92,7 +95,7 @@ func ReadAgents(projectDir, sessionID string, liveSince time.Time) (agents []Age
 			continue
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(path), "agent-"), ".meta.json")
-		a := Agent{ID: id, Description: oneLine(meta.Description), WorktreePath: meta.WorktreePath, WorktreeBranch: meta.WorktreeBranch, parentID: meta.ParentAgentID, depth: meta.SpawnDepth}
+		a := Agent{ID: id, Description: oneLine(meta.Description), WorktreePath: meta.WorktreePath, WorktreeBranch: meta.WorktreeBranch, WorktreeRemoved: meta.Removed, parentID: meta.ParentAgentID, depth: meta.SpawnDepth}
 		// A stopped subagent is not marked finished: its last notification is newer than its last line.
 		const slack = 2 * time.Second
 		a.Running = !meta.Finished && isLive(info.ModTime(), liveSince) && ended[id].Add(slack).Before(info.ModTime())

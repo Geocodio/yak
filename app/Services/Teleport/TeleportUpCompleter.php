@@ -15,6 +15,7 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -97,9 +98,10 @@ class TeleportUpCompleter
     }
 
     /**
-     * A subagent goes on only when Claude writes to it, so Claude gets the list.
+     * A subagent goes on only when Claude writes to it, so Claude gets the list. One whose worktree is gone would go on
+     * in the checkout of the thread, next to the others, so Claude starts it again instead.
      *
-     * @param  list<array{id: string, description?: string|null}>  $agents
+     * @param  list<array{id: string, description?: string|null, restart?: bool|null}>  $agents
      */
     private static function continueAgentsPrompt(array $agents): ?string
     {
@@ -107,15 +109,20 @@ class TeleportUpCompleter
             return null;
         }
 
-        $list = implode("\n", array_map(fn (array $agent): string => "- {$agent['id']}" . (filled($agent['description'] ?? null) ? ' (' . Str::squish((string) $agent['description']) . ')' : ''), $agents));
+        [$restarted, $continued] = collect($agents)->partition(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
+        $list = fn (Collection $some): string => $some->map(fn (array $agent): string => "- {$agent['id']}" . (filled($agent['description'] ?? null) ? ' (' . Str::squish((string) $agent['description']) . ')' : ''))->implode("\n");
+        $parts = ['This session moved from a computer to this sandbox. Its running subagents were stopped in the middle of their work for the move.'];
 
-        return <<<PROMPT
-            This session moved from a computer to this sandbox. These subagents were stopped in the middle of their work for the move:
+        if ($continued->isNotEmpty()) {
+            $parts[] = "Continue every one of these now, in this order:\n\n{$list($continued)}";
+            $parts[] = 'Use SendMessage with the id as `to`, and tell it that the session moved, that the call that was refused can run now, and to go on where it stopped. A subagent that worked in its own git worktree finds it at the same path. That worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done.';
+        }
 
-            {$list}
+        if ($restarted->isNotEmpty()) {
+            $parts[] = "The git worktree of each of these did not come along. Do not send them a message: they would work in the checkout of this thread. Start each one again with the Agent tool, with the same task and `isolation: \"worktree\"`. When another subagent had started it, tell that subagent to do so:\n\n{$list($restarted)}";
+        }
 
-            Continue every one of them now, in this order: use SendMessage with the id as `to`, and tell it that the session moved, that the call that was refused can run now, and to go on where it stopped. A subagent that worked in its own git worktree finds it at the same path. That worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done.
-            PROMPT;
+        return implode("\n\n", $parts);
     }
 
     /**

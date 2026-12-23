@@ -223,7 +223,7 @@ func (m *agentMove) dropWorktreeRefs(ctx context.Context, d Deps, repo gitx.Repo
 func (m *agentMove) moved() []api.MovedAgent {
 	var moved []api.MovedAgent
 	for _, a := range m.paused {
-		moved = append(moved, api.MovedAgent{ID: a.ID, Description: truncate(a.Description, 300)})
+		moved = append(moved, api.MovedAgent{ID: a.ID, Description: truncate(a.Description, 300), Restart: a.WorktreeRemoved})
 	}
 	return moved
 }
@@ -233,6 +233,10 @@ func (m *agentMove) report(d Deps, leftUntracked []string) {
 	if n := len(m.paused); n > 0 {
 		d.say("%d %s moved. Claude continues %s on Yak:", n, plural(n, "subagent", "subagents"), plural(n, "it", "them"))
 		for _, a := range m.paused {
+			if a.WorktreeRemoved {
+				d.say("  %s (starts again, in a new worktree)", a.Label())
+				continue
+			}
 			d.say("  %s", a.Label())
 		}
 	}
