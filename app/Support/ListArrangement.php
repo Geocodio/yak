@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * How a person arranged a list page: up to two levels of groups, and the columns they hid. It is kept on their
@@ -41,6 +42,24 @@ final class ListArrangement
         }
 
         return self::clean($list, (array) ($user->list_arrangements[$list] ?? []));
+    }
+
+    /**
+     * Stores the arrangement of one list and keeps the others. The row is read again under a lock, as two changes made
+     * right after each other arrive at the same time.
+     *
+     * @param  array<string, mixed>  $arrangement
+     * @param  bool  $isPatch  keep what is stored for this list, apart from the given keys
+     */
+    public static function save(User $user, string $list, array $arrangement, bool $isPatch = false): void
+    {
+        DB::transaction(function () use ($user, $list, $arrangement, $isPatch): void {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->id);
+            $stored = $locked->list_arrangements ?? [];
+            $locked->forceFill(['list_arrangements' => [...$stored, $list => [...($isPatch ? ($stored[$list] ?? []) : []), ...$arrangement]]])->save();
+            // The rest of this request reads what is stored now.
+            $user->forceFill(['list_arrangements' => $locked->list_arrangements])->syncOriginalAttribute('list_arrangements');
+        });
     }
 
     /**

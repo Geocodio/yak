@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateThreadListPreferencesRequest;
 use App\Models\User;
+use App\Support\ListArrangement;
 use Illuminate\Http\Response;
 
 /**
@@ -29,8 +30,7 @@ class ThreadListPreferenceController extends Controller
         $arrangement = $request->safe()->only(['subgroup', 'order', 'details']);
 
         if ($arrangement !== []) {
-            $stored = $user->list_arrangements ?? [];
-            $attributes['list_arrangements'] = [...$stored, 'threads' => [...($stored['threads'] ?? []), ...$arrangement]];
+            ListArrangement::save($user, 'threads', $arrangement, isPatch: true);
         }
 
         $user->forceFill($attributes)->save();

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateListArrangementRequest;
 use App\Models\User;
+use App\Support\ListArrangement;
 use Illuminate\Http\RedirectResponse;
 
 /**
@@ -17,7 +18,7 @@ class ListArrangementController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $user->forceFill(['list_arrangements' => [...($user->list_arrangements ?? []), $list => $request->validated()]])->save();
+        ListArrangement::save($user, $list, $request->validated());
 
         return back();
     }

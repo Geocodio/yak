@@ -35,6 +35,20 @@ test('an arrangement is saved for one list, and the page gets it back', function
     $this->get(route('deployments'))->assertInertia(fn ($page) => $page->where('arrangement', ['group' => null, 'subgroup' => null, 'hidden' => []]));
 });
 
+test('a save keeps the other lists, also one that another request stored after this one began', function () {
+    // The signed-in person of these requests was read before the first save, as in two requests at the same time.
+    $this->user->newQuery()->whereKey($this->user->id)->update(['list_arrangements' => json_encode(['deployments' => ['group' => 'status', 'subgroup' => null, 'hidden' => ['url']], 'threads' => ['order' => 'title']])]);
+
+    arrange('repositories', 'ci');
+    $this->patchJson(route('settings.thread-list.update'), ['subgroup' => 'state'])->assertNoContent();
+
+    expect($this->user->fresh()->list_arrangements)->toBe([
+        'deployments' => ['group' => 'status', 'subgroup' => null, 'hidden' => ['url']],
+        'threads' => ['order' => 'title', 'subgroup' => 'state'],
+        'repositories' => ['group' => 'ci', 'subgroup' => null, 'hidden' => []],
+    ]);
+});
+
 test('an unknown list, group or column is refused', function () {
     $this->patch('/settings/lists/people', ['group' => null, 'subgroup' => null, 'hidden' => []])->assertNotFound();
     $this->patch(route('settings.lists.update', 'deployments'), ['group' => 'severity', 'subgroup' => null, 'hidden' => ['branch']])->assertSessionHasErrors(['group', 'hidden.0']);
