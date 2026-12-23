@@ -3,6 +3,7 @@
 use App\DataTransferObjects\Look;
 use App\Models\Thread;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -60,6 +61,32 @@ it('leaves a look that a newer version saved as it is', function (string $method
         ->assertJsonPath('message', 'A newer version of Yak saved your look. Reload the page and try again.');
 
     expect(storedLook($this->user))->toEqual($newer);
+})->with(['PATCH', 'DELETE']);
+
+it('merges into the look another device saved after this request read the person', function (): void {
+    $stale = $this->user->fresh();
+    $this->user->forceFill(['look' => ['version' => 1, 'font' => 'inter']])->save();
+
+    ['previous' => $previous, 'look' => $look] = $stale->changeLook(['theme' => 'forest']);
+
+    expect($previous->toArray())->toBe(['theme' => 'yak', 'font' => 'inter', 'mode' => 'system'])
+        ->and($look->toArray())->toBe(['theme' => 'forest', 'font' => 'inter', 'mode' => 'system'])
+        ->and($stale->look)->toEqual(['version' => 1, 'theme' => 'forest', 'font' => 'inter'])
+        ->and(storedLook($this->user))->toEqual(['version' => 1, 'theme' => 'forest', 'font' => 'inter']);
+});
+
+it('answers 503 when another change to the look holds the row too long', function (string $method): void {
+    $timeout = new PDOException('database error');
+    $timeout->errorInfo = ['HY000', 1205, 'Lock wait timeout exceeded'];
+    User::updating(fn () => throw new QueryException('mysql', 'select 1', [], $timeout));
+
+    $this->user->newQuery()->whereKey($this->user->id)->update(['look' => json_encode(['version' => 1, 'font' => 'inter'])]);
+
+    $this->json($method, route('settings.look.update'), $method === 'PATCH' ? ['theme' => 'forest'] : [])
+        ->assertStatus(503)
+        ->assertJsonPath('message', 'Yak is still saving another change to your look. Try again in a moment.');
+
+    expect(storedLook($this->user))->toEqual(['version' => 1, 'font' => 'inter']);
 })->with(['PATCH', 'DELETE']);
 
 it('resets the parts it knows and stores null when nothing is left', function (): void {
