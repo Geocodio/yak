@@ -85,7 +85,7 @@ class DefaultBranchMerges
             $result = $brought[$path] ?? null;
 
             if (! isset($branch[$path])) {
-                if ($result === null || $result['sha'] !== $file['sha'] || $result['status'] !== $file['status'] || isset($branch[$file['previous_filename'] ?? ''])) {
+                if ($result === null || $result['sha'] !== $file['sha'] || $result['status'] !== $file['status'] || ($result['previous_filename'] ?? null) !== ($file['previous_filename'] ?? null) || isset($branch[$file['previous_filename'] ?? ''])) {
                     return false;
                 }
 

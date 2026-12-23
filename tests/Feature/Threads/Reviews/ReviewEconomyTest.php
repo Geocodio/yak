@@ -140,6 +140,24 @@ it('reviews the merge when it is more than a clean merge of main', function (arr
     'an ordinary commit' => [[], [6 => 'main'], [6 => 'main'], false, 1],
 ]);
 
+it('reviews a merge that renames from another file than main did', function (): void {
+    $compare = fn (?string $source): array => ['status' => 'diverged', 'merge_base_commit' => ['sha' => 'base0'], 'files' => $source === null ? [] : [['filename' => 'app/Money.php', 'previous_filename' => $source, 'status' => 'renamed', 'sha' => 'same']]];
+    $this->head = 'merge1';
+    ($this->row)()->update(['pull_request_head_sha' => 'merge1', 'pull_request_head_moved_at' => now()]);
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)()),
+        'api.github.com/repos/acme/app/git/commits/merge1' => Http::response(['parents' => [['sha' => $this->reviewed], ['sha' => 'main2']]]),
+        'api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'ahead']),
+        "api.github.com/repos/acme/app/compare/{$this->reviewed}...main2" => Http::response($compare('app/Currency.php')),
+        "api.github.com/repos/acme/app/compare/main2...{$this->reviewed}" => Http::response($compare(null)),
+        "api.github.com/repos/acme/app/compare/{$this->reviewed}...merge1" => Http::response($compare('app/Secrets.php')),
+    ]);
+    $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
+
+    expect(($this->loop)()->advance($this->url))->toBe('review');
+});
+
 it('never reads a commit twice by itself, and does when a person asks', function (): void {
     Http::fake([...gitHubTokenFake()]);
     $repository = Repository::query()->where('slug', 'acme/app')->firstOrFail();
