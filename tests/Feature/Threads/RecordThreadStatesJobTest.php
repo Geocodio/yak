@@ -17,7 +17,9 @@ use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\PullRequestPush;
+use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadQueue;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -186,6 +188,30 @@ it('queues a pass when a thread changes what it waits for', function (array $cha
     'its owner to publish' => fn () => ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE],
     'nothing, as its owner published' => fn () => ['publish_acknowledged_at' => now()],
 ]);
+
+it('queues a pass when a paused queue goes on', function (QueuePauseReason $reason, string $method) {
+    $this->thread->forceFill(['queue_paused_reason' => $reason, 'queue_paused_at' => now()])->save();
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ThreadQueue::class)->{$method}($this->thread);
+
+    expect($this->thread->fresh()->queue_paused_reason)->toBeNull();
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+})->with([
+    'its last request was removed' => [QueuePauseReason::Stopped, 'clearWhenNothingWaits'],
+    'its decision was made' => [QueuePauseReason::Decision, 'liftDecisionPauseLocked'],
+]);
+
+it('queues a pass when a sub-thread no longer asks for its start', function () {
+    $child = Thread::factory()->child($this->thread)->create(['start_requested_at' => now()]);
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ChildSpawner::class)->finishStartRequest($child->id);
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+});
 
 it('tells only the person who starred', function () {
     ThreadStar::query()->create(['user_id' => $this->reviewer->id, 'thread_id' => $this->thread->id]);
