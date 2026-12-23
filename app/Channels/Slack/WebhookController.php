@@ -203,7 +203,7 @@ class WebhookController extends Controller
     {
         // Intercept help queries (`@yak`, `@yak help`, `@yak ?`) before
         // creating a task — post a capabilities card instead and exit.
-        if (HelpCard::isHelpQuery($description->body)) {
+        if (HelpCard::isHelpQuery($description->withoutRepository()->body)) {
             $this->postHelpCard(
                 channel: (string) ($description->metadata['slack_channel'] ?? ''),
                 threadTs: (string) ($description->metadata['slack_thread_ts'] ?? ''),

@@ -111,6 +111,13 @@ it('does not take a file before a colon for a repository, and keeps it in the re
     expect(YakTask::sole())->repo->toBe('acme/api')->description->toBe($text);
 })->with(['in app/Models: fix the login bug', 'in config/app.php: rename the timezone key', 'in README.md: fix the typo']);
 
+it('answers a call for help with the help card, whichever repository it names', function (string $text) {
+    sayToYakInSlack($text, 'U_JANE');
+
+    expect(YakTask::count())->toBe(0);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'chat.postMessage') && isset($request['blocks']));
+})->with(['in acme/api: help', 'in acme/api:', 'help']);
+
 it('leaves the name of a repository out of the request', function () {
     sayToYakInSlack('in acme/api: fix the login bug', 'U_JANE');
 
@@ -165,13 +172,15 @@ it('starts new work in a thread with open work only for another repository that 
 ]);
 
 it('asks which repository is meant when it cannot find a name, closed or unknown', function (string $name) {
-    Repository::factory()->create(['slug' => 'payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]);
+    foreach (['payroll', 'geocod.io'] as $closed) {
+        Repository::factory()->create(['slug' => $closed, 'github_full_name' => "acme/{$closed}", 'people_read_at' => now()]);
+    }
 
     sayToYakInSlack("in {$name}: fix the login bug", 'U_JANE');
 
     expect(YakTask::sole())->status->toBe(TaskStatus::AwaitingClarification)->repo->toBe('unknown')->clarification_options->toBe(['acme/api']);
     Queue::assertNotPushed(RunYakJob::class);
-})->with(['payroll', 'nothing']);
+})->with(['payroll', 'nothing', 'geocod.io', 'nothing.io']);
 
 it('finds a repository by its name on GitHub and by its earlier name', function (string $name) {
     $this->api->update(['slug' => 'api', 'github_full_name' => 'acme/api-server']);

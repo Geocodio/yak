@@ -110,3 +110,10 @@ it('finds the repository of an automation event by a link, its name and its shor
 
     expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli');
 })->with(['https://github.com/acme/my-cli', 'acme/my-cli', 'my-cli', 'My-CLI']);
+
+it('names a repository that is switched off too, so its event wakes no automation on all repositories', function (string $name) {
+    Repository::factory()->create(['slug' => 'my-cli', 'github_full_name' => 'acme/my-cli', 'is_active' => false]);
+
+    expect((new LinearInputDriver)->detectRepo("Broken.\nRepo: {$name}"))->toBe('my-cli')
+        ->and((new LinearInputDriver)->detectRepo("Broken.\nRepo: acme/nothing"))->toBeNull();
+})->with(['https://github.com/acme/my-cli', 'my-cli']);

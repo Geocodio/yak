@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DataTransferObjects\RepoDetectionResult;
 use App\DataTransferObjects\TaskDescription;
+use App\Enums\FileKind;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
@@ -72,9 +73,9 @@ class RepoDetector
                 return RepoDetectionResult::notFound($explicitSlug);
             }
 
-            // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else. A
-            // name with a dot is a file: `in README.md: ...`.
-            $isAskable = $asker !== null && $description->opensWithRepository && preg_match('/^[\w\-]+$/', $explicitSlug) === 1 && self::canAskBack($description);
+            // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else, but
+            // not about a path or a file: `in README.md: ...`.
+            $isAskable = $asker !== null && $description->opensWithRepository && ! str_contains($explicitSlug, '/') && FileKind::forPath($explicitSlug) === FileKind::Other && self::canAskBack($description);
             $options = $isAskable ? array_values(self::activeFor($asker)->get()->all()) : [];
 
             if ($options !== []) {

@@ -5,6 +5,7 @@ namespace App\Channels\Linear;
 use App\Channels\Contracts\InputDriver as InputDriverContract;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
+use App\Models\Repository;
 use App\Services\RepoDetector;
 use App\Services\TaskIntentClassification;
 use App\Support\RepositoryMention;
@@ -150,13 +151,14 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * The slug of the active repository that an issue names with `repo: owner/name` or a link, for an event without a person.
+     * The slug of the repository that an issue names with `repo: owner/name` or a link, for an event without a person. One
+     * that is switched off counts too: without a slug its event would wake every automation on all repositories.
      */
     public function detectRepo(string $description): ?string
     {
         $name = RepositoryMention::repoLine($description)?->name;
 
-        return $name === null ? null : RepoDetector::named($name, null)?->slug;
+        return $name === null ? null : (RepoDetector::named($name, null) ?? Repository::resolveFromGitHub(null, $name))?->slug;
     }
 
     /**
