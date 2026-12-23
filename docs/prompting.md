@@ -109,6 +109,7 @@ The system prompt is the `system` prompt at `/prompts` (**System Rules**). It st
 | VISUAL CAPTURE | Look at your own change in a browser, and ask for a walkthrough instead of recording one. See [Visual capture](#visual-capture) |
 | IF STUCK | Stop and report after three attempts |
 | CONTEXT7, DEV ENVIRONMENT | Use Context7 for library docs. Dev environment instructions for the repo |
+| SANDBOX NETWORK | Never create a network in the sandbox on the range that holds the host's address, because Claude and DNS are reached through it |
 | NO SECRETS, SYNCHRONOUS EXECUTION, CLEANUP | No secrets in commits. Run commands in the foreground; a dev server is the one exception, and Claude stops it before it finishes |
 | FINAL SUMMARY FORMAT | When Claude changed code and no PR is open yet, the summary fills the PR body: `## Summary` is the description, `## What to check` and `## Verified` become the review notes, and `## Changes` goes in a collapsed list. Otherwise it is a plain answer |
 

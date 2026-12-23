@@ -286,8 +286,10 @@ export type StepHold = {
     toolUseId: string;
     kind: 'held' | 'safety_check' | 'blocked';
     title: string;
-    /** Exactly what is approved: a shell command, or the tool's name and its input. */
-    command: string;
+    /** Exactly what is approved when the step is a shell command; null for any other tool, which has `inputs`. */
+    command: string | null;
+    /** Every input of a tool that is not a shell command, by name; empty when it takes none. */
+    inputs: { label: string; value: string; isCode: boolean }[];
     reason: string | null;
     resultSaid: string | null;
     source: string | null;
