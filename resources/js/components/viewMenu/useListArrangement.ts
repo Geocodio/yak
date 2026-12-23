@@ -14,11 +14,19 @@ type Column = { key: string; label: string };
  */
 export function useListArrangement<Row>({ list, saved, groupings, columns }: { list: 'thread-log' | 'pr-reviews' | 'deployments' | 'repositories'; saved: ListArrangement | null; groupings: (GroupLevel<Row> & { key: string; label: string })[]; columns: Column[] }) {
     const [picked, setPicked] = useState<ListArrangement | null>(null);
+    const [saveCount, setSaveCount] = useState(0);
     const arrangement = picked ?? saved ?? { group: null, subgroup: null, hidden: [] };
     const arrange = (patch: Partial<ListArrangement>) => {
         const next = { ...arrangement, ...patch };
         setPicked(next);
-        router.patch(update.url(list), next, { preserveState: true, preserveScroll: true, onFinish: () => setPicked((current) => (current === next ? null : current)) });
+        router.patch(update.url(list), next, {
+            preserveState: true,
+            preserveScroll: true,
+            onFinish: () => {
+                setPicked((current) => (current === next ? null : current));
+                setSaveCount((count) => count + 1);
+            },
+        });
     };
     const isShown = (column: string) => !arrangement.hidden.includes(column);
     const shownColumns = columns.filter(({ key }) => isShown(key));
@@ -27,8 +35,8 @@ export function useListArrangement<Row>({ list, saved, groupings, columns }: { l
     return {
         isShown,
         shownColumns,
-        /** Changes with every saved arrangement, for the `key` of an infinite scroll: a save sends page 1 again. */
-        groupKey: JSON.stringify(saved),
+        /** Changes with every save, for the `key` of an infinite scroll: the answer is page 1 again, also when nothing changed. */
+        groupKey: JSON.stringify([saved, saveCount]),
         levels: levelKeys.flatMap((key) => groupings.find((grouping) => grouping.key === key) ?? []),
         groupEntries: saved === null ? [] : [groupSubmenu({ options: groupings, group: arrangement.group, subgroup: arrangement.subgroup, onChange: arrange })],
         columnEntries: (saved === null

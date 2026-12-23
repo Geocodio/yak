@@ -144,43 +144,48 @@ test('offers a retry when loading more threads fails', async ({ yak, page }) => 
     await expect(page.getByText('Could not load more threads.')).toHaveCount(0);
 });
 
-test('a column hidden after scrolling starts the scroll at page 2 again, so no rows go missing', async ({ yak, page }) => {
-    const saved = await yak.open('threads/log');
-    const first = saved.props.rows;
-    yak.answer('GET', '/threads/log', ({ query }) => {
-        if (query.page === undefined) {
-            return;
-        }
-        const next = Number(query.page);
-        const rows = { ...first, current_page: next, data: [{ ...first.data[0], id: `onpage0${next}`, title: `On page ${next}` }] };
+// The second one saves what is already saved: the answer is page 1 again all the same.
+for (const [change, submenu, choice] of [
+    ['a hidden column', 'view-details', 'view-detail-cost'],
+    ['the same group picked again', 'view-group', 'view-group-none'],
+]) {
+    test(`${change} after scrolling starts the scroll at page 2 again, so no rows go missing`, async ({ yak, page }) => {
+        const saved = await yak.open('threads/log');
+        const first = saved.props.rows;
+        yak.answer('GET', '/threads/log', ({ query }) => {
+            if (query.page === undefined) {
+                return;
+            }
+            const next = Number(query.page);
+            const rows = { ...first, current_page: next, data: [{ ...first.data[0], id: `onpage0${next}`, title: `On page ${next}` }] };
 
-        return { json: { ...saved, props: { ...saved.props, rows }, scrollProps: { rows: { ...saved.scrollProps.rows, currentPage: next, previousPage: next - 1, nextPage: next + 1 } } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+            return { json: { ...saved, props: { ...saved.props, rows }, scrollProps: { rows: { ...saved.scrollProps.rows, currentPage: next, previousPage: next - 1, nextPage: next + 1 } } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+        });
+        yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+            yak.props.arrangement = body;
+        });
+        const timesAskedForPage2 = () => yak.sentTo('GET', '/threads/log').filter(({ query }) => query.page === '2').length;
+        const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
+        await scrollDown();
+        await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
+        expect(timesAskedForPage2()).toBe(1);
+
+        await page.getByTestId('thread-log-view').click();
+        await page.getByTestId(submenu).click();
+        await page.getByTestId(choice).click();
+        await yak.waitForSent('PATCH', '/settings/lists/thread-log');
+
+        // The save sent page 1 again, so the rows of page 2 have to come again too.
+        await expect
+            .poll(async () => {
+                await scrollDown();
+
+                return timesAskedForPage2();
+            })
+            .toBe(2);
+        await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
     });
-    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
-        yak.props.arrangement = body;
-    });
-    const timesAskedForPage2 = () => yak.sentTo('GET', '/threads/log').filter(({ query }) => query.page === '2').length;
-    const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
-    await scrollDown();
-    await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
-    expect(timesAskedForPage2()).toBe(1);
-
-    await page.getByTestId('thread-log-view').click();
-    await page.getByTestId('view-details').click();
-    await page.getByTestId('view-detail-cost').click();
-    await yak.waitForSent('PATCH', '/settings/lists/thread-log');
-    await expect(page.getByTestId('thread-log-table').locator('th', { hasText: 'Cost' })).toHaveCount(0);
-
-    // The save sent page 1 again, so the rows of page 2 have to come again too.
-    await expect
-        .poll(async () => {
-            await scrollDown();
-
-            return timesAskedForPage2();
-        })
-        .toBe(2);
-    await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
-});
+}
 
 test('a thread that leaves its group and the pages on screen leaves the list with the next refresh', async ({ yak, page }) => {
     const statuses = { working: { key: 'working', label: 'Working', tone: 'info' }, done: { key: 'done', label: 'Done', tone: 'ok' } };
