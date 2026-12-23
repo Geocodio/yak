@@ -1,10 +1,12 @@
 <?php
 
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -21,6 +23,7 @@ use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequestStatus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -190,6 +193,25 @@ it('is not the turn of the owner while a sub-thread goes on by itself', function
     'it starts' => [fn () => ['start_requested_at' => now()], null, 'working'],
     'its checks run before the pull request opens' => [[], TaskStatus::AwaitingCi, 'checks_running'],
     'it is done' => [['result_summary' => 'Added the export.'], TaskStatus::Success, 'your_turn'],
+]);
+
+it('stays the turn of the owner while a card in the family waits for them and a sub-thread works', function (array $main, array $sub, string $settledOn, array $settled) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id, ...$main]);
+    $waiting = Thread::factory()->child($thread)->create(['created_by_user_id' => $owner->id, 'result_summary' => 'Added the export.', ...$sub]);
+    $working = Thread::factory()->child($thread)->create(['created_by_user_id' => $owner->id]);
+    TaskRun::factory()->create(['thread_id' => $working->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $working->id, 'status' => TaskStatus::Running])->id, 'turn_state' => TurnState::Running]);
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('your_turn');
+
+    ($settledOn === 'main' ? $thread : $waiting)->forceFill($settled)->save();
+
+    expect(rowOf($owner, $thread)['viewerState'])->toBe('working');
+})->with([
+    'the work of a sub-thread waits to be published' => [['visibility' => ThreadVisibility::Private], ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE], 'main', fn () => ['publish_acknowledged_at' => now()]],
+    'the main thread has a decision to make' => [['queue_paused_reason' => QueuePauseReason::Decision], [], 'main', ['queue_paused_reason' => null]],
+    'the main thread has a paused queue' => [['queue_paused_reason' => QueuePauseReason::Stopped], [], 'main', ['queue_paused_reason' => null]],
+    'a sub-thread has a decision to make' => [[], ['queue_paused_reason' => QueuePauseReason::Decision], 'sub', ['queue_paused_reason' => null]],
 ]);
 
 it('is the turn of the owner again once they stopped a stack that waited for its place', function (ThreadBlockReason $reason) {

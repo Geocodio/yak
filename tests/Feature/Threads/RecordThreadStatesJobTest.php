@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\RecordThreadDust;
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
@@ -16,6 +17,7 @@ use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\PullRequestPush;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -168,6 +170,22 @@ it('queues the pass for the root when a sub-thread changes', function () {
 
     Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
 });
+
+it('queues a pass when a thread changes what it waits for', function (array $change) {
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    $this->thread->forceFill($change)->save();
+
+    Bus::assertDispatched(RecordThreadStatesJob::class);
+})->with([
+    'a place' => fn () => ['queued_for_slot_at' => now()],
+    'its start' => fn () => ['start_requested_at' => now()],
+    'nothing, as its stack stopped' => fn () => ['stack_stopped_at' => now()],
+    'a decision' => fn () => ['queue_paused_reason' => QueuePauseReason::Decision],
+    'its owner to publish' => fn () => ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE],
+    'nothing, as its owner published' => fn () => ['publish_acknowledged_at' => now()],
+]);
 
 it('tells only the person who starred', function () {
     ThreadStar::query()->create(['user_id' => $this->reviewer->id, 'thread_id' => $this->thread->id]);

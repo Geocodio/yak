@@ -1246,6 +1246,12 @@ class ThreadList
             }
         }
 
+        $family = collect([$thread])->concat($thread->parent_thread_id === null && $thread->relationLoaded('children') ? $thread->children : []);
+        // Only the owner may publish the held work of a private family.
+        $isAskedToPublish = $thread->owner_user_id === $viewer->id
+            && $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && $member->publish_acknowledged_at === null)
+            && ThreadPublishGuard::waitsForOwner($thread);
+
         // Only the row of a sub-thread has a board state, which also knows the work that goes on without a turn.
         $boardState = $row['state'] ?? null;
         // A stopped stack keeps the mark of what a sub-thread waited for, but nothing starts it any more.
@@ -1262,6 +1268,8 @@ class ThreadList
             'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued')),
             // The work is pushed, and its pull request opens only after the checks.
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
+            // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
+            'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             'isOwner' => $isOwner,

@@ -31,6 +31,7 @@ use Carbon\CarbonInterface;
  *     isWorking: bool,
  *     isQueued: bool,
  *     isAwaitingChecks: bool,
+ *     hasOpenCard: bool,
  *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
  *     isOwner: bool,
@@ -104,8 +105,8 @@ class ThreadStateRule
             return [$urgentChild, self::childSubline($facts['childStates'], $urgentChild)];
         }
 
-        // Without a line, the thread names nothing to act on: it is only idle, and goes on once its sub-threads report.
-        if ($own === [ThreadState::YourTurn, null]) {
+        // Without a line or a card, the thread names nothing to act on: it is only idle, and goes on once its sub-threads report.
+        if ($own === [ThreadState::YourTurn, null] && ! $facts['hasOpenCard']) {
             foreach ([ThreadState::Working, ThreadState::ChecksRunning] as $state) {
                 if (in_array($state, $facts['childStates'], true)) {
                     return [$state, null];

@@ -14,6 +14,7 @@ function stateFacts(array $overrides = []): array
         'isWorking' => false,
         'isQueued' => false,
         'isAwaitingChecks' => false,
+        'hasOpenCard' => false,
         'isRecordingWalkthrough' => false,
         'isFixingConflicts' => false,
         'isOwner' => true,
@@ -119,6 +120,7 @@ it('is not the turn of the owner while a sub-thread goes on, unless the family h
     'work comes before checks' => [['childStates' => [ThreadState::ChecksRunning, ThreadState::Working]], ThreadState::Working, null],
     'one works, one asks the owner' => [['childStates' => [ThreadState::Working, ThreadState::NeedsYou]], ThreadState::NeedsYou, '1 of 2 sub-threads · needs you'],
     'one works, the checks of another failed' => [['childStates' => [ThreadState::YourTurn, ThreadState::Working], 'pullRequests' => [statePullRequest(['ciStatus' => 'failing', 'mergeableState' => 'blocked'])]], ThreadState::YourTurn, 'Checks failed'],
+    'one works, but a card on the page waits for the owner' => [['hasOpenCard' => true, 'childStates' => [ThreadState::Working]], ThreadState::YourTurn, null],
     'all are done' => [['childStates' => [ThreadState::YourTurn, ThreadState::YourTurn]], ThreadState::YourTurn, null],
 ]);
 
