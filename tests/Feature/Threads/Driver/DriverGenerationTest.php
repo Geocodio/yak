@@ -43,6 +43,20 @@ it('ignores a line from an older generation', function () {
         ->and((int) $thread->getAttribute('applied_sequence'))->toBe(1);
 });
 
+it('publishes a streamed line that arrives twice once', function () {
+    Event::fake([ThreadActivity::class]);
+    $thread = generationThread(1);
+    $streams = app(BrokerStreams::class);
+    $driver = app(ThreadDriver::class);
+    $delta = ['type' => 'stream_event', 'event' => ['type' => 'content_block_delta', 'delta' => ['type' => 'text_delta', 'text' => 'Hello']]];
+
+    $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 1, $delta));
+    $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 1, $delta));
+    $driver->handle($streams->pushOut('threads:' . $thread->id, 1, 2, $delta));
+
+    Event::assertDispatchedTimes(ThreadActivity::class, 2);
+});
+
 it('lets a newer runner.started become current', function () {
     $thread = generationThread(1);
     $entry = app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 2, 1, ['type' => 'runner', 'event' => 'started']);
