@@ -1022,7 +1022,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
     }
 
     protected function threadIdForStates(): ?int

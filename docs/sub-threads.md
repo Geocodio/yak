@@ -132,7 +132,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 A sub-thread uses the visibility of the top thread of its stack, and only that thread's owner can change it. See [Threads](threads.md) for private threads.
 
-When the main thread is private, its sub-threads work and commit as usual, but nothing goes to GitHub before the owner agrees. A card on the main thread asks once for all of them, for example "Publish 3 branches to GitHub?". Select **Publish** and confirm. Yak then pushes every branch and opens the pull requests, also for sub-threads that finished long ago or that failed. From then on the family publishes like any other.
+When the main thread is private, its sub-threads work and commit as usual, but nothing goes to GitHub before the owner agrees. A card on the main thread asks once for all of them, for example "Publish 3 branches to GitHub?". Select **Publish**. Yak then pushes every branch and opens the pull requests, also for sub-threads that finished long ago or that failed. From then on the family publishes like any other.
 
 Only the owner can give that answer. Until then each sandbox keeps the only copy of its work. Yak stops such a sandbox to free its place, but never removes it. Deleting the thread throws the work away.
 

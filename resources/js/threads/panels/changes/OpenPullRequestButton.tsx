@@ -7,7 +7,6 @@ import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/acti
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
 import { Spinner } from '@/components/threads/header/merge/ui';
-import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
 import { show as showPullRequests } from '@/routes/threads/pull-requests';
@@ -59,8 +58,8 @@ const MENU_ID = 'view-pull-request';
 const chevronClass = 'h-8 w-8 shrink-0 justify-center rounded-l-none rounded-r-[8px] p-0';
 
 /**
- * Opens the pull request for the thread's branch. A private thread asks first, and the
- * acknowledgement is only sent once the person confirms the dialog. The arrow next to the
+ * Opens the pull request for the thread's branch. On a private thread the click itself is the
+ * owner's agreement to publish, so it sends the acknowledgement. The arrow next to the
  * button also records a walkthrough, with or without opening the PR afterwards. The header
  * shows the primary variant; the Changes view's phone bar shows it too.
  */
@@ -91,31 +90,23 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
     const triggerClass = variant === 'primary' ? 'border border-l border-accent bg-accent text-accent-ink hover:opacity-90' : 'border border-hair bg-panel text-body hover:bg-panel-2';
 
     return (
-        <PrivatePublishGate required={publishWarning} onConfirm={submit}>
-            {(openPullRequest) => (
-                <PrivatePublishGate required={publishWarning} onConfirm={() => requestWalkthrough(thread.id, 'record_walkthrough_and_open_pr', publishWarning)}>
-                    {(recordAndOpen) => (
-                        <span className="inline-flex" data-testid="open-pull-request-split">
-                            <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening} onClick={openPullRequest} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
-                                {isOpening ? (isPublicRepo ? 'Opening public pull request…' : 'Opening PR…') : openLabel}
-                            </Button>
-                            <Menu
-                                trigger={<ChevronDown size={14} aria-hidden />}
-                                aria-label={isPublicRepo ? 'More ways to open a public pull request' : 'More ways to open a PR'}
-                                align="end"
-                                items={[
-                                    { key: 'open', label: openLabel, icon: <OpenIcon size={14} />, onSelect: openPullRequest, testId: 'open-pull-request-menu-open' },
-                                    recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false)),
-                                    { key: 'record-open', label: isPublicRepo ? 'Record walkthrough & open public pull request' : 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: recordAndOpen, testId: 'record-walkthrough-and-open-pull-request' },
-                                ]}
-                                className={`${chevronClass} ${triggerClass}`}
-                                data-testid="open-pull-request-menu"
-                            />
-                        </span>
-                    )}
-                </PrivatePublishGate>
-            )}
-        </PrivatePublishGate>
+        <span className="inline-flex" data-testid="open-pull-request-split">
+            <Button variant={variant} icon={<OpenIcon size={13} />} pending={isOpening} disabled={isOpening} onClick={submit} className={`${className ?? ''} rounded-r-none`} data-testid="open-pull-request">
+                {isOpening ? (isPublicRepo ? 'Opening public pull request…' : 'Opening PR…') : openLabel}
+            </Button>
+            <Menu
+                trigger={<ChevronDown size={14} aria-hidden />}
+                aria-label={isPublicRepo ? 'More ways to open a public pull request' : 'More ways to open a PR'}
+                align="end"
+                items={[
+                    { key: 'open', label: openLabel, icon: <OpenIcon size={14} />, onSelect: submit, testId: 'open-pull-request-menu-open' },
+                    recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false)),
+                    { key: 'record-open', label: isPublicRepo ? 'Record walkthrough & open public pull request' : 'Record walkthrough & open PR', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough_and_open_pr', publishWarning), testId: 'record-walkthrough-and-open-pull-request' },
+                ]}
+                className={`${chevronClass} ${triggerClass}`}
+                data-testid="open-pull-request-menu"
+            />
+        </span>
     );
 }
 

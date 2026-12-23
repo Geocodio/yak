@@ -125,13 +125,13 @@
                         "name": "Test person"
                     },
                     "state": "waiting",
-                    "stateLine": null,
+                    "stateLine": "Queued",
                     "stateText": "Waits for a free place",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
                     "title": "queued",
-                    "viewerState": "your_turn"
+                    "viewerState": "working"
                 },
                 {
                     "canClose": true,
@@ -418,7 +418,7 @@
             "step": null,
             "title": "Move search",
             "type": "thread",
-            "viewerState": "your_turn"
+            "viewerState": "working"
         }
     ]
 }
