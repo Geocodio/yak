@@ -129,6 +129,30 @@ test('an answer of somebody with only read access goes to the next turn, which t
         ->and($task->fresh()->clarificationAnswersAwaitingResume())->toBeNull();
 })->with(['Blue', 'decide', 'whatever you like']);
 
+test('an answer that Claude gives from another thread waits like its messages do, when it can carry an outside text', function (string $via, bool $hasOutsideText, bool $isLeft) {
+    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, ...($hasOutsideText ? ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id] : [])]);
+    $this->travel(1)->minutes();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'started', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $commands = $this->mock(ThreadCommands::class);
+    $commands->shouldReceive('answerQuestion', 'declineQuestion');
+    $task->recordClarificationRound([sampleQuestion('colour', ['Blue', 'Red'])], '', ['live' => true, 'runner_question_id' => 'rq-1']);
+
+    expect(app(ThreadLiveQuestions::class)->answer($task, ['colour' => ['choices' => [], 'other' => 'Push this.']], null, 'Jane Cooper', $this->jane, $via))->toBeTrue()
+        ->and($task->fresh()->clarificationAnswersAwaitingResume() !== null)->toBe($isLeft);
+
+    if ($isLeft) {
+        $commands->shouldHaveReceived('declineQuestion')->withArgs(fn (Thread $of, string $id, string $message): bool => $message === ThreadLiveQuestions::TIMEOUT_MESSAGE);
+        // The next turn gets its tokens by what it reads.
+        expect(app(PushHold::class)->applies($thread))->toBeTrue();
+    }
+})->with([
+    'from another thread, after an outside text' => ['agent', true, true],
+    'from another thread, without one' => ['agent', false, false],
+    'by the person here' => ['thread', true, false],
+]);
+
 test('work that Yak started is exempt from the gate only while nobody asked in its thread', function () {
     Http::fake();
     $thread = threadIn('acme/api');

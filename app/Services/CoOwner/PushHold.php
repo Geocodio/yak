@@ -54,6 +54,17 @@ class PushHold
     }
 
     /**
+     * The same for a text that no person wrote in the thread, such as the answer that Claude gives from another thread. It
+     * can pass on what an outsider wrote, whatever name it carries.
+     */
+    public function startsWithForeignText(Thread $thread): bool
+    {
+        return $this->gatedRepositories($thread) !== []
+            && $this->outsideText->started($thread)
+            && (! $this->applies($thread) || ! $this->areTokensCurrent($thread));
+    }
+
+    /**
      * Whether Claude may not push any more while the sandbox still has a token that does. A text that no person wrote and
      * that waits for this thread counts already: it can pass on what an outsider wrote.
      */
