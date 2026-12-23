@@ -87,7 +87,8 @@ export function useGlobalActions(): void {
 
     const looks = useMemo<PaletteAction[]>(
         () => [
-            ...THEMES.map(([id, label]): PaletteAction => ({ id: `look-theme-${id}`, label, keywords: ['look', 'theme', 'color', 'appearance'], run: () => pickTheme(id, label) })),
+            // Few match words: a pick saves at once, so a word like "app" must not lead to a theme.
+            ...THEMES.map(([id, label]): PaletteAction => ({ id: `look-theme-${id}`, label, keywords: ['look', 'theme'], run: () => pickTheme(id, label) })),
             { id: 'look-reset', label: 'Reset everything', keywords: ['look', 'theme', 'default'], run: resetFromPalette },
             goTo('look-settings', 'Look settings', look.url(), ['theme', 'appearance', 'font', 'dark', 'light']),
         ],

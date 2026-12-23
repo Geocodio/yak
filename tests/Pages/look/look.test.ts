@@ -1,6 +1,6 @@
 import { composeLook } from '../../../resources/js/look/look.ts';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { openPalette } from '../shell/helpers.ts';
+import { answerPaletteSearch, openPalette } from '../shell/helpers.ts';
 import type { LookChoice } from '../../../resources/js/types/look.ts';
 
 const { parts } = savedPage('settings/look').props;
@@ -269,3 +269,31 @@ test('?look=classic on a thread also covers the sub-thread beside it', async ({ 
     await expect(frame.locator('body')).toHaveCSS('background-color', TODAY);
     await expect(frame.locator('html')).not.toHaveAttribute('data-theme');
 });
+
+test('a word that finds a thread and a theme leads to the thread, not to a saved theme', async ({ yak, page }) => {
+    await yak.open('shell/palette');
+    yak.answers['/palette/search?query=yak'] = yak.answers['/palette/search?query=invoice'];
+    answerPaletteSearch(yak);
+    await openPalette(page);
+
+    await page.getByTestId('app-palette').fill('yak');
+    await expect(page.getByTestId('palette-action-thread:invoice1')).toBeVisible();
+    await expect(page.getByTestId('palette-action-look-theme-yak')).toBeVisible();
+    await page.keyboard.press('Enter');
+
+    await yak.waitForSent('GET', '/threads/invoice1');
+    expect(yak.sentTo('PATCH', '/settings/look')).toHaveLength(0);
+});
+
+for (const word of ['app', 'color']) {
+    test(`typing ${word} in the command palette offers no theme`, async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        await openPalette(page);
+
+        await page.getByTestId('app-palette').fill('theme');
+        await expect(page.getByTestId('palette-action-look-theme-yak')).toBeVisible();
+        await page.getByTestId('app-palette').fill(word);
+
+        await expect(page.locator('[data-testid^="palette-action-look-theme-"]')).toHaveCount(0);
+    });
+}
