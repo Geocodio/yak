@@ -131,13 +131,30 @@ func TestPublishHostReadingsWritesJSONWithPool(t *testing.T) {
 
 func TestHangingPoolReadDoesNotStopReadings(t *testing.T) {
 	b, client := hostBroker(t, WithServer("runner-1"))
+	var calls atomic.Int32
 	runPublisher(t, b, writeHostFiles(t, false), func(ctx context.Context) (int64, int64, error) {
+		calls.Add(1)
 		<-ctx.Done()
 		return 0, 0, ctx.Err()
 	})
 	first := readHostKey(t, client, "broker:host@runner-1")
 	if first["pool_used"] != nil || first["pool_total"] != nil {
 		t.Fatalf("pool must be null, got %v", first)
+	}
+	// Only the time limit of a read ends it, so a second call proves that limit.
+	waitFor(t, func() bool { return calls.Load() >= 2 })
+}
+
+func TestARunnerBrokerPublishesItsHost(t *testing.T) {
+	if _, err := os.Stat("/proc/meminfo"); err != nil {
+		t.Skip("needs /proc")
+	}
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	runBrokerOn(t, server.Addr(), &fakeSpawner{}, WithServer("runner-1"))
+	if fields := readHostKey(t, client, "broker:host@runner-1"); fields["memory_total"] == float64(0) || fields["cpu_threads"] == float64(0) {
+		t.Fatalf("got %v", fields)
 	}
 }
 
@@ -154,7 +171,9 @@ func TestFailedPoolReadKeepsTheLastGoodValue(t *testing.T) {
 		raw, _ := client.Get(context.Background(), "broker:host@runner-1").Result()
 		return strings.Contains(raw, `"pool_used":5`)
 	})
-	waitFor(t, func() bool { return calls.Load() >= 2 })
+	// The third call starts after the second one's failure was handled, and only a newer reading shows its effect.
+	waitFor(t, func() bool { return calls.Load() >= 3 })
+	client.Del(context.Background(), "broker:host@runner-1")
 	if fields := readHostKey(t, client, "broker:host@runner-1"); fields["pool_used"] != float64(5) {
 		t.Fatalf("got %v", fields)
 	}
