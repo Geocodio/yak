@@ -142,7 +142,10 @@ func TestLinesWrittenDuringAnOutageArriveInOrder(t *testing.T) {
 			o.spawner.process(0).Emit(fmt.Sprintf("line-%d", i))
 		}
 	}()
-	time.Sleep(time.Second)
+	// Only the broker's own loop writes this. go-redis repeats a call by itself before that.
+	waitFor(t, func() bool {
+		return strings.Contains(strings.Join(o.logs.Lines(), "\n"), "append out entry failed, retrying")
+	})
 	if err := o.server.Restart(); err != nil {
 		t.Fatal(err)
 	}
