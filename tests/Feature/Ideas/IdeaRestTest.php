@@ -252,6 +252,16 @@ it('tells only the person who asked for the day', function () {
     $this->actingAs($this->priya)->get(route('ideas'))->assertInertia(fn ($page) => $page->where('awake', [])->missing('hasAwakeIdea'));
 });
 
+it('shows no dot for the awake idea that the person opens now, and one while another is awake', function () {
+    $awake = ['idea_rested_at' => now()->subMonth(), 'idea_rested_by_user_id' => $this->jane->id, 'idea_rests_until' => now()->toDateString(), 'idea_wakes_at' => now()->startOfDay()];
+    $this->idea->update($awake);
+
+    $this->actingAs($this->jane)->get(route('threads.show', $this->idea))->assertInertia(fn ($page) => $page->missing('hasAwakeIdea'));
+
+    Thread::factory()->idea($this->jane)->create($awake);
+    $this->get(route('threads.show', $this->idea))->assertInertia(fn ($page) => $page->where('hasAwakeIdea', true));
+});
+
 it('sends no push about a quiet idea', function (bool $isIdea, int $pushes) {
     $this->idea->update(['is_idea' => $isIdea, 'last_activity_at' => now()->subMonth(), 'created_by_user_id' => $this->jane->id]);
     $this->jane->update(['dust_after_days' => 7]);

@@ -10,6 +10,7 @@ use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
+use App\Models\Thread;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
@@ -143,7 +144,7 @@ class HandleInertiaRequests extends Middleware
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
                 : []),
             // Present, and true, only while the day came that this person let an idea rest until. Only a page load asks for it.
-            ...(! $isEmbed && $user instanceof User && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->hasHeader('X-Inertia-Partial-Data') && app(ThreadIdeas::class)->hasAwakeFor($user) ? ['hasAwakeIdea' => true] : []),
+            ...(! $isEmbed && $user instanceof User && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->hasHeader('X-Inertia-Partial-Data') && app(ThreadIdeas::class)->hasAwakeFor($user, $request->routeIs('threads.show') && $request->route('thread') instanceof Thread ? $request->route('thread') : null) ? ['hasAwakeIdea' => true] : []),
             // Set while a deploy drains the queues, so every page can say that new work waits.
             'yakUpdate' => fn (): ?array => ! $isEmbed && $user instanceof User ? DeployDrain::forPage() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],

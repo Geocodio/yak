@@ -26,10 +26,12 @@ class ThreadIdeas
 
     /**
      * Whether the day came that this person asked for, for one of the ideas they still may see.
+     *
+     * @param  Thread|null  $opened  the thread they open now, which ends its rest a moment after its page is built
      */
-    public function hasAwakeFor(User $person): bool
+    public function hasAwakeFor(User $person, ?Thread $opened = null): bool
     {
-        return $this->visibleTo($person)->ideaIn(IdeaState::Awake)->where('threads.idea_rested_by_user_id', $person->id)->exists();
+        return $this->visibleTo($person)->ideaIn(IdeaState::Awake)->where('threads.idea_rested_by_user_id', $person->id)->whereKeyNot($opened?->id)->exists();
     }
 
     /**
