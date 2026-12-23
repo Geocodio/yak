@@ -298,7 +298,8 @@
                     "weekly": null,
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 3,
@@ -329,7 +330,8 @@
                             "repo": "acme/app",
                             "number": 42
                         }
-                    ]
+                    ],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 2,
@@ -350,7 +352,8 @@
                     },
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 },
                 {
                     "id": 1,
@@ -371,7 +374,8 @@
                     },
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 }
             ],
             "defaults": {
@@ -473,6 +477,7 @@
                 }
             ],
             "sharedAccountId": 1,
+            "fallbackAccountId": null,
             "canRouteTeamWork": true
         }
     },

@@ -248,7 +248,8 @@
                     "weekly": null,
                     "stop": null,
                     "standIn": null,
-                    "stoppedReviews": []
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
                 }
             ],
             "defaults": {
@@ -271,6 +272,7 @@
             },
             "repositories": [],
             "sharedAccountId": 1,
+            "fallbackAccountId": null,
             "canRouteTeamWork": false
         }
     },

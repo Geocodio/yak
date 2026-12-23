@@ -868,3 +868,15 @@ test('a failed job is repeated unless its failed tests are the ones failing on t
     'another test in the same job' => ['Tests\Feature\MoneyTest > it adds', true, ['tests' => 'failure']],
     'the default branch passes the job again' => ['Tests\Feature\MoneyTest > it rounds', true, ['tests' => 'success']],
 ]);
+
+test('a test failing on the default branch is not repeated when a split run puts it in another job', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    CiJobFailure::factory()->create(['repo' => 'org/my-repo', 'branch' => 'main', 'job_name' => 'tests 3', 'test_names' => ['Tests\Feature\MoneyTest > it rounds']]);
+    Http::fake(['https://api.github.com/repos/org/my-repo/actions/jobs/1/logs' => Http::response("  FAILED  Tests\\Feature\\MoneyTest > it rounds\n  Tests:    1 failed\n")]);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 0, defaultChecks: ['tests' => 'success', 'tests 3' => 'failure']);
+
+    postFailedCheckSuite()->assertOk();
+
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
+});

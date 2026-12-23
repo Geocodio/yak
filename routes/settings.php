@@ -67,6 +67,7 @@ Route::middleware(['auth'])->group(function () {
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
     Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
+    Route::put('settings/claude-accounts/fallback', [ClaudeAccountRouteController::class, 'fallback'])->name('settings.claude-accounts.fallback.update');
     Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
     Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');
     Route::post('settings/claude-accounts/{account}/stopped-reviews', [ClaudeAccountRouteController::class, 'runStoppedReviews'])->name('settings.claude-accounts.stopped-reviews.run');
