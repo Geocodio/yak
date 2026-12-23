@@ -148,10 +148,10 @@
                             "stateText": "Waits for a free place",
                             "takenOver": false,
                             "canClose": true,
-                            "viewerState": "waiting_on_others",
+                            "viewerState": "working",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": null
+                            "stateLine": "Queued"
                         },
                         {
                             "id": "bdr00001",

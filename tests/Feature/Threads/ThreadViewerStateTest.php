@@ -2,6 +2,7 @@
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
@@ -163,6 +164,41 @@ it('shows a fix turn that runs in a sub-thread on the row of its main thread', f
     expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
         ->and($row['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
 });
+
+it('is not the turn of the owner while a sub-thread goes on by itself', function (array $child, ?TaskStatus $task, string $state) {
+    $owner = User::factory()->create();
+    $main = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    $sub = Thread::factory()->child($main)->create(['created_by_user_id' => $owner->id]);
+
+    if ($task !== null) {
+        $yakTask = YakTask::factory()->create(['thread_id' => $sub->id, 'status' => $task]);
+        TaskRun::factory()->create(['thread_id' => $sub->id, 'yak_task_id' => $yakTask->id, 'turn_state' => $task === TaskStatus::Running ? TurnState::Running : TurnState::Completed]);
+    }
+
+    $sub->forceFill($child)->save();
+
+    expect(rowOf($owner, $main))->toMatchArray(['viewerState' => $state, 'stateLine' => null]);
+
+    $sub->forceFill(['status' => ThreadStatus::Closed])->save();
+
+    expect(rowOf($owner, $main)['viewerState'])->toBe('your_turn');
+})->with([
+    'a turn runs' => [[], TaskStatus::Running, 'working'],
+    'it waits for a free place' => [fn () => ['queued_for_slot_at' => now()], null, 'working'],
+    'it waits for a sandbox' => [['blocked_reason' => ThreadBlockReason::WaitingForSandbox], null, 'working'],
+    'it waits for the repository setup' => [['blocked_reason' => ThreadBlockReason::WaitingForRepository], null, 'working'],
+    'it starts' => [fn () => ['start_requested_at' => now()], null, 'working'],
+    'its checks run before the pull request opens' => [[], TaskStatus::AwaitingCi, 'checks_running'],
+    'it is done' => [['result_summary' => 'Added the export.'], TaskStatus::Success, 'your_turn'],
+]);
+
+it('is the turn of the owner again once they stopped a stack that waited for its place', function (ThreadBlockReason $reason) {
+    $owner = User::factory()->create();
+    $main = Thread::factory()->create(['created_by_user_id' => $owner->id, 'stack_stopped_at' => now()]);
+    Thread::factory()->child($main)->create(['created_by_user_id' => $owner->id, 'blocked_reason' => $reason]);
+
+    expect(rowOf($owner, $main)['viewerState'])->toBe('your_turn');
+})->with([ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForRepository]);
 
 it('does not call a sub-thread ready, in the sidebar or on the board, while Yak still works on its review', function () {
     ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();

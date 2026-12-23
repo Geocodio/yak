@@ -101,7 +101,7 @@
                             "stateText": "Starting",
                             "takenOver": false,
                             "canClose": true,
-                            "viewerState": "your_turn",
+                            "viewerState": "working",
                             "isDusty": false,
                             "idleDays": 0,
                             "stateLine": null

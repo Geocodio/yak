@@ -30,6 +30,7 @@ use Carbon\CarbonInterface;
  *     needsYouLabel: string|null,
  *     isWorking: bool,
  *     isQueued: bool,
+ *     isAwaitingChecks: bool,
  *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
  *     isOwner: bool,
@@ -103,6 +104,15 @@ class ThreadStateRule
             return [$urgentChild, self::childSubline($facts['childStates'], $urgentChild)];
         }
 
+        // Without a line, the thread names nothing to act on: it is only idle, and goes on once its sub-threads report.
+        if ($own === [ThreadState::YourTurn, null]) {
+            foreach ([ThreadState::Working, ThreadState::ChecksRunning] as $state) {
+                if (in_array($state, $facts['childStates'], true)) {
+                    return [$state, null];
+                }
+            }
+        }
+
         return $own;
     }
 
@@ -134,7 +144,7 @@ class ThreadStateRule
         }
 
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
-        $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
+        $isCiPending = $facts['isAwaitingChecks'] || array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
 
         if ($isCiPending || $isYakReviewing) {
