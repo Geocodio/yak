@@ -65,7 +65,7 @@ class TeleportWorktrees
 
     /**
      * Commits the work in every worktree and pushes what the thread's branch lacks to a branch beside it. One
-     * that Claude removed is forgotten.
+     * that Claude removed is forgotten; one that this sandbox never got back is kept.
      *
      * @return bool True when work is held back, so this sandbox has the only copy of it.
      */
@@ -84,9 +84,14 @@ class TeleportWorktrees
             $path = "{$checkout}/{$worktree['path']}";
 
             if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->failed()) {
+                if ($worktree['is_missing'] ?? false) {
+                    $kept[] = $worktree;
+                }
+
                 continue;
             }
 
+            unset($worktree['is_missing']);
             $this->commitLooseFiles($thread, $path, $worktree['path']);
             $worktree['head_sha'] = trim($this->mustGit($thread, $path, ['rev-parse', 'HEAD'], $worktree['path'])->output());
 
@@ -113,10 +118,16 @@ class TeleportWorktrees
      */
     public function restore(Thread $thread): array
     {
-        $lines = [];
+        if (blank($thread->moved_worktrees)) {
+            return [];
+        }
 
-        foreach ($thread->moved_worktrees ?? [] as $worktree) {
-            $checkout ??= $this->checkoutOf($thread);
+        $checkout = $this->checkoutOf($thread);
+        $lines = [];
+        $restored = [];
+
+        foreach ($thread->moved_worktrees as $worktree) {
+            unset($worktree['is_missing']);
 
             try {
                 if ($worktree['saved_branch'] !== null) {
@@ -126,9 +137,14 @@ class TeleportWorktrees
                 $this->create($thread, $checkout, $worktree);
                 $lines[] = "Rebuilt the subagent worktree {$worktree['path']}";
             } catch (RuntimeException) {
+                $worktree['is_missing'] = true;
                 $lines[] = "Could not rebuild the subagent worktree {$worktree['path']}" . ($worktree['saved_branch'] === null ? '' : ". Its work is on the branch {$worktree['saved_branch']}");
             }
+
+            $restored[] = $worktree;
         }
+
+        $thread->forceFill(['moved_worktrees' => $restored])->save();
 
         return $lines;
     }

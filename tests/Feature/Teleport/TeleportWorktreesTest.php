@@ -81,6 +81,21 @@ it('pushes the thread branch once Claude merged the saved work into it', functio
     expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
 });
 
+it('keeps the saved branch of a worktree that a new sandbox could not get back', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+    rebuildCheckout($this->git);
+    $this->git->git(['branch', '-m', $this->savedBranch, 'away']);
+
+    expect(app(TeleportWorktrees::class)->restore($this->thread)[0])->toContain('Could not rebuild');
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect(app(DownManifestBuilder::class)->build($this->teleport)['worktrees'][0]['saved_branch'])->toBe($this->savedBranch);
+
+    $this->git->git(['branch', '-m', 'away', $this->savedBranch]);
+    expect(app(TeleportWorktrees::class)->restore($this->thread)[0])->toContain('Rebuilt')
+        ->and($this->thread->moved_worktrees[0])->not->toHaveKey('is_missing');
+});
+
 it('tells the computer where the work of a moved worktree is', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);
