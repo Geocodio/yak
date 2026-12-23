@@ -215,6 +215,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 ## Test Patterns
 
+- Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
 - Feature tests use `RefreshDatabase` globally (configured in `tests/Pest.php`)
 - Put a check in the cheapest place that can fail for it:
   1. What the server sends or does: a feature test, with `assertInertia` (`Inertia\Testing\AssertableInertia`) for the props of a page
