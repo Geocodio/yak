@@ -23,7 +23,7 @@ function StepPicture({ image, label, onOpen }: { image: StepImage; label: string
             className={cn('max-w-full cursor-zoom-in overflow-hidden rounded-[6px]', state === 'loading' && 'animate-pulse bg-panel motion-reduce:animate-none')}
             data-testid="step-image"
         >
-            <img src={image.url} alt={label} className="block size-full" onLoad={() => setState('shown')} onError={() => setState('failed')} />
+            <img src={image.url} alt={label} className="block size-full object-contain" onLoad={() => setState('shown')} onError={() => setState('failed')} />
         </button>
     );
 }
