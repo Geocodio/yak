@@ -183,6 +183,32 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 }
 
+func TestUpWaitsUntilAnUnchangedWorktreeIsRemoved(t *testing.T) {
+	h := openSession(t, "feat")
+	dir := filepath.Join(h.cwd, ".claude/worktrees/agent-a1")
+	h.local.Git("worktree", "add", "-q", dir, "-b", "worktree-agent-a1")
+	h.agent("a1", "Refactor", dir, false, agentCall)
+	polls := 0
+	h.deps.Sleep = func(time.Duration) {
+		switch polls++; polls {
+		case 1: // finished, and Claude Code has not touched the worktree yet
+			h.agent("a1", "Refactor", dir, true, agentCall+agentStopped)
+		case 2: // half of the files are gone
+			if err := os.Remove(filepath.Join(dir, "README.md")); err != nil {
+				t.Fatal(err)
+			}
+		case 3:
+			h.local.Git("worktree", "remove", "--force", dir)
+		}
+	}
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); polls != 3 || len(sent.Agents) != 1 || !sent.Agents[0].Restart || len(sent.Worktrees) != 0 {
+		t.Fatalf("%d polls, sent %+v", polls, sent)
+	}
+}
+
 func TestUpGoesOnWhenThePausedWorktreeWasDeleted(t *testing.T) {
 	h := openSession(t, "feat")
 	h.agent("a1", "Refactor", filepath.Join(h.cwd, ".claude/worktrees/agent-a1"), true, agentCall+agentStopped)

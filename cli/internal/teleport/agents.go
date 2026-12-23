@@ -21,6 +21,8 @@ const (
 	pausePoll      = time.Second
 	// maxPausePolls gives a subagent 2 minutes to finish the step it is in.
 	maxPausePolls = 120
+	// maxRemovalPolls is how long Claude Code gets to remove the unchanged worktree of a subagent that just stopped.
+	maxRemovalPolls = 20
 	// unknownStartWindow is how far back a subagent counts as running when Claude Code does not say when it started.
 	unknownStartWindow = 10 * time.Minute
 	worktreeRefPrefix  = "refs/yak/worktrees/"
@@ -62,6 +64,7 @@ func pauseAgents(ctx context.Context, d Deps, in UpInput, sid, projectDir string
 	if err := config.Pause(d.ConfigDir, sid, os.Getpid()); err != nil {
 		return nil, userErrorf(err, "Could not pause the running subagents, so nothing was moved: %v", err)
 	}
+	stopping := running
 	d.say("Pausing %d %s...", len(running), plural(len(running), "subagent", "subagents"))
 	for polls := 0; ; polls++ {
 		before := running
@@ -77,7 +80,7 @@ func pauseAgents(ctx context.Context, d Deps, in UpInput, sid, projectDir string
 			}
 		}
 		if len(running) == 0 {
-			return move, nil
+			break
 		}
 		if polls >= maxPausePolls {
 			var lines []string
@@ -90,6 +93,35 @@ func pauseAgents(ctx context.Context, d Deps, in UpInput, sid, projectDir string
 			return move, err
 		}
 	}
+	for polls := 0; polls < maxRemovalPolls && slices.ContainsFunc(stopping, awaitsRemoval); polls++ {
+		if err := d.sleep(ctx, pausePoll); err != nil {
+			return move, err
+		}
+	}
+	agents, _ = session.ReadAgents(projectDir, sid, liveSince)
+	move, _ = sortAgents(agents)
+	return move, nil
+}
+
+// awaitsRemoval is true while the worktree of a stopped subagent holds no work. Claude Code removes such a worktree
+// a moment after it marks the subagent finished, and nothing tells when; halfway, it looks like deleted files.
+func awaitsRemoval(a session.Agent) bool {
+	if _, err := os.Stat(a.WorktreePath); a.WorktreePath == "" || err != nil {
+		return false
+	}
+	worktree := gitx.Repo{Dir: a.WorktreePath}
+	status, err := worktree.Run("status", "--porcelain")
+	if err != nil {
+		return true
+	}
+	for _, line := range strings.Split(status, "\n") {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "D ") {
+			return false
+		}
+	}
+	branch, _, _ := worktree.CurrentBranch()
+	own, err := worktree.Run("rev-list", "--count", "HEAD", "--not", "--exclude="+branch, "--branches", "--remotes")
+	return err != nil || strings.TrimSpace(own) == "0"
 }
 
 func sortAgents(agents []session.Agent) (move *agentMove, running []session.Agent) {
@@ -137,7 +169,7 @@ func (m *agentMove) commitWorktrees(d Deps, repo gitx.Repo, opts PrepareOptions)
 		}
 		rel, ok := insideRepo(repo.Dir, a.WorktreePath)
 		if !ok {
-			return refuse("it lies outside this checkout")
+			return refuse("it is no git worktree inside this checkout")
 		}
 		worktree := gitx.Repo{Dir: a.WorktreePath}
 		prepared, err := PrepareUp(d.Prompter, worktree, opts)
