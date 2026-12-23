@@ -26,6 +26,11 @@ class ThreadRepositoryRoles
         }
 
         $thread = $repository->thread()->firstOrFail();
+
+        if ($thread->is_idea) {
+            throw new RepositoryRoleBlocked('An idea only reads repositories. Start a new thread to change this one.');
+        }
+
         $repository->update(['role' => RepositoryRole::Changes, 'is_context_by_person' => false, 'branch' => blank($thread->branch) ? null : ThreadRepositoryBranches::extraBranchFor($thread)]);
 
         $this->syncStoredDiff($repository);

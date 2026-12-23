@@ -11,6 +11,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Redesign\BuildsDemoThreads;
 use Database\Seeders\Redesign\MakesDemoFiles;
+use Database\Seeders\Redesign\SeedsDemoIdeas;
 use Database\Seeders\Redesign\SeedsDemoReviews;
 use Database\Seeders\Redesign\SeedsDemoSettings;
 use Database\Seeders\Redesign\SeedsDemoStack;
@@ -22,7 +23,7 @@ use RuntimeException;
 
 /**
  * Neutral sample data for the redesigned thread page: one main thread that works end to end, more threads for the
- * sidebar and the cards, three team mates, connections and automations. Safe to run twice; never runs in production. The review states (`SeedsDemoReviews`) have their own marker, so a database seeded earlier gets them too.
+ * sidebar and the cards, three team mates, connections and automations. Safe to run twice; never runs in production. The review states (`SeedsDemoReviews`) and the ideas (`SeedsDemoIdeas`) have their own marker, so a database seeded earlier gets them too.
  * Stored events come from the same publisher, projector and stack services the app uses. Each part of the story lives
  * in a trait in `Redesign/`.
  */
@@ -30,6 +31,7 @@ class RedesignDemoSeeder extends Seeder
 {
     use BuildsDemoThreads;
     use MakesDemoFiles;
+    use SeedsDemoIdeas;
     use SeedsDemoReviews;
     use SeedsDemoSettings;
     use SeedsDemoStack;
@@ -73,6 +75,7 @@ class RedesignDemoSeeder extends Seeder
             }
 
             $this->demoReviews();
+            $this->demoIdeas();
         } finally {
             $this->setNow(null);
         }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadParticipants;
 use Closure;
@@ -149,6 +150,7 @@ class ClarificationAnswerSubmitter
     {
         if ($user !== null && $task->thread instanceof Thread) {
             app(ThreadParticipants::class)->recordQuietly($task->thread, $user);
+            app(ThreadIdeas::class)->growAgain($task->thread);
         }
     }
 

@@ -48,6 +48,7 @@ use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
+use App\Http\Controllers\Ideas\IdeaController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\Internal\DeploymentStatusController;
 use App\Http\Controllers\Internal\DeploymentWakeController;
@@ -147,6 +148,7 @@ use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
+use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadListViewController;
@@ -356,6 +358,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('ideas', IdeaController::class)->name('ideas');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
@@ -549,6 +552,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/queue/resume', [ThreadQueueController::class, 'resume'])->name('threads.queue.resume');
         Route::put('threads/{thread}/queue/order', [ThreadQueueController::class, 'order'])->name('threads.queue.order');
     });
+    Route::put('threads/{thread}/idea', ThreadIdeaController::class)->name('threads.idea.update');
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
     Route::post('threads/{thread}/wip-rescue/dismiss', WipRescueDismissController::class)

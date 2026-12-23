@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\GitHubVisibility;
+use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
@@ -158,6 +159,12 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
+ * @property bool $is_idea
+ * @property CarbonImmutable|null $idea_let_go_at
+ * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
+ * @property int|null $idea_rested_by_user_id
+ * @property CarbonImmutable|null $idea_rests_until the day a person picked, as they see it
+ * @property CarbonImmutable|null $idea_wakes_at the start of that day in the time zone of that person
  */
 #[ScopedBy(VisibleThreadScope::class)]
 class Thread extends Model
@@ -189,6 +196,7 @@ class Thread extends Model
         'needs_sandbox_restart' => false,
         'has_public_repo_limits' => false,
         'builds_on_existing_branch' => false,
+        'is_idea' => false,
     ];
 
     /**
@@ -261,6 +269,11 @@ class Thread extends Model
             'place_taken_at' => 'immutable_datetime',
             'walkthrough_requested_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
+            'is_idea' => 'boolean',
+            'idea_let_go_at' => 'immutable_datetime',
+            'idea_rested_at' => 'immutable_datetime',
+            'idea_rests_until' => 'immutable_date:Y-m-d',
+            'idea_wakes_at' => 'immutable_datetime',
         ];
     }
 
@@ -425,6 +438,23 @@ class Thread extends Model
     {
         return $query->where('threads.source', '!=', ThreadSource::RepositoryResearch->value)
             ->where(fn (Builder $open) => $open->whereNull('threads.close_reason')->orWhere('threads.close_reason', '!=', ThreadCloseReason::AutomationQuiet->value));
+    }
+
+    /**
+     * Keeps the ideas that are in this state now; the SQL side of {@see IdeaState::of()}.
+     *
+     * @param  Builder<covariant Thread>  $query
+     * @return Builder<covariant Thread>
+     */
+    public function scopeIdeaIn(Builder $query, IdeaState $state): Builder
+    {
+        return match ($state) {
+            IdeaState::LetGo => $query->whereNotNull('threads.idea_let_go_at'),
+            IdeaState::Growing => $query->whereNull('threads.idea_let_go_at')->whereNull('threads.idea_rested_at'),
+            IdeaState::Awake => $query->whereNull('threads.idea_let_go_at')->whereNotNull('threads.idea_rested_at')->where('threads.idea_wakes_at', '<=', now()),
+            IdeaState::Resting => $query->whereNull('threads.idea_let_go_at')->whereNotNull('threads.idea_rested_at')
+                ->where(fn (Builder $wakes) => $wakes->whereNull('threads.idea_wakes_at')->orWhere('threads.idea_wakes_at', '>', now())),
+        };
     }
 
     /**
@@ -813,6 +843,16 @@ class Thread extends Model
     }
 
     /**
+     * The person who asked for the rest of this idea.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function ideaRestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'idea_rested_by_user_id');
+    }
+
+    /**
      * The thread's current session: the most recent `main` row.
      */
     public function activeSession(): ?ThreadSession
@@ -982,7 +1022,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id'];
+        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
     }
 
     protected function threadIdForStates(): ?int

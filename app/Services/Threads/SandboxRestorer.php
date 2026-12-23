@@ -7,6 +7,7 @@ use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -21,6 +22,7 @@ use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
@@ -246,7 +248,25 @@ class SandboxRestorer
     {
         $this->sessions->restoreIntoSandbox($thread);
 
+        if ($thread->is_idea) {
+            $this->putSharedFilesBack($thread);
+        }
+
         return true;
+    }
+
+    /**
+     * The pages of an idea are its work, so an idea picked up after weeks goes on with them. The newest file of each
+     * name goes back. One that cannot is reported and never blocks the restore.
+     */
+    private function putSharedFilesBack(Thread $thread): void
+    {
+        $folder = ($thread->primaryRepository->sandbox_path ?? (string) config('yak.sandbox.workspace_path', '/workspace')) . '/.yak-artifacts/shared';
+        $files = Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->orderBy('id')->get()->keyBy('filename');
+
+        foreach ($files as $name => $file) {
+            rescue(fn () => ThreadShell::for($thread)->pushFile((string) $thread->sandbox_container, Storage::disk('artifacts')->path((string) $file->disk_path), "{$folder}/{$name}"));
+        }
     }
 
     private function prepareEnvironment(ThreadRestoreStep $step, Thread $thread): bool

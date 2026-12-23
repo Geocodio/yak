@@ -1,0 +1,76 @@
+<?php
+
+namespace Database\Seeders\Redesign;
+
+use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Models\Artifact;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
+use App\Models\YakTask;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * An idea in every state the Ideas page can show, most of them of the person that `/letmein` signs in as.
+ */
+trait SeedsDemoIdeas
+{
+    private const string IDEAS_MARKER = 'Offline maps';
+
+    private function demoIdeas(): void
+    {
+        // Added later, so a database that already holds the story gets them too.
+        if (Thread::query()->withoutGlobalScopes()->where('title', self::IDEAS_MARKER)->exists()) {
+            return;
+        }
+
+        $this->loadDemoPeople();
+        $viewer = $this->demoViewer();
+        $today = $this->start->startOfDay();
+
+        DB::transaction(function () use ($today, $viewer): void {
+            $this->idea(self::IDEAS_MARKER, 'What if the map still works without a connection?', $viewer, ['last_activity_at' => $today->subWeeks(5), 'idea_rested_at' => $today->subWeeks(5), 'idea_rested_by_user_id' => $viewer->id, 'idea_rests_until' => $today->toDateString(), 'idea_wakes_at' => $today]);
+
+            $this->idea('Dark invoices', 'What if an invoice follows the theme of the reader?', $viewer, ['last_activity_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 2)]);
+
+            [$search, $task] = $this->idea('Faster search', 'What if search answers while people type?', $viewer, ['last_activity_at' => $this->start->addMinutes(50), 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'demo-idea'], hasCover: false, isAnswered: false);
+            $this->prompt($search, $this->run_($search, $task, 50, null, TurnState::Running), (string) $task->description, $viewer);
+
+            $this->idea('Price by seat', 'What if teams pay for the seats they use?', $viewer, ['last_activity_at' => $this->start->subDay(), 'open_questions' => [['id' => (string) Str::uuid(), 'userId' => $viewer->id, 'runId' => null, 'questions' => [['text' => 'Does an invited person who never signed in count as a seat?', 'options' => ['Yes', 'No']]]]]], hasCover: false);
+            $this->idea('Bulk rename', 'What if customers could rename many files at once?', $this->priya, ['visibility' => ThreadVisibility::Team, 'last_activity_at' => $this->start->subDays(3)]);
+
+            $this->idea('Time zones', 'What if every report shows the time of the reader?', $viewer, ['last_activity_at' => $today->subWeeks(2), 'idea_rested_at' => $today->subWeeks(2), 'idea_rested_by_user_id' => $viewer->id, 'idea_rests_until' => $today->addWeeks(6)->toDateString(), 'idea_wakes_at' => $today->addWeeks(6)]);
+            $this->idea('Read reports aloud', 'What if a report can read itself to me?', $viewer, ['last_activity_at' => $today->subWeeks(3), 'idea_rested_at' => $today->subWeeks(3), 'idea_rested_by_user_id' => $viewer->id], hasCover: false);
+
+            $this->idea('A desktop widget', 'What if the numbers of today are on the desktop?', $viewer, ['last_activity_at' => $today->subMonths(2), 'idea_let_go_at' => $today->subMonth()], hasCover: false);
+            $this->idea('Stickers in comments', 'What if people can answer with a sticker?', $viewer, ['last_activity_at' => $today->subMonths(3), 'idea_let_go_at' => $today->subMonths(2)], hasCover: false);
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array{0: Thread, 1: YakTask}
+     */
+    private function idea(string $title, string $description, User $owner, array $attributes, bool $hasCover = true, bool $isAnswered = true): array
+    {
+        [$idea, $task] = $this->thread($title, Repository::WORKSPACE_SLUG, ['is_idea' => true, 'visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id, ...$attributes], $description, $owner);
+
+        if ($isAnswered) {
+            $this->answered($idea, $task, 10, 14, $owner);
+            $this->say($idea, $this->assistant("I drew it with made-up data. Next I could:\n\n- Show it on a phone\n- Try it with a large customer\n- Look for people who asked for this"));
+        }
+
+        if ($hasCover) {
+            $this->sharedPage($task, Str::slug($title) . '.html', $title, "<p>{$description}</p><p>This page uses made-up data.</p>");
+            $path = "{$task->id}/shared/idea-cover.png";
+            Storage::disk('artifacts')->put($path, $this->picture($title, 1200, 750));
+            Artifact::factory()->shared('idea-cover.png')->create(['yak_task_id' => $task->id, 'disk_path' => $path, 'size_bytes' => Storage::disk('artifacts')->size($path), 'created_at' => now()]);
+        }
+
+        return [$idea, $task];
+    }
+}

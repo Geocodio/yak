@@ -41,6 +41,8 @@ export type SharedProps = {
     changelogUnread?: true;
     /** Present only while there is a feature this person has not seen, and has not dismissed. */
     changelogPopout?: ChangelogPopoutData;
+    /** Present, and true, only while the day came that this person let an idea rest until. */
+    hasAwakeIdea?: true;
     /** Present while a Yak update holds new work back; null otherwise. */
     yakUpdate: { startedAt: string } | null;
     docs: { baseUrl: string };

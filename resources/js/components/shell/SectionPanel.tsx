@@ -34,7 +34,7 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
     const isAdmin = props.auth.user?.isAdmin ?? false;
     const navGroups = (groups ?? [{ title: '', items: items ?? [] }]).map((group) => ({
         ...group,
-        // The desktop rail has its own entries for Automations and Observations; the phone's drawer lists them here.
+        // The desktop rail has its own entries for Ideas, Automations and Observations; the phone's drawer lists them here.
         items: group.items.filter((item) => (isAdmin || !ADMIN_ONLY_URLS.includes(item.url)) && (touch || railPageForUrl(item.url) === null)),
     }));
 

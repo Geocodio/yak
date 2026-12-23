@@ -29,6 +29,7 @@ import ThreadAllowanceController from './ThreadAllowanceController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
 import ThreadQueueController from './ThreadQueueController'
+import ThreadIdeaController from './ThreadIdeaController'
 import ContinueTurnController from './ContinueTurnController'
 import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
@@ -101,6 +102,7 @@ const Threads = {
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
     ThreadQueueController: Object.assign(ThreadQueueController, ThreadQueueController),
+    ThreadIdeaController: Object.assign(ThreadIdeaController, ThreadIdeaController),
     ContinueTurnController: Object.assign(ContinueTurnController, ContinueTurnController),
     WipRescueDismissController: Object.assign(WipRescueDismissController, WipRescueDismissController),
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),

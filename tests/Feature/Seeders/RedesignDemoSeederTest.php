@@ -94,3 +94,19 @@ test('no setup bar shows for the demo people', function () {
                 ->where('setup.hasOwnAccount', true)->where('setup.hasDevice', true)->where('setup.needsYakAccount', false)->where('setup.brokenAccount', null));
     }
 });
+
+it('shows an idea in every state on the Ideas page', function (): void {
+    $this->withoutVite();
+    $this->seed(RedesignDemoSeeder::class);
+    $jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();
+    $page = $this->actingAs($jane)->get(route('ideas'))->assertOk()->viewData('page')['props'];
+    $ideas = collect($page['ideas']['data']);
+
+    expect(array_column($page['awake'], 'title'))->toBe(['Offline maps'])
+        ->and($page['letGoCount'])->toBe(2)
+        ->and($ideas->pluck('state')->unique()->values()->all())->toBe(['growing', 'resting'])
+        ->and($ideas->firstWhere('isWorking', true)['title'])->toBe('Faster search')
+        ->and($ideas->firstWhere('asks', 'Asks you')['title'])->toBe('Price by seat')
+        ->and($ideas->firstWhere('ownerName', 'Priya Shah')['title'])->toBe('Bulk rename');
+    $this->get($page['awake'][0]['coverUrl'])->assertOk()->assertHeader('Content-Type', 'image/png');
+});

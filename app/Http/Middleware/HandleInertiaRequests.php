@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
 use App\Services\Threads\NeedsYouCount;
+use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadList;
 use App\Support\Changelog\Changelog;
 use Closure;
@@ -132,7 +133,7 @@ class HandleInertiaRequests extends Middleware
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
             ],
-            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*')
+            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
@@ -141,6 +142,8 @@ class HandleInertiaRequests extends Middleware
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
                 : []),
+            // Present, and true, only while the day came that this person let an idea rest until. Only a page load asks for it.
+            ...(! $isEmbed && $user instanceof User && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->hasHeader('X-Inertia-Partial-Data') && app(ThreadIdeas::class)->hasAwakeFor($user) ? ['hasAwakeIdea' => true] : []),
             // Set while a deploy drains the queues, so every page can say that new work waits.
             'yakUpdate' => fn (): ?array => ! $isEmbed && $user instanceof User ? DeployDrain::forPage() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],

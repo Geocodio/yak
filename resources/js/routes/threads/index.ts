@@ -24,6 +24,7 @@ import allowances from './allowances'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
 import queue from './queue'
+import idea from './idea'
 import wipRescue from './wip-rescue'
 import restore from './restore'
 import views from './views'
@@ -754,7 +755,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:59
+* @see app/Http/Controllers/Threads/ThreadController.php:60
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -769,7 +770,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:59
+* @see app/Http/Controllers/Threads/ThreadController.php:60
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -802,7 +803,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:59
+* @see app/Http/Controllers/Threads/ThreadController.php:60
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -812,7 +813,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:59
+* @see app/Http/Controllers/Threads/ThreadController.php:60
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -866,7 +867,7 @@ list.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Threads/ThreadSeenController.php:15
 * @route '/threads/{thread}/seen'
 */
 export const seen = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -881,7 +882,7 @@ seen.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Threads/ThreadSeenController.php:15
 * @route '/threads/{thread}/seen'
 */
 seen.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -914,7 +915,7 @@ seen.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSeenController::__invoke
-* @see app/Http/Controllers/Threads/ThreadSeenController.php:14
+* @see app/Http/Controllers/Threads/ThreadSeenController.php:15
 * @route '/threads/{thread}/seen'
 */
 seen.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1631,7 +1632,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:820
+* @see routes/web.php:821
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1645,7 +1646,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:820
+* @see routes/web.php:821
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1671,7 +1672,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:820
+* @see routes/web.php:821
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1680,7 +1681,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:820
+* @see routes/web.php:821
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1723,6 +1724,7 @@ const threads = {
     coOwner: Object.assign(coOwner, coOwner),
     queuedMessages: Object.assign(queuedMessages, queuedMessages),
     queue: Object.assign(queue, queue),
+    idea: Object.assign(idea, idea),
     continue: Object.assign(continueMethod, continueMethod),
     wipRescue: Object.assign(wipRescue, wipRescue),
     restore: Object.assign(restore, restore),

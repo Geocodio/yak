@@ -116,6 +116,10 @@ class ThreadMessageSender
             StepHold::query()->whereIn('id', $repliedIds)->update(['reply_message_id' => ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id')]);
         }
 
+        if ($input->isFromPerson()) {
+            app(ThreadIdeas::class)->growAgain($thread);
+        }
+
         if ($input->isFromPerson() && $input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
             ThreadDraft::forget($user, $thread);
             app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);

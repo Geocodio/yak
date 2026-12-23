@@ -1,0 +1,165 @@
+<?php
+
+use App\DataTransferObjects\TurnSpeaker;
+use App\DataTransferObjects\YakToolCall;
+use App\Enums\ConnectionAccess;
+use App\Enums\RepositoryRole;
+use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
+use App\Exceptions\RepositoryRoleBlocked;
+use App\Mcp\YakToolCatalog;
+use App\Models\Artifact;
+use App\Models\ClaudeAccount;
+use App\Models\Connection;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Settings\AgentsMd;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Repos\AddRepository;
+use App\Services\Threads\Repos\ThreadRepositoryRoles;
+use App\Services\Threads\SandboxRestorer;
+use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
+use App\Services\Threads\YakToolRouter;
+use App\YakPromptBuilder;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeSessionFileSync;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+
+beforeEach(function () {
+    Queue::fake();
+    Repository::workspace();
+    $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'default_thread_visibility' => ThreadVisibility::Team]);
+    $this->idea = Thread::factory()->idea($this->jane)->create();
+    $this->task = YakTask::factory()->create(['thread_id' => $this->idea->id, 'repo' => $this->idea->repo, 'source' => 'dashboard', 'description' => 'What if customers could rename in bulk?', 'started_by_user_id' => $this->jane->id]);
+    $this->promptOf = fn (Thread $thread): string => YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]), $thread);
+});
+
+it('gives the rules to an idea and to no other thread', function () {
+    expect(($this->promptOf)($this->idea))->toContain('IDEAS: This thread works on an idea.', 'where-are-we.html', 'idea-cover.png');
+
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+
+    foreach ([Thread::factory()->create(), Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG]), Thread::factory()->child($this->idea)->create(['is_idea' => true])] as $thread) {
+        expect(($this->promptOf)($thread))->not->toContain('IDEAS:');
+    }
+});
+
+it('puts the rules after what they win over', function () {
+    app(AgentsMd::class);
+    $this->jane->forceFill(['agents_md' => 'Put your recommendation first.'])->save();
+    $prompt = ($this->promptOf)($this->idea);
+    $rules = strpos($prompt, 'IDEAS:');
+
+    expect($rules)->toBeGreaterThan(strpos($prompt, 'FINAL SUMMARY FORMAT:'))
+        ->toBeGreaterThan(strpos($prompt, '## No repository'))
+        ->toBeGreaterThan((int) strpos($prompt, 'AGENTS.MD:'))
+        ->and($prompt)->not->toContain('Call propose_plan only when');
+});
+
+it('sends the first message without the frame of a change', function () {
+    expect(YakPromptBuilder::taskPrompt($this->task))->toBe('What if customers could rename in bulk?');
+});
+
+it('names only tools that the thread has', function (bool $isLimited) {
+    Thread::query()->whereKey($this->idea->id)->update(['has_public_repo_limits' => $isLimited]);
+    $this->idea->refresh();
+    $prompt = ($this->promptOf)($this->idea);
+    $rules = substr($prompt, (int) strpos($prompt, 'IDEAS:'), 6000);
+    $rules = substr($rules, 0, (int) (strpos($rules, 'PUBLIC REPO:') ?: strlen($rules)));
+
+    expect(in_array('create_thread', YakToolCatalog::hiddenFor($this->idea), true))->toBe($isLimited)
+        ->and(str_contains($rules, 'create_thread'))->toBe(! $isLimited)
+        ->and(str_contains($rules, 'When a connection holds requests'))->toBe(! $isLimited);
+})->with(['an idea' => [false], 'under the limits of a public repository' => [true]]);
+
+it('never gives a repository the role that opens a pull request', function () {
+    $outcome = app(AddRepository::class)->add($this->idea, 'acme/app', RepositoryRole::Changes, 'Try it');
+    expect($outcome->status)->toBe('invalid')->and($outcome->message)->toContain('context');
+
+    $context = $this->idea->repositories()->create(['repo' => 'acme/app', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/app']);
+    expect(fn () => app(ThreadRepositoryRoles::class)->promoteToChanges($context))->toThrow(RepositoryRoleBlocked::class);
+});
+
+/** The turn of the idea in which the agent calls the tool. */
+function buildFromIdea(array $arguments = []): array
+{
+    $test = test();
+    $run = TaskRun::factory()->create(['thread_id' => $test->idea->id, 'yak_task_id' => $test->task->id, 'turn_state' => 'running', 'driver_user_id' => $test->jane->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $test->jane->id, 'source' => 'thread', 'text' => 'Build it']);
+    $result = app(YakToolRouter::class)->handle($test->idea, new YakToolCall('c1', 'create_thread', ['repo' => 'acme/widgets', 'description' => 'Build the bulk rename', ...$arguments]));
+
+    return [$result, Thread::query()->withoutGlobalScopes()->whereKeyNot($test->idea->id)->latest('id')->first()];
+}
+
+it('starts a build that stays private and whose words are never taken for the person', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->jane->id]);
+
+    [$result, $build] = buildFromIdea();
+
+    expect($result->isError)->toBeFalse($result->content)
+        ->and($build->visibility)->toBe(ThreadVisibility::Private)
+        ->and($build->is_idea)->toBeFalse()
+        ->and($build->repo)->toBe('acme/widgets')
+        ->and(ThreadPublishGuard::waitsForOwner($build))->toBeTrue();
+
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    fakeSettingsBaselineGitHub();
+    $task = $build->tasks()->sole();
+    $run = app(ThreadTurns::class)->start($task, 'Build the bulk rename', $this->jane, null, speaker: TurnSpeaker::forTask($task));
+
+    expect(TurnOrigin::for($build)->isPerson())->toBeFalse()
+        ->and($run->prompt)->toContain('It is an agent, not a person')
+        ->and($run->driver_user_id)->toBe($this->jane->id);
+});
+
+it('leaves the start in a public repository to a person', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/widgets']);
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->jane->id]);
+
+    [$result, $build] = buildFromIdea();
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/widgets is public')->and($build)->toBeNull();
+});
+
+it('keeps what a sensitive connection told the idea away from the team', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->jane->id]);
+    $connection = Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Chosen]);
+    $connection->users()->attach($this->jane);
+    ThreadConnectionUse::query()->create(['root_thread_id' => $this->idea->id, 'connection_id' => $connection->id, 'first_used_by_user_id' => $this->jane->id]);
+    User::factory()->create();
+
+    [$result, $build] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($build)->toBeNull();
+
+    [$result, $build] = buildFromIdea();
+    expect($result->isError)->toBeFalse($result->content)
+        ->and(ThreadConnectionUse::query()->where('root_thread_id', $build->id)->value('connection_id'))->toBe($connection->id);
+});
+
+it('puts the shared files back when the sandbox of an idea is built again', function () {
+    Storage::fake('artifacts');
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    $sandboxes = app(SandboxManager::class);
+    Storage::disk('artifacts')->put('1/shared/where-are-we.html', '<h1>Decided</h1>');
+    Artifact::factory()->shared('where-are-we.html')->create(['yak_task_id' => $this->task->id, 'disk_path' => '1/shared/where-are-we.html']);
+    $this->idea->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+    expect(app(SandboxRestorer::class)->restore($this->idea))->toBeTrue();
+
+    $pushed = collect($sandboxes instanceof FakeSandboxManager ? $sandboxes->calls : [])->first(fn (array $call): bool => ($call['arguments']['stdin'] ?? null) === base64_encode('<h1>Decided</h1>'));
+    expect(implode(' ', $pushed['arguments']['command']))->toContain('.yak-artifacts/shared/where-are-we.html');
+});

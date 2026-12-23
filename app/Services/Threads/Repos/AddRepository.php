@@ -41,6 +41,10 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
         }
 
+        if ($thread->is_idea && $role === RepositoryRole::Changes) {
+            return new AddRepositoryOutcome('invalid', message: 'An idea only reads repositories. Add it with the role context. The work on it is a new thread that you start with create_thread.');
+        }
+
         // The slug Yak stores for a repository it knows, found by slug or GitHub name, is the one every check and the new row use.
         $lowered = mb_strtolower($slug);
         $slug = Repository::query()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug') ?? $slug;

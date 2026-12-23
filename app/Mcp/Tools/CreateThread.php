@@ -8,15 +8,19 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Exceptions\ThreadActionRefused;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -38,11 +42,11 @@ class CreateThread extends YakTool
     ) {}
 
     /**
-     * Inside a thread, spawn_thread starts the helpers.
+     * Inside a thread, spawn_thread starts the helpers. Only an idea starts its build as a thread of its own.
      */
     public function hiddenIn(Thread $thread): bool
     {
-        return true;
+        return ! $thread->is_idea;
     }
 
     /**
@@ -97,7 +101,12 @@ class CreateThread extends YakTool
         $this->existingWork->precheck($repository->slug, $pullRequest, $branch);
         $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
 
-        $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? $person->default_thread_visibility;
+        $idea = $caller->thread;
+        $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($idea?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
+
+        if ($idea !== null) {
+            $this->assertMayLeave($idea, $visibility, [$repository->slug, ...array_column($validated['repositories'] ?? [], 'repo')]);
+        }
 
         try {
             $thread = $this->starter->start(
@@ -112,10 +121,17 @@ class CreateThread extends YakTool
                 source: ThreadSource::Cli,
                 visibility: $visibility,
                 pendingExistingWork: $continues,
-                isPublishConfirmed: $visibility === ThreadVisibility::Private,
+                // A person confirms the publish of a private thread that an agent started, on that thread.
+                isPublishConfirmed: $visibility === ThreadVisibility::Private && $idea === null,
+                // Claude wrote the request, so the new thread never takes its words for an approval of the person.
+                taskSource: $idea === null ? null : PendingSteeringMessage::AGENT_SOURCE,
             );
         } catch (ThreadAccountUnavailable $unavailable) {
             throw new ToolRefused($unavailable->getMessage());
+        }
+
+        if ($idea !== null) {
+            app(ConnectionSensitivity::class)->copyUses($idea, $thread);
         }
 
         if ($continues !== null) {
@@ -123,6 +139,28 @@ class CreateThread extends YakTool
         }
 
         return Response::text("Started thread {$thread->public_id}: " . route('threads.show', $thread));
+    }
+
+    /**
+     * What an idea knows may hold private text, so it goes to no public repository without a person, and to the team only
+     * when the team may use every sensitive connection that the idea read.
+     *
+     * @param  list<string>  $repositories
+     *
+     * @throws ToolRefused
+     * @throws ThreadActionRefused
+     */
+    private function assertMayLeave(Thread $idea, ThreadVisibility $visibility, array $repositories): void
+    {
+        $public = app(RepositoryMix::class)->publicOf($repositories);
+
+        if ($public !== []) {
+            throw new ToolRefused("{$public[0]} is public, so a person starts that thread. Save the full request as a shared file, and ask the person to read it and start it with New thread.");
+        }
+
+        if ($visibility === ThreadVisibility::Team) {
+            app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ class StoreAppThreadRequest extends StoreThreadRequest
     {
         return [
             ...parent::rules(),
+            'mode' => ['required', 'in:fix,research'],
             'send_key' => ['required', 'uuid'],
         ];
     }

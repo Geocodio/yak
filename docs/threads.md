@@ -15,6 +15,7 @@ Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ct
 | Description ("What should Yak do?") | Say what is wrong or what you want, and where to look if you know. Paste or drop screenshots and files to attach them. Type `@` to pick a repository. |
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
 | Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
+| Mode: **Idea** | Yak shows you an idea as a page you can try. No repository and no pull request. It starts as **Only me**, whatever your default is. See [Ideas](#ideas). |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
 | **New branch** | The branch the thread works on. Pick an open pull request or branch here to continue it. See [Continue a pull request or branch](#continue-a-pull-request-or-branch). |
 | **No repository** | The first choice in the repository chip. Use it when the work does not start in a repository, such as a report, a page or a question. Yak works in an empty workspace and shares the files it makes. When the work needs a repository, Yak adds it with its own branch and pull request. See [Threads without a repository](#threads-without-a-repository). |
@@ -46,6 +47,23 @@ Choose **None, added when needed** under Repositories to start a thread that has
 - The workspace has no branch, push, pull request, preview or dataset. Its files never count in the change totals, and they do not keep a thread open.
 - When the work needs a repository, Yak adds it. It joins with its own branch and pull request, and a co-owner can be asked first, as for any other pull request.
 - Sub-threads can name any repository.
+
+## Ideas
+
+An idea is a thread for something you do not know enough about to ask for as a change. Pick **Idea** in the start form, or write one sentence on the [Ideas page](dashboard.md#ideas). An idea starts without a repository and only you can see it. Switch it to **Team** before you start, or share it later (see [Private threads](#sharing-and-private-threads)). Starting an idea does not change your default visibility or the repositories the form remembers.
+
+- Yak answers your first message with a page: a sample table, a before and after, a prototype you can click, a small calculator. The data is made up, and the page says so.
+- Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
+- Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
+- An idea never becomes a pull request. Yak only reads the repositories it adds. When the idea is ready, ask for a ticket or a build. A build is a new thread with everything the idea decided in its request.
+- A build that Yak starts from a private idea is private too, and you confirm before it goes to GitHub. For a public repository you start the build yourself, because the text may hold something private.
+- The shared files of an idea come back when its sandbox is built again, so you can go on after weeks.
+
+### Let an idea rest
+
+Choose **Let it rest** in the thread's menu or on the card of the Ideas page: next week, next month, a day you pick, or until you open it. A resting idea leaves the thread list. A search still finds it, and it shows under **Needs you** when Yak asks you something in it.
+
+When the day comes, in the time zone you were in when you picked it, the idea is at the top of the Ideas page and the light bulb in the icon rail gets a dot. Yak sends no push, email or Slack message. **Open it** ends the rest, and **Not now** lets you pick another day. A message, an answer or a comment also ends it. The rest belongs to the idea: everybody who can write in the thread can change it.
 
 ## The thread list
 

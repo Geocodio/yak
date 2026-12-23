@@ -10,6 +10,7 @@ import { create as createRepository, edit as editRepository } from '@/routes/rep
 import { repositorySetup } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
 import type { NewThreadPageData, RepositorySetupState } from '@/types/threads';
+import type { StartMode } from './startDraft';
 import { StartThreadForm } from './StartThreadForm';
 
 type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
@@ -29,6 +30,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
+    /** The mode the composer opens with; it wins over the saved draft's mode. */
+    initialMode?: StartMode;
     /** A pull request the thread continues, picked where the composer opened from. */
     initialPullRequest?: { repo: string; number: number };
     /** The repository the composer opened for; it wins over the saved draft's repository. */
@@ -191,7 +194,8 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
         router.reload({ only: [...reloadOnly, 'setup'] });
     }, [reloadOnly]);
 
-    if (data.repos.length === 0) {
+    // An idea needs no repository, so the way to add one does not stand before it.
+    if (data.repos.length === 0 && data.initialMode !== 'idea') {
         return <NoRepositoryState onDismiss={onDismiss} />;
     }
 

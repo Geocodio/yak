@@ -26,11 +26,12 @@ function isLooking(): boolean {
     return document.visibilityState === 'visible' && !isSeenHeld;
 }
 
-function postSeen(threadId: string, { keepalive = false }: { keepalive?: boolean } = {}): Promise<void> {
+/** `opened` tells an arrival from a person who watches or leaves: only an arrival ends the rest of an idea. */
+function postSeen(threadId: string, { keepalive = false, opened = false }: { keepalive?: boolean; opened?: boolean } = {}): Promise<void> {
     pendingPosts += 1;
     // A plain request: the endpoint answers 204, which an Inertia visit reports as an invalid response.
     // `keepalive` lets the request outlive a page that is closing.
-    return fetch(seen.url(threadId), { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'X-XSRF-TOKEN': csrfToken() } })
+    return fetch(seen.url(threadId, opened ? { query: { opened: 1 } } : undefined), { method: 'POST', credentials: 'same-origin', keepalive, headers: { 'X-XSRF-TOKEN': csrfToken() } })
         .then(() => undefined)
         .catch(() => undefined)
         .finally(() => {
@@ -85,7 +86,7 @@ export function useMarkThreadSeen(url: string): void {
         if (postedId.current !== threadId) {
             postedId.current = threadId;
             if (isLooking()) {
-                void postSeen(threadId);
+                void postSeen(threadId, { opened: true });
             }
         }
 
