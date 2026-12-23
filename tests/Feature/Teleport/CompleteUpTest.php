@@ -6,6 +6,7 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\ClaudeAccount;
@@ -14,12 +15,14 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Teleport\BranchHeadVerifier;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Carbon;
@@ -310,14 +313,29 @@ it('does not claim that the first turn failed while it is still being started', 
 it('queues nothing twice when the turn exists and only its start failed', function () {
     $begin = beginAndUpload($this);
     $this->turns->shouldNotReceive('steer');
-    $this->turns->shouldReceive('start')->once()->andReturnUsing(function (YakTask $task) {
-        TaskRun::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Pending]);
+    $this->turns->shouldReceive('start')->once()->andReturnUsing(function (YakTask $task, string $prompt, $driver, $model, $kind = null, $shownText = null, $intent = null, $storeAttachments = null, ?string $sendKey = null) {
+        $run = TaskRun::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Pending]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'send_key' => $sendKey]);
 
         throw new RuntimeException('The runner did not answer.');
     });
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [...completeBody(message: 'go'), 'agents' => [['id' => 'a1']]], cliHeaders($this->token))
         ->assertOk()->assertJsonPath('turn_started', true);
+});
+
+it('keeps the message and the subagents when somebody else started a turn first', function () {
+    $begin = beginAndUpload($this);
+    $this->turns->shouldReceive('steer')->twice();
+    $this->turns->shouldReceive('start')->once()->andReturnUsing(function (YakTask $task) {
+        $run = TaskRun::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt]);
+
+        throw new ThreadBusy('The thread already runs a turn.');
+    });
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [...completeBody(message: 'go'), 'agents' => [['id' => 'a1']]], cliHeaders($this->token))
+        ->assertOk()->assertJsonPath('turn_started', false);
 });
 
 it('has Claude start a subagent again when its worktree is gone', function () {

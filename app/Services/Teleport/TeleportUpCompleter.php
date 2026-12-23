@@ -4,15 +4,16 @@ namespace App\Services\Teleport;
 
 use App\Enums\RepositoryRole;
 use App\Enums\TeleportState;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\TeleportError;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\SessionFile;
-use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\ThreadTurns;
@@ -271,18 +272,17 @@ class TeleportUpCompleter
 
     private function startTurn(Thread $thread, Teleport $teleport, string $prompt, ?string $shownText): bool
     {
-        $lastRunId = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
-
         try {
             $task = YakTask::query()->where('thread_id', $thread->id)->orderBy('id')->firstOrFail();
-            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: $shownText);
+            app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: $shownText, sendKey: $teleport->id);
 
             return true;
         } catch (Throwable $exception) {
             Log::warning('The first turn after teleport up did not start', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
 
             // A turn that exists has the prompt already, and the sweep of waiting turns starts it later.
-            return TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $lastRunId)->exists();
+            // The key tells it from a turn that somebody else started at the same moment.
+            return ThreadTurnMessage::query()->where('send_key', $teleport->id)->where('kind', TurnMessageKind::Prompt)->exists();
         }
     }
 
