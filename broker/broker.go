@@ -99,6 +99,8 @@ type Broker struct {
 	// stopWait is how long Run waits for its goroutines after killing the runners. A running Redis call
 	// cannot be cancelled, so a long append try could otherwise hold the shutdown past the service's limit.
 	stopWait time.Duration
+	// wakeReadCount is the COUNT of the blocking read that only wakes a reader.
+	wakeReadCount int64
 	// firstWait and longestWait bound the backoff between append tries.
 	firstWait, longestWait time.Duration
 	// hostEvery and hostExpiry set how often broker:host is written and how long it lives.
@@ -147,7 +149,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second, wakeReadCount: 10}
 	for _, option := range options {
 		option(b)
 	}
@@ -302,7 +304,7 @@ const (
 func (b *Broker) readGroup(ctx context.Context, in, position string, block time.Duration) ([]redis.XMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, groupReadLimit)
 	defer cancel()
-	count := int64(10)
+	count := b.wakeReadCount
 	if position == "0" {
 		count, block = pendingReadLimit, -1
 	}
@@ -332,9 +334,11 @@ func (b *Broker) finish(ctx context.Context, state *channelState, id string) err
 	return ackErr
 }
 
-// readCommands reads the pending entries first in every round: a reply lost on
-// the link leaves entries pending, and go-redis repeats a failed read by itself,
-// so no error shows it. handled holds the ids handled but not yet acknowledged,
+// readCommands handles only what the read of the pending list returns, in order.
+// A reply lost on the link leaves entries pending, and go-redis repeats a failed
+// read by itself, so a repeated blocking read returns the next entry while the
+// lost one waits. That read therefore only wakes the loop; the next round's pending
+// read returns everything in order. handled holds the ids handled but not yet acknowledged,
 // so a command never reaches the runner twice.
 func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 	in := b.key(state.name + ":in")
@@ -358,10 +362,7 @@ func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 					}
 				}
 			}
-			var fresh []redis.XMessage
-			if fresh, err = b.readGroup(ctx, in, ">", time.Second); err == nil {
-				b.process(ctx, state, fresh, handled)
-			}
+			_, err = b.readGroup(ctx, in, ">", time.Second)
 		}
 		if err != nil && err != redis.Nil && ctx.Err() == nil {
 			b.logger.Warn("read commands failed", "channel", state.name, "error", err)

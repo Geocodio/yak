@@ -136,3 +136,48 @@ func TestTheContainerIsWrittenAfterTheStopSignal(t *testing.T) {
 		t.Fatalf("container = %q", got)
 	}
 }
+
+// repeatFirstWake runs the first blocking read of new entries twice and returns only the second answer,
+// like go-redis repeating a read whose reply was lost on the link.
+type repeatFirstWake struct {
+	armed, fired atomic.Bool
+}
+
+func (r *repeatFirstWake) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (r *repeatFirstWake) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (r *repeatFirstWake) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		args := cmd.Args()
+		if r.armed.Load() && cmd.Name() == "xreadgroup" && args[len(args)-1] == ">" && r.fired.CompareAndSwap(false, true) {
+			_ = next(ctx, cmd)
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestACommandWhoseReadWasRepeatedIsHandledInOrder(t *testing.T) {
+	hook := &repeatFirstWake{}
+	h := newHarness(t, func(h *harness) {
+		h.redis.AddHook(hook)
+		h.options = append(h.options, func(b *Broker) { b.wakeReadCount = 1 })
+	})
+	ctx := context.Background()
+	h.redis.XGroupCreateMkStream(ctx, "threads:1:in", groupName, "0")
+	h.redis.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": commandStart}})
+	h.redis.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": `{"type":"turn","uuid":"u1","text":"hi"}`}})
+	hook.armed.Store(true)
+	h.redis.SAdd(ctx, "broker:channels", "threads:1")
+
+	waitFor(t, func() bool {
+		length, _ := h.redis.XLen(ctx, "threads:1:in").Result()
+		return hook.fired.Load() && length == 0
+	})
+	if h.spawner.startCount() != 1 || !strings.Contains(strings.Join(h.spawner.process(0).stdin.Lines(), "\n"), `"u1"`) {
+		t.Fatal("the turn did not reach the runner")
+	}
+	if countLines(h.out("threads:1", func([]map[string]any) bool { return true }), "broker.no_runner") != 0 {
+		t.Fatal("the turn was handled before the runner started")
+	}
+}
