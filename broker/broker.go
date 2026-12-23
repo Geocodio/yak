@@ -103,6 +103,7 @@ type Broker struct {
 	gaveUp atomic.Bool
 	// stopWait is how long Run waits for its goroutines after killing the runners. A running Redis call
 	// cannot be cancelled, so a long append try could otherwise hold the shutdown past the service's limit.
+	// A heartbeat write in flight (5 s), killAll (20 s) and stopWait (4 s) stay under the 30 s systemd allows.
 	stopWait time.Duration
 	// wakeReadCount is the COUNT of the blocking read that only wakes a reader.
 	wakeReadCount int64
@@ -157,7 +158,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 7 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
 	for _, option := range options {
 		option(b)
 	}

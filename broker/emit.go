@@ -51,10 +51,10 @@ func (b *Broker) isStopping() bool {
 }
 
 // appendUntilTaken adds one entry to a stream and retries until Redis takes it,
-// so a short outage loses no line. It stops at once when forgotten is closed. Once the broker stops, a line gets one last
-// try of at most appendLastTryLimit. The first last try that fails sets
-// gaveUp, and every later append returns at once, so a hanging Redis cannot
-// hold the shutdown however many lines are waiting.
+// so a short outage loses no line. It stops at once when forgotten is closed.
+// Once the broker stops, a line gets one last try of at most appendLastTryLimit.
+// The first last try that fails sets gaveUp, and every later append returns at
+// once, so a hanging Redis cannot hold the shutdown however many lines are waiting.
 func (b *Broker) appendUntilTaken(forgotten <-chan struct{}, stream string, values map[string]any) error {
 	line, _ := values["line"].(string)
 	wait := b.firstWait
