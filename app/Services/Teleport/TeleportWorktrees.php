@@ -3,6 +3,7 @@
 namespace App\Services\Teleport;
 
 use App\Enums\RepositoryRole;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -229,8 +230,9 @@ class TeleportWorktrees
         return $result;
     }
 
-    private function failure(string $name): RuntimeException
+    /** The jobs of both directions show the message of this exception to the person. */
+    private function failure(string $name): SandboxCommandFailed
     {
-        return new RuntimeException("Moving the subagent worktree {$name} failed.");
+        return new SandboxCommandFailed("Moving the subagent worktree {$name} failed.");
     }
 }
