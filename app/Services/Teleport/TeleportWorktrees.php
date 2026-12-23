@@ -76,6 +76,10 @@ class TeleportWorktrees
             $known = array_column($thread->moved_worktrees ?? [], null, 'path');
             $replaced = $known[$worktree['path']]['replaced_commit'] ?? null;
 
+            if (isset($known[$worktree['path']]['is_missing'])) {
+                $this->bringSavedWorkBack($thread, $checkout, $known[$worktree['path']]);
+            }
+
             // An earlier teleport can have left the worktree here with work of its own.
             if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->successful()) {
                 $replaced = $this->join($thread, $path, $worktree) ?? $replaced;
@@ -92,6 +96,19 @@ class TeleportWorktrees
                 ...($replaced === null ? [] : ['replaced_commit' => $replaced]),
             ];
             $thread->forceFill(['moved_worktrees' => array_values($known)])->save();
+        }
+    }
+
+    /**
+     * Rebuilds a worktree that this sandbox could not get back before, so the work Yak did in it is joined too. When
+     * that fails again, its branch on GitHub stays known.
+     *
+     * @param  array{path: string, branch: string, head_sha: string, saved_branch: string|null}  $worktree
+     */
+    private function bringSavedWorkBack(Thread $thread, string $checkout, array $worktree): void
+    {
+        if ($worktree['saved_branch'] !== null && $this->git($thread, $checkout, ['fetch', 'origin', $worktree['saved_branch']])->successful()) {
+            rescue(fn () => $this->create($thread, $checkout, $worktree));
         }
     }
 

@@ -169,6 +169,22 @@ it('keeps the new worktree of a subagent that Claude started again on Yak', func
         ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
 });
 
+it('joins the saved work of a worktree that comes up again before the sandbox got it back', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+    rebuildCheckout($this->git);
+    app(TeleportWorktrees::class)->markMissing($this->thread);
+    $fromComputer = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'On the computer']);
+    $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $fromComputer]);
+    $this->teleport->forceFill(['payload' => ['worktrees' => [['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $fromComputer]]]])->save();
+
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+
+    expect(file_get_contents("{$this->folder}/yak.txt"))->toBe('made on Yak')
+        ->and(explode("\n", $this->git->git(['rev-list', 'HEAD'], $this->folder)))->toContain($fromComputer)
+        ->and($this->thread->moved_worktrees[0])->not->toHaveKey('is_missing');
+});
+
 it('does not keep worktrees for a thread without a repository', function () {
     $thread = Thread::factory()->make(['repo' => Repository::WORKSPACE_SLUG]);
 
