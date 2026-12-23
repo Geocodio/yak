@@ -25,5 +25,8 @@ it("picks Claude's closing line", function (?string $result, ?string $expected) 
     'a real sentence that starts with Generated with' => ['Generated with the new seeder, the table now has 40 rows.', 'Generated with the new seeder, the table now has 40 rows.'],
     'a plain signature without a link' => ["All done.\n\nGenerated with Claude Code", 'All done.'],
     'tilde fence is skipped' => ["Ran it.\n\n~~~\nCreated file\nok\n~~~\n", 'Ran it.'],
+    'the outcome of a job that found nothing to do' => ["Already fixed on main.\n\nYak-Outcome: nothing_to_do", 'Already fixed on main.'],
+    'the outcome of a CI failure' => ["Already fixed on main.\n\nCI-FAILURE-OUTCOME: already_fixed", 'Already fixed on main.'],
+    'the visual capture line' => ["The page is ready.\n\nVisual capture: done (real flow)", 'The page is ready.'],
     'only a code block' => ["```\ncode\n```", null],
 ]);

@@ -23,6 +23,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\EnvironmentNote;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\Repos\RepositorySetupProgress;
+use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
@@ -97,6 +98,11 @@ class PrepareTeleportUpJob implements ShouldQueue
                 $this->release((int) config('yak.teleport.slot_poll_seconds', 5));
 
                 return;
+            }
+
+            // Commits made on the computer change what a pull request holds, and no turn has to follow that would capture them.
+            if ($sandboxState === 'ready') {
+                app(ThreadDiffCapture::class)->capture($thread->refresh());
             }
 
             $completer->finish($teleport->refresh(), $sandboxState);

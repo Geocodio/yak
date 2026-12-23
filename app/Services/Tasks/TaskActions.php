@@ -510,6 +510,7 @@ class TaskActions
     {
         /** @var TaskMode $mode */
         $mode = $task->mode;
+        $description = $this->withQueuedReplies($task, $mode, $withNote);
 
         // cost_usd, duration_ms and num_turns are lifetime totals and
         // deliberately survive a retry: the failed attempt still cost money.
@@ -517,7 +518,9 @@ class TaskActions
         // for a new task, so the task gets the full CI-retry budget again.
         $task->update([
             'status' => TaskStatus::Pending,
-            'description' => $this->withQueuedReplies($task, $mode, $withNote),
+            'description' => $description,
+            // Stored, as text from outside could hold the line that starts the replies.
+            'original_description_length' => $task->original_description_length ?? ($description === $task->description ? null : mb_strlen(trim((string) $task->description))),
             'attempts_at_manual_retry' => $task->attempts,
             'auto_recovery_count' => $task->auto_recovery_count + ($isAutomatic ? 1 : 0),
             'error_log' => null,

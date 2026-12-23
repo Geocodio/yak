@@ -133,6 +133,12 @@ function isLoginPath(pathname: string): boolean {
     return pathname === '/login' || pathname === '/login/';
 }
 
+/** The login page and the redeem of a code: pages on the way to the one the person wants. */
+export function isSignInPage(url: string, installationUrl: string): boolean {
+    const parsed = parseOnOrigin(url, installationUrl);
+    return parsed !== null && (isLoginPath(parsed.pathname) || parsed.pathname === redeemPath);
+}
+
 function parseOnOrigin(url: string, installationUrl: string): URL | null {
     try {
         const parsed = new URL(url);
@@ -150,7 +156,7 @@ export function quickStartNotice(status: 'pending' | 'running' | 'unavailable'):
     return status === 'unavailable' ? 'quickDidNotStart' : null;
 }
 
-export type NoticePage = Exclude<Notice, 'quickUnavailable'> | 'startingQuick' | 'quickDidNotStart' | 'quickStoreUnreadable' | 'doesNotAnswer';
+export type NoticePage = Exclude<Notice, 'quickUnavailable'> | 'opening' | 'startingQuick' | 'quickDidNotStart' | 'quickStoreUnreadable' | 'doesNotAnswer';
 
 /** Yak Quick answering "unavailable" mid-session reads the same as it failing to start. */
 export function pageForNotice(notice: Notice): NoticePage {

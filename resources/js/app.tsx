@@ -7,7 +7,9 @@ import { ComponentType, StrictMode } from 'react';
 import { healStandaloneViewport } from '@/lib/healStandaloneViewport';
 import { installReceiver, isEmbedActive } from '@/embed/bridge';
 import * as Sentry from '@sentry/react';
+import { desktopBridge } from '@/lib/desktop';
 import { initSentry } from '@/lib/sentry';
+import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
@@ -118,6 +120,9 @@ router.on('error', (event) => {
 });
 
 healStandaloneViewport();
+if (desktopBridge() !== null) {
+    installTabSleep();
+}
 // The iPhone app's web view takes push natively, and the Mac app's window has no service worker to use; a service worker there would only cache nothing for nobody.
 if (!/YakApp\/|YakDesktop\//.test(navigator.userAgent)) {
     if (document.readyState === 'complete') {
