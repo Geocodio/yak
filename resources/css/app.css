@@ -221,6 +221,12 @@
         opacity: 0;
         translate: 0 6px;
     }
+
+    /* The browser scrolls to keep a row in place, so it would follow this one up and leave the view above the bottom. */
+    0%,
+    99% {
+        overflow-anchor: none;
+    }
 }
 
 @keyframes row-arrive-tint {
