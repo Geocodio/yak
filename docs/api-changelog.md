@@ -18,7 +18,7 @@ The first protocol: device flow sign-in, `me`, repository resolution, teleport a
 
 `turn_started` in the answer is null while Yak still starts the first turn, just after the thread moved; ask again a moment later. When it is false, the list of subagents goes along with the next turn of the thread.
 
-The manifest of a teleport down has `worktrees`: the worktrees that a teleport up moved, with `path`, `branch`, `head_sha` and `saved_branch`, the branch on GitHub with their work, or null when another branch there has it.
+The manifest of a teleport down has `worktrees`: the worktrees that a teleport up moved, with `path`, `branch`, `head_sha` and `saved_branch`, the branch on GitHub with their work, or null while the thread's branch or the default branch has it.
 
 These are additions, so `min` stays 1. The number went up so that a client can tell from `me` whether `protocol.current` is at least 2. An older server ignores the fields without an error, and the subagents would be lost, so a client must not move running subagents to it.
 

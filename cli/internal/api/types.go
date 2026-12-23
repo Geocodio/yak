@@ -242,7 +242,7 @@ type MovedAgent struct {
 }
 
 // SavedWorktree is a moved worktree on its way back. SavedBranch is the branch on GitHub with its work, or empty
-// when a branch that was there already has it.
+// while the thread's branch or the default branch has it.
 type SavedWorktree struct {
 	MovedWorktree
 	SavedBranch string `json:"saved_branch"`
