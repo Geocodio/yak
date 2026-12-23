@@ -2,6 +2,7 @@ import type { RepositoryAccess } from './repositories';
 import type { ActionRun } from './async';
 import type { ChangelogPopoutData } from './changelog';
 import type { ModelFamily } from './claudeAccounts';
+import type { LookView } from './look';
 import type { NewThreadPageData } from './threads';
 import type { OperationsPanelData, ThreadListData } from './shell';
 
@@ -33,6 +34,8 @@ export type SharedProps = {
     hasMacApp?: true;
     nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number } | null;
     threadList: ThreadListData | null;
+    /** Present only while the person's look is not the default. */
+    look?: LookView;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;
     operationsPanel: OperationsPanelData | null;
     setup: SetupProps | null;
