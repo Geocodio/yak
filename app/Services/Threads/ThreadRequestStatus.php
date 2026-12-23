@@ -102,6 +102,8 @@ final class ThreadRequestStatus
     /**
      * Sorts the threads by status, in the order of a person's attention: what needs somebody first, closed last.
      *
+     * shortcut: works out the status of every visible thread, as the status filter does; keep the status in a column once a log has thousands of open threads.
+     *
      * @param  Builder<Thread>  $threads
      * @return Builder<Thread>
      */
