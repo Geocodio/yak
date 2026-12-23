@@ -47,6 +47,8 @@ type command struct {
 	ID      string          `json:"id"`
 	Answers json.RawMessage `json:"answers"`
 	Message string          `json:"message"`
+	// TaskID names the background agent that stop_agent stops.
+	TaskID string `json:"taskId"`
 }
 
 type userMessage struct {
@@ -593,6 +595,8 @@ func (b *Broker) dispatch(ctx context.Context, state *channelState, cmd command)
 		}
 	case "interrupt":
 		b.write(state, map[string]string{"type": "interrupt"})
+	case "stop_agent":
+		b.write(state, map[string]string{"type": "stop_agent", "taskId": cmd.TaskID})
 	case "end":
 		b.write(state, map[string]string{"type": "end"})
 	case "set_model":

@@ -31,6 +31,7 @@ One field, `command`, holding a JSON object with a `type`:
 | `turn` | `uuid`, `text`, optional `priority` | Writes a runner `user` line. |
 | `steer` | `uuid`, `text`, optional `priority` (`next` or `now`) | Same wire effect as `turn`; the driver tracks them differently. |
 | `interrupt` | none | Writes an `interrupt` line. |
+| `stop_agent` | `taskId` | Writes a `stop_agent` line: stop one background agent of the runner. |
 | `set_model` | `model` | Writes a `set_model` line. |
 | `set_effort` | `effort` (string or null) | Writes a `set_effort` line; null resets to the model default. |
 | `end` | none | Writes an `end` line: finish the current work and exit. |
@@ -77,6 +78,7 @@ In (broker to runner):
 - `start`, or `start_auto` for a thread in auto mode (a runner from before held steps does not know that type and exits with code 2, so it never runs such a turn): `model`, `effort` (optional), `appendSystemPrompt`, `permissionMode` (`bypassPermissions`), `cwd`, `additionalDirectories`, `mcpServers`, `settingSources`, `resume` (session id or null), `trustedSkills` (git blob ids of the default branch's skill, command and agent files; in auto mode any other such file may not start when its frontmatter grants tools or hooks, nor run the shell commands in its text; absent or empty trusts none), `placeholder` (the thread's auth proxy placeholder), `disallowedTools` (`ScheduleWakeup`, `CronCreate`, `CronDelete`, `CronList`), `agents` (optional, one-shot runs only: Claude Agent SDK agent definitions keyed by name, each `description`, `prompt`, `model`, `tools`, `maxTurns`, passed to the SDK as `options.agents`). The runner builds the child environment explicitly and never inherits its own: `ANTHROPIC_BASE_URL` is the auth proxy, `CLAUDE_CODE_OAUTH_TOKEN` and `YAK_PLUGIN_AUTH_TOKEN` are the placeholder (the sandbox plugin bundle hands the second to hook commands as `ANTHROPIC_AUTH_TOKEN`), `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are unset, `HOME=/home/yak`, `CLAUDE_CONFIG_DIR` comes from the thread, `CLAUDE_STREAM_IDLE_TIMEOUT_MS=1800000` and `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS=1800000`.
 - `user`: `uuid`, `text`, optional `priority` (`next` or `now`). PHP assigns and stores every UUID.
 - `interrupt`
+- `stop_agent`: `taskId`
 - `set_model`: `model`
 - `set_effort`: `effort` (string or null)
 - `end`: finish the current work and exit.

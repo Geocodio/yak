@@ -764,3 +764,16 @@ func TestQuestionAnswersAndDeclinesAreWrittenToRunnerStdin(t *testing.T) {
 		t.Fatalf("stdin lines = %v", lines[1:])
 	}
 }
+
+func TestStopAgentIsWrittenToRunnerStdinWithItsTaskId(t *testing.T) {
+	h := newHarness(t)
+	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":`+startLine+`}`)
+	h.command("threads:1", `{"type":"stop_agent","taskId":"a123"}`)
+	waitFor(t, func() bool {
+		process := h.spawner.process(0)
+		return process != nil && len(process.stdin.Lines()) == 2
+	})
+	if line := h.spawner.process(0).stdin.Lines()[1]; line != `{"taskId":"a123","type":"stop_agent"}` {
+		t.Fatalf("stdin line = %v", line)
+	}
+}
