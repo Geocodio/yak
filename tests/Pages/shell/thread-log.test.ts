@@ -159,22 +159,27 @@ test('a column hidden after scrolling starts the scroll at page 2 again, so no r
     yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
         yak.props.arrangement = body;
     });
-    const pagesAsked = () => yak.sentTo('GET', '/threads/log').flatMap(({ query }) => query.page ?? []);
+    const timesAskedForPage2 = () => yak.sentTo('GET', '/threads/log').filter(({ query }) => query.page === '2').length;
     const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
     await scrollDown();
     await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
+    expect(timesAskedForPage2()).toBe(1);
 
     await page.getByTestId('thread-log-view').click();
     await page.getByTestId('view-details').click();
     await page.getByTestId('view-detail-cost').click();
     await yak.waitForSent('PATCH', '/settings/lists/thread-log');
-    await expect(page.getByTestId('thread-log-row-onpage02')).toHaveCount(0);
-    const askedBefore = pagesAsked().length;
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-    await scrollDown();
+    await expect(page.getByTestId('thread-log-table').locator('th', { hasText: 'Cost' })).toHaveCount(0);
 
-    await expect.poll(() => pagesAsked()[askedBefore]).toBe('2');
+    // The save sent page 1 again, so the rows of page 2 have to come again too.
+    await expect
+        .poll(async () => {
+            await scrollDown();
+
+            return timesAskedForPage2();
+        })
+        .toBe(2);
+    await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
 });
 
 test('a thread that leaves its group and the pages on screen leaves the list with the next refresh', async ({ yak, page }) => {
