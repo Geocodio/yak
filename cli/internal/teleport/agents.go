@@ -22,8 +22,8 @@ const (
 	pausePoll      = time.Second
 	// maxPausePolls gives a subagent 2 minutes to finish the step it is in.
 	maxPausePolls = 120
-	// maxRemovalPolls is how long Claude Code gets to remove the unchanged worktree of a subagent that just stopped.
-	maxRemovalPolls = 20
+	// maxSettlePolls is how long Claude Code gets to write the last lines of a subagent and remove an unchanged worktree.
+	maxSettlePolls = 20
 	// unknownStartWindow is how far back a subagent counts as running when Claude Code does not say when it started.
 	unknownStartWindow = 10 * time.Minute
 	worktreeRefPrefix  = "refs/yak/worktrees/"
@@ -68,20 +68,20 @@ func pauseAgents(ctx context.Context, d Deps, in UpInput, sid, projectDir string
 		return nil, userErrorf(err, "Could not pause the running subagents, so nothing was moved: %v", err)
 	}
 	stopping := running
-	d.say("Pausing %d %s...", len(running), plural(len(running), "subagent", "subagents"))
-	for polls := 0; ; polls++ {
-		before := running
-		agents, _ = session.ReadAgents(projectDir, sid, liveSince)
-		move, running = sortAgents(agents)
-		for _, a := range before {
-			switch {
-			case slices.ContainsFunc(running, a.Is):
-			case slices.ContainsFunc(move.paused, a.Is):
+	said := map[string]bool{}
+	sayPaused := func() {
+		for _, a := range move.paused {
+			if slices.ContainsFunc(stopping, a.Is) && !said[a.ID] {
+				said[a.ID] = true
 				d.say("✓ Paused %s", a.Label())
-			default:
-				d.say("✓ %s finished", a.Label())
 			}
 		}
+	}
+	d.say("Pausing %d %s...", len(running), plural(len(running), "subagent", "subagents"))
+	for polls := 0; ; polls++ {
+		agents, _ = session.ReadAgents(projectDir, sid, liveSince)
+		move, running = sortAgents(agents)
+		sayPaused()
 		if len(running) == 0 {
 			break
 		}
@@ -96,13 +96,23 @@ func pauseAgents(ctx context.Context, d Deps, in UpInput, sid, projectDir string
 			return move, err
 		}
 	}
-	for polls := 0; polls < maxRemovalPolls && slices.ContainsFunc(stopping, awaitsRemoval); polls++ {
+	// Claude Code marks a subagent finished before its last lines are on disk and before it removes its worktree.
+	isUnsettled := func(a session.Agent) bool {
+		return slices.ContainsFunc(stopping, a.Is) && (!a.Paused && !a.HasAnswered || awaitsRemoval(a))
+	}
+	for polls := 0; polls < maxSettlePolls && slices.ContainsFunc(agents, isUnsettled); polls++ {
 		if err := d.sleep(ctx, pausePoll); err != nil {
 			return move, err
 		}
+		agents, _ = session.ReadAgents(projectDir, sid, liveSince)
+		move, _ = sortAgents(agents)
 	}
-	agents, _ = session.ReadAgents(projectDir, sid, liveSince)
-	move, _ = sortAgents(agents)
+	sayPaused()
+	for _, a := range stopping {
+		if !said[a.ID] {
+			d.say("✓ %s finished", a.Label())
+		}
+	}
 	return move, nil
 }
 

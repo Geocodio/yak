@@ -29,12 +29,13 @@ type Agent struct {
 	Running bool
 	// Paused means a teleport stopped it, or stopped a subagent it waits for, and nothing continued it since.
 	Paused bool
+	// HasAnswered means its transcript ends with its final answer.
+	HasAnswered bool
 	// LastCall is the command or tool it ran last.
 	LastCall string
 
-	parentID    string
-	depth       int
-	hasAnswered bool
+	parentID string
+	depth    int
 }
 
 // Label is how a person recognises the subagent.
@@ -99,7 +100,7 @@ func ReadAgents(projectDir, sessionID string, liveSince time.Time) (agents []Age
 		// A stopped subagent is not marked finished: its last notification is newer than its last line.
 		const slack = 2 * time.Second
 		a.Running = !meta.Finished && isLive(info.ModTime(), liveSince) && ended[id].Add(slack).Before(info.ModTime())
-		a.Paused, a.hasAnswered, a.LastCall = readTail(transcript)
+		a.Paused, a.HasAnswered, a.LastCall = readTail(transcript)
 		agents = append(agents, a)
 	}
 	// Parents come first, so they are listed and continued before the subagents they started.
@@ -109,7 +110,7 @@ func ReadAgents(projectDir, sessionID string, liveSince time.Time) (agents []Age
 		a := &agents[i]
 		// Claude Code before 2.1.301 never marks a subagent finished. One that answered still runs while it waits for
 		// a subagent of its own.
-		a.Running = a.Running && (!a.hasAnswered || runningChild[a.ID])
+		a.Running = a.Running && (!a.HasAnswered || runningChild[a.ID])
 		a.Paused = !a.Running && (a.Paused || pausedChild[a.ID])
 		runningChild[a.parentID] = runningChild[a.parentID] || a.Running
 		pausedChild[a.parentID] = pausedChild[a.parentID] || a.Paused

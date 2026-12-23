@@ -19,7 +19,7 @@ import (
 const (
 	agentCall    = `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"php artisan test"}}]}}` + "\n"
 	agentStopped = `{"type":"user","message":{"content":[{"type":"tool_result","content":"` + session.PauseReason + `"}]}}` + "\n"
-	agentAnswer  = `{"type":"user","message":{"content":"ok"}}` + "\n" + `{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}` + "\n"
+	agentAnswer  = `{"type":"user","message":{"content":"ok"}}` + "\n" + `{"type":"assistant","message":{"stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}` + "\n"
 )
 
 // openSession puts the checkout on branch feat and makes the session look open in a running claude.
@@ -277,6 +277,25 @@ func TestUpNeverPushesAWorktreeOfARepoTheThreadOnlyReads(t *testing.T) {
 	_, _ = h.up(PrepareOptions{Interactive: true})
 	if pushed, _ := os.ReadFile(log); len(pushed) != 0 {
 		t.Fatalf("pushed %s", pushed)
+	}
+}
+
+func TestUpWaitsForTheLastLinesOfAPausedSubagent(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Write tests", "", false, agentCall)
+	polls := 0
+	h.deps.Sleep = func(time.Duration) {
+		if polls++; polls == 1 {
+			h.agent("a1", "Write tests", "", true, agentCall)
+		} else {
+			h.agent("a1", "Write tests", "", true, agentCall+agentStopped)
+		}
+	}
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if sent := h.srv.Completed(t, h.srv.LastTeleportID()); polls != 2 || len(sent.Agents) != 1 || strings.Contains(h.out.String(), "Write tests finished") {
+		t.Fatalf("%d polls, sent %+v\n%s", polls, sent, h.out)
 	}
 }
 
