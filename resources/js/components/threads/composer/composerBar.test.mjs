@@ -27,3 +27,22 @@ test('offers the fix only when nobody works on it and the person may ask', () =>
     // A page from the release before this one has no such prop.
     assert.equal(composerBar({ turn: null }, false), null);
 });
+
+test('says that the changes of a finished turn are not saved yet', () => {
+    const savingSince = '2026-03-02T09:32:00Z';
+
+    assert.deepEqual(composerBar({ turn: null, conflicts: null, savingSince }, false), { kind: 'saving', since: savingSince });
+    assert.deepEqual(composerBar({ turn: { ...turn, isRunning: false }, conflicts: null, savingSince }, false), { kind: 'saving', since: savingSince });
+    assert.deepEqual(composerBar({ turn: null, conflicts: conflicts('none', true), savingSince }, false), { kind: 'saving', since: savingSince });
+    assert.deepEqual(composerBar({ turn: null, conflicts: conflicts('pushing'), savingSince }, false), working('Pushing', '2026-03-02T09:31:00Z'));
+    assert.deepEqual(composerBar({ turn, conflicts: null, savingSince }, false), working('Yak is working', turn.startedAt, 'earlier changes not saved yet'));
+    assert.deepEqual(composerBar({ turn, conflicts: conflicts('waiting'), savingSince }, false), working('Yak is working', turn.startedAt, 'earlier changes not saved yet · merge conflicts next'));
+});
+
+test('leaves a failed push to its notice', () => {
+    const savingSince = '2026-03-02T09:32:00Z';
+
+    assert.equal(composerBar({ turn: null, conflicts: null, savingSince }, false, 'push_failed'), null);
+    assert.deepEqual(composerBar({ turn, conflicts: null, savingSince }, false, 'push_failed'), working('Yak is working', turn.startedAt));
+    assert.deepEqual(composerBar({ turn: null, conflicts: null, savingSince }, false, 'publish_held'), { kind: 'saving', since: savingSince });
+});

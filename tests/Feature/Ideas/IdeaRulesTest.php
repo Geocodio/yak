@@ -4,12 +4,10 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionAccess;
 use App\Enums\RepositoryRole;
-use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
 use App\Mcp\YakToolCatalog;
-use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
@@ -20,20 +18,14 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Settings\AgentsMd;
-use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\Contracts\SessionFileSync;
-use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
-use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Storage;
-use Tests\Support\FakeSessionFileSync;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -148,18 +140,4 @@ it('keeps what a sensitive connection told the idea away from the team', functio
     [$result, $build] = buildFromIdea();
     expect($result->isError)->toBeFalse($result->content)
         ->and(ThreadConnectionUse::query()->where('root_thread_id', $build->id)->value('connection_id'))->toBe($connection->id);
-});
-
-it('puts the shared files back when the sandbox of an idea is built again', function () {
-    Storage::fake('artifacts');
-    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
-    $sandboxes = app(SandboxManager::class);
-    Storage::disk('artifacts')->put('1/shared/where-are-we.html', '<h1>Decided</h1>');
-    Artifact::factory()->shared('where-are-we.html')->create(['yak_task_id' => $this->task->id, 'disk_path' => '1/shared/where-are-we.html']);
-    $this->idea->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
-
-    expect(app(SandboxRestorer::class)->restore($this->idea))->toBeTrue();
-
-    $pushed = collect($sandboxes instanceof FakeSandboxManager ? $sandboxes->calls : [])->first(fn (array $call): bool => ($call['arguments']['stdin'] ?? null) === base64_encode('<h1>Decided</h1>'));
-    expect(implode(' ', $pushed['arguments']['command']))->toContain('.yak-artifacts/shared/where-are-we.html');
 });

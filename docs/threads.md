@@ -57,7 +57,6 @@ An idea is a thread for something you do not know enough about to ask for as a c
 - Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
 - An idea never becomes a pull request. Yak only reads the repositories it adds. When the idea is ready, ask for a ticket or a build. A build is a new thread with everything the idea decided in its request.
 - A build that Yak starts from a private idea is private too, and you confirm before it goes to GitHub. For a public repository you start the build yourself, because the text may hold something private.
-- The shared files of an idea come back when its sandbox is built again, so you can go on after weeks.
 
 ### Let an idea rest
 
@@ -140,7 +139,7 @@ This check runs inside the sandbox, where Claude has root access. It holds only 
 
 A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
 
-- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. **Cancel questions** closes the card without an answer.
+- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. `Cmd+Enter` (`Ctrl+Enter` outside a Mac) does the same as the **Next** or **Send answers** button, also while you type a note. **Cancel questions** closes the card without an answer.
 - **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message, and the conversation shows it as a card with the questions. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
 - **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
 
@@ -536,7 +535,7 @@ If an install turns on Reverb's rate limiting (`REVERB_APP_RATE_LIMITING_ENABLED
 
 ## Sandbox lifecycle and restore
 
-The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes and conversation are kept. Send a message and Yak rebuilds the sandbox.
+The sandbox pauses when the thread is idle, stops after a while and is destroyed later. Yak may also remove a sandbox early to free disk or memory. Your branch, changes, conversation and shared files are kept. Send a message and Yak rebuilds the sandbox, with the newest version of each shared file back in it. Yak puts the newest files back first, up to half of the pull size limit (`YAK_THREADS_ARTIFACT_PULL_MAX_BYTES`, 256 MB by default, so 128 MB together). A file that does not fit stays out of the sandbox; you can still open it on the thread.
 
 | Stage | When | Config |
 | --- | --- | --- |

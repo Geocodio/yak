@@ -36,6 +36,9 @@ return [
         'deployed_at' => is_readable('/etc/yak-deployed-at') ? (trim((string) file_get_contents('/etc/yak-deployed-at')) ?: null) : null,
     ],
 
+    // While this file is there, the queue workers of this container take no job. The entrypoint makes it, a deploy removes it.
+    'hold_jobs_file' => '/etc/yak-holds-jobs',
+
     // Read by the app API to tell the phone whether push works; the sender reads the same values.
     // The .p8 key is multi-line, so it lives in a file and only its path is configuration.
     'apns' => [
