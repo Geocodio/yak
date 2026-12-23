@@ -45,7 +45,7 @@ The broker deletes every inbound entry after processing it, whether or not it pa
 Fields:
 
 - `generation`: integer, starts at 1 and increments on every `start_runner`. A driver ignores lines of an older generation than the channel's current one.
-- `sequence`: integer, monotonic per channel across generations. Handling is idempotent per sequence.
+- `sequence`: integer, monotonic per channel across generations. Handling is idempotent per sequence. While Redis is away the broker keeps retrying a line, so after an outage a line can arrive twice with the same generation and sequence; the driver ignores the second.
 - `line`: one raw JSON line exactly as the runner wrote it, or a broker line.
 - `origin`: `broker` for lines the broker wrote itself, empty for runner lines. Runner output cannot set this field.
 

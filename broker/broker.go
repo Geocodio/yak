@@ -60,10 +60,13 @@ type toolResult struct {
 	Content string `json:"content"`
 }
 
-// channelState is the broker's view of one channel. mu orders sequence
-// assignment together with the XADD so entries land in sequence order.
+// channelState is the broker's view of one channel. emitMu orders sequence
+// assignment together with the write so entries land in sequence order. mu
+// guards the fields below for short memory work only and is never held during
+// a Redis call.
 type channelState struct {
 	name      string
+	emitMu    sync.Mutex
 	mu        sync.Mutex
 	container string
 	// placeholder is the auth proxy placeholder of the current runner, revoked when it ends.
@@ -85,6 +88,9 @@ type Broker struct {
 	suffix string
 
 	exposure ExposureChecker
+
+	// stopping is closed when the context given to Run ends.
+	stopping chan struct{}
 
 	mu       sync.Mutex
 	channels map[string]*channelState
@@ -125,7 +131,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap()}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{})}
 	for _, option := range options {
 		option(b)
 	}
@@ -135,6 +141,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 // Run serves until the context ends, then kills every runner (their pipes
 // die with the broker) and returns nil.
 func (b *Broker) Run(ctx context.Context) error {
+	context.AfterFunc(ctx, func() { close(b.stopping) })
 	if err := b.startup(ctx); err != nil {
 		return err
 	}
@@ -543,15 +550,17 @@ func (b *Broker) emitBroker(state *channelState, lineType string, fields map[str
 // the broker's own lines; a runner cannot write stream fields, only the line body,
 // so the thread driver trusts the field and never the body's claims.
 func (b *Broker) emitLine(state *channelState, generation int, line string, fromBroker bool) {
+	state.emitMu.Lock()
+	defer state.emitMu.Unlock()
 	state.mu.Lock()
-	defer state.mu.Unlock()
 	state.sequence++
-	values := map[string]any{"generation": generation, "sequence": state.sequence, "line": line}
+	sequence := state.sequence
+	state.mu.Unlock()
+	values := map[string]any{"generation": generation, "sequence": sequence, "line": line}
 	if fromBroker {
 		values["origin"] = "broker"
 	}
-	err := b.redis.XAdd(context.Background(), &redis.XAddArgs{Stream: b.key(state.name + ":out"), Values: values, MaxLen: outStreamMaxLength, Approx: true}).Err()
-	if err != nil {
+	if err := b.appendUntilTaken(b.key(state.name+":out"), values); err != nil {
 		b.logger.Error("append out entry failed", "channel", state.name, "error", err)
 	}
 }
