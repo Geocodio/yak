@@ -104,8 +104,8 @@ class PrReviewFeedbackController extends Controller
     ): ScrollProp {
         $query = PrReviewComment::query()
             ->select('pr_review_comments.*')
-            // Joined through the model, so a review of a private thread gives the viewer nothing to filter, group or sort by.
-            ->leftJoinSub(PrReview::query()->select(['id', 'repo', 'pr_number', 'review_scope', 'submitted_at']), 'pr_reviews', 'pr_review_comments.pr_review_id', '=', 'pr_reviews.id')
+            // Joined through the model, so the comments of a review the viewer may not see are left out with it.
+            ->joinSub(PrReview::query()->select(['id', 'repo', 'pr_number', 'review_scope', 'submitted_at']), 'pr_reviews', 'pr_review_comments.pr_review_id', '=', 'pr_reviews.id')
             ->with(['review', 'reactions'])
             ->when($severity !== [], fn (Builder $q) => $q->whereIn('severity', $severity))
             ->when($category !== [], fn (Builder $q) => $q->whereIn('category', $category))

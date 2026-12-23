@@ -60,11 +60,12 @@ test('index filters by repo', function () {
         ->assertInertia(fn (Assert $page) => $page->has('comments.data', 1));
 });
 
-test('the repository and scope filters never find a review of another person\'s private thread', function () {
+test('the comments on a review of another person\'s private thread stay out, with and without filters', function () {
     $hidden = YakTask::factory()->create(['thread_id' => Thread::factory()->private(User::factory()->create())->create()->id]);
     $review = PrReview::factory()->create(['yak_task_id' => $hidden->id, 'repo' => 'acme/secret', 'review_scope' => 'full']);
     PrReviewComment::factory()->for($review, 'review')->create();
 
+    $this->get(route('pr-reviews'))->assertInertia(fn (Assert $page) => $page->has('comments.data', 0));
     $this->get(route('pr-reviews', ['repo' => 'acme/secret']))->assertInertia(fn (Assert $page) => $page->has('comments.data', 0));
     $this->get(route('pr-reviews', ['scope' => 'full']))->assertInertia(fn (Assert $page) => $page->has('comments.data', 0));
 });
