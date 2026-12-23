@@ -162,6 +162,22 @@ test('a held tool shows its inputs by name, and a long one is cut with Show all'
     expect(await inputs.getByTestId('held-step-input').last().textContent()).toBe(body);
 });
 
+test('an input that is open stays open when Claude names the step', async ({ yak, page }) => {
+    const body = 'The totals round once now.\n'.repeat(20);
+    const inputs = [{ label: 'Summary', value: body, isCode: false }, { label: 'Body', value: body, isCode: false }];
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { ...mergeStep, inputs }));
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+    await card(page).getByRole('button', { name: 'Show all' }).last().click();
+    await expect(card(page).getByRole('region', { name: 'Full Body' })).toBeVisible();
+
+    Object.assign(yak.props.holds[0], { title: 'Merge the rounding fix', inputs: [{ label: 'Tool', value: 'Merge pull request', isCode: false }, ...inputs] });
+    yak.append('hold', { open: true });
+
+    await expect(card(page)).toContainText('Merge the rounding fix');
+    await expect(card(page).getByRole('region')).toHaveCount(1);
+    await expect(card(page).getByRole('region', { name: 'Full Body' })).toBeVisible();
+});
+
 test('a held tool without input says so', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { ...mergeStep, inputs: [] }));
 

@@ -72,7 +72,8 @@ export function HeldCall({ hold, className }: { hold: StepHold; className?: stri
     return (
         <dl className={cn('m-0 grid grid-cols-[fit-content(40%)_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px] leading-[18px]', box)} data-testid="held-step-inputs">
             {hold.inputs.map((input, index) => (
-                <div key={index} className="contents">
+                // Counted from the end: naming the step puts a Tool line in front, and an open input must stay open.
+                <div key={index - hold.inputs.length} className="contents">
                     <dt className="wrap-anywhere text-muted">{input.label}</dt>
                     <dd className="m-0 flex min-w-0">
                         <CutText text={input.value} label={input.label} isCode={input.isCode} isWrapped testId="held-step-input" />
