@@ -63,6 +63,19 @@ test.describe('a thread on a phone that folds', () => {
     });
 });
 
+test('the navigation button of an upright fold stays below the status bar, which keeps every tap for itself', async ({ yak, page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
+    await page.setViewportSize({ width: 669, height: 951 });
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 84, bottom: 21 } });
+    await yak.open('thread/phone/finished');
+
+    const button = page.getByTestId('mobile-nav-toggle');
+    expect((await boxOf(button)).y).toBeGreaterThanOrEqual(84);
+    await button.click();
+    await expect(page.getByTestId('mobile-section-threads')).toBeVisible();
+});
+
 test.describe('a large phone on its side', () => {
     test.use({ viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true });
 
