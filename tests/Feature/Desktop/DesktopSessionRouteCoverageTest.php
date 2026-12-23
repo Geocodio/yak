@@ -302,7 +302,6 @@ function desktopCoverageAllowed(): array
             'prompts.update',
             'settings.claude-accounts.fallback.update',
             'settings.claude-accounts.rotate',
-            'settings.claude-accounts.fallback.update',
             'settings.claude-accounts.routes.update',
             'settings.claude-accounts.stand-in.destroy',
             'settings.claude-accounts.stand-in.store',
