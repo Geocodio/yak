@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Jobs\CheckCiStartedJob;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -113,6 +114,70 @@ it('does nothing when GitHub cannot be asked', function () {
     Http::fake(['api.github.com/*' => Http::response([], 500)]);
 
     runCiStartedCheck($task);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
+/** @param  list<array<string, mixed>>  $defaultBranchChecks */
+function fakePushWorkflows(string $trigger, array $defaultBranchChecks = [], array $pullRequests = []): void
+{
+    Http::fake([
+        'api.github.com/repos/org/nociy/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/nociy/pulls?*' => Http::response($pullRequests),
+        'api.github.com/repos/org/nociy/contents/.github/workflows?*' => Http::response([['type' => 'file', 'name' => 'ci.yml', 'path' => '.github/workflows/ci.yml', 'sha' => sha1($trigger)]]),
+        'api.github.com/repos/org/nociy/contents/.github/workflows/ci.yml*' => Http::response("name: CI\non:\n  {$trigger}\njobs: {}\n"),
+        'api.github.com/repos/org/nociy/commits/main/check-runs*' => Http::response(['check_runs' => $defaultBranchChecks]),
+        'api.github.com/repos/org/nociy/commits/*/status*' => Http::response(['total_count' => 0]),
+        'api.github.com/repos/org/nociy/actions/runs*' => Http::response(['total_count' => 0]),
+        'api.github.com/repos/org/nociy/commits/abc/check-runs*' => Http::response(['check_runs' => []]),
+    ]);
+}
+
+function runPushWorkflowCheck(YakTask $task): void
+{
+    Queue::fake([ProcessCIResultJob::class]);
+    app()->call([new OpenWithoutPushCiJob($task), 'handle']);
+}
+
+it('asks at once whether a push can start CI', function () {
+    Queue::fake();
+    $task = ciStartTask();
+
+    $task->update(['status' => TaskStatus::AwaitingCi]);
+
+    Queue::assertPushed(OpenWithoutPushCiJob::class, fn ($job) => $job->task->id === $task->id && $job->delay === null);
+});
+
+it('opens the pull request at once when no workflow runs on a push to the branch', function () {
+    $task = ciStartTask();
+    $task->update(['status' => TaskStatus::AwaitingCi]);
+    fakePushWorkflows('pull_request:', [['app' => ['slug' => 'github-actions']]]);
+
+    runPushWorkflowCheck($task);
+
+    Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->passed && $job->commitSha === 'abc');
+});
+
+it('keeps the wait when something can start on the push', function (string $trigger, array $checks, array $pullRequests) {
+    $task = ciStartTask();
+    $task->update(['status' => TaskStatus::AwaitingCi]);
+    fakePushWorkflows($trigger, $checks, $pullRequests);
+
+    runPushWorkflowCheck($task);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+})->with([
+    'a push workflow' => ['push:', [], []],
+    'another CI service' => ['pull_request:', [['app' => ['slug' => 'other-ci']]], []],
+    'an open pull request' => ['pull_request:', [], [['number' => 7]]],
+]);
+
+it('keeps the wait when GitHub cannot say', function () {
+    $task = ciStartTask();
+    $task->update(['status' => TaskStatus::AwaitingCi]);
+    Http::fake(['api.github.com/*' => Http::response([], 500)]);
+
+    runPushWorkflowCheck($task);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });

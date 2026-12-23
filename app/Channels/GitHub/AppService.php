@@ -226,6 +226,31 @@ class AppService
     }
 
     /**
+     * The workflow files of a commit, as path => blob SHA. Empty when the commit has none. Any other failure throws.
+     *
+     * @return array<string, string>
+     */
+    public function workflowFiles(int $installationId, string $repoSlug, string $ref): array
+    {
+        $response = $this->installationClient($installationId)
+            ->get("https://api.github.com/repos/{$repoSlug}/contents/.github/workflows", ['ref' => $ref]);
+
+        if ($response->status() === 404 && $response->json('message') === 'Not Found') {
+            return [];
+        }
+
+        $files = [];
+
+        foreach ((array) $response->throw()->json() as $entry) {
+            if (($entry['type'] ?? null) === 'file' && preg_match('/\.ya?ml$/', (string) $entry['name']) === 1) {
+                $files[(string) $entry['path']] = (string) $entry['sha'];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
      * Fetch a single repository's metadata (description, topics, etc.) from GitHub.
      *
      * @return array{id: ?int, full_name: ?string, name: ?string, clone_url: ?string, description: ?string, topics: array<int, string>, private: bool, language: ?string, default_branch: ?string, pushed_at: ?string}|null
@@ -1048,6 +1073,28 @@ class AppService
         }
 
         return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/status")
+            ->throw()->json('total_count', 0) > 0;
+    }
+
+    /**
+     * Whether anything other than GitHub Actions and Yak reports checks or statuses on a commit or branch.
+     * Any non-2xx response throws.
+     */
+    public function hasOtherCi(int $installationId, string $repoSlug, string $ref): bool
+    {
+        $client = $this->installationClient($installationId);
+        $ref = self::encodeRef($ref);
+
+        $checkRuns = (array) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/check-runs", ['per_page' => 100])
+            ->throw()->json('check_runs', []);
+
+        foreach ($checkRuns as $run) {
+            if (is_array($run) && ($run['app']['slug'] ?? null) !== 'github-actions' && ! $this->isOwnCheckRun($run)) {
+                return true;
+            }
+        }
+
+        return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/status")
             ->throw()->json('total_count', 0) > 0;
     }
 

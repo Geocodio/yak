@@ -312,7 +312,8 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request.
+    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request. A branch that
+    // no workflow can run on does not wait at all.
     'ci_start_grace_seconds' => (int) env('YAK_CI_START_GRACE_SECONDS', 180),
 
     'ci_timeout_minutes' => (int) env('YAK_CI_TIMEOUT_MINUTES', 30),

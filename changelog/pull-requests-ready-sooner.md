@@ -3,6 +3,6 @@ title: Pull requests are ready to merge sooner
 kind: feature
 icon: sparkles
 ---
-- Before it commits, Yak now runs the tests that cover its change and leaves the whole suite to your CI.
-- Nits no longer start a fix or a review by themselves, and Yak stops after two rounds when only should-fix findings are left.
-- Merging your default branch into a pull request with a clean review no longer starts another review.
+- Before it commits, Yak runs the tests that cover its change and leaves the whole suite to your CI.
+- Nits no longer start a fix or a review by themselves, and clean merges of your default branch are not reviewed again.
+- When no workflow runs on a branch push, the pull request opens at once instead of after a 3 minute wait.
