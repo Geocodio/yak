@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { QueryRows, QueryText } from './QueryDetail';
 import { parseQueryResult } from './queryResult';
 import { useStepDetailSource } from './StepDetailContext';
+import { StepImages } from './StepImages';
 import type { StepView } from './types';
 
 /** The word in front of a step's label: `$` for a command, the tool's name otherwise. */
@@ -43,6 +44,7 @@ export function StepDetail({ step }: { step: StepView }) {
     const content = step.content ?? (step.logId !== null ? source?.contentFor(step.logId) : undefined);
     const query = content?.query;
     const output = content?.output;
+    const images = content?.images ?? [];
     // Every live event makes new step objects; the result hangs on the text alone, so an open chart is not drawn again.
     const isQuery = query !== undefined;
     const result = useMemo(() => (isQuery && output ? parseQueryResult(output) : null), [isQuery, output]);
@@ -78,11 +80,12 @@ export function StepDetail({ step }: { step: StepView }) {
                         <QueryRows result={result} />
                     ) : output ? (
                         <Output text={output} failed={step.failed} />
-                    ) : (
+                    ) : images.length > 0 ? null : (
                         <p className="m-0 border-t border-hair px-[11px] py-[9px] text-[12px] text-faint">
                             {step.running ? 'Running. Output appears when the command finishes.' : content || !source ? 'No output.' : 'Loading output…'}
                         </p>
                     )}
+                    {images.length > 0 && <StepImages images={images} label={step.label} />}
                 </>
             )}
             {(footer !== '' || canOpenFullLog) && (

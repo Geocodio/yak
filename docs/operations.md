@@ -100,11 +100,11 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:ssh-sweep` | hourly | Refresh cached GitHub keys, drop expired terminal keys. |
 | `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:gc-template-snapshots`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, template snapshot cleanup, open PR backfill. |
 | `yak:prune-session-store` | daily | Delete session files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
+| `yak:prune-thread-events` | daily | Delete the stored realtime events of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
+| `yak:prune-step-images` | daily | Delete kept images of steps older than `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS`, in open threads too. |
 | `yak:claude-accounts-expiry` | daily | Mark expired Claude accounts and warn owners 14 days before a token expires. |
 | `yak:video:prune`, `yak:observations:prune`, `yak:telemetry:prune` | daily | Delete old video artifacts, observations and telemetry events. |
 | `model:prune` (device authorizations) | daily | Delete expired `yak login` device codes. |
-
-`yak:prune-thread-events` exists but is not scheduled.
 
 ## Artisan Commands for Operators
 
@@ -175,6 +175,7 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 |---|---|---|---|
 | Minutes without activity before a teleport expires | 30 | `YAK_TELEPORT_EXPIRY_MINUTES` | `teleport.expiry_minutes` |
 | Days a closed thread's session files are kept | 30 | `YAK_THREADS_SESSION_RETENTION_DAYS` | `threads.session_retention_days` |
+| Days an image that Claude read is kept for its step | 14 | `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS` | `threads.step_image_retention_days` |
 | Minutes of runner output kept in Redis for catch-up | 10 | `YAK_THREADS_STREAM_CATCHUP_MINUTES` | `threads.stream_catchup_minutes` |
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
