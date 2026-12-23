@@ -213,3 +213,30 @@ test('a visit that started before a save does not bring the old look back', asyn
     await expect(page.getByTestId('github-account-card')).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 });
+
+test('the bar keeps its Undo when the page reads itself again, and leaves with the page', async ({ yak, page }) => {
+    answerSaves(yak);
+    await yak.open('thread/working');
+    yak.serve('settings/look');
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('look settings');
+    await page.getByTestId('palette-action-look-settings').click();
+    await page.getByTestId('look-theme-forest').click();
+    await page.goBack();
+    await page.getByTestId('look-keep').click();
+    const bar = page.getByTestId('look-bar');
+    await expect(bar).toContainText('This is your look now, on all your devices.');
+    yak.props.look = forest;
+    const reads = yak.sentTo('GET', '/threads/thread01').length;
+
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'changed' });
+    await yak.waitForSent('GET', '/threads/thread01', reads + 1);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+    await expect(page.getByTestId('look-undo')).toBeVisible();
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('look settings');
+    await page.getByTestId('palette-action-look-settings').click();
+    await expect(page.getByTestId('look-reset')).toBeVisible();
+    await expect(bar).toHaveCount(0);
+});

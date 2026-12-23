@@ -251,11 +251,11 @@ export function startLook(initialPage: Page): void {
         if (visit !== undefined && (visit.isPartial || visit.saveMoment !== saveMoments)) {
             return;
         }
-        const isOver = state.status === 'kept' || state.status === 'reset';
-        set({ saved: lookOfPage(event.detail.page), ...(isOver ? { status: 'idle' as const } : {}) });
+        set({ saved: lookOfPage(event.detail.page) });
     });
-    // Also back and forward, which may arrive on an address with `?look=classic` or leave one.
-    router.on('navigate', draw);
+    // Another page, also by back and forward, which may arrive on an address with `?look=classic` or leave one. A page
+    // that only reads itself again does not come here, so the bar keeps its Undo while a thread is live.
+    router.on('navigate', () => set(state.status === 'kept' || state.status === 'reset' ? { status: 'idle' } : {}));
 
     if (window.parent !== window && isPanelFrameUrl(window.location.href)) {
         window.addEventListener('message', (event) => {
