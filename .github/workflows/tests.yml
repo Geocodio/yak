@@ -36,6 +36,8 @@ jobs:
           --health-retries 20
     env:
       REDIS_HOST: 127.0.0.1
+      # Pest cuts test names at the width of the terminal, and Yak compares them with those of the default branch.
+      COLUMNS: 400
       # Production runs MariaDB; SQLite would hide column lengths and strict mode.
       # Parallel workers create yak_test_N databases, which needs the root user.
       DB_CONNECTION: mariadb
