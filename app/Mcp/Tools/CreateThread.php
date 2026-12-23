@@ -21,7 +21,9 @@ use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\PublicRepos\RepositoryMix;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadAccountUnavailable;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -105,7 +107,7 @@ class CreateThread extends YakTool
         $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($idea?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
 
         if ($idea !== null) {
-            $this->assertMayLeave($idea, $visibility, [$repository->slug, ...array_column($validated['repositories'] ?? [], 'repo')]);
+            $this->assertMayLeave($idea, $person, $visibility, [$repository->slug, ...array_column($validated['repositories'] ?? [], 'repo')]);
         }
 
         try {
@@ -142,15 +144,15 @@ class CreateThread extends YakTool
     }
 
     /**
-     * What an idea knows may hold private text, so it goes to no public repository without a person, and to the team only
-     * when the team may use every sensitive connection that the idea read.
+     * What an idea knows may hold private text, so it goes to no public repository without a person. It goes to the team
+     * only for the owner of a private idea, and when the team may use every sensitive connection that the idea read.
      *
      * @param  list<string>  $repositories
      *
      * @throws ToolRefused
      * @throws ThreadActionRefused
      */
-    private function assertMayLeave(Thread $idea, ThreadVisibility $visibility, array $repositories): void
+    private function assertMayLeave(Thread $idea, User $person, ThreadVisibility $visibility, array $repositories): void
     {
         $public = app(RepositoryMix::class)->publicOf($repositories);
 
@@ -159,6 +161,10 @@ class CreateThread extends YakTool
         }
 
         if ($visibility === ThreadVisibility::Team) {
+            if ($idea->isPrivate() && ! app(ThreadAccess::class)->isOwner($person, $idea)) {
+                throw new ToolRefused(ThreadPublishGuard::onlyOwnerCan($idea, 'start a build for the team') . ' Start it with visibility private, or ask the owner.');
+            }
+
             app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
         }
     }

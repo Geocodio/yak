@@ -14,6 +14,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
+use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -86,11 +87,12 @@ it('never gives a repository the role that opens a pull request', function () {
 });
 
 /** The turn of the idea in which the agent calls the tool. */
-function buildFromIdea(array $arguments = []): array
+function buildFromIdea(array $arguments = [], ?User $person = null): array
 {
     $test = test();
-    $run = TaskRun::factory()->create(['thread_id' => $test->idea->id, 'yak_task_id' => $test->task->id, 'turn_state' => 'running', 'driver_user_id' => $test->jane->id]);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $test->jane->id, 'source' => 'thread', 'text' => 'Build it']);
+    $person ??= $test->jane;
+    $run = TaskRun::factory()->create(['thread_id' => $test->idea->id, 'yak_task_id' => $test->task->id, 'turn_state' => 'running', 'driver_user_id' => $person->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $person->id, 'source' => 'thread', 'text' => 'Build it']);
     $result = app(YakToolRouter::class)->handle($test->idea, new YakToolCall('c1', 'create_thread', ['repo' => 'acme/widgets', 'description' => 'Build the bulk rename', ...$arguments]));
 
     return [$result, Thread::query()->withoutGlobalScopes()->whereKeyNot($test->idea->id)->latest('id')->first()];
@@ -118,6 +120,28 @@ it('starts a build that stays private and whose words are never taken for the pe
     expect(TurnOrigin::for($build)->isPerson())->toBeFalse()
         ->and($run->prompt)->toContain('It is an agent, not a person')
         ->and($run->driver_user_id)->toBe($this->jane->id);
+});
+
+it('lets only the owner of a private idea start a build for the team', function () {
+    Repository::factory()->create(['slug' => 'acme/widgets']);
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    $priya = User::factory()->create();
+    ThreadShare::query()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
+
+    [$result, $build] = buildFromIdea(['visibility' => 'team'], $priya);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Only Jane Cooper can start a build for the team')->and($build)->toBeNull();
+
+    // Without a visibility the build of a private idea is private, whoever asks.
+    [$result, $build] = buildFromIdea([], $priya);
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Private)->and($build->owner_user_id)->toBe($priya->id);
+
+    [$result, $build] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
+
+    // Everybody can see a team idea, so its build may go to the team as well.
+    $this->idea->update(['visibility' => ThreadVisibility::Team]);
+    [$result, $build] = buildFromIdea(['visibility' => 'team'], $priya);
+    expect($result->isError)->toBeFalse($result->content)->and($build->owner_user_id)->toBe($priya->id);
 });
 
 it('leaves the start in a public repository to a person', function () {
