@@ -83,6 +83,23 @@ test.describe('with room beside the conversation', () => {
         await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWB');
     });
 
+    for (const [name, leave] of [['closing it', 'preview'], ['another panel', 'files']]) {
+        test(`Preview shows the newest page again after an older file and ${name}`, async ({ yak, page }) => {
+            await openIdea(yak);
+            await page.getByTestId('preview-target-picker').click();
+            await page.getByTestId(`preview-target-file:${sketch}`).click();
+            await expect(shown(page)).toHaveAttribute('data-file-id', sketch);
+
+            await page.getByTestId(`thread-dock-toggle-${leave}`).click();
+            await expect(shown(page)).toHaveCount(0);
+            await page.getByTestId('thread-dock-toggle-preview').click();
+            await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
+
+            await save(yak, 'NEWA');
+            await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWA');
+        });
+    }
+
     test('a new page does not open a closed Preview or leave another panel, and Preview then shows it', async ({ yak, page }) => {
         await openIdea(yak);
         await page.getByTestId('thread-dock-toggle-files').click();
@@ -167,5 +184,30 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('thread-phone-tab-chat')).toHaveAttribute('aria-selected', 'true');
         await page.getByTestId('thread-phone-tab-preview').click();
         await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWA');
+    });
+
+    test('a tap on the marked Preview tab shows the new page after an older file, from Chat and from Preview', async ({ yak, page }) => {
+        const pickSketch = async () => {
+            await page.getByTestId('preview-target-picker').click();
+            await page.getByTestId(`preview-target-file:${sketch}`).click();
+            await expect(shown(page)).toHaveAttribute('data-file-id', sketch);
+        };
+        await openIdea(yak);
+        await page.getByTestId('thread-phone-tab-preview').click();
+        await pickSketch();
+
+        await page.getByTestId('thread-phone-tab-chat').click();
+        await save(yak, 'NEWA');
+        await page.getByTestId('thread-phone-tab-preview').click();
+        await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWA');
+        await expect(page.getByTestId('thread-phone-tab-preview-dot')).toHaveCount(0);
+
+        await pickSketch();
+        await save(yak, 'NEWB');
+        await expect(page.getByTestId('thread-phone-tab-preview-dot')).toBeVisible();
+        await expect(shown(page)).toHaveAttribute('data-file-id', sketch);
+        await page.getByTestId('thread-phone-tab-preview').click();
+        await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWB');
+        await expect(page.getByTestId('thread-phone-tab-preview-dot')).toHaveCount(0);
     });
 });

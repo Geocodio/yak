@@ -66,6 +66,15 @@ export function useIdeaPage({ isIdea, files, decisions, opening, activeDockId, i
 
     const [pickedTarget, setPickedTarget] = useState<string | null>(null);
     const [shownPage, setShownPage] = useState(opening.target);
+    const [wasPreviewVisible, setWasPreviewVisible] = useState(isPreviewVisible);
+    if (wasPreviewVisible !== isPreviewVisible) {
+        setWasPreviewVisible(isPreviewVisible);
+        // A pick counts until the person leaves Preview: the next opening asks for the newest page again.
+        if (!isPreviewVisible && pickedTarget !== null) {
+            setPickedTarget(null);
+            setShownPage(null);
+        }
+    }
     const [seenKey, setSeenKey] = useState(() => (page !== null && !isPageUnread(page, lastReadSequence) ? key : null));
     const hasLookedElsewhere = useRef(opening.address === 'elsewhere');
     const open = pageToOpen({ page: target, shownPage, activeDockId, hasLookedElsewhere: hasLookedElsewhere.current, pickedTarget, isHeld: !isDesktop || isWriting || isHeld });
@@ -91,15 +100,17 @@ export function useIdeaPage({ isIdea, files, decisions, opening, activeDockId, i
         }
     }, [isPageVisible, key]);
 
+    const hasNewPage = key !== null && key !== seenKey && !isPageVisible;
+
     return {
         previewFiles,
-        hasNewPage: key !== null && key !== seenKey && !isPageVisible,
+        hasNewPage,
         pick: (picked) => {
             setPickedTarget(picked === target ? null : picked);
             if (picked === target) {
                 setShownPage(picked);
             }
         },
-        target: pickedTarget === null ? target : null,
+        target: pickedTarget === null || hasNewPage ? target : null,
     };
 }
