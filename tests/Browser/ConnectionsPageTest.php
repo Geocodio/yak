@@ -16,12 +16,15 @@ it('lets an admin change the settings of a connection in place', function () {
         ->click('[role="switch"][aria-label="Analytics holds sensitive data"]')
         ->assertSee('On')
         ->assertAttribute('[role="switch"][aria-label="Analytics holds sensitive data"]', 'aria-checked', 'true');
+    // The switch turns before the server has answered, and takes no click until it has.
+    waitUntilPresent($page, '[role="switch"][aria-label="Analytics holds sensitive data"]:not([disabled], [aria-disabled="true"], [data-disabled])');
 
     expect($connection->refresh()->is_sensitive)->toBeTrue();
 
     $page->click('button[aria-pressed="false"]:has-text("Create report")')
         ->assertPresent('button[aria-pressed="true"]:has-text("Create report")')
         ->assertNoJavascriptErrors();
+    waitUntilPresent($page, 'button[aria-pressed="true"]:not([disabled], [aria-disabled="true"], [data-disabled])');
 
     expect($connection->refresh()->allowed_tools)->toBe(['run_query', 'create_report']);
 });
