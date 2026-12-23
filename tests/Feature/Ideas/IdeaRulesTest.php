@@ -33,6 +33,7 @@ use App\Models\YakTask;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Settings\AgentsMd;
 use App\Services\Threads\Repos\AddRepository;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadFactory;
@@ -386,6 +387,10 @@ it('keeps the pull request of a build for its owner while its readers would lear
     expect(ThreadPublishGuard::waitsForOwner($build))->toBeTrue()
         ->and(app(ThreadAccess::class)->canPublish($sam, $build))->toBeFalse()
         ->and(app(ThreadAccess::class)->canPublish($this->jane, $build))->toBeTrue();
+    $extra->update(['role' => RepositoryRole::Context]);
+    expect(ThreadPublishGuard::waitsForOwner($build))->toBeFalse();
+    $this->mock(ThreadGitHubCredentials::class)->shouldReceive('ensureFresh')->once()->andReturnUsing(fn (Thread $thread) => expect(ThreadPublishGuard::holdsBack($thread))->toBeTrue());
+    expect(app(AddRepository::class)->add($build, 'acme/docs', RepositoryRole::Changes, '')->status)->toBe('promoted');
     $extra->delete();
     $child = Thread::factory()->child($build)->create(['repo' => 'acme/docs']);
     ThreadRepository::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Primary]);

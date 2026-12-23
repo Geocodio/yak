@@ -76,6 +76,8 @@ class AddRepository
 
         if ($existing !== null) {
             $this->roles->promoteToChanges($existing);
+            // The change can make the thread wait for its owner; a token that pushes must not stay in the sandbox then.
+            $this->credentials->ensureFresh($thread);
 
             return new AddRepositoryOutcome('promoted', $existing->sandbox_path);
         }
