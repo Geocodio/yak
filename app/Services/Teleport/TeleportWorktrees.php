@@ -173,9 +173,16 @@ class TeleportWorktrees
         return $isHeld;
     }
 
+    /**
+     * Whether merging the commit would change nothing on one of the branches, so squashed and cherry-picked work counts too.
+     */
     private function isMerged(Thread $thread, string $checkout, string $sha, string $defaultBranch): bool
     {
-        return array_any([$thread->branch, $defaultBranch], fn (?string $branch): bool => $this->git($thread, $checkout, ['merge-base', '--is-ancestor', $sha, "refs/remotes/origin/{$branch}"])->successful());
+        return array_any([$thread->branch, $defaultBranch], function (?string $branch) use ($thread, $checkout, $sha): bool {
+            $merged = $this->git($thread, $checkout, ['merge-tree', '--write-tree', "refs/remotes/origin/{$branch}", $sha]);
+
+            return $merged->successful() && trim($merged->output()) === trim($this->git($thread, $checkout, ['rev-parse', "refs/remotes/origin/{$branch}^{tree}"])->output());
+        });
     }
 
     /**

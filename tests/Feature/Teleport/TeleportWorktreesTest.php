@@ -107,6 +107,24 @@ it('pushes a merge of saved work also after Claude removed the worktree', functi
         ->and($this->thread->moved_worktrees)->toBe([]);
 });
 
+it('forgets a removed worktree once its work was squashed into the thread branch', function () {
+    foreach (['one', 'two'] as $text) {
+        file_put_contents("{$this->folder}/yak.txt", $text);
+        app(TeleportWorktrees::class)->save($this->thread);
+    }
+
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->thread->moved_worktrees)->toHaveCount(1);
+
+    file_put_contents("{$this->git->workspace}/own.txt", 'work of the thread');
+    $this->git->git(['merge', '--squash', 'worktree-agent-a1'], $this->git->workspace);
+    app(WipPreserver::class)->preserveAll($this->thread);
+
+    expect($this->git->git(['show', "{$this->git->branch}:yak.txt"]))->toBe('two')
+        ->and($this->thread->moved_worktrees)->toBe([]);
+});
+
 it('does not rebuild a worktree that Claude removed, and still knows its branch', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);
