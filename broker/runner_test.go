@@ -9,7 +9,9 @@ import (
 	"github.com/redis/go-redis/v9"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -713,6 +715,23 @@ func TestStartRunnerOnlyKillsItsOwnChannelBeforeStarting(t *testing.T) {
 	}
 }
 
+func TestAKillEndsAtItsLimitWhenAChildOfIncusKeepsTheOutputOpen(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "incus"), []byte("#!/bin/sh\nsleep 20 &\nwait\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+
+	err := IncusSpawner{}.KillAllRunners(ctx, "c1")
+
+	if took := time.Since(started); err == nil || took > 10*time.Second {
+		t.Fatalf("the kill returned %v after %v", err, took)
+	}
+}
+
 func TestStartupKillsLeftoverRunnersOncePerContainer(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
@@ -726,7 +745,9 @@ func TestStartupKillsLeftoverRunnersOncePerContainer(t *testing.T) {
 	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	go func() { _ = broker.Run(runCtx) }()
 	h := &harness{redis: client}
-	h.out("threads:3", func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+	for _, channel := range []string{"threads:1", "threads:2", "threads:3"} {
+		h.out(channel, func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+	}
 	calls := spawner.killAllCalls()
 	sort.Strings(calls)
 	if strings.Join(calls, ",") != "c1,c2" {
