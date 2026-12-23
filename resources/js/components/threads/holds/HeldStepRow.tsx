@@ -16,10 +16,10 @@ function AnswerIcon({ answer }: { answer: StepHoldAnswer }) {
 export function HeldStepRow({ hold, answer, answeredAt }: { hold: StepHold; answer: StepHoldAnswer; answeredAt: string | null }) {
     return (
         <details className="group overflow-hidden rounded-card bg-panel-2 text-[12.5px] text-muted @min-[34rem]:ml-9" data-testid="held-step-row" data-answer={answer}>
-            <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-card px-3 py-2 leading-[18px] transition-colors duration-(--duration-quick) hover:text-body focus-visible:bg-(--accent-tint-strong) focus-visible:outline-hidden motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
+            <summary className="group/summary flex cursor-pointer list-none items-center gap-2.5 rounded-card px-3 py-2 leading-[18px] transition-colors duration-(--duration-quick) hover:text-body focus-visible:bg-(--accent-tint-strong) focus-visible:outline-hidden motion-reduce:transition-none [&::-webkit-details-marker]:hidden">
                 <AnswerIcon answer={answer} />
                 <span className="min-w-0 flex-1 truncate">
-                    <b className="font-medium text-body">{hold.title}</b> · {answeredWord(answer)}
+                    <b className="font-medium text-body decoration-2 underline-offset-[3px] group-focus-visible/summary:underline">{hold.title}</b> · {answeredWord(answer)}
                 </span>
                 {answeredAt !== null && <Timestamp at={answeredAt} className="shrink-0 text-faint" />}
                 <ChevronDown size={14} className="shrink-0 text-faint transition-[rotate] duration-(--duration-quick) ease-(--ease-out-quart) group-open:rotate-180 motion-reduce:transition-none" aria-hidden />

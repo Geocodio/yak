@@ -184,7 +184,7 @@ test('a held tool without input says so', async ({ yak, page }) => {
     await expect(card(page)).toContainText('This step has no input.');
 });
 
-test('the row that takes the focus after an answer is tinted, without an outline', async ({ yak, page }) => {
+test('the row that takes the focus after an answer is tinted with its title underlined, without an outline', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], mergeStep));
     yak.answer('POST', answerUrl, takeAnswer(yak));
 
@@ -196,6 +196,7 @@ test('the row that takes the focus after an answer is tinted, without an outline
     await expect(summary).toContainText('Merge pull request · Allowed once');
     await expect(summary).toHaveCSS('outline-style', 'none');
     await expect(summary).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(summary.locator('b')).toHaveCSS('text-decoration-line', 'underline');
 });
 
 test('a step held while the page is open is announced', async ({ yak, page }) => {
