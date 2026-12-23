@@ -12,7 +12,7 @@ import { ErrorLine, Sentence, StatusMark } from './ReviewParts';
 import { ReviewQuestion } from './ReviewQuestion';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
+import { FailedChecks, KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
 import { focusOf, groupsOf, itemOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
@@ -126,7 +126,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
             </span>
             <div className="min-w-0 flex-1 basis-40">
                 <h2 className="m-0 text-[20px] leading-[26px] font-semibold tracking-[-0.01em] text-body" role="status" data-testid="review-status-title">{title}</h2>
-                {detail !== null && <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid="review-status-detail">{detail}<ReviewWaitTip status={view.status} /></p>}
+                {detail === null ? <FailedChecks view={view} testId="review-status-detail" /> : <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid="review-status-detail">{detail}<ReviewWaitTip status={view.status} /></p>}
                 {problem !== null && <ErrorLine testId="review-status-refusal">{problem}</ErrorLine>}
             </div>
             {!canDrive && (

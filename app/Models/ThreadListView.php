@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property list<string> $repos
  * @property bool $is_shared
  * @property ?string $grouping
+ * @property array<string, mixed>|null $options
  */
 class ThreadListView extends Model
 {
@@ -41,6 +42,7 @@ class ThreadListView extends Model
             'starters' => 'array',
             'repos' => 'array',
             'is_shared' => 'boolean',
+            'options' => 'array',
         ];
     }
 
@@ -78,7 +80,7 @@ class ThreadListView extends Model
     /**
      * The viewer's own views and every shared one, oldest first, with a flag for shared views the viewer hid.
      *
-     * @return list<array{id: int, name: string, filter: string, sources: list<string>, starters: list<string>, repos: list<string>, grouping: ?string, isShared: bool, isMine: bool, ownerName: string, isHidden: bool}>
+     * @return list<array{id: int, name: string, filter: string, sources: list<string>, starters: list<string>, repos: list<string>, grouping: ?string, options: array<string, mixed>|null, isShared: bool, isMine: bool, ownerName: string, isHidden: bool}>
      */
     public static function listFor(User $user): array
     {
@@ -99,6 +101,7 @@ class ThreadListView extends Model
                 'starters' => $view->starters,
                 'repos' => $view->repos,
                 'grouping' => $view->grouping,
+                'options' => $view->options,
                 'isShared' => $view->is_shared,
                 'isMine' => $view->user_id === $user->id,
                 'ownerName' => $view->user->name ?? 'a former teammate',

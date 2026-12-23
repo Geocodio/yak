@@ -16,7 +16,7 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AwakeSandboxesCard } from '@/components/system/AwakeSandboxesCard';
 import { AppLayout } from '@/layouts/AppLayout';
-import { useMediaQuery } from '@/lib/useMediaQuery';
+import { useIsDark, useLookRevision } from '@/look/lookStore';
 import type { PageProps } from '@/types/shared';
 import type { SystemPageProps } from '@/types/system';
 
@@ -130,7 +130,8 @@ function SectionNav({ pathname }: { pathname: string }) {
  * filters and open drawer live in the address bar so a view survives a reload.
  */
 export default function Index({ telemetryBase, path, awakeSlots }: PageProps<SystemPageProps>) {
-    const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
+    const prefersDark = useIsDark();
+    const lookRevision = useLookRevision();
     const pathname = `/${path}`;
     const [search, setSearch] = useState(() => window.location.search);
     const onSearchChange = useCallback((next: string) => {
@@ -142,7 +143,8 @@ export default function Index({ telemetryBase, path, awakeSlots }: PageProps<Sys
         <>
             <Head title="System" />
             <TelemetryUiProvider
-                key={path}
+                // The package's charts read their colors once, when they mount.
+                key={`${path}:${lookRevision}`}
                 config={{ base: telemetryBase }}
                 className={prefersDark ? 'dark' : undefined}
                 pathname={pathname}

@@ -12,10 +12,14 @@ Yak reviews a pull request, fixes what the review finds and checks the fixes, un
 |---|---|---|
 | The pull request is opened, reopened or marked ready for review | Everything | No |
 | Yak pushed its review fixes | The new commits | Yes |
-| Other new commits, once the thread has been quiet for 10 minutes. Not while Yak has stopped and waits for you | The new commits | Yes |
+| Other new commits, once the thread has been quiet for 10 minutes. Not while Yak has stopped and waits for you, and not for a clean merge of the default branch (see below) | The new commits | Yes |
 | **Review now** or **Review again** in the thread, `/yak review`, or **Re-request review** on GitHub | The commits since the last review | Only for the buttons in the thread |
 
 You can ask for a review at any time, unless one is queued or running or Yak is fixing. Yak does not review pull requests from forks, repositories with reviews off, or authors who may not start Yak (see [Limitations](#limitations)). A draft is reviewed only when you ask. It never retries a review that stopped until a person asks.
+
+Yak never reviews the same commit twice by itself. A review that you ask for runs, and so does a retry of a review that failed.
+
+Yak also skips the review when the last review was clean (nothing open but nits) and the new commits only merge the default branch into the pull request, with no conflict to resolve. The pull request keeps the status that review gave it. Yak checks each merge commit byte for byte: a file that only the default branch changed must be that branch's file, and a file that both sides changed must be what git's own merge gives. A merge where somebody resolved a conflict or edited a line is reviewed, and so is anything Yak cannot check. Yak still reviews such a merge when its own approval was standing, because a new commit withdraws the approval. A pull request that no thread holds gets no `Yak review` check on the skipped commit, as after any other push that is not reviewed.
 
 ### When Yak fixes by itself
 
@@ -25,6 +29,8 @@ Yak starts to fix when all of these are true:
 - The item comes from Yak's review, or from a review that a teammate submitted. The teammate must be allowed to start Yak.
 - The fix is clear. When more than one option is fine, Yak picks one and lists it under **Yak's choices**, where you can revert it or pick another option.
 
+Nits (`consider`) do not count as open work. They start no fix and no review, and they do not keep a pull request from **Ready to merge**. Yak fixes them only in a turn that also has a must-fix or a should-fix, or when you press **Fix it**. A question is not a nit, and a teammate's feedback always counts.
+
 A message you send goes first: Yak finishes the fix it is on, does what you asked, then goes on with the other fixes.
 
 ### When you step in
@@ -32,14 +38,14 @@ A message you send goes first: Yak finishes the fix it is on, does what you aske
 | Status | Why | What you do |
 |---|---|---|
 | **N questions for you** | The answer changes what users see, data, security, cost or the scope of the pull request. The other fixes go on | Answer |
-| **N fixes did not work**, **N not fixed** | The same finding came back, the fix did not work, or 3 rounds did not settle it. The bar names each open finding and why it is not fixed; the Review tab shows every try. A finding that waits for an answer is not counted | **Try again** or **Keep fixing**, or **Don't fix** on an item |
+| **N fixes did not work**, **N not fixed** | The same finding came back, the fix did not work, or the rounds ran out: 2 rounds when only should-fix findings are left, 3 otherwise. The bar names each open finding and why it is not fixed; the Review tab shows every try. A finding that waits for an answer is not counted | **Try again** or **Keep fixing**, or **Don't fix** on an item |
 | **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
 | **N to fix** | Yak cannot start. The status says why, such as *Waits for a Claude account* | Remove the cause; Yak then goes on |
 | **Review failed** | The review stopped before it finished | **Retry** |
 | A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
 | **Ready to merge** | Reviewed, checks passed, approvals are in | **Merge**. Yak merges only when a person asks |
 
-The 3 rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a review found nothing. A message in the thread does not restart them. A review after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. A question closes when Yak fixes its finding. When a sub-thread asks, **Answer** on the main thread opens the sub-thread. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
+Yak starts a third round only when a must-fix, a question or a teammate's feedback is open. Should-fix findings that are still open after 2 rounds are listed for you. The rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a review found nothing. A message in the thread does not restart them. A review after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. A question closes when Yak fixes its finding. When a sub-thread asks, **Answer** on the main thread opens the sub-thread. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
 
 ## Enabling It
 
@@ -242,7 +248,7 @@ The review prompt is editable under **Prompts**, slug `tasks-review` (it starts 
 
 ## Dashboard
 
-The **PR reviews** page shows every finding Yak posted, with filters for severity, category, repo, scope and reviewer, and a toggle for comments with reactions. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
+The **PR reviews** page shows every finding Yak posted, with filters for severity, category, repository, scope, reviewer and comments with reactions, and groups by pull request, severity, category or repository. 👍 and 👎 reactions on GitHub are polled hourly and rolled up, so you can see which categories trend helpful and which are noisy.
 
 - `/pr-reviews`: the main table.
 - `/pr-reviews/for/{repoSlug}/{prNumber}`: every Yak review of one PR, with a **Re-run review** button.

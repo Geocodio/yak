@@ -10,6 +10,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\GitOperations;
 use App\Jobs\FlushSteeringMessagesJob;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
@@ -130,6 +131,7 @@ trait FinishesRetryRuns
         if ($repository->settings()->ciSystem() === 'none') {
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
         } else {
+            OpenWithoutPushCiJob::dispatch($this->task)->afterCommit();
             $message = YakPersonality::generate(NotificationType::Progress, "Pushed retry on branch {$this->task->branch_name} -- waiting for CI to finish before opening a PR.");
             SendNotificationJob::dispatch($this->task, NotificationType::Progress, $message);
         }

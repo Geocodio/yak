@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\Thread;
 use App\Services\Threads\ThreadRequestStatus;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ use Illuminate\Support\Str;
  *     pullRequest: ?array{number: ?int, url: ?string, state: string},
  *     costUsd: float,
  *     lastActivityAt: string,
+ *     day: string,
  *     followUpCount: int,
  * }
  */
@@ -59,6 +61,7 @@ final class ThreadLogRowData
         $costs = DB::table('task_runs')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('thread_id, sum(cost_usd + recorded_cost_usd) as total')->pluck('total', 'thread_id');
 
         return array_values($threads->map(function (Thread $thread) use ($statusKeys, $tasks, $firstAskedByThread, $costs): array {
+            $lastActivityAt = $thread->last_activity_at ?? $thread->created_at ?? now();
             $status = ThreadRequestStatus::describe($statusKeys[$thread->id] ?? 'done');
             $threadTasks = $tasks->get($thread->id, collect());
             $followUpCount = $threadTasks->whereNotNull('parent_task_id')->count();
@@ -83,10 +86,25 @@ final class ThreadLogRowData
                 'isPublic' => (bool) $thread->has_public_repo_limits,
                 'pullRequest' => $pullRequest,
                 'costUsd' => round((float) ($costs[$thread->id] ?? 0), 4),
-                'lastActivityAt' => ($thread->last_activity_at ?? $thread->created_at ?? now())->toIso8601String(),
+                'lastActivityAt' => $lastActivityAt->toIso8601String(),
+                'day' => self::day($lastActivityAt),
                 'followUpCount' => $followUpCount,
             ];
         })->all());
+    }
+
+    /**
+     * The day group of a thread, by the same limits the query sorts by ({@see ThreadLogQuery::for}).
+     *
+     * @return 'today'|'this_week'|'older'
+     */
+    private static function day(CarbonInterface $lastActivityAt): string
+    {
+        return match (true) {
+            $lastActivityAt->greaterThanOrEqualTo(now()->startOfDay()) => 'today',
+            $lastActivityAt->greaterThanOrEqualTo(now()->startOfWeek()) => 'this_week',
+            default => 'older',
+        };
     }
 
     /**

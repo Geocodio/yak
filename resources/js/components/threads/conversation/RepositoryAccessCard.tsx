@@ -22,7 +22,7 @@ function Mark({ status }: { status: CheckStatus }) {
             aria-hidden
             className={cn(
                 'flex size-[18px] shrink-0 items-center justify-center rounded-pill',
-                status === 'done' && 'bg-ok text-white',
+                status === 'done' && 'bg-ok text-accent-ink',
                 status === 'todo' && 'border-[1.5px] border-dashed border-accent',
                 status === 'missing' && 'bg-fail-soft text-fail',
                 status === 'waiting' && 'border-[1.5px] border-hair-strong',

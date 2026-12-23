@@ -271,7 +271,7 @@ class VisibilityRoutes
             'prompts', 'prompts.show', 'prompts.update', 'prompts.reset', 'prompts.preview', 'prompts.versions.show',
             'settings.claude-accounts', 'settings.claude-accounts.store', 'settings.claude-accounts.update',
             'settings.claude-accounts.destroy', 'settings.claude-accounts.rotate', 'settings.claude-accounts.routes.update',
-            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run',
+            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run', 'settings.claude-accounts.fallback.update',
             'settings.github.connect', 'settings.github.callback', 'settings.github.disconnect',
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
@@ -322,7 +322,10 @@ class VisibilityRoutes
             // The viewer's own writing style; no thread data.
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
+            'settings.lists.update',
             'settings.thread-list.update',
+            // The viewer's own look; no thread data.
+            'settings.look', 'settings.look.update', 'settings.look.reset',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',
             // Home renders the welcome page or redirects to the viewer's most recent thread; the thread query runs under the visibility scope.

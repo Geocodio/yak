@@ -150,7 +150,7 @@ npm run build:test
 vendor/bin/pest tests/Browser
 ```
 
-The journeys with live updates start a Redis and a Reverb of their own, so they need the program `redis-server`. Without it they are skipped on your computer, and they fail on GitHub.
+The journeys with live updates start a Redis and a Reverb of their own, so they need the program `redis-server`. Without it they are skipped on your computer, and they fail on GitHub. In a Yak sandbox, `.yak/setup.sh` installs it. The sandbox image brings the browsers of one Playwright version, so `package.json` locks that version exactly; change it together with `ansible/roles/incus/tasks/main.yml`.
 
 ### Contract Tests
 
@@ -168,8 +168,8 @@ cd runner && npm ci && npm test        # node --test tests/*.test.mjs
 
 | Workflow | Runs | What it does |
 |---|---|---|
-| `tests.yml` | Push and PR | Pest, parallel, excluding `contract` and `browser`. PHP 8.5, Node 22, Redis |
-| `browser.yml` | Push and PR | `tests/Pages` in three jobs and `tests/Browser` in two, with Playwright Chromium. The check "browser tests" is green when all of them are |
+| `tests.yml` | Push and PR | Pest, parallel, in six shards, excluding `contract` and `browser`. PHP 8.5, Node 22, Redis. The check "tests" is green when all shards are |
+| `browser.yml` | Push and PR | `tests/Pages` in six jobs and `tests/Browser` in two, with Playwright Chromium. The check "browser tests" is green when all of them are |
 | `lint.yml` | Push and PR | Pint, PHPStan (`--memory-limit=2G`), `npx tsc --noEmit`, `gofmt` and `go vet` for `broker/` and `cli/` |
 | `broker.yml` | Changes under `broker/` | `go vet`, gofmt check, `go test -race` |
 | `cli.yml` | Changes under `cli/` | Same checks for the CLI |

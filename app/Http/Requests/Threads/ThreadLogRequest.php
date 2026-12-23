@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Threads;
 
+use App\Support\ListFilter;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ThreadLogRequest extends FormRequest
@@ -19,7 +20,7 @@ class ThreadLogRequest extends FormRequest
     /**
      * The filters in the shape the thread log query takes.
      *
-     * @return array{status: list<string>, sources: list<string>, starters: list<string>, repo: string, pull_request: string, needs_co_owner: bool, search: string, sort: string, direction: string}
+     * @return array{status: list<string>, sources: list<string>, starters: list<string>, repo: list<string>, pull_request: list<string>, needs_co_owner: bool, search: string, sort: string, direction: string}
      */
     public function filters(): array
     {
@@ -30,8 +31,8 @@ class ThreadLogRequest extends FormRequest
             'status' => $this->strings('status'),
             'sources' => $this->strings('sources'),
             'starters' => $this->strings('starters'),
-            'repo' => $this->text('repo'),
-            'pull_request' => $this->text('pull_request'),
+            'repo' => $this->strings('repo'),
+            'pull_request' => $this->strings('pull_request'),
             'needs_co_owner' => $this->boolean('needs_co_owner'),
             'search' => mb_substr(trim($this->text('search')), 0, 200),
             'sort' => $sort,
@@ -44,7 +45,7 @@ class ThreadLogRequest extends FormRequest
      */
     private function strings(string $key): array
     {
-        return array_values(array_filter((array) $this->input($key, []), is_string(...)));
+        return ListFilter::values($this, $key);
     }
 
     private function text(string $key): string

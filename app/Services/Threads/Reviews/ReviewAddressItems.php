@@ -568,6 +568,16 @@ class ReviewAddressItems
         return $items;
     }
 
+    /**
+     * An optional remark of a review. A question carries the same severity and is no nit.
+     *
+     * @param  ReviewItem  $item
+     */
+    public static function isNit(array $item): bool
+    {
+        return $item['severity'] === 'consider' && ! $item['isQuestion'];
+    }
+
     private static function firstLine(string $body): string
     {
         $text = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/```.*?```/s', ' ', str_replace(['**', '__'], '', $body))));

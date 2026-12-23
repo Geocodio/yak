@@ -15,6 +15,7 @@ import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { startLook } from '@/look/lookStore';
 
 const appName = 'Yak';
 
@@ -147,6 +148,8 @@ createInertiaApp({
             keepOutbox(auth.user.id);
         }
 
+        startLook(props.initialPage);
+
         createRoot(el, {
             onUncaughtError: Sentry.reactErrorHandler(),
             onCaughtError: Sentry.reactErrorHandler(),
@@ -159,5 +162,6 @@ createInertiaApp({
     },
     // A short delay keeps fast visits from flashing the bar, while a slow
     // phone round trip still shows it well before a second tap.
-    progress: { color: '#c4643a', delay: 100 },
+    // A look with another theme sets `--loading-bar` to its accent.
+    progress: { color: 'var(--loading-bar, #c4643a)', delay: 100 },
 });
