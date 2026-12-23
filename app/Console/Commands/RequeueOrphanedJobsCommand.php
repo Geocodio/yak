@@ -12,9 +12,10 @@ use Illuminate\Support\Facades\Queue;
 /**
  * Hands every job a dead worker still holds back to its queue.
  *
- * The container entrypoint runs this before cbox-init starts any worker.
- * At that moment no worker of this install is alive: there is one Yak
- * container, and a recreate stops the old one before the new one starts.
+ * The entrypoint of the all-in-one container runs this before cbox-init starts
+ * any worker. A deploy runs it in a new worker container whose workers still wait
+ * with their first job, when it found no other worker container.
+ * At that moment no worker of this install holds a job.
  * So every reservation left in Redis belongs to a worker that was killed,
  * by a deploy that outlasted the stop timeout, a crash or a host reboot.
  * Left alone, such a job only comes back after `retry_after` (2h10m), and

@@ -8,6 +8,7 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\BrokerLine;
 use App\Services\Threads\DeltaBatcher;
+use App\Services\Threads\StepImages;
 use App\Services\Threads\ThreadEventProjector;
 use App\Services\Threads\ThreadEventPublisher;
 
@@ -23,6 +24,7 @@ class PublishThreadActivity
         private readonly ThreadEventProjector $projector,
         private readonly DeltaBatcher $batcher,
         private readonly ThreadEventPublisher $publisher,
+        private readonly StepImages $stepImages,
     ) {}
 
     public function handle(ThreadActivity $event): void
@@ -56,7 +58,13 @@ class PublishThreadActivity
             $this->publisher->appendDeltas($this->batcher->takeThread($threadId));
         }
 
+        $images = $this->stepImages->keep($event->thread, $line);
+
         foreach ($projected as $item) {
+            if (isset($images[$item['data']['toolUseId'] ?? ''])) {
+                $item['data']['images'] = $images[$item['data']['toolUseId']];
+            }
+
             if (! $isAgentLine && ($item['data']['role'] ?? null) === 'assistant' && is_string($item['data']['messageId'] ?? null)) {
                 $item['data'] = $this->finishBlock($threadId, $item['data']);
             }
