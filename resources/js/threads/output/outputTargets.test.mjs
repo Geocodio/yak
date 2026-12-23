@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canCompare, currentVersion, outputTargets, sharedFileForPath, targetFor } from './outputTargets.ts';
+import { canCompare, currentVersion, outputTargets, pickerTargets, sharedFileForPath, targetFor } from './outputTargets.ts';
 
 const preview = (threadId, title = 'Thread') => ({ threadId, title, kind: 'thread', url: null, state: 'ready', canRestore: false });
 const file = (id, name, overrides = {}) => ({ id, name, kind: 'report', keptFromVersion: 1, versions: [], url: `/files/${id}`, ...overrides });
@@ -24,6 +24,13 @@ test('has one target when there is no shared HTML file', () => {
 
     assert.equal(targets.length, 1);
     assert.equal(targets[0].id, 'app');
+});
+
+test('lists the two pages of an open choice as one entry above the other files', () => {
+    const targets = outputTargets('main', [preview('main')], [file('f1', 'a.html'), file('f2', 'notes.html'), file('f3', 'b.html')]);
+
+    assert.deepEqual(pickerTargets(targets, ['f2', 'f3']).map(({ id, kind }) => [id, kind]), [['app', 'app'], ['file:f2', 'choice'], ['file:f1', 'file']]);
+    assert.deepEqual(pickerTargets(targets, []), targets);
 });
 
 test('knows when Before and After can compare', () => {

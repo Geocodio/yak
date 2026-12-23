@@ -69,6 +69,11 @@ class ClaudeAccountResolver
             $account = $this->sharedAccountFor($repo);
         }
 
+        // Work that no person picked an account for moves with the team's. A pick and a person's own never do.
+        if ($account !== null && ($starter === null || ($account->isSystem() && $account->id !== $chosenAccountId && $account->id !== $setting?->claude_account_id))) {
+            $account = $this->teamStandIn($account);
+        }
+
         $accountModel = $account === null ? null : $account->default_model;
         $settingModel = $account !== null && $account->id === $setting?->claude_account_id ? $setting->model : null;
         $model = $chosenModel ?? $settingModel ?? $accountModel ?? (string) config('yak.default_model');
@@ -87,11 +92,17 @@ class ClaudeAccountResolver
     public function forObservation(string $repo): ResolvedAccount
     {
         $routed = $this->routedAccountFor($repo, ClaudeAccountWork::Observations);
-        // A person who covers a shared account lends theirs to reviews and setup, never to threads.
-        $standIn = $routed?->standIn();
-        $account = $standIn?->isSystem() ? $standIn : $routed;
+        $account = $routed === null ? null : $this->teamStandIn($routed);
 
         return new ResolvedAccount($account, $account->default_model ?? (string) config('yak.default_model'), $account?->default_effort);
+    }
+
+    /** The shared account that covers this one, for a new thread. A person who covers lends theirs to reviews and setup, never to threads. */
+    private function teamStandIn(ClaudeAccount $account): ClaudeAccount
+    {
+        $standIn = $account->standIn();
+
+        return $standIn->isSystem() ? $standIn : $account;
     }
 
     /**

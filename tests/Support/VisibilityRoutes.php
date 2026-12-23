@@ -31,6 +31,7 @@ class VisibilityRoutes
         'threads.show' => ['GET', '/threads/{thread}'],
         'threads.seen' => ['POST', '/threads/{thread}/seen'],
         'threads.star' => ['POST', '/threads/{thread}/star', [], 302],
+        'threads.claim' => ['POST', '/threads/{thread}/claim', [], 302],
         'threads.draft.update' => ['PUT', '/threads/{thread}/draft', ['body' => 'A reply'], 204],
         'threads.title.update' => ['PATCH', '/threads/{thread}/title', ['title' => 'Renamed'], 302],
         'threads.close' => ['POST', '/threads/{thread}/close', [], 302],
@@ -45,6 +46,7 @@ class VisibilityRoutes
         'threads.files.tree' => ['GET', '/threads/{thread}/files?scope=repo'],
         'threads.files.show' => ['GET', '/threads/{thread}/files/content?scope=repo&path=README.md'],
         'threads.files.image' => ['GET', '/threads/{thread}/files/image?scope=repo&path=logo.png'],
+        'threads.step-images.show' => ['GET', '/threads/{thread}/step-images/0000000000000000000000000000000000000000000000000000000000000000.png', [], 404],
         'threads.files.update' => ['PUT', '/threads/{thread}/files/content', ['scope' => 'repo', 'path' => 'a.txt', 'content' => 'x', 'base_sha256' => ''], 409],
         'threads.preview.warm' => ['POST', '/threads/{thread}/preview/warm'],
         'threads.events.index' => ['GET', '/threads/{thread}/events'],
@@ -53,6 +55,7 @@ class VisibilityRoutes
         'threads.runs.log' => ['GET', '/threads/{thread}/runs/{run}/log'],
         'threads.tasks.log' => ['GET', '/threads/{thread}/tasks/{task}/log', [], 404],
         'threads.linear-issues.search' => ['GET', '/threads/{thread}/linear-issues/search?query=login'],
+        'threads.linear-issues.preview' => ['GET', '/threads/{thread}/linear-issues/ENG-1/preview', [], 404],
         'threads.linear-issues.store' => ['POST', '/threads/{thread}/linear-issues', ['issue' => 'ENG-1']],
         'threads.linear-issues.create' => ['POST', '/threads/{thread}/linear-issues/create', []],
         'threads.linear-issues.destroy' => ['DELETE', '/threads/{thread}/linear-issues/5', [], 404],
@@ -256,7 +259,8 @@ class VisibilityRoutes
             'auth.google', 'auth.google.callback', 'auth.linear.redirect', 'auth.linear.callback',
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
-            'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
+            // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
+            'repository-access.check', 'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
             'repos.config.migrate', 'repos.review-open-prs', 'repos.review-deep.update', 'repos.concerns.draft', 'repos.risk-profile.show',
             'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',
@@ -267,7 +271,7 @@ class VisibilityRoutes
             'prompts', 'prompts.show', 'prompts.update', 'prompts.reset', 'prompts.preview', 'prompts.versions.show',
             'settings.claude-accounts', 'settings.claude-accounts.store', 'settings.claude-accounts.update',
             'settings.claude-accounts.destroy', 'settings.claude-accounts.rotate', 'settings.claude-accounts.routes.update',
-            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run',
+            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run', 'settings.claude-accounts.fallback.update',
             'settings.github.connect', 'settings.github.callback', 'settings.github.disconnect',
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
@@ -290,7 +294,7 @@ class VisibilityRoutes
             'video-theme.logo', 'video-theme.sample',
             // Device pairing and the viewer's own paired devices: per user, no thread data.
             'device.show', 'device.approve', 'device.deny', 'settings.devices', 'settings.devices.destroy',
-            // New-thread form and creation: reads the viewer's own repositories and accounts only.
+            // New-thread form and creation: reads the repositories the viewer can open and their own accounts only.
             'threads.new', 'threads.store', 'threads.repository-access', 'threads.repository-setup',
             // Names the threads that work on a pull request; ExistingWorkListTest covers what a private one gives away.
             'threads.existing-work', 'threads.my-pull-requests',
@@ -318,7 +322,10 @@ class VisibilityRoutes
             // The viewer's own writing style; no thread data.
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
+            'settings.lists.update',
             'settings.thread-list.update',
+            // The viewer's own look; no thread data.
+            'settings.look', 'settings.look.update', 'settings.look.reset',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',
             // Home renders the welcome page or redirects to the viewer's most recent thread; the thread query runs under the visibility scope.

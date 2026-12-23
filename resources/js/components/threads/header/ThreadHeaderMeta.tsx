@@ -49,6 +49,8 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
                     <SourceLink source={request.source} starterName={request.starter.name} testId="thread-source-link" />
                 </span>
             )}
+            {thread.canClaim === true && parent === null && <Badge tone="neutral" className="shrink-0 lg:@max-[72rem]:hidden" data-testid="thread-no-owner">No owner</Badge>}
+            {thread.ownerName !== undefined && parent === null && <span className="min-w-0 shrink truncate" title={`Owned by ${thread.ownerName}`} data-testid="thread-owner">Owned by {thread.ownerName}</span>}
             {repository === null ? (
                 isWithoutRepository(thread) ? (
                     <span className="shrink-0" data-testid="thread-no-repository-pill">No repository</span>

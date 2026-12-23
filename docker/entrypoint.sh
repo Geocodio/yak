@@ -12,11 +12,21 @@
 # NGINX_*/PHP_FPM_* environment and then becomes cbox-init.
 set -e
 
+# This script is PID 1, which ignores a SIGTERM it has no trap for: a container stopped while it starts would start its
+# workers anyway. Bash runs the trap once the current command has ended, and the exec at the end drops it.
+trap 'exit 143' TERM
+
 case "${1:-all}" in
     all | supervisord) role=all ;;
     web | worker | migrate) role="$1" ;;
     *) role=command ;;
 esac
+
+# The deploy starts these workers beside those of the release before. They take no job while this file is there (App\Listeners\
+# HoldJobsUntilOldWorkersStop); the deploy removes it. Only a new container gets it: a restart finds the file below.
+if [ "$role" = worker ] && [ "${YAK_HOLD_JOBS:-false}" = true ] && [ ! -e /etc/yak-deployed-at ]; then
+    touch /etc/yak-holds-jobs
+fi
 
 # The time of the deploy, for the version in the sidebar. The file lives in the container's own layer:
 # a restart keeps it, and a new container writes a new one.
@@ -127,9 +137,8 @@ php artisan view:cache --no-interaction
 
 # Before workers start, jobs that workers of the previous container never finished go back to
 # their queues; any other command run from this image must leave them alone, since workers may be live.
-# A worker container requeues only when the deploy sets YAK_REQUEUE_ORPHANS=true, because the
-# requeue takes every reserved job and the workers of a retiring release may still hold theirs.
-if [ "$role" = all ] || { [ "$role" = worker ] && [ "${YAK_REQUEUE_ORPHANS:-false}" = true ]; }; then
+# For a worker container the deploy does it, because only the deploy knows of the workers in other containers.
+if [ "$role" = all ]; then
     php artisan yak:queue:requeue-orphans --no-interaction || true
 fi
 

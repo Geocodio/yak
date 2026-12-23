@@ -45,6 +45,7 @@ const MINUS = '−';
 
 const HOLD_SENTENCES: Record<string, string> = {
     floor: "It changes Yak's own config files, which always need a co-owner.",
+    no_profile: 'The repository has no list of risky areas, so every change from someone with only read access on GitHub gets a second pair of eyes.',
 };
 const UNCHECKED_SENTENCE = 'Yak could not check every changed file against the risk profile, so it holds the change to be safe.';
 
@@ -58,7 +59,7 @@ const OUTCOME_TEXT: Record<string, string> = {
 };
 
 function attemptLabel(kind: string): string {
-    return kind === 'tagged' ? 'Tagged by the requester' : kind === 'fallback' ? 'Fallback owner' : kind === 'changes_requester' ? 'Requested changes' : 'CODEOWNERS';
+    return kind === 'tagged' ? 'Tagged by the requester' : kind === 'repository_admin' ? 'Administers the repository' : kind === 'fallback' ? 'Fallback owner' : kind === 'changes_requester' ? 'Requested changes' : 'CODEOWNERS';
 }
 
 function dateAndTime(iso: string): string {
@@ -90,13 +91,16 @@ function relativeTime(iso: string): string {
     return minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day');
 }
 
-/** Who asked and when, what it touches and who is next, in the words of the thread's held-change card. */
+/** Who asked and when, what it touches and when the request ends, in the words of the thread's held-change card. */
 function cardSentences(coOwner: CoOwnerData, isRequesterView: boolean, holdSentence: string | null): string[] {
     const asked = coOwner.asked;
     const ago = relativeTime(coOwner.heldAt);
     const sentences: string[] = [];
 
     if (isRequesterView) {
+        if (holdSentence !== null) {
+            sentences.push(holdSentence);
+        }
         if (asked.length > 0) {
             sentences.push(`Yak asked ${joinNames(asked)} ${ago}.`);
         }
@@ -113,9 +117,7 @@ function cardSentences(coOwner: CoOwnerData, isRequesterView: boolean, holdSente
             sentences.push(coOwner.viewerIsAsked === true ? `${firstName(coOwner.requesterName)} asked you ${ago}.` : `${firstName(coOwner.requesterName)} asked ${joinNames(asked)} ${ago}.`);
         }
     }
-    if (coOwner.fallbackOwner !== null) {
-        sentences.push(`If nobody answers by ${dateAndTime(coOwner.expiresAt)}, Yak asks ${coOwner.fallbackOwner}.`);
-    }
+    sentences.push(`If nobody answers by ${dateAndTime(coOwner.expiresAt)}, the request ends and the branch stays.`);
 
     return sentences;
 }
@@ -229,7 +231,7 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
     };
 
     const holdSentence = coOwner.areas.length === 0 && coOwner.holdReasons.length > 0
-        ? coOwner.holdReasons.includes('floor') ? HOLD_SENTENCES.floor : UNCHECKED_SENTENCE
+        ? (coOwner.holdReasons.map((reason) => HOLD_SENTENCES[reason]).find(Boolean) ?? UNCHECKED_SENTENCE)
         : null;
 
     const body = isRequesterView
@@ -462,7 +464,7 @@ function ChangedFiles({ coOwner, onOpenChanges }: { coOwner: CoOwnerData; onOpen
             ))}
             {rest > 0 && (
                 <button type="button" onClick={onOpenChanges} className="w-fit cursor-pointer text-left text-[12.5px] text-accent-text hover:underline" data-testid="co-owner-more-files">
-                    and {rest} more {rest === 1 ? 'file' : 'files'} in Files
+                    {listed.length === 0 ? `See ${formatCount(rest)} changed ${rest === 1 ? 'file' : 'files'}` : `and ${formatCount(rest)} more ${rest === 1 ? 'file' : 'files'} in Files`}
                 </button>
             )}
         </div>

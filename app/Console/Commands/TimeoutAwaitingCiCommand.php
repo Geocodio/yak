@@ -9,12 +9,14 @@ use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\PullRequests\CommitChecks;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
@@ -114,10 +116,25 @@ class TimeoutAwaitingCiCommand extends Command
         }
 
         $settled = app(CommitChecks::class)->settleOverdue();
+        $this->resumeDefaultBranchWaits();
 
         $this->components->info("Processed {$tasks->count()} task(s) and answered for {$settled} repository(s) of later turns.");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Looks again at the branches that wait on a default branch. The webhook of a green job wakes them at once, but not for
+     * every job: some names never count as CI, and a thread can come back from a person's computer after it.
+     */
+    private function resumeDefaultBranchWaits(): void
+    {
+        app(RepositoryCiRetry::class)->endOverdueDefaultBranchWaits();
+
+        $slugs = ThreadRepository::query()->whereNotNull('waiting_on_default_branch_at')->pluck('repo')
+            ->merge(YakTask::query()->where('status', TaskStatus::AwaitingCi)->whereNotNull('waiting_on_default_branch_at')->pluck('repo'));
+
+        Repository::query()->whereIn('slug', $slugs->unique())->get()->each(fn (Repository $repository) => app(DefaultBranchCi::class)->unparkReadyTasks($repository));
     }
 
     /**

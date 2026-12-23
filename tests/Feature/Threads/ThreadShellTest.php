@@ -7,7 +7,9 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadShell;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Tests\Support\ShellSandboxManager;
 
 beforeEach(function () {
     $this->sandboxes = new FakeSandboxManager;
@@ -133,6 +135,20 @@ it('pushes a file by piping it as base64', function () {
     expect($this->sandboxes->calls[0]['arguments']['stdin'])->toBe(base64_encode('payload'))
         ->and($this->sandboxes->calls[0]['arguments']['command'][2])->toContain('base64 -d');
     unlink($local);
+});
+
+it('pushes a file of several megabytes in parts that arrive as the same bytes', function () {
+    app()->instance(SandboxManager::class, $sandboxes = new ShellSandboxManager);
+    $directory = sys_get_temp_dir() . '/yak-push-' . uniqid();
+    $local = tempnam(sys_get_temp_dir(), 'shell');
+    file_put_contents($local, random_bytes(7 * 1024 * 1024 + 1));
+
+    ThreadShell::for($this->thread)->pushFile('x', $local, "{$directory}/large.bin");
+
+    expect(md5_file("{$directory}/large.bin"))->toBe(md5_file($local))
+        ->and($sandboxes->calls)->toHaveCount(3);
+    unlink($local);
+    File::deleteDirectory($directory);
 });
 
 it('is what the task sandbox and the thread sandbox both implement', function () {

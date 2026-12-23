@@ -9,6 +9,7 @@ use App\Enums\StartMode;
 use App\Models\Automation;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\Guardrails;
 use App\Services\Automations\Steps\AutomationSteps;
@@ -132,6 +133,18 @@ trait ValidatesAutomationCard
 
             if ($mode === RepositoryMode::List->value && ($this->has('repositories') || $this->has('repository_mode')) && $repositories === []) {
                 $validator->errors()->add('repositories', 'Pick at least one repository.');
+            }
+
+            // A repository that the editor cannot open on GitHub fails like one that does not exist.
+            $access = app(AutomationAccess::class);
+            $named = ['repository' => [$this->input('repository')], 'repositories' => (array) $this->input('repositories', []), 'repository_notes' => array_keys((array) $this->input('repository_notes')), 'guardrails.repositories' => $ownLimits];
+
+            foreach ($named as $field => $slugs) {
+                foreach ($slugs as $slug) {
+                    if (is_string($slug) && $user instanceof User && ! $access->mayOpenRepository($user, $slug)) {
+                        $validator->errors()->add($field, "The selected {$field} is invalid.");
+                    }
+                }
             }
 
             $unknownNotes = array_diff(array_keys((array) $this->input('repository_notes')), Repository::query()->where('is_active', true)->pluck('slug')->all());

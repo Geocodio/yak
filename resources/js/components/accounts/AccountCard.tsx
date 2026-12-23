@@ -10,9 +10,10 @@ import { severityColor } from '@/pages/UsageLimits/usageLimits';
 import { ACCOUNT_COLORS, daysUntil, formatDate, KIND_LABEL, modelWithEffortLabel } from './accountAppearance';
 import { ModelPicker } from './ModelPicker';
 import { AccountMark } from './AccountMark';
+import { formatMoment } from './routing/routes';
 import { StatusBadge } from './StatusBadge';
 
-function Meter({ label, meter }: { label: string; meter: RouteMeter }) {
+export function Meter({ label, meter }: { label: string; meter: RouteMeter }) {
     const fill = severityColor(meter.percent);
 
     return (
@@ -32,6 +33,10 @@ type Props = {
     isArmed: boolean;
     onArm: (account: RoutedAccount) => void;
     readOnly?: boolean;
+    /** Whether an admin chose this account to take team work while another waits for its limit. */
+    isFallback?: boolean;
+    /** The account that runs the team work of this one until its limit resets. */
+    cover?: { name: string; until: string };
     runs?: Record<string, ActionRun>;
     onRotate: (account: ClaudeAccount) => void;
     onEdit: (account: ClaudeAccount) => void;
@@ -39,7 +44,7 @@ type Props = {
 };
 
 /** One Claude account: its limits, its model and its actions. A click on the head places work on it in the grid below. */
-export function AccountCard({ account, routed, routeCount, isArmed, onArm, models, readOnly, runs, onRotate, onEdit, onRemove }: Props) {
+export function AccountCard({ account, routed, routeCount, isArmed, onArm, models, readOnly, isFallback, cover, runs, onRotate, onEdit, onRemove }: Props) {
     const isUsable = account.status === 'active';
     const validateRun = runs?.[`claude-account.validate:${account.id}`];
     const deleteRun = runs?.[`claude-account.delete:${account.id}`];
@@ -68,11 +73,12 @@ export function AccountCard({ account, routed, routeCount, isArmed, onArm, model
             <div className="flex items-start gap-2.5">
                 <AccountMark appearance={account} size={32} dimmed={!isUsable || isRemoving} />
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                         {canArm ? (
                             <button type="button" aria-pressed={isArmed} aria-label={`Route work to ${account.name}`} onClick={() => onArm(routed)} className="min-w-0 truncate rounded-[3px] text-left text-[13.5px] font-semibold after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent" data-testid={`arm-${account.id}`}>{account.name}</button>
                         ) : <span className="min-w-0 truncate text-[13.5px] font-semibold">{account.name}</span>}
                         {account.isDefault && <Badge tone="accent">Default</Badge>}
+                        {isFallback && <Badge tone="neutral">Fallback</Badge>}
                     </div>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted">
                         {account.isSystem ? <Users size={11} aria-hidden="true" /> : <Lock size={11} aria-hidden="true" />}{account.isSystem ? 'Shared' : 'Only you'}
@@ -108,6 +114,12 @@ export function AccountCard({ account, routed, routeCount, isArmed, onArm, model
                     {routed.fiveHour && <Meter label="5-hour" meter={routed.fiveHour} />}
                     {routed.weekly && <Meter label="Weekly" meter={routed.weekly} />}
                 </div>
+            )}
+
+            {cover && (
+                <p className="flex items-center gap-2 text-[12px] text-muted" data-testid={`account-${account.id}-cover`}>
+                    <span className="size-1.5 shrink-0 rounded-pill bg-warn" aria-hidden="true" />Team work on {cover.name} until {formatMoment(cover.until)}
+                </p>
             )}
 
             <div className="mt-auto flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted">

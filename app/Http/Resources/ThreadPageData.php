@@ -11,6 +11,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
@@ -19,6 +20,7 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
+use App\Services\Threads\PullRequests\HeldWork;
 use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
@@ -52,6 +54,9 @@ final class ThreadPageData
      *         pullRequestCount: int,
      *         isOwner: bool,
      *         canShare: bool,
+     *         canClaim?: true,
+     *         ownerName?: string,
+     *         hasNothingToPublish?: true,
      *         isStarred: bool,
      *         sharedWithCount: int,
      *         startedOnDevice: bool,
@@ -112,13 +117,28 @@ final class ThreadPageData
                 'pullRequestOpening' => app(PullRequestOpening::class)->stateFor($thread),
             ],
             'canDrive' => $access->canDrive($viewer, $thread),
-            'diffTotals' => self::diffTotals($thread),
+            'diffTotals' => self::diffTotals($thread, $storedTotals = ThreadDiffData::totals($thread)),
             'pullRequest' => self::pullRequest($thread),
             'brief' => self::brief($thread),
             'publishWarning' => $thread->effectiveVisibility() !== ThreadVisibility::Team,
             'teleport' => app(TeleportPageState::class)->for($thread, $viewer),
             'capacity' => self::capacity($thread),
         ];
+
+        $owner = $thread->rootThread()->owner;
+
+        // Only for a thread that Yak started: any other names its starter, who owns it.
+        if ($thread->created_by_user_id === null && $owner !== null) {
+            $page['thread']['ownerName'] = $owner->name;
+        }
+
+        if ($access->canClaim($viewer, $thread)) {
+            $page['thread']['canClaim'] = true;
+        }
+
+        if (self::hasNothingToPublish($thread, $storedTotals)) {
+            $page['thread']['hasNothingToPublish'] = true;
+        }
 
         if ($thread->hasPublicRepoLimits()) {
             $page['publicRepoLimits'] = PublicRepoLimitsData::for($thread->repo, $viewer, $thread);
@@ -153,12 +173,11 @@ final class ThreadPageData
     }
 
     /**
+     * @param  ?array{additions: int, deletions: int, filesCount: int, pullRequestFilesCount: int}  $diffTotals
      * @return ?array{additions: int, deletions: int, filesCount: int}
      */
-    private static function diffTotals(Thread $thread): ?array
+    private static function diffTotals(Thread $thread, ?array $diffTotals): ?array
     {
-        $diffTotals = ThreadDiffData::totals($thread);
-
         if ($diffTotals === null) {
             return null;
         }
@@ -166,6 +185,20 @@ final class ThreadPageData
         $totals = ThreadChangeTotals::forThread($thread);
 
         return ['additions' => $totals['additions'], 'deletions' => $totals['deletions'], 'filesCount' => $totals['changedFiles'] + $diffTotals['filesCount'] - $diffTotals['pullRequestFilesCount']];
+    }
+
+    /**
+     * Whether a pull request of the thread would be empty. Unknown, so false, without a diff and while the diff is older than
+     * the last turn, whose changes wait to be stored or could not be read. Commits of a private family that wait for the
+     * owner go out with the click on its main thread.
+     *
+     * @param  ?array{additions: int, deletions: int, filesCount: int, pullRequestFilesCount: int}  $diffTotals
+     */
+    private static function hasNothingToPublish(Thread $thread, ?array $diffTotals): bool
+    {
+        return ($diffTotals['pullRequestFilesCount'] ?? null) === 0
+            && TaskRun::query()->where('thread_id', $thread->id)->where('finished_at', '>', $thread->diff()->value('captured_at'))->doesntExist()
+            && app(HeldWork::class)->waitingFor($thread)->isEmpty();
     }
 
     /**

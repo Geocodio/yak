@@ -23,17 +23,97 @@
         "threadList": {
             "starred": [],
             "needsYou": [],
-            "threads": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Quia quibusdam commodi fugiat debitis.",
+                    "repo": "acme/widgets",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 7,
+                            "url": "https://github.com/acme/app/pull/7",
+                            "state": "open",
+                            "ciStatus": "none",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": null
+                        }
+                    ],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
             "needsYouCount": 0,
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/widgets",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -131,6 +211,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -160,6 +246,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

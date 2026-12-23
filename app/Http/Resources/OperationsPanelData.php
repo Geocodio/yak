@@ -7,8 +7,8 @@ use App\Models\BranchDeployment;
 use App\Models\Observation;
 use App\Models\PrReview;
 use App\Models\Repository;
-use App\Models\ReviewTuningSuggestion;
 use App\Models\User;
+use App\Services\ReviewTuning\ReviewTuningSuggestions;
 
 /**
  * The Operations panel's live counts.
@@ -45,7 +45,7 @@ final class OperationsPanelData
             'deploymentsRunning' => BranchDeployment::query()->where('status', DeploymentStatus::Running->value)->count(),
             'prReviewsOpen' => PrReview::query()->whereNull('dismissed_at')->whereNull('pr_closed_at')->count(),
             'observationsNew' => Observation::query()->where('created_at', '>=', now()->subDay())->count(),
-            'tuningSuggestions' => $viewer?->isAdmin() === true ? ReviewTuningSuggestion::query()->new()->count() : 0,
+            'tuningSuggestions' => $viewer?->isAdmin() === true ? app(ReviewTuningSuggestions::class)->visible()->new()->count() : 0,
         ];
     }
 }

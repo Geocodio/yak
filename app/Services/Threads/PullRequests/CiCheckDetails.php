@@ -7,15 +7,15 @@ use Illuminate\Support\Str;
 
 /**
  * The per-check details stored on a thread repository row: each check's name,
- * state and, for a failing one, a short excerpt of its output.
+ * state, page on GitHub and, for a failing one, a short excerpt of its output.
  */
 class CiCheckDetails
 {
     private const EXCERPT_LIMIT = 500;
 
     /**
-     * @param  list<array{name: string, conclusion: ?string, durationSeconds: ?int}>  $runs
-     * @return list<array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string}>
+     * @param  list<array{name: string, conclusion: ?string, durationSeconds: ?int, url: ?string}>  $runs
+     * @return list<array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string, url: ?string}>
      */
     public static function build(array $runs, ?string $failureOutput): array
     {
@@ -34,11 +34,12 @@ class CiCheckDetails
                 'state' => $state,
                 'durationSeconds' => $run['durationSeconds'],
                 'excerpt' => $state === 'failing' ? ($excerpts[$run['name']] ?? null) : null,
+                'url' => $run['url'],
             ];
         }
 
         foreach ($excerpts as $name => $excerpt) {
-            $checks[$name] ??= ['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => $excerpt];
+            $checks[$name] ??= ['name' => $name, 'state' => 'failing', 'durationSeconds' => null, 'excerpt' => $excerpt, 'url' => null];
         }
 
         return array_values($checks);
@@ -49,7 +50,7 @@ class CiCheckDetails
      * GitHub cannot be reached; the failure output alone still names the
      * failing checks.
      *
-     * @return list<array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string}>
+     * @return list<array{name: string, state: 'passing'|'failing'|'running', durationSeconds: ?int, excerpt: ?string, url: ?string}>
      */
     public static function collect(AppService $github, string $repoSlug, string $commitSha, ?string $failureOutput): array
     {

@@ -148,10 +148,10 @@
                             "stateText": "Waits for a free place",
                             "takenOver": false,
                             "canClose": true,
-                            "viewerState": "waiting_on_others",
+                            "viewerState": "working",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": null
+                            "stateLine": "Queued"
                         },
                         {
                             "id": "bdr00001",
@@ -379,6 +379,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -475,6 +476,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -739,6 +746,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -1345,6 +1353,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

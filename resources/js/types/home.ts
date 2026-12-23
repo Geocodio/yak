@@ -4,7 +4,10 @@ import type { NewThreadPageData } from './threads';
 
 /** Mirrors App\Http\Resources\WelcomeData. */
 export type WelcomeData = {
+    /** Whether this person can open a repository that is on Yak. */
     hasRepository: boolean;
+    /** Nobody has added a repository to this Yak yet. */
+    isNewInstallation: boolean;
     hasClaudeAccount: boolean;
     hasChannel: boolean;
     addRepositoryUrl: string;

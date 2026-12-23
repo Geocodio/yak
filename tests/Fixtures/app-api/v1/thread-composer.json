@@ -118,6 +118,7 @@
             }
         ],
         "nextAttachmentNumber": 1,
+        "savingSince": null,
         "state": "working",
         "turn": {
             "canAddSteps": true,

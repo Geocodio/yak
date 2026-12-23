@@ -1,12 +1,12 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People. The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
 The icon rail on the left has four sections: Threads, Operations, Insights and Settings.
 
 ## Home
 
-The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page: a checklist (Add a repository, Add a Claude account, and an optional Connect a channel) and, once the first two are done, the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page. It first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 ## Command palette and keyboard shortcuts
 
@@ -20,7 +20,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings** and **Help**. Threads, repositories and pull requests do not appear until you type.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type.
 
 ### What typing finds
 
@@ -66,7 +66,7 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 | SSH keys | **Add SSH key** |
 | Claude accounts | **Add Claude account**, and **Add Yak account** for admins |
 
-These ask first: **Make private (only me)**, **Close thread**, **Delete thread**, **Stop the turn**, **Take over**, **Split** and **Drop** on a sub-thread, and **Destroy the preview**. **Open a pull request** asks first when the thread is private, because the pull request would be visible on GitHub (see [Private threads](threads.md#sharing-and-private-threads)).
+These ask first: **Make private (only me)**, **Close thread**, **Delete thread**, **Stop the turn**, **Take over**, **Split** and **Drop** on a sub-thread, and **Destroy the preview**.
 
 Some thread actions follow the state of the thread. **Open a pull request** appears when you can drive the thread, it is open, it has changes and it has no pull request yet. It is disabled with a reason while the pull request is being opened ("The pull request is being opened") or waits for a co-owner ("Waiting for a co-owner"). **Stop the turn** says "No turn is running" when the thread is idle. **Open file** shows "Files are not available right now" when the sandbox is asleep and cannot list files.
 
@@ -76,7 +76,7 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 ### The thread list
 
-The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
+The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread that needs an owner is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
 Rows show the pull request numbers of the thread and its sub-threads, in merge order. **Needs you** counts only what waits for you: a question to you, a repository question, a co-owner ask, an early warning, an access request, a blocked thread you own, and a failure that stayed after two tries in a thread you drive. Other failures show as a state on the row. Threads that failed with the same title become one row with a count. **Review** lists every open pull request, also those of closed threads.
 
@@ -120,7 +120,7 @@ Keys inside the open palette:
 
 ## Thread log
 
-The thread log (`/threads/log`, "Thread log" in the sidebar) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Filter by status, source, who started it, repository or pull request, search, and sort by newest activity, oldest activity, source, who started it or repository. A "Needs co-owner" chip lists threads waiting for a second person to approve. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
+The thread log (`/threads/log`, "Thread log" in the sidebar) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
 
 Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. Reviews are on the PR reviews pages.
 
@@ -130,15 +130,15 @@ Operations holds Repositories, Deployments, PR reviews and Observations.
 
 ### Repositories
 
-The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
+The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, PR review or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
 
 ### Deployments
 
-Every branch preview: repository, branch, status, last accessed and preview URL. Filter by Active, Running, Hibernated, Failed or All. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
+Every branch preview: repository, branch, status, last accessed and preview URL. Click **Active deployments** to include the ones that are gone, to filter by status or repository, and to group, sort and choose the columns. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
 
 ### PR reviews
 
-Feedback on the reviews Yak writes on pull requests. View all comments or group them by reviewer, and filter by repository, severity, scope, category, reviewer or reactions. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
+Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
 
 ### Observations
 
@@ -146,7 +146,7 @@ A timeline of what Yak noticed and what it decided, including the times it took 
 
 Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
 
-Filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
+Click **Everything** to filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
 ## Insights
 
@@ -169,11 +169,22 @@ Settings has three groups: Account, Agent and Workspace.
 ### Account
 
 - **Profile**: your name and email address, the Slack direct messages switch, "Email to Yak" addresses, your linked GitHub account and account deletion. See [Notifications](notifications.md).
+- **Look**: your theme, your font and light or dark. See [Look](#look).
 - **GitHub account** (a card on the Profile page): connect your GitHub account so pull requests Yak opens from your threads list you as the author. Yak also uses it to check your write access when you approve a change that needs a co-owner. If the card says Reconnect needed, reconnect once.
 - **Claude accounts**: the accounts Yak runs your threads on. See [Claude accounts](claude-accounts.md).
 - **Devices**: the computers you paired with `yak login`, with a **Revoke computer** action for each, and an install command to add another one. See [Teleport](teleport.md).
 - **Notifications**: push on and off, the four toggles and your devices. See [Notifications](notifications.md).
 - **SSH keys**: the keys that can open a shell in the sandboxes of threads you drive. Yak trusts the public keys of your linked GitHub account and you can add extra keys. See [SSH](ssh.md).
+
+### Look
+
+A look is yours alone. It is saved on your account, so it is the same on all your devices, and your teammates keep their own.
+
+- **Theme**: Yak has a light and a dark version. Every other theme is one palette that looks the same whatever your computer says.
+- **Light or dark** counts for the Yak theme. **Font** counts for every theme.
+- Picking on the page tries the look in this tab only. **Keep it** saves it, **Go back** or a reload brings the old one back. **Reset everything** goes back to the start, with **Undo**.
+- The command palette has a **Look** group. A theme picked there is saved at once, with **Undo**.
+- Add `?look=classic` to any address to open that page without your look. Nothing stored changes.
 
 ### Agent
 

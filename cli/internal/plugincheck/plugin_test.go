@@ -81,6 +81,11 @@ func TestPluginFilesAreValidAndConsistent(t *testing.T) {
 		!strings.Contains(string(cmdMd), `"${CLAUDE_PLUGIN_ROOT}/bin/yak" slash-teleport`) {
 		t.Errorf("command file: %s", cmdMd)
 	}
+	// Teleport moves the person's session away, so only the person may start it. Without this line Claude Code
+	// loads the command by itself for requests such as "create a Yak thread".
+	if !strings.Contains(string(cmdMd), "\ndisable-model-invocation: true\n") {
+		t.Errorf("Claude can run the teleport command by itself: %s", cmdMd)
+	}
 
 	banned := regexp.MustCompile("(?i)lap" + "top")
 	err = filepath.Walk(pluginDir, func(path string, info os.FileInfo, err error) error {

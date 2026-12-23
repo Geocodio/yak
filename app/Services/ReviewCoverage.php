@@ -2,8 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Models\PrReview;
+use App\Models\PrReviewFinding;
+use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadReviews;
 
 /**
  * Which commits of a pull request Yak has read. A review covers its own range only when its deep part, if it had one,
@@ -19,6 +24,52 @@ class ReviewCoverage
     {
         return PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->latest('id')->get()
             ->first(fn (PrReview $review): bool => $this->isRead($review, $baseRef));
+    }
+
+    /**
+     * Whether the head needs no review of its own: Yak read this commit already, or the last review was clean and the
+     * commits since only merge the default branch without a conflict, which this records on that review. A later review
+     * that failed left the head without an answer. An automatic trigger asks; a review that a person asks for runs
+     * whatever this says.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     */
+    public function coversHead(Repository $repository, array $pullRequest): bool
+    {
+        $url = (string) ($pullRequest['html_url'] ?? '');
+        $head = (string) ($pullRequest['head']['sha'] ?? '');
+        $baseRef = (string) ($pullRequest['base']['ref'] ?? '');
+        $read = $url === '' || $head === '' ? null : $this->latest($url, $baseRef);
+
+        if ($read === null || $this->hasLastReviewFailed($url)) {
+            return false;
+        }
+
+        if ($read->covers($head)) {
+            return true;
+        }
+
+        if ($baseRef !== $repository->default_branch || ! $this->isClean($read)
+            || ! app(DefaultBranchMerges::class)->areAllClean($repository, (string) ($read->merged_head_sha ?? $read->commit_sha_reviewed), $head)) {
+            return false;
+        }
+
+        $read->update(['merged_head_sha' => $head]);
+
+        return true;
+    }
+
+    private function hasLastReviewFailed(string $prUrl): bool
+    {
+        return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $prUrl)->latest('id')->first()?->status === TaskStatus::Failed;
+    }
+
+    /** Whether the review stands, does not hold its approval for a review of the new head, and nothing but nits is open. */
+    private function isClean(PrReview $review): bool
+    {
+        return $review->dismissed_at === null
+            && ! in_array(ReviewApprovalPolicy::CHANGED_SINCE_REVIEW, (array) ($review->risk_assessment['reasons'] ?? []), true)
+            && app(ThreadReviews::class)->openFindings((string) $review->pr_url)->every(fn (PrReviewFinding $finding): bool => $finding->isNit());
     }
 
     /**

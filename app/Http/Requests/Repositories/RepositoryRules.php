@@ -30,12 +30,13 @@ final class RepositoryRules
 
     private static function failWhenLinkedElsewhere(mixed $slug, ?int $repositoryId, Closure $fail): void
     {
-        $other = Repository::forSentryProject((string) $slug)
+        $other = Repository::query()->withoutVisibilityScope()->forSentryProject((string) $slug)
             ->when($repositoryId !== null, fn ($query) => $query->where('id', '!=', $repositoryId))
             ->first();
 
         if ($other !== null) {
-            $fail("\"{$slug}\" is already linked to {$other->name}.");
+            $name = Repository::query()->whereKey($other->id)->value('name') ?? 'another repository';
+            $fail("\"{$slug}\" is already linked to {$name}.");
         }
     }
 }

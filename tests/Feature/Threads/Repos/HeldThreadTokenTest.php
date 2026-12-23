@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\TerminalSessionResult;
+use App\Enums\RepositoryPermission;
 use App\Enums\TeleportState;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -11,9 +12,14 @@ use App\Jobs\PrepareTeleportDownJob;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\CoOwner\PushHold;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SshWake;
 use App\Services\Ssh\TerminalSessions;
@@ -28,6 +34,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 /**
  * GitHub and sandboxes that keep their token file. `files` has the git token in each sandbox, `revoked` the tokens that
@@ -54,7 +61,7 @@ beforeEach(function () {
         }
 
         if (! str_ends_with($request->url(), '/access_tokens')) {
-            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]);
+            return Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read', 'pull_requests' => 'write']]);
         }
 
         if (! isset($request['repositories'])) {
@@ -246,4 +253,145 @@ it('does not leave the token of a parent that may push in the copied sandbox of 
     expect($this->world->files['box'])->toBe('write-1')
         ->and($this->world->files["yak-thread-{$child->id}"])->toStartWith('read-')
         ->and($this->world->revoked)->toBe([]);
+});
+
+/** The thread's request came from this person, who can do this on GitHub, in a repository with the co-owner gate on. */
+function askedBy(Thread $thread, User $person, RepositoryPermission $permission): void
+{
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'acme/app')->firstOrFail(), $permission, $person);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'source' => 'dashboard', 'started_by_user_id' => $person->id]);
+}
+
+test('somebody with only read access leaves every push to Yak', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('read-')->and($this->world->revoked)->toContain('write-1');
+
+    $during = null;
+    ThreadPublishGuard::publish($this->thread, function () use (&$during): void {
+        $during = $this->world->files['box'];
+    });
+
+    expect($during)->toStartWith('write-')
+        ->and($this->world->files['box'])->toStartWith('read-')
+        ->and($this->world->revoked)->toContain($during);
+});
+
+test('a push that fails still takes the token back', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+
+    expect(fn () => ThreadPublishGuard::publish($this->thread, fn () => throw new RuntimeException('rejected')))->toThrow(RuntimeException::class);
+
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('people who can write keep a token that pushes until somebody with less access asks', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Write);
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('write-');
+
+    askedBy($this->thread, User::factory()->create(), RepositoryPermission::Read);
+    app(ThreadGitHubCredentials::class)->ensureFresh($this->thread);
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('work that nobody asked for, and a repository without the gate, keep a token that pushes', function () {
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
+    config(['yak.co_owner_gate.default_mode' => 'off']);
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+});
+
+test('a context repository that somebody cannot write to counts, because the token covers it too', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Write);
+    $context = Repository::factory()->create(['slug' => 'acme/infrastructure', 'github_full_name' => 'acme/infrastructure']);
+    letOpen($context, RepositoryPermission::Read, $this->jane);
+    expect(app(PushHold::class)->applies($this->thread))->toBeFalse();
+
+    ThreadRepository::factory()->context()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/infrastructure']);
+
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue();
+});
+
+test('a push that ends leaves the token to the push that still runs', function (string $endsFirst) {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $pushes = ['the first' => $credentials->startPush($this->thread), 'the second' => $credentials->startPush($this->thread)];
+
+    $credentials->endPush($this->thread, $pushes[$endsFirst]);
+    $between = $this->world->files['box'];
+
+    expect($between)->toStartWith('write-')->and($this->world->revoked)->not->toContain($between);
+
+    $credentials->endPush($this->thread, array_values(array_diff_key($pushes, [$endsFirst => true]))[0]);
+
+    expect($this->world->files['box'])->toStartWith('read-')->and($this->world->revoked)->toContain($between);
+})->with(['the first', 'the second']);
+
+test('a push whose job died is over after ten minutes, also when others follow it', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    app(ThreadGitHubCredentials::class)->startPush($this->thread);
+
+    foreach ([4, 7] as $minutes) {
+        $this->travel($minutes)->minutes();
+        ThreadPublishGuard::publish($this->thread, fn (): bool => true);
+    }
+
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('a push that cannot get its token does not count as running', function () {
+    askedBy($this->thread, $this->jane, RepositoryPermission::Read);
+    $run = TaskRun::factory()->create(['yak_task_id' => YakTask::query()->withoutGlobalScopes()->where('thread_id', $this->thread->id)->value('id'), 'thread_id' => $this->thread->id, 'finished_at' => null, 'turn_state' => 'running']);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'started', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->ensureFresh($this->thread);
+    $this->world->isSandboxStuck = true;
+    expect(fn () => $credentials->startPush($this->thread))->toThrow(PushRightNotTaken::class);
+
+    $this->world->isSandboxStuck = false;
+    $credentials->ensureFresh($this->thread);
+
+    expect($this->world->files['box'])->toStartWith('read-');
+});
+
+test('the tokens are renewed when somebody who sees the thread can open less than before', function () {
+    askGitHubWhoOpensRepositories();
+    $app = Repository::query()->where('slug', 'acme/app')->firstOrFail();
+    $docs = Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    letOpen($app, RepositoryPermission::Write, $this->jane);
+    letOpen($docs, RepositoryPermission::Write, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->ensureFresh($this->thread);
+    expect($credentials->isCurrent($this->thread))->toBeTrue();
+
+    // Sam sees the thread now and cannot open the other repository.
+    letOpen($app, RepositoryPermission::Write, User::factory()->create(['name' => 'Sam Lee']));
+
+    expect($credentials->isCurrent($this->thread))->toBeFalse();
+    $credentials->ensureFresh($this->thread);
+    expect($credentials->isCurrent($this->thread))->toBeTrue();
+});
+
+test('the gh token of Yak opens no pull request while a text from outside directs the thread', function () {
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+    askGitHubWhoOpensRepositories();
+    $ghToken = function (): string {
+        app(ThreadGitHubCredentials::class)->refresh($this->thread);
+
+        return (string) collect(Http::recorded())->map(fn (array $pair): mixed => $pair[0]->data()['permissions']['pull_requests'] ?? null)->filter()->last();
+    };
+    expect($ghToken())->toBe('write');
+
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null]);
+
+    expect(app(PushHold::class)->applies($this->thread))->toBeTrue()
+        ->and($ghToken())->toBe('read');
 });

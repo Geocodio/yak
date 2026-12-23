@@ -7,10 +7,12 @@ use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
 use App\Models\Device;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\AppDiskUsage;
 use App\Services\IncusSandboxManager;
 use App\Services\PullRequestDescription\ImageRenderer;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\SandboxPoolUsage;
 use App\Services\Settings\EditableSettings;
 use App\Services\Telemetry\Contracts\TelemetrySink;
@@ -73,6 +75,8 @@ class AppServiceProvider extends ServiceProvider
         config(['prometheus.enabled' => false]);
 
         $this->app->singleton(IncusSandboxManager::class);
+        // One per request and job, so the many checks of one page share a single read.
+        $this->app->scoped(RepositoryPeople::class);
         $this->app->singleton(EditableSettings::class);
         $this->app->singleton(BrokerStreams::class, fn (): BrokerStreams => new RedisBrokerStreams('threads', 'threads-commands'));
 
@@ -183,7 +187,8 @@ class AppServiceProvider extends ServiceProvider
      */
     private function configureTelemetryUi(): void
     {
-        Gate::define('manageRepositories', fn (User $user): bool => $user->isAdmin());
+        Gate::define('manageYak', fn (User $user): bool => $user->isAdmin());
+        Gate::define('manageRepository', fn (User $user, Repository $repository): bool => app(RepositoryPeople::class)->canAdminister($user, $repository));
         Gate::define('viewTelemetryUi', fn (?User $user): bool => $user !== null);
 
         TelemetryUi::metricPanel(

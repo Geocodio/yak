@@ -311,3 +311,88 @@ it('retries a thread link that failed earlier unless the ticket is held', functi
     expect($open->fresh()->attachment_id)->toBe('attachment-9')
         ->and($held->fresh()->attachment_id)->toBeNull();
 });
+
+it('gives the page the workspace team keys once a job has read them', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['organization' => ['urlKey' => 'acme'], 'teams' => ['nodes' => [['key' => 'ENG'], ['key' => 'INF']]]]])]);
+
+    $this->actingAs($this->user)->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('linearMentions'));
+    Http::assertNothingSent();
+    runRemoteReads();
+
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('linearMentions', ['issueUrl' => 'https://linear.app/acme/issue/', 'teamKeys' => ['ENG', 'INF']]));
+});
+
+it('leaves the team keys out without a connection or when Linear refuses', function (): void {
+    Queue::fake();
+    $this->actingAs($this->user)->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('linearMentions'));
+    Queue::assertNotPushed(RefreshRemoteReadJob::class);
+
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['errors' => [['message' => 'Rate limited']]], 400)]);
+    $this->get(route('threads.show', $this->thread));
+    runRemoteReads();
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('linearMentions'));
+});
+
+it('previews a ticket through a remote read that never calls Linear in the request', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => [
+        'identifier' => 'ENG-7', 'title' => 'Show the limits', 'description' => "<!-- linear:callout -->\n> [!NOTE]\n> Each **library** hides them.", 'priority' => 2, 'priorityLabel' => 'High', 'estimate' => 3,
+        'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-12-01T09:00:00.000Z', 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => ['name' => 'Jane Cooper'], 'labels' => ['nodes' => [['name' => 'Feature']]],
+    ]]])]);
+    $url = route('threads.linear-issues.preview', [$this->thread, 'ENG-7']);
+
+    $this->actingAs($this->user)->getJson($url)->assertOk()->assertJson(['state' => 'loading', 'data' => null]);
+    Http::assertNothingSent();
+    runRemoteReads();
+
+    $this->getJson($url)->assertJsonPath('state', 'ready')->assertJsonPath('data', [
+        'identifier' => 'ENG-7', 'title' => 'Show the limits', 'stateName' => 'Todo', 'stateType' => 'unstarted', 'priorityLabel' => 'High', 'assigneeName' => 'Jane Cooper', 'estimate' => 3,
+        'labels' => ['Feature'], 'excerpt' => 'Each library hides them.', 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-12-01T09:00:00.000Z',
+    ]);
+});
+
+it('previews a ticket that has only a title', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => ['identifier' => 'ENG-8', 'title' => 'Bare', 'description' => null, 'priority' => 0, 'priorityLabel' => 'No priority', 'estimate' => null, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-10-26T09:00:00.000Z', 'state' => null, 'assignee' => null, 'labels' => ['nodes' => []]]]])]);
+
+    $this->actingAs($this->user)->getJson(route('threads.linear-issues.preview', [$this->thread, 'ENG-8']));
+    runRemoteReads();
+
+    $this->getJson(route('threads.linear-issues.preview', [$this->thread, 'ENG-8']))
+        ->assertJsonPath('data.priorityLabel', null)->assertJsonPath('data.assigneeName', null)->assertJsonPath('data.excerpt', '');
+});
+
+it('tells a ticket that does not exist from a Linear that does not answer, and retries only when asked', function (): void {
+    Queue::fake();
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::sequence()
+        ->push(['errors' => [['message' => 'Entity not found: Issue']]], 400)
+        ->push(['errors' => [['message' => 'Internal error']]], 500)]);
+    $gone = route('threads.linear-issues.preview', [$this->thread, 'ENG-9']);
+    $failed = route('threads.linear-issues.preview', [$this->thread, 'ENG-10']);
+
+    $this->actingAs($this->user)->getJson($gone);
+    $this->getJson($failed);
+    runRemoteReads();
+
+    $this->getJson($gone)->assertJson(['state' => 'ready', 'data' => null]);
+    $this->getJson($failed)->assertJson(['state' => 'unreachable', 'data' => null]);
+    Queue::assertPushed(RefreshRemoteReadJob::class, 2);
+    $this->getJson($failed . '?retry=1')->assertJson(['state' => 'loading']);
+});
+
+it('previews nothing for a hidden thread or without a connection', function (): void {
+    Queue::fake();
+    $this->actingAs($this->user)->getJson(route('threads.linear-issues.preview', [$this->thread, 'ENG-7']))->assertNotFound();
+
+    LinearOauthConnection::factory()->create();
+    $hidden = Thread::factory()->create(['visibility' => 'private', 'created_by_user_id' => User::factory()->create()->id]);
+    $this->getJson(route('threads.linear-issues.preview', [$hidden, 'ENG-7']))->assertNotFound();
+    Queue::assertNotPushed(RefreshRemoteReadJob::class);
+});

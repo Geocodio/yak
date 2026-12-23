@@ -8,6 +8,7 @@ use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -23,7 +24,9 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
@@ -42,6 +45,7 @@ use App\Models\YakTask;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
+use App\Services\DefaultBranchCi;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
@@ -795,7 +799,7 @@ class WebhookController extends Controller
             $commitSha = (string) $request->input('check_suite.head_sha', '');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository, $branch, $commitSha)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -961,7 +965,7 @@ class WebhookController extends Controller
             $installationId = (int) config('yak.channels.github.installation_id');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository, (string) $request->input('check_suite.head_branch'), $commitSha, $routed->row)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -1074,15 +1078,34 @@ class WebhookController extends Controller
      * The cache key absorbs duplicate check_suite events for the same run.
      * Returns true while a re-run is in flight, meaning the result is not
      * final yet.
+     *
+     * A commit whose every failure is on the default branch now gets no re-run.
+     *
+     * A branch behind a default branch that passes the failing checks gets no
+     * re-run: it builds the branch's own files, so the caller updates the
+     * branch first. The updated branch is current, so it gets the one re-run.
      */
-    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, string $repoSlug, string $commitSha): bool
+    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, Repository $repository, string $branch, string $commitSha, ?ThreadRepository $row = null): bool
     {
+        $repoSlug = $repository->github_full_name;
+
         $failedFirstAttempts = array_filter(
             $github->listWorkflowRunsForCommit($installationId, $repoSlug, $commitSha),
             fn (array $run): bool => $run['status'] === 'completed'
                 && in_array($run['conclusion'], ['failure', 'timed_out'], true)
                 && (int) $run['run_attempt'] === 1,
         );
+
+        if ($failedFirstAttempts !== [] && $this->updatesStaleBranchInstead($task, $row, $repository, $branch)) {
+            return false;
+        }
+
+        // A failure the default branch has now would only fail again. The caller then waits for the default branch.
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($repository, $commitSha) !== null) {
+            TaskLogger::info($task, 'CI failed with failures the default branch has too, not repeating the jobs', ['commit' => $commitSha]);
+
+            return false;
+        }
 
         $isRerunPending = false;
         $rerunWorkflowNames = [];
@@ -1116,6 +1139,24 @@ class WebhookController extends Controller
         $task->touch();
 
         return true;
+    }
+
+    /**
+     * Whether the handling of this failure updates the branch from the default branch, so it needs no re-run.
+     * A device-owned thread holds the failure instead. On the task path (no repo row), a run that still works
+     * the branch, or takes it over, gets the failure as feedback, and a settled run ignores it.
+     */
+    private function updatesStaleBranchInstead(YakTask $task, ?ThreadRepository $row, Repository $repository, string $branch): bool
+    {
+        if ($task->thread?->owner_side === ThreadOwnerSide::Device) {
+            return false;
+        }
+
+        if ($row === null && (! in_array($task->status, [TaskStatus::AwaitingCi, TaskStatus::Retrying], true) || $task->hasNewerCodeRun())) {
+            return false;
+        }
+
+        return app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch, $row ?? $task);
     }
 
     private function handleClosed(Request $request): JsonResponse
@@ -1398,27 +1439,9 @@ class WebhookController extends Controller
             }
         }
 
-        return $this->startSecondRound($request, $github, $prNumber, 'threads_resolved');
-    }
+        StartSecondRoundJob::dispatch($repository->id, $prNumber, 'threads_resolved');
 
-    private function startSecondRound(Request $request, AppService $github, int $prNumber, string $trigger): JsonResponse
-    {
-        $repository = $this->resolveRepositoryFromPayload($request);
-
-        if ($repository === null || ! $repository->is_active) {
-            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
-        }
-
-        $pullRequest = $github->getPullRequestOrFail(
-            (int) config('yak.channels.github.installation_id'),
-            $repository->github_full_name,
-            $prNumber,
-        );
-
-        $started = $pullRequest !== null
-            && app(StartSecondRound::class)->handle($repository, $pullRequest, $trigger);
-
-        return response()->json(['ok' => true, 'second_round' => $started]);
+        return response()->json(['ok' => true, 'dispatched' => true]);
     }
 
     /**
@@ -1867,6 +1890,8 @@ class WebhookController extends Controller
             } else {
                 $this->dispatchJob($request, 'refreshVisibility', [false]);
             }
+
+            SyncRepositoryPeopleJob::dispatch($repository->id);
 
             return response()->json(['ok' => true, 'updated' => true]);
         }

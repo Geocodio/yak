@@ -201,8 +201,9 @@ test.describe('the Subagents panel', () => {
         }
         await expect(page.getByTestId('agent-log-error')).toContainText('The steps of this subagent did not load. The subagent itself keeps working.');
 
-        isDown = false;
+        // The feed also polls by itself, so a server that is back before the click could take the button away.
         await page.getByTestId('agent-log-retry').click();
+        isDown = false;
         await expect(page.getByTestId('agent-conversation').getByText('Company pages are done.')).toBeVisible();
     });
 

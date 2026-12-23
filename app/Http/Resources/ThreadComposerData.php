@@ -39,6 +39,8 @@ final class ThreadComposerData
         ThreadBlockReason::RepositoryBecamePublic,
     ];
 
+    private const int SAVING_HOURS = 6;
+
     /** A close that is saving the work and stopping the sandbox pauses the composer until it finishes or fails. */
     private static function isClosing(Thread $thread): bool
     {
@@ -51,7 +53,7 @@ final class ThreadComposerData
     }
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, autoCompact: ?array{threshold: int|null, enabled: bool, model: string|null}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, conflicts: ?array{rowId: int, number: int, base: string, state: 'none'|'waiting'|'fixing'|'pushing', since: ?string, canFix: bool}, draft: string}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, autoCompact: ?array{threshold: int|null, enabled: bool, model: string|null}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, conflicts: ?array{rowId: int, number: int, base: string, state: 'none'|'waiting'|'fixing'|'pushing', since: ?string, canFix: bool}, savingSince: ?string, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -88,6 +90,7 @@ final class ThreadComposerData
             'contextWindows' => self::contextWindows(),
             'turn' => $state === 'working' ? self::turn($thread) : null,
             'conflicts' => self::conflicts($thread, in_array($state, ['idle', 'working', 'stopped'], true)),
+            'savingSince' => self::savingSince($thread),
             'draft' => ThreadDraft::bodyFor($viewer, $thread),
         ];
     }
@@ -116,6 +119,21 @@ final class ThreadComposerData
             'startedAt' => ($run->agent_started_at ?? $run->started_at)->toIso8601String(),
             'isRunning' => $run->turn_state === TurnState::Running,
         ];
+    }
+
+    /**
+     * The end of the oldest turn whose changes still wait to be stored and pushed; null when all are.
+     */
+    private static function savingSince(Thread $thread): ?string
+    {
+        // A mark this old was left behind: its job got lost, or a worker of the release before this one, which knows no mark, ran it.
+        return TaskRun::query()
+            ->where('thread_id', $thread->id)
+            ->where('saving_since', '>', now()->subHours(self::SAVING_HOURS))
+            ->oldest('saving_since')
+            ->first(['saving_since'])
+            ?->saving_since
+            ?->toIso8601String();
     }
 
     /**

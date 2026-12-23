@@ -25,7 +25,7 @@ class AutomationPageController extends Controller
 
         return Inertia::render('Automations/Show', [
             ...AutomationPageData::for($automation, $user),
-            'counts' => Inertia::defer(fn (): array => BoardValueData::counts($automation), 'board'),
+            'counts' => Inertia::defer(fn (): array => BoardValueData::counts($automation, $user), 'board'),
             'value' => Inertia::defer(fn (): array => BoardValueData::value($automation, $user), 'board'),
             'cost' => Inertia::defer(fn (): ?array => BoardValueData::cost($automation, $user), 'board'),
         ]);

@@ -1,0 +1,439 @@
+{
+    "component": "Settings/Look",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.6",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "saved": {
+            "theme": "yak",
+            "font": "plex",
+            "mode": "system",
+            "css": "",
+            "side": null,
+            "themeColor": null
+        },
+        "themes": [
+            {
+                "id": "yak",
+                "label": "Yak",
+                "line": "The colors of today",
+                "group": "Light and dark",
+                "swatches": [
+                    {
+                        "strip": "#eef0f2",
+                        "accent": "#b45c35"
+                    },
+                    {
+                        "strip": "#232427",
+                        "accent": "#d58f71"
+                    }
+                ]
+            },
+            {
+                "id": "slate",
+                "label": "Slate",
+                "line": "Cool gray and blue",
+                "group": "Light",
+                "swatches": [
+                    {
+                        "strip": "#eaf0f7",
+                        "accent": "#2f6fb5"
+                    }
+                ]
+            },
+            {
+                "id": "sand",
+                "label": "Sand",
+                "line": "Warm paper with teal",
+                "group": "Light",
+                "swatches": [
+                    {
+                        "strip": "#f5efe2",
+                        "accent": "#1f7a80"
+                    }
+                ]
+            },
+            {
+                "id": "candy",
+                "label": "Candy",
+                "line": "Violet on soft pink",
+                "group": "Light",
+                "swatches": [
+                    {
+                        "strip": "#f5edef",
+                        "accent": "#7a35ff"
+                    }
+                ]
+            },
+            {
+                "id": "clear-light",
+                "label": "Clear light",
+                "line": "High contrast",
+                "group": "Light",
+                "swatches": [
+                    {
+                        "strip": "#efeff1",
+                        "accent": "#1f5fd0"
+                    }
+                ]
+            },
+            {
+                "id": "forest",
+                "label": "Forest",
+                "line": "Deep, calm green",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#1d261f",
+                        "accent": "#4c9874"
+                    }
+                ]
+            },
+            {
+                "id": "dusk",
+                "label": "Dusk",
+                "line": "Soft violet",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#26212e",
+                        "accent": "#9a67dd"
+                    }
+                ]
+            },
+            {
+                "id": "neon",
+                "label": "Neon",
+                "line": "Hot pink on purple",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#271d3e",
+                        "accent": "#ff2e97"
+                    }
+                ]
+            },
+            {
+                "id": "reef",
+                "label": "Reef",
+                "line": "Coral on deep sea",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#14272c",
+                        "accent": "#ff5a3c"
+                    }
+                ]
+            },
+            {
+                "id": "ember",
+                "label": "Ember",
+                "line": "Orange on coal",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#361b14",
+                        "accent": "#ff7a1a"
+                    }
+                ]
+            },
+            {
+                "id": "volt",
+                "label": "Volt",
+                "line": "Lime on moss",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#1e2713",
+                        "accent": "#b4f51e"
+                    }
+                ]
+            },
+            {
+                "id": "cosmos",
+                "label": "Cosmos",
+                "line": "Cyan on midnight",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#162242",
+                        "accent": "#17d4f2"
+                    }
+                ]
+            },
+            {
+                "id": "clear-dark",
+                "label": "Clear dark",
+                "line": "High contrast",
+                "group": "Dark",
+                "swatches": [
+                    {
+                        "strip": "#1c1c1e",
+                        "accent": "#3f80f4"
+                    }
+                ]
+            }
+        ],
+        "fontOptions": [
+            {
+                "id": "plex",
+                "label": "IBM Plex Sans",
+                "stack": "'IBM Plex Sans', ui-sans-serif, sans-serif"
+            },
+            {
+                "id": "system",
+                "label": "System font",
+                "stack": "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+            },
+            {
+                "id": "inter",
+                "label": "Inter",
+                "stack": "Inter, ui-sans-serif, system-ui, sans-serif"
+            }
+        ],
+        "parts": {
+            "palettes": {
+                "yak-light": {
+                    "css": "--bg:#fbfbfc;--sidebar:#f5f6f8;--panel:#ffffff;--panel-2:#eef0f2;--border:#ebecef;--border-strong:#e0e1e6;--text:#282a30;--text-2:#62666d;--text-3:#9598a1;--accent:#b45c35;--accent-soft:rgba(180, 92, 53, 0.09);--accent-text:#a8552f;--accent-ink:#ffffff;--ok:#3e8e38;--ok-soft:rgba(62, 142, 56, 0.11);--warn:#d97a22;--warn-soft:rgba(217, 122, 34, 0.13);--fail:#c93f3b;--fail-soft:rgba(201, 63, 59, 0.1);--info:#3d7cb8;--info-soft:rgba(61, 124, 184, 0.12);--idle:#6c7b83;--idle-soft:rgba(108, 123, 131, 0.13);--merged:#7a52b3;--merged-soft:rgba(122, 82, 179, 0.11);--public:#245f92;--public-soft:#e6eff7;--brand:#4a6580;--brand-soft:rgba(74, 101, 128, 0.12);--note-bg:#fbf5e3;",
+                    "bg": "#fbfbfc",
+                    "side": "light"
+                },
+                "yak-dark": {
+                    "css": "--bg:#0f1011;--sidebar:#141517;--panel:#171819;--panel-2:#232427;--border:#232428;--border-strong:#303137;--text:#e6e7ea;--text-2:#9499a1;--text-3:#62666e;--accent:#d58f71;--accent-soft:rgba(213, 143, 113, 0.14);--accent-text:#d58f71;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#e0655f;--fail-soft:rgba(224, 101, 95, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#71828b;--idle-soft:rgba(113, 130, 139, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:#1d2c3a;--brand:#7f9cb4;--brand-soft:rgba(127, 156, 180, 0.16);--note-bg:#221f17;",
+                    "bg": "#0f1011",
+                    "side": "dark"
+                },
+                "slate": {
+                    "css": "--bg:#f8fbff;--sidebar:#f0f6fe;--panel:#ffffff;--panel-2:#eaf0f7;--border:#e6ebf3;--border-strong:#dbe1e8;--text:#282a2d;--text-2:#646669;--text-3:#87898d;--accent:#2f6fb5;--accent-soft:rgba(47, 111, 181, 0.09);--accent-text:#2566ab;--accent-ink:#ffffff;--ok:#1e7118;--ok-soft:rgba(30, 113, 24, 0.11);--warn:#934e04;--warn-soft:rgba(147, 78, 4, 0.13);--fail:#b72d2c;--fail-soft:rgba(183, 45, 44, 0.1);--info:#24649e;--info-soft:rgba(36, 100, 158, 0.12);--idle:#55646c;--idle-soft:rgba(85, 100, 108, 0.13);--merged:#764eae;--merged-soft:rgba(118, 78, 174, 0.11);--public:#245f92;--public-soft:rgba(36, 95, 146, 0.1);--brand:#4a6580;--brand-soft:rgba(74, 101, 128, 0.12);--note-bg:#fbf5e2;--loading-bar:var(--accent);",
+                    "bg": "#f8fbff",
+                    "side": "light"
+                },
+                "sand": {
+                    "css": "--bg:#fefbf4;--sidebar:#fbf5e8;--panel:#ffffff;--panel-2:#f5efe2;--border:#f1ebde;--border-strong:#e6e0d3;--text:#2b2a26;--text-2:#686662;--text-3:#8c8a86;--accent:#1f7a80;--accent-soft:rgba(31, 122, 128, 0.09);--accent-text:#0d7076;--accent-ink:#ffffff;--ok:#1e7118;--ok-soft:rgba(30, 113, 24, 0.11);--warn:#954f07;--warn-soft:rgba(149, 79, 7, 0.13);--fail:#b92f2e;--fail-soft:rgba(185, 47, 46, 0.1);--info:#24649e;--info-soft:rgba(36, 100, 158, 0.12);--idle:#55646c;--idle-soft:rgba(85, 100, 108, 0.13);--merged:#764eae;--merged-soft:rgba(118, 78, 174, 0.11);--public:#245f92;--public-soft:rgba(36, 95, 146, 0.1);--brand:#70603a;--brand-soft:rgba(112, 96, 58, 0.12);--note-bg:#fbf5e2;--loading-bar:var(--accent);",
+                    "bg": "#fefbf4",
+                    "side": "light"
+                },
+                "candy": {
+                    "css": "--bg:#fefafb;--sidebar:#fbf4f6;--panel:#ffffff;--panel-2:#f5edef;--border:#f0e9eb;--border-strong:#e6dee0;--text:#2c292a;--text-2:#696566;--text-3:#8c8889;--accent:#7a35ff;--accent-soft:rgba(122, 53, 255, 0.09);--accent-text:#762efa;--accent-ink:#ffffff;--ok:#1e7118;--ok-soft:rgba(30, 113, 24, 0.11);--warn:#934e04;--warn-soft:rgba(147, 78, 4, 0.13);--fail:#b72d2c;--fail-soft:rgba(183, 45, 44, 0.1);--info:#24649e;--info-soft:rgba(36, 100, 158, 0.12);--idle:#54626a;--idle-soft:rgba(84, 98, 106, 0.13);--merged:#764eae;--merged-soft:rgba(118, 78, 174, 0.11);--public:#245f92;--public-soft:rgba(36, 95, 146, 0.1);--brand:#4a6580;--brand-soft:rgba(74, 101, 128, 0.12);--note-bg:#fbf5e2;--loading-bar:var(--accent);",
+                    "bg": "#fefafb",
+                    "side": "light"
+                },
+                "clear-light": {
+                    "css": "--bg:#fbfbfc;--sidebar:#f6f6f7;--panel:#ffffff;--panel-2:#efeff1;--border:#cdcdcf;--border-strong:#c3c3c5;--text:#262629;--text-2:#4f4f52;--text-3:#6b6b6e;--accent:#1f5fd0;--accent-soft:rgba(31, 95, 208, 0.09);--accent-text:#0247b7;--accent-ink:#ffffff;--ok:#1e7118;--ok-soft:rgba(30, 113, 24, 0.11);--warn:#934e04;--warn-soft:rgba(147, 78, 4, 0.13);--fail:#b92f2e;--fail-soft:rgba(185, 47, 46, 0.1);--info:#24649e;--info-soft:rgba(36, 100, 158, 0.12);--idle:#55646c;--idle-soft:rgba(85, 100, 108, 0.13);--merged:#764eae;--merged-soft:rgba(118, 78, 174, 0.11);--public:#245f92;--public-soft:rgba(36, 95, 146, 0.1);--brand:#49647f;--brand-soft:rgba(73, 100, 127, 0.12);--note-bg:#fbf5e2;--loading-bar:var(--accent);",
+                    "bg": "#fbfbfc",
+                    "side": "light"
+                },
+                "forest": {
+                    "css": "--bg:#0a120c;--sidebar:#0f1711;--panel:#121b14;--panel-2:#1d261f;--border:#1e2720;--border-strong:#2b342d;--text:#e2e8e3;--text-2:#949a95;--text-3:#696f6b;--accent:#4c9874;--accent-soft:rgba(76, 152, 116, 0.14);--accent-text:#5ca883;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f3766f;--fail-soft:rgba(243, 118, 111, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#92a3ad;--idle-soft:rgba(146, 163, 173, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#80aa8a;--brand-soft:rgba(128, 170, 138, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#0a120c",
+                    "side": "dark"
+                },
+                "dusk": {
+                    "css": "--bg:#120d19;--sidebar:#17121f;--panel:#1b1522;--panel-2:#26212e;--border:#27222f;--border-strong:#342f3c;--text:#e8e4ed;--text-2:#99979e;--text-3:#6e6c73;--accent:#9a67dd;--accent-soft:rgba(154, 103, 221, 0.14);--accent-text:#b17ef7;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f57871;--fail-soft:rgba(245, 120, 113, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#92a3ad;--idle-soft:rgba(146, 163, 173, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#aa97c7;--brand-soft:rgba(170, 151, 199, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#120d19",
+                    "side": "dark"
+                },
+                "neon": {
+                    "css": "--bg:#130827;--sidebar:#180e2d;--panel:#1b1131;--panel-2:#271d3e;--border:#271e3f;--border-strong:#352b4d;--text:#e7e4f2;--text-2:#9996a3;--text-3:#6e6b77;--accent:#ff2e97;--accent-soft:rgba(255, 46, 151, 0.14);--accent-text:#ff53a0;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f2756e;--fail-soft:rgba(242, 117, 110, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#90a2ab;--idle-soft:rgba(144, 162, 171, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#a794dc;--brand-soft:rgba(167, 148, 220, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#130827",
+                    "side": "dark"
+                },
+                "reef": {
+                    "css": "--bg:#021317;--sidebar:#05181d;--panel:#081c20;--panel-2:#14272c;--border:#15282c;--border-strong:#22363a;--text:#dee8eb;--text-2:#909a9d;--text-3:#666f71;--accent:#ff5a3c;--accent-soft:rgba(255, 90, 60, 0.14);--accent-text:#fe674b;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f3766f;--fail-soft:rgba(243, 118, 111, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#93a5ae;--idle-soft:rgba(147, 165, 174, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#66acbb;--brand-soft:rgba(102, 172, 187, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#021317",
+                    "side": "dark"
+                },
+                "ember": {
+                    "css": "--bg:#200703;--sidebar:#260c06;--panel:#2a0f09;--panel-2:#361b14;--border:#371c15;--border-strong:#462922;--text:#f2e2de;--text-2:#a39591;--text-3:#776a66;--accent:#ff7a1a;--accent-soft:rgba(255, 122, 26, 0.14);--accent-text:#ff7a1a;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f57871;--fail-soft:rgba(245, 120, 113, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#8fa0aa;--idle-soft:rgba(143, 160, 170, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#d48d7b;--brand-soft:rgba(212, 141, 123, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#200703",
+                    "side": "dark"
+                },
+                "volt": {
+                    "css": "--bg:#0b1302;--sidebar:#101805;--panel:#131c08;--panel-2:#1e2713;--border:#1f2814;--border-strong:#2c3620;--text:#e3e8de;--text-2:#959a90;--text-3:#6a6f66;--accent:#b4f51e;--accent-soft:rgba(180, 245, 30, 0.14);--accent-text:#b4f51e;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f57871;--fail-soft:rgba(245, 120, 113, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#93a5ae;--idle-soft:rgba(147, 165, 174, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#90aa71;--brand-soft:rgba(144, 170, 113, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#0b1302",
+                    "side": "dark"
+                },
+                "cosmos": {
+                    "css": "--bg:#050d2b;--sidebar:#091331;--panel:#0c1635;--panel-2:#162242;--border:#172343;--border-strong:#243052;--text:#e0e6f3;--text-2:#9398a4;--text-3:#686d79;--accent:#17d4f2;--accent-soft:rgba(23, 212, 242, 0.14);--accent-text:#17d4f2;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#f2756e;--fail-soft:rgba(242, 117, 110, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#90a2ab;--idle-soft:rgba(144, 162, 171, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#839fe4;--brand-soft:rgba(131, 159, 228, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#050d2b",
+                    "side": "dark"
+                },
+                "clear-dark": {
+                    "css": "--bg:#09090b;--sidebar:#0e0e10;--panel:#111113;--panel-2:#1c1c1e;--border:#333335;--border-strong:#404043;--text:#e6e6ea;--text-2:#a6a6a9;--text-3:#838386;--accent:#3f80f4;--accent-soft:rgba(63, 128, 244, 0.14);--accent-text:#74a7fe;--accent-ink:#101014;--ok:#6fbe68;--ok-soft:rgba(111, 190, 104, 0.14);--warn:#e8985a;--warn-soft:rgba(232, 152, 90, 0.15);--fail:#eb6e68;--fail-soft:rgba(235, 110, 104, 0.15);--info:#6fa6d8;--info-soft:rgba(111, 166, 216, 0.16);--idle:#899aa3;--idle-soft:rgba(137, 154, 163, 0.16);--merged:#b294e0;--merged-soft:rgba(178, 148, 224, 0.16);--public:#8fbde6;--public-soft:rgba(143, 189, 230, 0.16);--brand:#7f9cb4;--brand-soft:rgba(127, 156, 180, 0.16);--note-bg:#221f15;--loading-bar:var(--accent);",
+                    "bg": "#09090b",
+                    "side": "dark"
+                }
+            },
+            "fonts": {
+                "plex": "",
+                "system": "--font-sans:ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;--font-mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;",
+                "inter": "--font-sans:Inter, ui-sans-serif, system-ui, sans-serif;--font-mono:'JetBrains Mono', ui-monospace, Menlo, monospace;"
+            }
+        }
+    },
+    "url": "/settings/look",
+    "version": "03f325b6490b2a28a4b11146ca805504",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

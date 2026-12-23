@@ -127,6 +127,7 @@ class StackRules
                 throw new StackRuleViolation("{$repo} is not a repository. Give it as owner/name.", personMessage: "{$repo} is not a repository. Give it as owner/name.", field: 'repo');
             }
 
+            $this->refuseUnlessEveryoneCanOpen($parent, $repo);
             $refusal = $this->publicRepoRefusal($parent, $repo);
 
             if ($refusal !== null) {
@@ -140,6 +141,7 @@ class StackRules
             return null;
         }
 
+        $this->refuseUnlessEveryoneCanOpen($parent, $slug);
         $refusal = $this->publicRepoRefusal($parent, $slug);
 
         if ($refusal !== null) {
@@ -153,6 +155,19 @@ class StackRules
         }
 
         return $slug;
+    }
+
+    /**
+     * A sub-thread works for everyone who asked in the family, so each of them must be able to open its repository on
+     * GitHub. This comes before any answer about the repository, and shows no card.
+     */
+    private function refuseUnlessEveryoneCanOpen(Thread $parent, string $slug): void
+    {
+        $refusal = app(RepositoryAccess::class)->refusalForThread($parent, $slug);
+
+        if ($refusal !== null) {
+            throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
+        }
     }
 
     /**

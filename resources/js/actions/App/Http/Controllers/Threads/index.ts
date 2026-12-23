@@ -40,6 +40,7 @@ import ThreadListController from './ThreadListController'
 import ThreadListViewController from './ThreadListViewController'
 import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
+import ThreadClaimController from './ThreadClaimController'
 import ThreadDraftController from './ThreadDraftController'
 import ThreadTitleController from './ThreadTitleController'
 import ThreadCloseController from './ThreadCloseController'
@@ -60,6 +61,7 @@ import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
 import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
+import ThreadStepImageController from './ThreadStepImageController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
@@ -111,6 +113,7 @@ const Threads = {
     ThreadListViewController: Object.assign(ThreadListViewController, ThreadListViewController),
     ThreadSeenController: Object.assign(ThreadSeenController, ThreadSeenController),
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
+    ThreadClaimController: Object.assign(ThreadClaimController, ThreadClaimController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
     ThreadTitleController: Object.assign(ThreadTitleController, ThreadTitleController),
     ThreadCloseController: Object.assign(ThreadCloseController, ThreadCloseController),
@@ -131,6 +134,7 @@ const Threads = {
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
     Preview: Object.assign(Preview, Preview),
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
+    ThreadStepImageController: Object.assign(ThreadStepImageController, ThreadStepImageController),
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),

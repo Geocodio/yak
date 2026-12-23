@@ -78,7 +78,7 @@ class ThreadRecapData
             $line = trim(preg_replace('/\s+/', ' ', $line) ?? $line);
             $line = preg_replace('/^[\p{So}\p{Sk}\x{FE0F}\x{200D}\s]+/u', '', $line) ?? $line;
 
-            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with \[?Claude Code|Co-Authored-By:|Claude-Session:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
+            if (preg_match('/^[\p{P}\p{S}\s]*$/u', $line) || preg_match('/^(?:Generated with \[?Claude Code|Co-Authored-By:|Claude-Session:|Visual capture:|Yak-Outcome:|CI-FAILURE-OUTCOME:)/i', $line) || preg_match('#^https?://\S+$#i', $line)) {
                 continue;
             }
 

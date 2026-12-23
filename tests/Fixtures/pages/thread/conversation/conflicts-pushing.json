@@ -108,6 +108,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -204,6 +205,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -470,6 +477,7 @@
                 "since": "2026-03-02T09:29:56+00:00",
                 "canFix": false
             },
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -804,6 +812,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

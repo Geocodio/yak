@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, Copy, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { Ban, Copy, Hand, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -15,6 +15,7 @@ import { PullRequestsButton } from '@/components/threads/header/PullRequestsButt
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
 import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
+import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
@@ -136,6 +137,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isRenameSettled = useRef(false);
     const isDesktop = useMediaQuery('(min-width: 1024px)');
     const isOpen = thread.status === 'open';
+    const claim = useClaimThread(thread.id);
+    const canClaim = thread.canClaim === true && isOpen && thread.parentThreadId === null;
     const canStar = thread.parentThreadId === null;
     // A thread on the person's computer cannot push or open a pull request from Yak. Only the owner publishes a private thread.
     // A thread that only reads has nothing of its own to publish, but the main thread's click also publishes its sub-threads.
@@ -152,6 +155,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 visibility: thread.visibility,
                 canOpenPullRequest,
                 pullRequestOpeningState: thread.pullRequestOpening?.state,
+                hasNothingToPublish: thread.hasNothingToPublish === true,
                 publishWarning,
                 isPublicRepo,
                 openShareDialog: () => setIsSharing(true),
@@ -161,7 +165,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, thread.hasNothingToPublish, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
@@ -243,6 +247,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
+        ...(canClaim && !isDesktop ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
         ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
         ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
@@ -369,6 +374,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 )}
 
                 <div className="flex shrink-0 items-center gap-1.5">
+                    {canClaim && isDesktop && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
                     {isDesktop && <ShareButton thread={thread} />}
                     <Menu
                         trigger={<MoreHorizontal size={15} aria-hidden />}

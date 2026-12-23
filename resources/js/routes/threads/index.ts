@@ -46,6 +46,7 @@ import teleportRequest from './teleport-request'
 import stack from './stack'
 import preview from './preview'
 import files from './files'
+import stepImages from './step-images'
 import terminalSessions from './terminal-sessions'
 import repositoryAccessE0c408 from './repository-access'
 import repositories from './repositories'
@@ -981,6 +982,64 @@ star.post = (args: { thread: string | { public_id: string } } | [thread: string 
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ThreadClaimController::__invoke
+* @see app/Http/Controllers/Threads/ThreadClaimController.php:18
+* @route '/threads/{thread}/claim'
+*/
+export const claim = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: claim.url(args, options),
+    method: 'post',
+})
+
+claim.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/claim',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadClaimController::__invoke
+* @see app/Http/Controllers/Threads/ThreadClaimController.php:18
+* @route '/threads/{thread}/claim'
+*/
+claim.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return claim.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadClaimController::__invoke
+* @see app/Http/Controllers/Threads/ThreadClaimController.php:18
+* @route '/threads/{thread}/claim'
+*/
+claim.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: claim.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadCloseController::__invoke
 * @see app/Http/Controllers/Threads/ThreadCloseController.php:18
 * @route '/threads/{thread}/close'
@@ -1573,7 +1632,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:817
+* @see routes/web.php:822
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1587,7 +1646,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:817
+* @see routes/web.php:822
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1613,7 +1672,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:817
+* @see routes/web.php:822
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1622,7 +1681,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:817
+* @see routes/web.php:822
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1676,6 +1735,7 @@ const threads = {
     views: Object.assign(views, views),
     seen: Object.assign(seen, seen),
     star: Object.assign(star, star),
+    claim: Object.assign(claim, claim),
     draft: Object.assign(draft, draft),
     title: Object.assign(title, title),
     close: Object.assign(close, close),
@@ -1701,6 +1761,7 @@ const threads = {
     rerun: Object.assign(rerun, rerun),
     preview: Object.assign(preview, preview),
     files: Object.assign(files, files),
+    stepImages: Object.assign(stepImages, stepImages),
     terminalSessions: Object.assign(terminalSessions, terminalSessions),
     repositoryAccess: Object.assign(repositoryAccess, repositoryAccessE0c408),
     existingWork: Object.assign(existingWork, existingWork),

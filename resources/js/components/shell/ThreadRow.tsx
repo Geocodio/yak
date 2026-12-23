@@ -8,23 +8,24 @@ import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
 import { useArrival } from '@/components/shell/useListLayout';
-import { STATE_LINE_TONE } from '@/components/shell/threadStates';
+import { DEFAULT_ARRANGEMENT, STATE_LINE_TONE } from '@/components/shell/threadStates';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { ThreadTip } from '@/components/shell/ThreadTip';
+import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
-import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
+import { WORKSPACE_SLUG, isRepositorySlug } from '@/threads/workspaceRepository';
 import { namesSentence, othersOf } from '@/threads/presence/people';
 import { useThreadPresence } from '@/threads/presence/threadPresence';
 import { pullRequestStateText } from '@/lib/pullRequests';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { destroy, show } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
-import type { ThreadListRow } from '@/types/shell';
+import type { ThreadListRow, ThreadRowDetail } from '@/types/shell';
 
 /** How many sub-thread dots a collapsed row draws. */
 const DOTS_SHOWN = 5;
@@ -103,9 +104,9 @@ function UnreadDot({ id }: { id: string }) {
 }
 
 /** The second line of a main row: what it needs first, then what its family does, then where it works. */
-function StatusLine({ row }: { row: ThreadListRow }) {
+function StatusLine({ row, isQuiet = false }: { row: ThreadListRow; isQuiet?: boolean }) {
     if (row.viewerState !== undefined && row.stateLine) {
-        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[row.viewerState];
+        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : isQuiet ? null : STATE_LINE_TONE[row.viewerState];
 
         return (
             <span className={cn('truncate', tone)} data-testid={`thread-state-line-${row.id}`}>
@@ -147,8 +148,12 @@ function StatusLine({ row }: { row: ThreadListRow }) {
     return row.repo === WORKSPACE_SLUG ? <span className="truncate">No repository</span> : <span className={cn('truncate', row.repo !== '' && 'font-mono')}>{row.repo || STATUS_TEXT[row.status]}</span>;
 }
 
-export function ThreadRow({ row, active = false, activeThreadId = null }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null }) {
+export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[] }) {
+    const shows = (detail: ThreadRowDetail) => details.includes(detail);
+    // The claim and the sub-thread controls stand on the second line, so it stays while a row has one.
+    const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status');
     const [isExpanded, setIsExpanded] = useState(true);
+    const claim = useClaimThread(row.id);
     const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
     // An open sub-thread is never hidden by a collapsed parent.
     useEffect(() => {
@@ -176,7 +181,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
         // The name lets a row that changes group slide there; see `useListMotion`.
         <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
-                <ThreadTip row={row} here={namesSentence(others)}>
+                <ThreadTip row={row} here={namesSentence(others)} isClaimable={isClaimable}>
                     <Link
                         href={show.url(row.id)}
                         aria-current={active ? 'page' : undefined}
@@ -196,7 +201,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                         data-dusty={isDusty || undefined}
                     >
                         <span className="flex items-center gap-2">
-                            {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} /> : <ThreadStatusDot row={row} />}
+                            {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} isClaimable={isClaimable} /> : <ThreadStatusDot row={row} />}
                             <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                                 {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
                                 <span className="truncate">{row.title}</span>
@@ -208,15 +213,18 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible" data-testid={`thread-idle-${row.id}`}>
                                     {row.idleDays}d<span className="sr-only"> idle</span>
                                 </span>
-                            ) : (
+                            ) : shows('time') ? (
                                 <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
-                            )}
+                            ) : null}
                         </span>
-                        <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10')}>
-                            <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
-                                {row.source.label}
-                            </span>
-                            <StatusLine row={row} />
+                        <span className={cn('flex items-center gap-2 text-[11.5px]', hasSecondLine ? 'min-h-5' : 'empty:hidden', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
+                            {shows('source') ? (
+                                <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
+                                    {row.source.label}
+                                </span>
+                            ) : null}
+                            {claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') ? <StatusLine row={row} isQuiet={isClaimable} /> : null}
+                            {shows('repo') && isRepositorySlug(row.repo) ? <span className="min-w-12 truncate font-mono text-[11px]" data-testid={`thread-repo-${row.id}`}>{row.repo}</span> : null}
                             {row.failureCount > 1 ? (
                                 <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" data-testid={`thread-failure-count-${row.id}`}>
                                     ×{row.failureCount}
@@ -224,7 +232,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 </span>
                             ) : null}
                             {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
-                            {row.pullRequests.length === 1 && !hasChildren ? (
+                            {!shows('pull_request') ? null : row.pullRequests.length === 1 && !hasChildren && !claim.hasFailed ? (
                                 <PullRequestNumber row={row} />
                             ) : row.pullRequests.length > 0 ? (
                                 <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>
@@ -242,7 +250,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                                 <span className="ml-auto flex shrink-0">
                                     <PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} />
                                 </span>
-                            ) : isStartedByMe ? null : (
+                            ) : isStartedByMe || isClaimable || !shows('starter') ? null : (
                                 <span className="ml-auto flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                                     {row.starter.key === 'yak' ? <YakAvatar className="size-5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} />}
                                 </span>
@@ -258,6 +266,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                 <button type="button" aria-label={row.isStarred ? 'Remove star' : 'Star thread'} aria-pressed={row.isStarred} title={row.isStarred ? 'Remove star' : 'Star thread'} data-testid={`thread-star-${row.id}`} onClick={() => toggleStar(row.id)} className={cn(hoverControl, 'right-1.5')}>
                     <Star size={12} className={cn(row.isStarred && 'fill-warn text-warn')} aria-hidden />
                 </button>
+                {isClaimable ? <ClaimButton claim={claim} title={row.title} testId={`thread-claim-${row.id}`} className={cn('absolute top-[28px] h-5 px-1.5 text-[11px] after:absolute after:-inset-x-1 after:-inset-y-2 max-md:top-[32px]', hasChildren ? 'right-11' : 'right-2')} /> : null}
                 {hasChildren ? (
                     <button
                         type="button"

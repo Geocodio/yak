@@ -629,10 +629,12 @@ test('a retry with no prior agent run proceeds normally (e.g. release from a mid
 test('creating a repo dispatches SetupYakJob', function () {
     Queue::fake();
 
-    $this->actingAs(User::factory()->create(['is_admin' => true]));
+    $this->actingAs($admin = User::factory()->create(['is_admin' => true]));
+    offerRepositories($admin, 'acme/new-repo');
 
     $this->post(route('repos.store'), [
         'name' => 'New Repo',
+        'selected_github_repo' => 'acme/new-repo',
         'git_url' => 'https://github.com/acme/new-repo.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
@@ -640,7 +642,7 @@ test('creating a repo dispatches SetupYakJob', function () {
 
     Queue::assertPushed(SetupYakJob::class, function ($job) {
         return $job->task->mode === TaskMode::Setup
-            && $job->task->repo === 'new-repo';
+            && $job->task->repo === 'acme/new-repo';
     });
 });
 
@@ -677,9 +679,11 @@ test('a repository created from the dashboard records who started its setup', fu
     Queue::fake();
     $user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($user);
+    offerRepositories($user, 'acme/owned-repo');
 
     $this->post(route('repos.store'), [
         'name' => 'Owned Repo',
+        'selected_github_repo' => 'acme/owned-repo',
         'git_url' => 'https://github.com/acme/owned-repo.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
@@ -1081,23 +1085,25 @@ test('the stored preview fingerprint is the hash of the preview config the templ
 
 test('rerun setup reuses a setup that is still running instead of starting a second one', function () {
     Queue::fake();
-    $this->actingAs(User::factory()->create(['is_admin' => true]));
+    $this->actingAs($admin = User::factory()->create(['is_admin' => true]));
+    offerRepositories($admin, 'acme/busy-repo');
 
     $this->post(route('repos.store'), [
         'name' => 'Busy Repo',
+        'selected_github_repo' => 'acme/busy-repo',
         'git_url' => 'https://github.com/acme/busy-repo.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
     ])->assertRedirect();
 
-    $repository = Repository::where('slug', 'busy-repo')->firstOrFail();
+    $repository = Repository::where('slug', 'acme/busy-repo')->firstOrFail();
     $running = $repository->setupTask;
 
     $this->post(route('repos.rerun-setup', $repository))
         ->assertRedirect(route('repos.runs.show', [$repository, $running]))
         ->assertSessionHas('success', 'Setup is already running.');
 
-    expect(YakTask::where('repo', 'busy-repo')->where('mode', TaskMode::Setup)->count())->toBe(1);
+    expect(YakTask::where('repo', 'acme/busy-repo')->where('mode', TaskMode::Setup)->count())->toBe(1);
     Queue::assertPushed(SetupYakJob::class, 1);
 });
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RepositoryPermission;
 use App\Models\Repository;
 
 /**
@@ -15,6 +16,7 @@ final class RepositorySummaryData
      * @return array{
      *     slug: string,
      *     name: string,
+     *     access: 'admin'|'write'|'read',
      *     ciLabel: string,
      *     setupStatus: string,
      *     sandboxBaseVersion: ?int,
@@ -31,11 +33,12 @@ final class RepositorySummaryData
      *     approvalMode: 'off'|'shadow'|'enforce',
      * }
      */
-    public static function from(Repository $repository, int $prReviews30d): array
+    public static function from(Repository $repository, int $prReviews30d, RepositoryPermission $access): array
     {
         return [
             'slug' => $repository->slug,
             'name' => $repository->name,
+            'access' => $access->value,
             'ciLabel' => self::ciSystemLabel($repository->ci_system),
             'setupStatus' => $repository->setup_status,
             'sandboxBaseVersion' => $repository->sandbox_base_version,

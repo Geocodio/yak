@@ -88,7 +88,7 @@ export function VariantsView({ thread, decision, files, selectedFileId, notes, i
     const reported = files[visible[0]];
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3.5 pt-3 pb-3.5" data-testid="variants-view" data-decision-id={decision.id}>
+        <div className="@container flex min-h-0 flex-1 flex-col gap-2.5 px-3.5 pt-3 pb-3.5" data-testid="variants-view" data-decision-id={decision.id}>
             {reported !== null && <ReportSpot spot={{ target: `file:${reported.id}`, path: null }} />}
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
                 {picker}
@@ -104,7 +104,12 @@ export function VariantsView({ thread, decision, files, selectedFileId, notes, i
                             className={cn('h-6 cursor-pointer rounded-control px-2.5 text-[12px] max-sm:h-8 max-sm:px-3.5', segment === option.key ? 'bg-panel font-medium text-body shadow-sm' : 'text-muted')}
                             data-testid={`variants-segment-${option.key}`}
                         >
-                            {option.label}
+                            {option.key === 'both' || decision.kind !== 'choice' ? option.label : (
+                                <span className="flex">
+                                    {option.label}
+                                    <span className="max-w-44 truncate @max-[900px]:sr-only">: {variantTitle(decision, option.key)}</span>
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>

@@ -23,17 +23,80 @@
         "threadList": {
             "starred": [],
             "needsYou": [],
-            "threads": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Remove the old importer",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "linear",
+                        "label": "Linear",
+                        "reference": "ENG-42",
+                        "url": "https://linear.example.test/acme/issue/ENG-42"
+                    },
+                    "starter": {
+                        "key": "name:Sam Lee",
+                        "name": "Sam Lee",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
             "needsYouCount": 0,
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "linear",
+                        "label": "Linear",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "name:Sam Lee",
+                        "name": "Sam Lee",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -131,6 +194,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -212,6 +281,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "ownerName": "Jane Cooper",
             "hasRepository": true
         },
         "canDrive": true,
@@ -379,6 +449,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -393,11 +464,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [
             {
                 "key": "pushed",
@@ -532,9 +603,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
-        "listTab": "everyone",
+        "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -545,10 +620,6 @@
         "openLog": {
             "runId": "1",
             "entryId": 4
-        },
-        "reviews": {
-            "pullRequests": [],
-            "events": []
         }
     },
     "url": "/threads/thread01?log=4",
@@ -564,6 +635,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

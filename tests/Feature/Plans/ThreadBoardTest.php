@@ -111,7 +111,8 @@ it('a private family leaks nothing to a person who cannot open it', function () 
 
 it('the board reaches the thread page and the page keeps a fixed number of queries for any number of parts', function () {
     $countQueries = function (int $parts, bool $hasAnswers = true): int {
-        $parent = planParent();
+        // Somebody owns it, so the sidebar of the viewer does not count.
+        $parent = planParent(['owner_user_id' => User::factory()->create()->id]);
         proposePlan($parent, array_map(fn (int $number): array => planPart("part{$number}"), range(1, $parts)));
         $hasAnswers || ThreadRepository::query()->whereIn('thread_id', Thread::query()->where('parent_thread_id', $parent->id)->select('id'))->update(['pull_request_url' => "https://github.com/acme/app/pull/{$parent->id}", 'pull_request_number' => $parent->id, 'pull_request_state' => 'open', 'ci_status' => null, 'ci_finished_at' => now()]);
         $viewer = User::factory()->create();

@@ -39,6 +39,7 @@ use Illuminate\Support\Str;
  * @property string|null $pull_request_state
  * @property string|null $pull_request_title
  * @property Carbon|null $pull_request_closed_at
+ * @property Carbon|null $previous_pull_request_ended_at when the pull request before the current one was merged or closed
  * @property bool $pull_request_is_draft
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
  * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
@@ -70,7 +71,9 @@ use Illuminate\Support\Str;
  * @property bool $is_context_by_person a person gave it the role context, at the start or later in the thread
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
- * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null}>|null $ci_checks
+ * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null, url?: string|null}>|null $ci_checks
+ * @property CarbonImmutable|null $waiting_on_default_branch_at set while a red branch waits for the default branch to pass the checks that fail on both
+ * @property list<string>|null $default_branch_wait_checks
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
@@ -148,7 +151,10 @@ class ThreadRepository extends Model
             'setup_status' => RepositorySetupStatus::class,
             'setup_started_at' => 'datetime',
             'ci_checks' => 'array',
+            'waiting_on_default_branch_at' => 'immutable_datetime',
+            'default_branch_wait_checks' => 'array',
             'pull_request_closed_at' => 'datetime',
+            'previous_pull_request_ended_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
             'review_acted_at' => 'immutable_datetime',
             'review_fix_is_clean' => 'boolean',
@@ -266,6 +272,7 @@ class ThreadRepository extends Model
             'pull_request_number' => null,
             'pull_request_state' => null,
             'pull_request_title' => null,
+            'previous_pull_request_ended_at' => $this->pull_request_closed_at ?? now(),
             'pull_request_closed_at' => null,
             'pull_request_opened_at' => null,
             'pull_request_reviews' => null,
