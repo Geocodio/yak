@@ -99,7 +99,13 @@ class RepositoryCiRetry
         // The branch caused none of this, so no turn starts: the branch is updated once the default branch passes.
         if ($shared !== null) {
             $row->default_branch_wait_checks = $shared;
+            // The wait is limited from here, also for a row whose checks have no start time.
+            $row->ci_finished_at = now();
             $row->recordChecks('failing', $commitSha);
+
+            if ($headTask !== null) {
+                SendNotificationJob::dispatch($headTask, NotificationType::Progress, 'CI failed on ' . RepositoryTurnPrompts::pullRequestReference($row) . ', but ' . implode(', ', $shared) . " also fails on {$repository?->default_branch}. Not retrying; I'll update the branch once it passes there.");
+            }
 
             return;
         }
@@ -114,6 +120,13 @@ class RepositoryCiRetry
         }
 
         $this->giveUp($row, $headTask, 'after the retry limit');
+    }
+
+    /** The default branch never passed what a row waits for, so a person takes over. */
+    public function handleExpiredWait(ThreadRepository $row): void
+    {
+        $row->forceFill(['default_branch_wait_checks' => null])->save();
+        $this->giveUp($row, YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first(), 'after ' . DefaultBranchCi::WAIT_LIMIT_HOURS . ' hours of waiting for the default branch');
     }
 
     private function onlyOptionalChecksFailed(ThreadRepository $row): bool

@@ -9,12 +9,14 @@ use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\PullRequests\CommitChecks;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
@@ -140,6 +142,11 @@ class TimeoutAwaitingCiCommand extends Command
 
             $this->components->info("Gave up on task #{$task->id} waiting for the default branch");
         }
+
+        ThreadRepository::query()->whereNotNull('default_branch_wait_checks')->where('ci_status', 'failing')
+            ->where('ci_finished_at', '<=', now()->subHours(DefaultBranchCi::WAIT_LIMIT_HOURS))
+            ->get()
+            ->each(fn (ThreadRepository $row) => app(RepositoryCiRetry::class)->handleExpiredWait($row));
     }
 
     /**

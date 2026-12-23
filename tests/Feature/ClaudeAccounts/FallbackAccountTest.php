@@ -5,6 +5,7 @@ use App\Enums\ClaudeAccountWork;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
+use App\Enums\TurnState;
 use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\ContinueOnFallbackAccountJob;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
@@ -184,4 +185,24 @@ it('emails the admins about a shared account and names where the work goes next'
     Mail::assertSent(AccountProblemMail::class, 1);
     Mail::assertSent(AccountProblemMail::class, fn (AccountProblemMail $mail): bool => $mail->hasTo($admin->email)
         && str_contains($mail->render(), 'When it reaches the limit, new team work moves to &quot;Yak Backup&quot;.'));
+});
+
+it('gives the fallback no work while it is at its own limit', function (): void {
+    ($this->limit)($this->main);
+    ($this->limit)($this->backup);
+
+    expect($this->main->fresh()->standIn()->id)->toBe($this->main->id)
+        ->and(app(ClaudeAccountResolver::class)->forNewThread(null, 'acme/app', null, null)->account->id)->toBe($this->main->id);
+});
+
+it('moves a thread of Yak that is queued for the account, with its turn, and does not start a second one', function (): void {
+    ($this->limit)($this->main);
+    $queued = Thread::factory()->create(['claude_account_id' => $this->main->id, 'blocked_reason' => ThreadBlockReason::WaitingForAccount, 'blocked_at' => now(), 'created_by_user_id' => null]);
+    $turn = TaskRun::factory()->create(['thread_id' => $queued->id, 'claude_account_id' => $this->main->id, 'turn_state' => TurnState::WaitingForAccount, 'finished_at' => null]);
+    $this->mock(QueuedMessageRunner::class)->shouldNotReceive('startNext');
+
+    app()->call([new ContinueOnFallbackAccountJob($this->main->id), 'handle']);
+
+    expect($turn->fresh()->claude_account_id)->toBe($this->backup->id)
+        ->and($queued->fresh())->claude_account_id->toBe($this->backup->id)->blocked_reason->toBe(ThreadBlockReason::WaitingForAccount);
 });

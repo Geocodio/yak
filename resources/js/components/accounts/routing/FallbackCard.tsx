@@ -179,7 +179,7 @@ function Status({ routing }: { routing: Routing }) {
 
 function Rules() {
     const rules = [
-        ['ok', 'Moves to the fallback until the reset', 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and team threads that are blocked but never ran a turn.'],
+        ['ok', 'Moves to the fallback until the reset', 'Reviews, repository setup, threads that Yak opens by itself, new threads of people without their own account, and threads that Yak opened and that still wait for their first turn.'],
         ['warn', 'Waits for the reset', 'Every thread that already ran a turn. Its conversation can\'t safely continue on another account, so it stays where it is.'],
         ['fail', 'Never moves', 'A thread on a person\'s own account or on an account they picked. The fallback has no fallback of its own.'],
     ] as const;

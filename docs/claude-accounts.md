@@ -123,9 +123,9 @@ Under **Fallback for team work** on Settings > Claude accounts, an admin can cho
 When an account that runs team work reaches its limit, the fallback covers it until the reset. That is every shared account, and every account that team work is routed to. Yak then:
 
 - runs reviews, observations and setup of that account on the fallback,
-- starts new threads that Yak opens by itself, and new threads of people without their own account, on the fallback,
+- starts new threads that Yak opens by itself (also those of an automation set to a shared account), and new threads of people without their own account, on the fallback,
 - runs the reviews that stopped on that account again,
-- moves the blocked threads that Yak opened and that never ran a turn to the fallback, and starts them.
+- moves the threads that Yak opened and that still wait for their first turn (for the account, a sandbox or their repository) to the fallback.
 
 Every thread that already ran a turn waits for the reset. Its Claude conversation cannot safely continue on another account: Claude Code can refuse it with a 403 error when the account belongs to another organization, and Yak cannot tell which organization a token belongs to. Its notice says that a new thread can start on the fallback now.
 

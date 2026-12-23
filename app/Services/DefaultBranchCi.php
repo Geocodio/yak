@@ -32,6 +32,9 @@ class DefaultBranchCi
     /** Enough lines of a job log to hold every failed test of a run. */
     private const int LOG_LINES = 5000;
 
+    /** Logs are read inside short jobs, so a commit with more failed checks than this is not compared by test. */
+    private const int MOST_LOGS = 4;
+
     public function __construct(private readonly GitHubAppService $gitHub, private readonly TestFailureParser $testFailureParser) {}
 
     /**
@@ -80,9 +83,10 @@ class DefaultBranchCi
     }
 
     /**
-     * The failed checks of a commit when the branch caused none of them: every failed test is failing on the default
-     * branch now, or, where no test is named, the same job is failing there. Null when anything is new, when nothing
-     * failed, and when it cannot be told.
+     * The checks of the default branch that hold the failures of a commit, when the branch caused none of them: every
+     * failed test is failing there now, or, where no test is named, the same job is failing there. These are what to wait
+     * for, and a split run can name them differently from the branch's. Null when anything is new, when nothing failed,
+     * and when it cannot be told.
      *
      * @return list<string>|null
      */
@@ -110,6 +114,12 @@ class DefaultBranchCi
                 ->reject(fn (CiJobFailure $failure): bool => in_array($failure->job_name, $onDefault['passing'], true));
             $failingTests = $recorded->flatMap(fn (CiJobFailure $failure): array => $failure->test_names ?? [])->all();
 
+            if ($failingTests !== [] && count($failed) > self::MOST_LOGS) {
+                return null;
+            }
+
+            $holders = [];
+
             foreach ($failed as $check) {
                 // A branch's own failures are not recorded, so its test names come from the log of the job.
                 $tests = $failingTests === [] ? [] : $this->failingTests($repository, $check['id']);
@@ -121,9 +131,13 @@ class DefaultBranchCi
                 if (! $isShared) {
                     return null;
                 }
+
+                array_push($holders, ...($tests !== []
+                    ? $recorded->filter(fn (CiJobFailure $failure): bool => array_intersect($failure->test_names ?? [], $tests) !== [])->pluck('job_name')->all()
+                    : [$check['name']]));
             }
 
-            return array_values(array_unique(array_column($failed, 'name')));
+            return array_values(array_unique($holders));
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not tell whether the failures are on the default branch too', ['repository' => $repository->slug, 'ref' => $ref, 'error' => $e->getMessage()]);
 
@@ -347,6 +361,14 @@ class DefaultBranchCi
                     continue;
                 }
 
+                if ($this->isUpToDate($repository, (string) $task->branch_name)) {
+                    if ($this->rerunFailedJobs($repository, (string) $task->branch_name)) {
+                        $this->resumeAwaitingCi($task);
+                    }
+
+                    continue;
+                }
+
                 $result = $this->syncBranch($task, $repository);
 
                 if ($result === true) {
@@ -377,6 +399,28 @@ class DefaultBranchCi
         )));
     }
 
+    /** Whether the branch holds everything the default branch has, so there is nothing to merge into it. */
+    private function isUpToDate(Repository $repository, string $branch): bool
+    {
+        return $this->gitHub->commitsBehind((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $repository->default_branch, $branch) === 0;
+    }
+
+    /** Runs the failed jobs of the branch head again. False when none could be started. */
+    private function rerunFailedJobs(Repository $repository, string $branch): bool
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $branch);
+        $isStarted = false;
+
+        foreach ($head === null ? [] : $this->gitHub->listWorkflowRunsForCommit($installationId, $repository->github_full_name, $head) as $run) {
+            if ($run['status'] === 'completed' && in_array($run['conclusion'], ['failure', 'timed_out', 'cancelled'], true)) {
+                $isStarted = $this->gitHub->rerunFailedJobs($installationId, $repository->github_full_name, (int) $run['id']) || $isStarted;
+            }
+        }
+
+        return $isStarted;
+    }
+
     /**
      * Updates the thread repos that wait on the default branch once it passes their checks. On a merge conflict the
      * failure goes back to the agent.
@@ -392,7 +436,23 @@ class DefaultBranchCi
                     continue;
                 }
 
-                $response = $this->mergeDefaultBranch((int) config('yak.channels.github.installation_id'), $repository, (string) $row->branch, $row->pull_request_number);
+                $installationId = (int) config('yak.channels.github.installation_id');
+                $head = $this->gitHub->getBranchHeadSha($installationId, $repository->github_full_name, $repository->default_branch);
+
+                // Several jobs can turn green at once, and each default branch head is acted on once.
+                if ($head === null || ! Cache::add($this->threadSyncKey($row, $head), true, now()->addWeek())) {
+                    continue;
+                }
+
+                if ($this->isUpToDate($repository, (string) $row->branch)) {
+                    if ($this->rerunFailedJobs($repository, (string) $row->branch)) {
+                        $row->forceFill(['default_branch_wait_checks' => null])->recordChecks('running');
+                    }
+
+                    continue;
+                }
+
+                $response = $this->mergeDefaultBranch($installationId, $repository, (string) $row->branch, $row->pull_request_number);
 
                 if ($response->successful()) {
                     $row->forceFill(['default_branch_wait_checks' => null])->recordChecks('running');

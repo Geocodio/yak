@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Actions\RequestPullRequestReview;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadStatus;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Has the work that waits on a covered account go on with the fallback: the reviews that stopped there run again, and
- * the threads Yak opened that never ran a turn move to the fallback and start.
+ * the threads Yak opened that still wait for their first turn move to the fallback.
  */
 class ContinueOnFallbackAccountJob implements ShouldQueue
 {
@@ -32,8 +33,8 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
         $account = ClaudeAccount::query()->find($this->accountId);
         $fallback = $fallbacks->current();
 
-        if ($account === null || $fallback === null || ! $fallback->isUsable()
-            || $account->covered_by_account_id !== $fallback->id || $account->covered_until?->isFuture() !== true) {
+        // standIn() is the fallback only while it covers the account and can take work itself.
+        if ($account === null || $fallback === null || ! $account->standIn()->is($fallback) || $account->covered_until === null) {
             return;
         }
 
@@ -47,6 +48,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
         }
 
         foreach ($this->waitingThreadIds($account) as $threadId) {
+            // A queued turn starts by itself; only a thread blocked at the limit has to be started.
             if ($this->move($threadId, $account, $fallback)) {
                 $runner->startNext(Thread::query()->withoutGlobalScopes()->findOrFail($threadId), resumedBecause: 'moved to the fallback Claude account');
             }
@@ -54,8 +56,8 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
     }
 
     /**
-     * The blocked threads Yak opened by itself that have no Claude conversation yet. A thread a person started keeps its
-     * account.
+     * The threads Yak opened by itself that have no Claude conversation yet: queued for the account, a sandbox or their
+     * repository. A thread a person started keeps its account.
      *
      * @return list<int>
      */
@@ -63,7 +65,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
     {
         return array_values(Thread::query()->withoutGlobalScopes()
             ->where('claude_account_id', $account->id)
-            ->where('blocked_reason', ThreadBlockReason::UsageLimit)
+            ->where('status', ThreadStatus::Open)
             ->whereNull('created_by_user_id')
             ->where('runner_state', RunnerState::None)
             ->whereDoesntHave('sessions')
@@ -71,19 +73,21 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
             ->all());
     }
 
+    /** Moves the thread and its queued turns, and says whether it was blocked at the limit and waits to be started. */
     private function move(int $threadId, ClaudeAccount $from, ClaudeAccount $to): bool
     {
         return DB::transaction(function () use ($threadId, $from, $to): bool {
             $thread = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($threadId);
 
-            if ($thread === null || $thread->claude_account_id !== $from->id || $thread->blocked_reason !== ThreadBlockReason::UsageLimit || $thread->sessions()->exists()) {
+            if ($thread === null || $thread->claude_account_id !== $from->id || $thread->sessions()->exists()) {
                 return false;
             }
 
-            $thread->forceFill(['claude_account_id' => $to->id, 'blocked_reason' => null, 'blocked_at' => null])->save();
+            $isBlocked = $thread->blocked_reason === ThreadBlockReason::UsageLimit;
+            $thread->forceFill(['claude_account_id' => $to->id, ...($isBlocked ? ['blocked_reason' => null, 'blocked_at' => null] : [])])->save();
             TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->update(['claude_account_id' => $to->id]);
 
-            return true;
+            return $isBlocked;
         });
     }
 }

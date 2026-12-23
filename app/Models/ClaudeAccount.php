@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\CoverSharedAccount;
 use App\Enums\ClaudeAccountColor;
 use App\Enums\ClaudeAccountIcon;
 use App\Enums\ClaudeAccountKind;
@@ -118,7 +119,12 @@ class ClaudeAccount extends Model
     {
         $cover = $this->covered_until?->isFuture() ? $this->coveredBy : null;
 
-        return $cover !== null && $cover->isUsable() ? $cover : $this;
+        if ($cover === null || ! $cover->isUsable()) {
+            return $this;
+        }
+
+        // A fallback at its own limit takes nothing over, so the work waits for whichever resets first.
+        return $cover->is_fallback && app(CoverSharedAccount::class)->limitResetsAt($cover) !== null ? $this : $cover;
     }
 
     public function isSystem(): bool

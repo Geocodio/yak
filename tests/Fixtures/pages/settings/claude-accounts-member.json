@@ -55,8 +55,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": false,
-            "opensPullRequestsAsYou": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -68,7 +68,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.6",
+                        "label": "Opus 5.5",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -100,7 +100,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -148,7 +148,7 @@
                 "family": "opus",
                 "latest": {
                     "value": "opus",
-                    "label": "Opus 5.6",
+                    "label": "Opus 5.5",
                     "description": "For complex work and everyday tasks",
                     "efforts": [
                         "low",
@@ -180,7 +180,7 @@
                 "family": "sonnet",
                 "latest": {
                     "value": "sonnet",
-                    "label": "Sonnet 5.6",
+                    "label": "Sonnet 5.5",
                     "description": "Most efficient for simpler tasks",
                     "efforts": [
                         "low",
@@ -277,7 +277,7 @@
         }
     },
     "url": "/settings/claude-accounts",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "3baaf2b812a8112ee559688e4ec0d82c",
     "sharedProps": [
         "errors",
         "userActionRuns",

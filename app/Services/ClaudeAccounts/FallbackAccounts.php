@@ -60,7 +60,7 @@ class FallbackAccounts
                 $account->refresh();
             }
 
-            if ($account->covered_until?->isFuture() && $account->covered_by_account_id === $fallback->id) {
+            if ($account->standIn()->is($fallback)) {
                 // The work that hit the limit stores how it ended only after this.
                 ContinueOnFallbackAccountJob::dispatch($account->id)->delay(now()->addMinute())->afterCommit();
             }
