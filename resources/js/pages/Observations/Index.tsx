@@ -2,11 +2,11 @@ import { Head, InfiniteScroll, router, usePoll } from '@inertiajs/react';
 import { Button, PageHeader, Spinner, TextInput } from '@geocodio/console-ui';
 import { Eye, FunnelX } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Segmented } from '@/components/connections/Segmented';
 import { ObservationEntry } from '@/components/observations/ObservationEntry';
 import { timelineOf } from '@/components/observations/timeline';
 import { WeekSummary } from '@/components/observations/WeekSummary';
-import { FilterMenu } from '@/components/shared/FilterMenu';
+import { filterField, type MenuSection } from '@/components/viewMenu/menuSpec';
+import { ViewMenu } from '@/components/viewMenu/ViewMenu';
 import { AppLayout } from '@/layouts/AppLayout';
 import { formatDayLabel } from '@/lib/format';
 import { pollInfiniteScroll } from '@/lib/pollInfiniteScroll';
@@ -18,9 +18,8 @@ import type { PageProps } from '@/types/shared';
 type Props = PageProps<{ observations: ObservationPage; week: ObservationWeek; filters: ObservationFilters }>;
 
 const OUTCOMES = [
-    { value: '', label: 'Everything' },
-    { value: 'acted', label: 'Opened a thread' },
-    { value: 'declined', label: 'Took no action' },
+    { key: 'acted', label: 'Opened a thread' },
+    { key: 'declined', label: 'Took no action' },
 ];
 
 const SEARCH_DELAY = 300;
@@ -54,15 +53,31 @@ export default function Index({ observations, week, filters }: Props) {
         filter({ repo: '', outcome: '', source: '', reason: '', thread: '', until: '', search: '' });
     };
 
+    const single = (value: string) => (value === '' ? [] : [value]);
+    const names = [
+        ...OUTCOMES.filter(({ key }) => key === filters.outcome).map(({ label }) => label),
+        ...single(filters.repo),
+        ...options.sources.filter(({ value }) => value === filters.source).map(({ label }) => label),
+    ];
+    const clearMenu = () => filter({ outcome: '', repo: '', source: '' });
+    const sections: MenuSection[] = [
+        {
+            key: 'fields',
+            entries: [
+                filterField({ key: 'outcome', label: 'Outcome', isSingle: true, options: OUTCOMES, picked: single(filters.outcome), onChange: ([outcome = '']) => filter({ outcome, reason: '', thread: '' }) }),
+                filterField({ key: 'repo', label: 'Repository', isSingle: true, options: options.repos.map((repo) => ({ key: repo, label: repo, isMono: true })), picked: single(filters.repo), onChange: ([repo = '']) => filter({ repo }) }),
+                filterField({ key: 'source', label: 'Source', isSingle: true, options: options.sources.map(({ value, label }) => ({ key: value, label })), picked: single(filters.source), onChange: ([source = '']) => filter({ source }) }),
+            ],
+        },
+    ];
+
     return (
         <AppLayout>
             <Head title="Observations" />
 
             <PageHeader crumbs={['Observations']}>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Segmented label="Outcome" value={filters.outcome} options={OUTCOMES} onChange={(outcome) => filter({ outcome, reason: '', thread: '' })} />
-                    <FilterMenu label="All repositories" value={filters.repo} options={[{ value: '', label: 'All repositories' }, ...options.repos.map((repo) => ({ value: repo, label: repo }))]} onChange={(repo) => filter({ repo })} testId="observation-repo-filter" />
-                    <FilterMenu label="All sources" value={filters.source} options={[{ value: '', label: 'All sources' }, ...options.sources]} onChange={(source) => filter({ source })} testId="observation-source-filter" />
+                    <ViewMenu title="Everything" sections={sections} filters={names} onClearFilters={clearMenu} testId="observations-view" />
                     <TextInput type="search" aria-label="Search observations" placeholder="Search" maxLength={100} value={search} onChange={(event) => searchFor(event.target.value)} className="w-44 max-md:w-full" />
                     {isFiltered && <Button variant="tertiary" icon={<FunnelX size={13} />} onClick={clear}>Clear</Button>}
                 </div>

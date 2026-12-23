@@ -22,7 +22,8 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
 
     $this->actingAs($teammate);
     visit('/threads/new')
-        ->click('[data-testid="thread-filter"] button[data-testid="thread-filter-everyone"]')
+        ->click('[data-testid="thread-view-menu"]')
+        ->click('[data-testid="thread-filter-everyone"]')
         ->assertVisible('[data-testid="thread-row-' . $thread->public_id . '"]')
         ->click('[data-testid="thread-row-' . $thread->public_id . '"]')
         ->assertPathIs($threadUrl)

@@ -85,8 +85,47 @@
             "total": 1
         },
         "filters": {
-            "status": "active"
-        }
+            "scope": "active",
+            "status": [],
+            "repo": [],
+            "sort": "last_accessed",
+            "options": {
+                "statuses": [
+                    {
+                        "value": "running",
+                        "label": "Running"
+                    },
+                    {
+                        "value": "starting",
+                        "label": "Starting"
+                    },
+                    {
+                        "value": "pending",
+                        "label": "Pending"
+                    },
+                    {
+                        "value": "failed",
+                        "label": "Failed"
+                    },
+                    {
+                        "value": "hibernated",
+                        "label": "Hibernated"
+                    },
+                    {
+                        "value": "destroying",
+                        "label": "Destroying"
+                    },
+                    {
+                        "value": "destroyed",
+                        "label": "Destroyed"
+                    }
+                ],
+                "repos": [
+                    "debitis-voluptatum-occaecati"
+                ]
+            }
+        },
+        "arrangement": null
     },
     "url": "/app/embed/deployments",
     "version": "a752d3a1d971501975a3054b5c202c6f",

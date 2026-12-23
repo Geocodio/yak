@@ -138,6 +138,7 @@
             },
             "attentionCount": 2,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],

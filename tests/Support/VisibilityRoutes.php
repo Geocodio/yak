@@ -322,6 +322,7 @@ class VisibilityRoutes
             // The viewer's own writing style; no thread data.
             'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
+            'settings.lists.update',
             'settings.thread-list.update',
             // The viewer's own look; no thread data.
             'settings.look', 'settings.look.update', 'settings.look.reset',
