@@ -274,39 +274,100 @@ func (b *Broker) skipBacklog(ctx context.Context, in string) {
 	}
 }
 
+const (
+	groupReadLimit   = 3 * time.Second
+	finishLimit      = 2 * time.Second
+	pendingReadLimit = 100
+)
+
+// readGroup reads this consumer's entries of an inbound stream: position "0"
+// lists the pending ones at once, ">" waits up to block for new ones. The
+// deadline interrupts a call that a dropped link left hanging.
+func (b *Broker) readGroup(ctx context.Context, in, position string, block time.Duration) ([]redis.XMessage, error) {
+	ctx, cancel := context.WithTimeout(ctx, groupReadLimit)
+	defer cancel()
+	count := int64(10)
+	if position == "0" {
+		count, block = pendingReadLimit, -1
+	}
+	streams, err := b.redis.XReadGroup(ctx, &redis.XReadGroupArgs{
+		Group: groupName, Consumer: b.consumer, Streams: []string{in, position}, Count: count, Block: block,
+	}).Result()
+	if err != nil || len(streams) == 0 {
+		return nil, err
+	}
+	return streams[0].Messages, nil
+}
+
 // finish acknowledges and deletes a processed inbound entry. Entries never
-// outlive their processing, whether or not they parsed.
-func (b *Broker) finish(ctx context.Context, state *channelState, id string) {
+// outlive their processing, whether or not they parsed. It also works right
+// after the stop signal, and returns the error of a failed acknowledgement.
+func (b *Broker) finish(ctx context.Context, state *channelState, id string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
+	defer cancel()
 	in := b.key(state.name + ":in")
-	if err := b.redis.XAck(ctx, in, groupName, id).Err(); err != nil {
-		b.logger.Warn("ack failed", "channel", state.name, "id", id, "error", err)
+	ackErr := b.redis.XAck(ctx, in, groupName, id).Err()
+	if ackErr != nil {
+		b.logger.Warn("ack failed", "channel", state.name, "id", id, "error", ackErr)
 	}
 	if err := b.redis.XDel(ctx, in, id).Err(); err != nil {
 		b.logger.Warn("delete failed", "channel", state.name, "id", id, "error", err)
 	}
+	return ackErr
 }
 
+// readCommands reads the pending entries first in every round: a reply lost on
+// the link leaves entries pending, and go-redis repeats a failed read by itself,
+// so no error shows it. handled holds the ids handled but not yet acknowledged,
+// so a command never reaches the runner twice.
 func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 	in := b.key(state.name + ":in")
+	handled := map[string]bool{}
 	for ctx.Err() == nil {
 		if member, err := b.redis.SIsMember(ctx, b.key(channelsKey), state.name).Result(); err == nil && !member {
 			b.forget(ctx, state)
 			return
 		}
-		streams, err := b.redis.XReadGroup(ctx, &redis.XReadGroupArgs{
-			Group: groupName, Consumer: b.consumer, Streams: []string{in, ">"}, Count: 10, Block: time.Second,
-		}).Result()
-		if err != nil {
-			if err != redis.Nil && ctx.Err() == nil {
-				b.logger.Warn("read commands failed", "channel", state.name, "error", err)
-				time.Sleep(time.Second)
+		pending, err := b.readGroup(ctx, in, "0", 0)
+		if err == nil {
+			b.process(ctx, state, pending, handled)
+			if len(pending) < pendingReadLimit {
+				present := map[string]bool{}
+				for _, message := range pending {
+					present[message.ID] = true
+				}
+				for id := range handled {
+					if !present[id] {
+						delete(handled, id)
+					}
+				}
 			}
-			continue
+			var fresh []redis.XMessage
+			if fresh, err = b.readGroup(ctx, in, ">", time.Second); err == nil {
+				b.process(ctx, state, fresh, handled)
+			}
 		}
-		for _, stream := range streams {
-			for _, message := range stream.Messages {
-				b.handle(ctx, state, message)
+		if err != nil && err != redis.Nil && ctx.Err() == nil {
+			b.logger.Warn("read commands failed", "channel", state.name, "error", err)
+			select {
+			case <-time.After(time.Second):
+			case <-ctx.Done():
 			}
+		}
+	}
+}
+
+// process handles each entry once and finishes it. An entry whose content was
+// deleted has no fields and is only acknowledged.
+func (b *Broker) process(ctx context.Context, state *channelState, messages []redis.XMessage, handled map[string]bool) {
+	for _, message := range messages {
+		if len(message.Values) > 0 && !handled[message.ID] {
+			b.handle(ctx, state, message)
+		}
+		if b.finish(ctx, state, message.ID) != nil {
+			handled[message.ID] = true
+		} else {
+			delete(handled, message.ID)
 		}
 	}
 }
@@ -357,7 +418,6 @@ func (b *Broker) handle(ctx context.Context, state *channelState, message redis.
 	var cmd command
 	if err := json.Unmarshal([]byte(raw), &cmd); err != nil {
 		b.logger.Warn("bad command", "channel", state.name, "error", err)
-		b.finish(ctx, state, message.ID)
 		return
 	}
 	if cmd.Type == "start_runner" {
@@ -365,7 +425,6 @@ func (b *Broker) handle(ctx context.Context, state *channelState, message redis.
 	} else {
 		b.dispatch(ctx, state, cmd)
 	}
-	b.finish(ctx, state, message.ID)
 }
 
 // refuseStart counts the refused start as a generation and reports why.
@@ -397,7 +456,9 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 	b.kill(ctx, state)
 	if cmd.Container != "" && cmd.Container != state.container {
 		state.container = cmd.Container
-		b.redis.HSet(ctx, b.key(containersKey), state.name, cmd.Container)
+		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
+		defer cancel()
+		b.redis.HSet(writeCtx, b.key(containersKey), state.name, cmd.Container)
 	}
 	if err := b.spawner.KillRunner(ctx, state.container, state.name); err != nil {
 		b.logger.Warn("kill before start failed", "channel", state.name, "error", err)

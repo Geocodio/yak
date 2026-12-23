@@ -39,7 +39,7 @@ One field, `command`, holding a JSON object with a `type`:
 | `answer_question` | `id`, `answers` (object of question text to answer text) | Writes an `answer_question` line: the person's answer to an open AskUserQuestion. |
 | `decline_question` | `id`, `message` | Writes a `decline_question` line: Claude reads `message` as the refused tool's result. |
 
-The broker deletes every inbound entry after processing it, whether or not it parses. A `turn` or `steer` with no live runner produces a broker line `{"type":"broker.no_runner","uuid":"..."}` (`call_id` for a `tool_result`).
+A command is handled at least once after a dropped connection (the broker reads its pending entries in every round) and never twice by the same broker. The broker deletes every inbound entry after processing it, whether or not it parses. A `turn` or `steer` with no live runner produces a broker line `{"type":"broker.no_runner","uuid":"..."}` (`call_id` for a `tool_result`).
 
 ### Outbound entries (`{channel}:out`)
 

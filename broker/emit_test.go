@@ -212,7 +212,7 @@ func TestStoppingWithAHangingRedisEndsAtOnceForWaitingLines(t *testing.T) {
 		go o.broker.emitLine(o.state, 1, fmt.Sprintf("waiting-%d", i), false)
 	}
 	time.Sleep(200 * time.Millisecond)
-	t.Logf("Run ended %v after the cancel", o.stopWithin(t, 12*time.Second))
+	t.Logf("Run ended %v after the cancel", o.stopWithin(t, 10*time.Second))
 }
 
 func TestExitLinesArriveAfterStoppingWithAHealthyRedis(t *testing.T) {
