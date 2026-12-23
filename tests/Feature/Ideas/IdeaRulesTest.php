@@ -162,14 +162,19 @@ it('lets only the owner of a private idea start a build for the team', function 
     expect($result->isError)->toBeFalse($result->content)->and($build->owner_user_id)->toBe($priya->id);
 });
 
-it('leaves the start in a public repository to a person', function () {
-    Repository::factory()->public()->create(['slug' => 'acme/widgets']);
+it('leaves the start in a public repository to a person', function (string $public, array $arguments) {
+    foreach (['acme/widgets', 'acme/cli'] as $slug) {
+        Repository::factory()->when($slug === $public, fn ($repository) => $repository->public())->create(['slug' => $slug]);
+    }
     ClaudeAccount::factory()->default()->create(['validated_at' => now(), 'owner_user_id' => $this->jane->id]);
 
-    [$result, $build] = buildFromIdea();
+    [$result, $build] = buildFromIdea($arguments);
 
-    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/widgets is public')->and($build)->toBeNull();
-});
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain("{$public} is public, so a person starts that thread")->and($build)->toBeNull();
+})->with([
+    'the main repository' => ['acme/widgets', []],
+    'an extra repository' => ['acme/cli', ['repositories' => [['repo' => 'acme/cli', 'role' => 'context']]]],
+]);
 
 it('keeps what a sensitive connection told the idea away from the team', function () {
     Repository::factory()->create(['slug' => 'acme/widgets']);
