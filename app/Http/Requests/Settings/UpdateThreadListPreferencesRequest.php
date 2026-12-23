@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Settings;
 
+use App\Support\ThreadListOptions;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -13,9 +14,11 @@ class UpdateThreadListPreferencesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'grouping' => ['sometimes', Rule::in(['state', 'date'])],
-            'collapsed' => ['sometimes', 'array', 'max:64'],
-            'collapsed.*' => ['string', 'max:64'],
+            'grouping' => ['sometimes', Rule::in(ThreadListOptions::GROUPINGS)],
+            'collapsed' => ['sometimes', 'array', 'max:200'],
+            // A folded group of a repository carries its whole name.
+            'collapsed.*' => ['string', 'max:255'],
+            ...ThreadListOptions::arrangementRules(),
         ];
     }
 }

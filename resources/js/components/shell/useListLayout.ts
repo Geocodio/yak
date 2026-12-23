@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { drawWithTransition } from '@/components/shell/listMotion';
-import { DEFAULT_COLLAPSED, arrivedRows, movesRows, toggleCollapsed } from '@/components/shell/threadStates';
+import { stateOfView } from '@/components/shell/savedViews';
+import { DEFAULT_COLLAPSED, arrivedRows, movesRows, readArrangement, toggleCollapsed, type ThreadArrangement } from '@/components/shell/threadStates';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updatePreferences } from '@/routes/settings/thread-list';
-import type { ThreadListData, ThreadListGrouping } from '@/types/shell';
+import type { ThreadListData, ThreadListView } from '@/types/shell';
 
-/** Stores the grouping or the folded groups on the account, so every device opens the list the same way. */
-function savePreferences(body: { grouping?: ThreadListGrouping; collapsed?: string[] }): void {
+/** Stores the arrangement or the folded groups on the account, so every device opens the list the same way. */
+function savePreferences(body: Partial<ThreadArrangement> & { collapsed?: string[] }): void {
     void fetch(updatePreferences.url(), {
         method: 'PATCH',
         credentials: 'same-origin',
@@ -19,25 +20,35 @@ function savePreferences(body: { grouping?: ThreadListGrouping; collapsed?: stri
 }
 
 /**
- * The grouping and the folded groups of the list: the account's until the person changes them here, then theirs at
- * once while the save goes out. A saved view shows its own grouping without changing the account's.
+ * The arrangement and the folded groups of the list: the account's until the person changes them here, then theirs at
+ * once while the save goes out. A saved view shows its own arrangement. A change while it shows belongs to that view and
+ * waits for the person to update it; the account's stays as it was.
  */
-export function useListPreferences(data: ThreadListData | null) {
-    const [pickedGrouping, setPickedGrouping] = useState<ThreadListGrouping | null>(null);
+export function useListPreferences(data: ThreadListData | null, view: ThreadListView | null) {
+    const [picked, setPicked] = useState<Partial<ThreadArrangement>>({});
+    const [pickedInView, setPickedInView] = useState<{ viewId: number; patch: Partial<ThreadArrangement> } | null>(null);
     const [pickedCollapsed, setPickedCollapsed] = useState<string[] | null>(null);
-    const grouping = pickedGrouping ?? data?.grouping ?? 'state';
+    const own: ThreadArrangement = { ...readArrangement({ ...data?.arrangement, grouping: data?.grouping }), ...picked };
+    const inView = pickedInView !== null && pickedInView.viewId === view?.id ? pickedInView.patch : {};
+    const arrangement: ThreadArrangement = view === null ? own : { ...stateOfView(view, own).arrangement, ...inView };
     const collapsed = pickedCollapsed ?? data?.collapsedGroups ?? DEFAULT_COLLAPSED;
 
     return {
         /** False for an older server, which groups by date only. */
         hasStates: data?.grouping !== undefined,
-        grouping,
+        own,
+        arrangement,
         collapsed,
-        pickGrouping: (next: ThreadListGrouping) => {
-            setPickedGrouping(next);
-            savePreferences({ grouping: next });
+        arrange: (patch: Partial<ThreadArrangement>) => {
+            if (view === null) {
+                setPicked({ ...picked, ...patch });
+                savePreferences(patch);
+            } else {
+                setPickedInView({ viewId: view.id, patch: { ...inView, ...patch } });
+            }
         },
-        showGrouping: setPickedGrouping,
+        /** Shows the saved view as it is saved, without the changes made on top of it. */
+        resetView: () => setPickedInView(null),
         toggleGroup: (key: string) => {
             const next = toggleCollapsed(collapsed, key);
             setPickedCollapsed(next);
@@ -66,7 +77,7 @@ export function useArrival(id: string): [boolean, () => void] {
  * in. Without support, with reduced motion or in a hidden tab, the rows swap at once. `listGeneration` grows with each answer for a
  * newly picked tab or filter: that answer is a new list, not rows arriving.
  */
-export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping, listGeneration = 0): ThreadListData | null {
+export function useListMotion(data: ThreadListData | null, arrangement: ThreadArrangement, listGeneration = 0): ThreadListData | null {
     const [shown, setShown] = useState(data);
     const shownGeneration = useRef(listGeneration);
 
@@ -86,7 +97,7 @@ export function useListMotion(data: ThreadListData | null, grouping: ThreadListG
         const arrived = isSameList ? arrivedRows(shown, data) : [];
         arriving.clear();
         arrived.forEach((id) => arriving.add(id));
-        if (arrived.length > 0 || movesRows(shown, data, grouping)) {
+        if (arrived.length > 0 || movesRows(shown, data, arrangement)) {
             const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             drawWithTransition(document, prefersReducedMotion, () => flushSync(() => setShown(data)));
         } else {

@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
  * The thread log: root threads the viewer may see, filtered, counted and
  * sorted in SQL. A filter with only unrecognised values matches nothing.
  *
- * Filters: `status`, `sources`, `starters` (lists), `repo`, `pull_request`
- * (`open`, `merged`, `closed`, `held`, `none`), `needs_co_owner`, `search`,
+ * Filters: `status`, `sources`, `starters`, `repo`, `pull_request` (lists; the
+ * last of `open`, `merged`, `closed`, `held`, `none`), `needs_co_owner`, `search`,
  * `sort` and `direction`; every key is optional.
  */
 final class ThreadLogQuery
@@ -21,11 +21,16 @@ final class ThreadLogQuery
 
     private const array STATUS_KEYS = ['closed', 'waiting_for_co_owner', 'needs_you', 'stopped', 'working', 'done'];
 
+    private const string ACTIVITY = 'coalesce(threads.last_activity_at, threads.created_at)';
+
+    private const string STARTER_NAME = "coalesce((select users.name from users where users.id = threads.created_by_user_id), threads.starter_name, 'Yak')";
+
     /**
      * @param  array<string, mixed>  $filters
+     * @param  list<string>  $groups  the levels the page groups by, which sort before the sort itself
      * @return Builder<Thread>
      */
-    public static function for(User $viewer, array $filters = []): Builder
+    public static function for(User $viewer, array $filters = [], array $groups = []): Builder
     {
         $query = self::filtered($viewer, $filters, true)
             ->select('threads.*')
@@ -34,11 +39,22 @@ final class ThreadLogQuery
             ->selectRaw(self::pullRequestSubquery(self::PULL_REQUEST_STATE) . ' as pull_request_state');
         $direction = ($filters['direction'] ?? '') === 'asc' ? 'asc' : 'desc';
 
+        foreach ($groups as $group) {
+            match ($group) {
+                'status' => ThreadRequestStatus::orderByStatus($query),
+                'day' => $query->orderByRaw('case when ' . self::ACTIVITY . ' >= ? then 0 when ' . self::ACTIVITY . ' >= ? then 1 else 2 end', [now()->startOfDay(), now()->startOfWeek()]),
+                'repo' => $query->orderByRaw('case when threads.repo = ? then 1 else 0 end', [Thread::UNKNOWN_REPOSITORY])->orderBy('threads.repo'),
+                'source' => $query->orderBy('threads.source'),
+                'starter' => $query->orderByRaw(self::STARTER_NAME),
+                default => null,
+            };
+        }
+
         match ($filters['sort'] ?? 'last_activity') {
             'source' => $query->orderBy('threads.source', $direction),
-            'starter' => $query->orderByRaw("coalesce((select users.name from users where users.id = threads.created_by_user_id), threads.starter_name, 'Yak') {$direction}"),
+            'starter' => $query->orderByRaw(self::STARTER_NAME . " {$direction}"),
             'repo' => $query->orderBy('threads.repo', $direction),
-            default => $query->orderByRaw("coalesce(threads.last_activity_at, threads.created_at) {$direction}"),
+            default => $query->orderByRaw(self::ACTIVITY . " {$direction}"),
         };
 
         return $query->orderByDesc('threads.id');
@@ -105,7 +121,7 @@ final class ThreadLogQuery
         }
         usort($starters, fn (array $a, array $b): int => $a['name'] <=> $b['name']);
 
-        $repos = array_values(self::filtered($viewer, [...$filters, 'repo' => ''], false)->where('threads.repo', '!=', Thread::UNKNOWN_REPOSITORY)->distinct()->orderBy('threads.repo')->pluck('threads.repo')->map(fn (mixed $repo): string => (string) $repo)->all());
+        $repos = array_values(self::filtered($viewer, [...$filters, 'repo' => []], false)->where('threads.repo', '!=', Thread::UNKNOWN_REPOSITORY)->distinct()->orderBy('threads.repo')->pluck('threads.repo')->map(fn (mixed $repo): string => (string) $repo)->all());
 
         return ['sources' => $sources, 'starters' => $starters, 'repos' => $repos];
     }
@@ -154,15 +170,23 @@ final class ThreadLogQuery
             ThreadRequestStatus::scope($query, ['waiting_for_co_owner']);
         }
 
-        if (($filters['repo'] ?? '') !== '') {
-            $query->where('threads.repo', $filters['repo']);
+        $repos = array_values((array) ($filters['repo'] ?? []));
+        if ($repos !== []) {
+            $query->whereIn('threads.repo', array_map('strval', $repos));
         }
 
         if (($filters['search'] ?? '') !== '') {
             $query->whereRaw("lower(threads.title) like ? escape '" . ThreadList::LIKE_ESCAPE . "'", [ThreadList::likePattern((string) $filters['search'])]);
         }
 
-        self::pullRequest($query, (string) ($filters['pull_request'] ?? ''));
+        $states = array_values((array) ($filters['pull_request'] ?? []));
+        if ($states !== []) {
+            $query->where(function (Builder $any) use ($states): void {
+                foreach ($states as $state) {
+                    $any->orWhere(fn (Builder $matching) => self::pullRequest($matching, (string) $state));
+                }
+            });
+        }
 
         return $query;
     }
@@ -192,7 +216,6 @@ final class ThreadLogQuery
         $subquery = self::pullRequestSubquery(self::PULL_REQUEST_STATE);
 
         match ($state) {
-            '' => null,
             'open', 'merged', 'closed' => $query->whereRaw("{$subquery} = ?", [$state]),
             'held' => ThreadRequestStatus::scope($query->whereRaw("{$subquery} is null"), ['waiting_for_co_owner']),
             'none' => $query->whereRaw("{$subquery} is null")->whereNot(fn (Builder $waiting) => ThreadRequestStatus::scope($waiting, ['waiting_for_co_owner'])),

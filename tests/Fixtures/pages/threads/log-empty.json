@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -189,8 +190,8 @@
             "status": [],
             "sources": [],
             "starters": [],
-            "repo": "",
-            "pull_request": "",
+            "repo": [],
+            "pull_request": [],
             "needs_co_owner": false,
             "search": "",
             "sort": "last_activity",
@@ -200,6 +201,11 @@
             "sources": [],
             "starters": [],
             "repos": []
+        },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
         }
     },
     "url": "/threads/log",

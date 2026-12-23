@@ -23,6 +23,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
 use App\Services\Repositories\RepositoryPeople;
+use App\Support\ListArrangement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -35,6 +36,7 @@ class RepositoryController extends Controller
     {
         return Inertia::render('Repositories/Index', [
             'repositories' => fn () => $this->repositoryRows($request->user() ?? abort(401)),
+            'arrangement' => ListArrangement::for($request->user(), 'repositories'),
         ]);
     }
 
