@@ -159,6 +159,26 @@ test.describe('sending', () => {
         expect(yak.sentTo('POST', messages)).toHaveLength(1);
     });
 
+    // The server remembers a send key for 8 days (RESULT_DAYS in SendKeys.php), so a message must be gone before that.
+    test('keeps an unsent message for 7 days and no longer', async ({ yak, page }) => {
+        const openAfter = (days: number) => yak.open('thread/composer/waiting', undefined, undefined, (saved) => {
+            saved.savedAt = new Date(Date.parse(saved.savedAt) + days * 24 * 60 * 60 * 1000).toISOString();
+        });
+        await openAfter(0);
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+
+        await openAfter(6.9);
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        expect(await keptIn(page)).toEqual(['Hello']);
+
+        await openAfter(7.1);
+        await expect.poll(() => keptIn(page)).toEqual([]);
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+    });
+
     test('forgets unsent messages when the person logs out, and never sends them for somebody else', async ({ yak, page }) => {
         const leaveUnsent = async () => {
             await yak.open('thread/composer/waiting', as(jane));
