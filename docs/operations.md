@@ -100,11 +100,11 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:ssh-sweep` | hourly | Refresh cached GitHub keys, drop expired terminal keys. |
 | `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:gc-template-snapshots`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, template snapshot cleanup, open PR backfill. |
 | `yak:prune-session-store` | daily | Delete session files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
+| `yak:prune-thread-events` | daily | Delete the stored realtime events of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
+| `yak:prune-step-images` | daily | Delete kept images of steps older than `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS`, in open threads too. |
 | `yak:claude-accounts-expiry` | daily | Mark expired Claude accounts and warn owners 14 days before a token expires. |
 | `yak:video:prune`, `yak:observations:prune`, `yak:telemetry:prune` | daily | Delete old video artifacts, observations and telemetry events. |
 | `model:prune` (device authorizations) | daily | Delete expired `yak login` device codes. |
-
-`yak:prune-thread-events` exists but is not scheduled.
 
 ## Artisan Commands for Operators
 
@@ -175,6 +175,7 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 |---|---|---|---|
 | Minutes without activity before a teleport expires | 30 | `YAK_TELEPORT_EXPIRY_MINUTES` | `teleport.expiry_minutes` |
 | Days a closed thread's session files are kept | 30 | `YAK_THREADS_SESSION_RETENTION_DAYS` | `threads.session_retention_days` |
+| Days an image that Claude read is kept for its step | 14 | `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS` | `threads.step_image_retention_days` |
 | Minutes of runner output kept in Redis for catch-up | 10 | `YAK_THREADS_STREAM_CATCHUP_MINUTES` | `threads.stream_catchup_minutes` |
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
@@ -260,15 +261,15 @@ Closed threads lose their session files after `YAK_THREADS_SESSION_RETENTION_DAY
 A deploy replaces the web container and starts a new worker container, and the `yak-container` role keeps that from cutting off running work. The role works in this order:
 
 1. Pulls the new image.
-2. Waits up to 40 minutes for a free worker address (`yak_worker_addresses`). There are two, and a retiring worker keeps its own until its job ends, so after two deploys close together both can be taken. The deploy fails if none becomes free, and the current containers keep running.
+2. Waits up to 40 minutes (`yak_worker_address_wait_retries`, 240 tries, one every 10 seconds) for a free worker address. There are two (`yak_worker_addresses`), and a stopped worker container keeps its address until its last job ends. A worker container of this same release that was already told to stop, or has exited, counts as an old one too, and the deploy starts a new container. If an earlier deploy was cut off and left two releases' workers running, the newer one is told to stop first. The current workers keep taking jobs meanwhile. If no address comes free, the deploy fails and the current workers keep working.
 3. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
 4. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
-5. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them.
-6. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`. It takes the free address from step 2.
+5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`, and waits up to five minutes until its queue workers run. If they do not, the deploy fails: the new container is told to stop and the workers of the earlier release keep working. The new workers take no job yet, because a job they queue could have a class that the earlier release does not know.
+6. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them. Then the new workers start to take jobs. If a deploy dies before this step, they start on their own 15 minutes after their container started.
 7. Replaces the web container `yak` (command `web`, 60 second stop timeout).
 8. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
-On the move from the all-in-one container, the web container replaces it first (step 7 before step 6), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. A worker container runs it only when the deploy sets `YAK_REQUEUE_ORPHANS=true`: after that move, or when no retiring worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
+On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. For a worker container the deploy runs it, just before the new workers start to take jobs: after that move, or when no other worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
 
 See the retiring workers with `docker ps --filter name=yak-workers-`. A worker container that is still listed is finishing a job.
 

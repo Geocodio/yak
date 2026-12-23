@@ -210,6 +210,52 @@ test.describe('the working bar', () => {
     });
 });
 
+test.describe('the bar while the changes are saved', () => {
+    test('turns into a warning after a minute', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle', (props) => {
+            props.composer.savingSince = '2026-03-02T09:29:54Z';
+        });
+
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Saving the changes · \d+s$/);
+
+        await page.clock.fastForward(4 * 60_000);
+        await expect(page.getByTestId('thread-saving-slow-bar')).toHaveText('Changes not saved yet · 4m · Yak is busy, they are safe in the sandbox');
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+        await expect(page.getByTestId('thread-send')).toHaveText('Send');
+    });
+
+    test('shows the warning above the closed message box of a phone, and nothing in the first minute', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await yak.open('thread/composer/idle', (props) => {
+            props.composer.savingSince = '2026-03-02T09:29:54Z';
+        });
+
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+        await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
+
+        await page.clock.fastForward(4 * 60_000);
+        await expect(page.getByTestId('thread-saving-slow-bar')).toBeVisible();
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+    });
+
+    test('says during the next turn that earlier changes are not saved', async ({ yak, page }) => {
+        await yak.open('thread/composer/running', (props) => {
+            props.composer.savingSince = '2026-03-02T09:20:00Z';
+        });
+
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 19m \d{2}s · earlier changes not saved yet$/);
+    });
+
+    test('leaves a failed push to its notice', async ({ yak, page }) => {
+        await yak.open('thread/cards/push-failed', (props) => {
+            props.composer.savingSince = '2026-03-02T09:20:00Z';
+        });
+
+        await expect(page.getByTestId('thread-notice')).toContainText('Commits not pushed to GitHub');
+        await expect(page.getByTestId('thread-saving-slow-bar')).toHaveCount(0);
+    });
+});
+
 test.describe('the slash menu', () => {
     test('opens on a leading slash, filters, moves with the arrows and completes with Tab', async ({ yak, page }) => {
         await yak.open('thread/composer/idle');
