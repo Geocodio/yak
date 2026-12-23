@@ -21,6 +21,7 @@ export type SleepView = {
         executeJavaScript(code: string): Promise<unknown>;
         close(options: { waitForBeforeUnload: boolean }): void;
         once(event: 'destroyed' | 'will-prevent-unload', listener: () => void): unknown;
+        removeListener(event: 'destroyed', listener: () => void): unknown;
         navigationHistory: { getAllEntries(): NavigationEntry[]; getActiveIndex(): number };
     };
 };
@@ -119,17 +120,19 @@ export class TabSleeper {
         const { webContents } = view;
         const history = { entries: webContents.navigationHistory.getAllEntries(), index: webContents.navigationHistory.getActiveIndex() };
         this.closing.add(tabId);
-        webContents.once('will-prevent-unload', () => {
-            // A form with unsaved changes refused. It is asked again after another ten minutes.
-            this.closing.delete(tabId);
-            this.hiddenSince.delete(tabId);
-        });
-        webContents.once('destroyed', () => {
+        const onDestroyed = (): void => {
             if (!this.closing.delete(tabId)) return;
             this.hiddenSince.delete(tabId);
             this.asleep.set(tabId, history);
             this.dependencies.onAsleep(tabId);
+        };
+        webContents.once('will-prevent-unload', () => {
+            // A form with unsaved changes refused. It is asked again after another ten minutes, with the history it has then.
+            webContents.removeListener('destroyed', onDestroyed);
+            this.closing.delete(tabId);
+            this.hiddenSince.delete(tabId);
         });
+        webContents.once('destroyed', onDestroyed);
         webContents.close({ waitForBeforeUnload: true });
     }
 }

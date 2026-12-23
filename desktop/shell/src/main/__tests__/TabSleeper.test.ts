@@ -12,7 +12,8 @@ class FakePage extends EventEmitter {
     isDevToolsOpened = vi.fn(() => false);
     isCrashed = vi.fn(() => false);
     executeJavaScript = vi.fn(() => (this.canSleep instanceof Error ? Promise.reject(this.canSleep) : Promise.resolve(this.canSleep)));
-    navigationHistory = { getAllEntries: () => [{ title: 'Home', url: 'https://yak.example.test/' }, { title: 'Two', url: 'https://yak.example.test/threads/2' }], getActiveIndex: () => 1 };
+    entries = [{ title: 'Home', url: 'https://yak.example.test/' }, { title: 'Two', url: 'https://yak.example.test/threads/2' }];
+    navigationHistory = { getAllEntries: () => this.entries, getActiveIndex: () => this.entries.length - 1 };
 
     isDestroyed(): boolean {
         return this.isGone;
@@ -119,9 +120,11 @@ describe('TabSleeper', () => {
         await pass(SLEEP_AFTER_MS - 1);
         expect(page.close).toHaveBeenCalledTimes(1);
         page.refusesToClose = false;
+        page.entries = [...page.entries, { title: 'Three', url: 'https://yak.example.test/threads/3' }];
         now += 1;
         await sleeper.check();
         expect(sleeper.isAsleep(2)).toBe(true);
+        expect(sleeper.wake(2)).toEqual({ index: 2, entries: page.entries });
     });
 
     it('wakingGivesTheHistoryOnce', async () => {
