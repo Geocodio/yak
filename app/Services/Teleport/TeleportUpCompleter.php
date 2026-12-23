@@ -90,7 +90,7 @@ class TeleportUpCompleter
             $turnStarted = $this->startTurn($thread, $teleport, $prompt, $shownText);
 
             if (! $turnStarted) {
-                $this->keepForNextTurn($thread, $teleport, self::continueAgentsPrompt($agents));
+                $this->keepForNextTurn($thread, $teleport, $agents);
             }
         }
 
@@ -115,7 +115,8 @@ class TeleportUpCompleter
             return null;
         }
 
-        [$restarted, $continued] = collect($agents)->partition(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
+        $restarted = collect($agents)->filter(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
+        $continued = collect($agents)->reject(fn (array $agent): bool => (bool) ($agent['restart'] ?? false));
         $list = fn (Collection $some): string => $some->map(fn (array $agent): string => "- {$agent['id']}" . (filled($agent['description'] ?? null) ? ' (' . Str::squish((string) $agent['description']) . ')' : ''))->implode("\n");
         $parts = ['This session moved from a computer to this sandbox. Its running subagents were stopped in the middle of their work for the move.'];
 
@@ -281,12 +282,16 @@ class TeleportUpCompleter
 
     /**
      * Nothing else would tell Claude about the subagents or the person's message: the list goes along with whatever
-     * turn starts next, and the message waits in the queue of the thread.
+     * turn starts next, and the message waits in the queue of the thread. The list names no author, so it holds the
+     * checked ids only and none of the text that the computer sent.
+     *
+     * @param  list<array{id: string, description?: string|null, restart?: bool|null}>  $agents
      */
-    private function keepForNextTurn(Thread $thread, Teleport $teleport, ?string $agentsPrompt): void
+    private function keepForNextTurn(Thread $thread, Teleport $teleport, array $agents): void
     {
-        rescue(function () use ($thread, $teleport, $agentsPrompt): void {
+        rescue(function () use ($thread, $teleport, $agents): void {
             $turns = app(ThreadTurns::class);
+            $agentsPrompt = self::continueAgentsPrompt(array_map(fn (array $agent): array => ['id' => $agent['id'], 'restart' => (bool) ($agent['restart'] ?? false)], $agents));
 
             if ($agentsPrompt !== null) {
                 $turns->steer($thread, $agentsPrompt, null, null);
