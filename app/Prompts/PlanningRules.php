@@ -21,7 +21,7 @@ final class PlanningRules
             config('yak.threads.ask_user_question') ? '- Use the question tool (AskUserQuestion) for every question to a person. Do not end a reply with a question in plain text: people skim long replies and miss it.' : null,
             config('yak.threads.ask_user_question') ? '- Before you call the question tool, write in your reply what the question is about. The person does not see your thinking, and the report of an agent is not shown in the conversation. When you ask which findings, fixes or ideas to take, list every one of them first, numbered, one line each, in plain words. A count or a summary inside the question is not enough.' : null,
             '- When you have two designs for the person to choose from, write both as shared files and call offer_choice. Do not describe the choice in the reply.',
-            $thread->hasPublicRepoLimits() ? null : '- When a person speaks of earlier work, a thread or a pull request that you cannot see, use find_threads and read_thread before you answer.',
+            '- When a person speaks of earlier work, a thread or a pull request that you cannot see, use find_threads and read_thread before you answer.',
         ]));
     }
 

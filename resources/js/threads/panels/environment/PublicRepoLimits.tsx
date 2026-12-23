@@ -36,6 +36,7 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
                 <ul className="flex flex-col gap-2.5">
                     <LimitRow isAllowed title={limits.repo}>Read code, push branches, open pull requests</LimitRow>
                     <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
+                    <LimitRow isAllowed title="Other Yak threads">Find and read the ones that everyone in the thread can open</LimitRow>
                     {areOn && (
                         <LimitRow isAllowed title="Connections">
                             <span data-testid="public-limits-connections">{limits.activeConnections.join(', ') || 'Active now'}</span>
@@ -57,12 +58,11 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
                             <span data-testid="public-limits-connections">{connections}</span>
                         </LimitRow>
                     )}
-                    <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
                 </ul>
             </div>
             <p className="mt-4 border-t border-hair pt-4 text-[12.5px] leading-relaxed text-muted" data-testid="public-limits-why">
                 {hasWhyLabel && <strong className="font-semibold text-body">Why? </strong>}
-                Anyone can write issues and comments on a public repo, and Yak reads them. These limits keep private information out of reach if one of them tries to trick Yak.
+                Anyone can write issues and comments on a public repo, and Yak reads them. These limits leave less private information in reach if one of them tries to trick Yak.
             </p>
         </div>
     );

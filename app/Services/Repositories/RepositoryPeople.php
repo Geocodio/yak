@@ -405,6 +405,12 @@ class RepositoryPeople
         return array_diff($this->familySlugs($other), $this->familySlugs($thread), self::NO_REPOSITORY) === [];
     }
 
+    /** Whether the thread's whole family works in this one repository and nowhere else, not in files without a repository either. */
+    public function worksOnlyIn(Thread $thread, string $slug): bool
+    {
+        return $this->familySlugs($thread) === [$slug];
+    }
+
     /**
      * Keeps the people who can open every repository of the thread's family.
      *
