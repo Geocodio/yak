@@ -22,6 +22,7 @@ use App\Services\ArtifactPersister;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpSummaryParser;
 use App\Services\IncusSandboxManager;
+use App\Services\ReviewCoverage;
 use App\Services\ReviewReplyPoster;
 use App\Services\SandboxArtifactCollector;
 use App\Services\TaskLogger;
@@ -295,7 +296,7 @@ trait FinishesFollowUpRuns
 
             $pullRequest['head']['sha'] = $pushedSha;
 
-            if (app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) !== null) {
+            if (! app(ReviewCoverage::class)->coversHead($repository, $pullRequest) && app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) !== null) {
                 TaskLogger::info($this->task, 'Requested a review of the pushed changes');
             }
         } catch (\Throwable $error) {

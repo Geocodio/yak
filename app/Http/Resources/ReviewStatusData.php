@@ -296,7 +296,7 @@ final class ReviewStatusData
             return false;
         }
 
-        $open = app(ThreadReviews::class)->openFindings((string) $row->pull_request_url)->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id}");
+        $open = app(ThreadReviews::class)->openFindings((string) $row->pull_request_url)->reject(fn (PrReviewFinding $finding): bool => $finding->isNit())->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id}");
         $settled = self::latestItems((string) $row->pull_request_url)
             ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
             ->pluck('item_key');
@@ -416,7 +416,8 @@ final class ReviewStatusData
      */
     private static function heldItems(string $url): int
     {
-        $held = self::latestItems($url)->where('status', 'held')->whereNull('taken_off_by_user_id');
+        $held = self::latestItems($url)->where('status', 'held')->whereNull('taken_off_by_user_id')
+            ->reject(fn (ReviewAddressItem $item): bool => $item->kind === ReviewAddressItem::KIND_FINDING && $item->severity === 'consider' && ! $item->is_question);
         $findingIds = $held->where('kind', ReviewAddressItem::KIND_FINDING)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
         $resolved = $findingIds->isEmpty() ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->count();
 

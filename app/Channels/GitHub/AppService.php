@@ -2105,6 +2105,21 @@ GRAPHQL;
     }
 
     /**
+     * The parents of a commit, the branch that was merged into first. Any non-2xx response throws.
+     *
+     * @return list<string>
+     */
+    public function commitParents(int $installationId, string $repoSlug, string $sha): array
+    {
+        $parents = $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/git/commits/' . rawurlencode($sha))
+            ->throw()
+            ->json('parents');
+
+        return array_values(array_map(fn (array $parent): string => (string) $parent['sha'], (array) $parents));
+    }
+
+    /**
      * The files a branch changes against a base, or null when either ref does
      * not exist. GitHub returns at most 300 files.
      *
