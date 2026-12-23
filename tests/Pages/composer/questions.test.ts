@@ -224,6 +224,57 @@ test.describe("Claude's live question", () => {
         expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
     });
 
+    for (const key of ['Meta+Enter', 'Control+Enter']) {
+        test(`sends the answers with ${key}, also from the note`, async ({ yak, page }) => {
+            await yak.open('thread/questions/live', keepWidthQuestion);
+            await page.getByTestId('question-q2').getByRole('radio').first().click();
+            await page.getByTestId('question-q2-add-note').click();
+            await page.getByTestId('question-q2-note').fill('Only on wide screens');
+
+            await page.keyboard.press(key);
+
+            expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Desktop'], other: 'Only on wide screens' });
+        });
+    }
+
+    test('goes to the next question with Cmd+Enter, and sends only from the last one with an answer', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+        // A click on a part of the card that takes no focus itself.
+        await page.locator('#questions-title').click();
+        // A held key repeats: it moves one question, and does not run on to Send answers.
+        await page.keyboard.down('Meta');
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await page.keyboard.up('Meta');
+        await expect(page.getByTestId('question-q2')).toBeVisible();
+
+        await page.keyboard.press('Meta+Enter');
+        await expect(page.getByTestId('questions-submit')).toBeDisabled();
+        expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
+
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+        await page.keyboard.press('Meta+Enter');
+        expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Desktop'], other: null });
+    });
+
+    test('does not send with Cmd+Enter from a picture at full size', async ({ yak, page }) => {
+        yak.answer('GET', /^\/files\/.+/, () => ({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>', contentType: 'image/svg+xml' }));
+        await yak.open('thread/questions/attachments', (props) => {
+            props.question!.questions = [props.question!.questions[0]];
+        });
+        await page.getByTestId('question-q1').getByRole('radio').first().click();
+        await context(page).getByTestId('question-picture-open').click();
+        await expect(page.getByTestId('media-lightbox')).toBeVisible();
+
+        await page.getByTestId('media-lightbox').press('Meta+Enter');
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('media-lightbox')).toHaveCount(0);
+
+        await expect(page.getByTestId('questions-submit')).toBeEnabled();
+        expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
+    });
+
     test('cancels the questions', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
         yak.answer('POST', answers, () => {

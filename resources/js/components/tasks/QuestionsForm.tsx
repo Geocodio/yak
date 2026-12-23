@@ -1,7 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { ArrowLeft, ArrowRight, Check, ChevronDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { store as storeThreadAnswers } from '@/routes/threads/clarification-answers';
 import { answerNote, emptyAnswer, hasPictures, isAnswered, type QuestionAnswer } from '@/components/tasks/questions/answers';
 import { QuestionBody } from '@/components/tasks/questions/QuestionBody';
@@ -37,6 +37,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
     const next = nextStep(step, questions.length, shownSteps);
     const isStepped = questions.length > 1;
     const shouldFocusStep = useRef(false);
+    const mainButton = useRef<HTMLButtonElement>(null);
 
     // Moving between questions takes keyboard focus along, so the next Tab starts inside the question shown.
     const setStep = (index: number) => {
@@ -91,6 +92,20 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
         form.post(storeThreadAnswers.url(threadId), { ...visitFor('cancel'), onFinish: () => setIsCancelling(false) });
     };
 
+    const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+        // React also passes on the keys of a picture at full size, which is drawn outside the card.
+        if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey) || !event.currentTarget.contains(event.target as Node)) {
+            return;
+        }
+
+        event.preventDefault();
+
+        // A held key repeats, and must not run through the questions and send.
+        if (!event.repeat) {
+            mainButton.current?.click();
+        }
+    };
+
     const title = `${who} needs your answer`;
     const errorText = errors.answers ?? failure?.message;
 
@@ -110,7 +125,8 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
 
     return (
         // A window as low as a phone on its side cannot hold the card, so the card keeps its height there and scrolls as a whole.
-        <section id="card-question" aria-labelledby="questions-title" className="@container flex min-h-0 flex-col [@media(max-height:500px)]:min-h-fit rounded-card border border-hair-strong bg-panel shadow-card" data-testid="questions-form">
+        // Focusable, so a click anywhere on the card brings Cmd+Enter to it, also in Safari, which does not focus a clicked button.
+        <section id="card-question" aria-labelledby="questions-title" tabIndex={-1} onKeyDown={onKeyDown} className="@container flex min-h-0 flex-col [@media(max-height:500px)]:min-h-fit rounded-card border border-hair-strong bg-panel shadow-card outline-none" data-testid="questions-form">
             <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hair px-4 py-2 short:lg:py-1.5">
                 <h2 id="questions-title" className="flex items-center gap-2 text-[14px] font-semibold" data-testid={isLive ? 'questions-live' : undefined}>
                     <span aria-hidden className="size-2 flex-none rounded-full bg-warn" />
@@ -207,13 +223,13 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                         </Button>
                     )}
                     {next !== null ? (
-                        <Button variant="primary" onClick={() => setStep(next)} disabled={form.processing} data-testid="questions-next">
+                        <Button ref={mainButton} variant="primary" onClick={() => setStep(next)} disabled={form.processing} data-testid="questions-next">
                             Next: {questions[next].header}
                             <ArrowRight className="size-3.5" aria-hidden />
                         </Button>
                     ) : (
                         // Send takes the place of Next, so the second click of a double click on Next must not send.
-                        <Button variant="primary" onClick={(event) => event.detail < 2 && submit()} pending={form.processing && !isCancelling} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
+                        <Button ref={mainButton} variant="primary" onClick={(event) => event.detail < 2 && submit()} pending={form.processing && !isCancelling} disabled={answeredCount === 0 || form.processing} data-testid="questions-submit">
                             {failure?.action === 'send' ? 'Try again' : 'Send answers'}
                         </Button>
                     )}

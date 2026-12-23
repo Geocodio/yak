@@ -25,14 +25,13 @@ class PullRequestBodyBuilder
     public function __construct(private readonly DescriptionImages $images) {}
 
     /**
-     * @param  AgentSummaryParts|null  $parts  The agent's text when it is not the task's own result summary.
+     * @param  AgentSummaryParts|null  $parts  The agent's text when it is not the report of the task's work.
      */
     public function build(YakTask $task, ?string $coOwnerName = null, ?AgentSummaryParts $parts = null): string
     {
-        $summary = $task->source === 'ci-failure'
-            ? CiFailureOutcome::withoutLine($task->result_summary)
-            : $task->result_summary;
-        $parts ??= AgentSummaryParts::fromMarkdown($summary);
+        $parts ??= AgentSummaryParts::fromMarkdown($task->source === 'ci-failure'
+            ? CiFailureOutcome::withoutLine(WorkReport::forTask($task))
+            : WorkReport::forTask($task));
 
         if (Repository::isPublicByName((string) $task->repo)) {
             $coOwnerName = null;
