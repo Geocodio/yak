@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
@@ -34,6 +35,7 @@ use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
 use App\Services\Automations\Tools\AutomationInventoryHandler;
 use App\Services\Automations\Tools\ProposeAutomationHandler;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -52,6 +54,12 @@ beforeEach(function (): void {
     $this->automation = fn (User $maker, array $more = []): Automation => Automation::factory()->active()->time()->create([
         'name' => 'Weekly report', 'created_by_user_id' => $maker->id, 'is_private' => false, 'claude_account_id' => $this->shared->id, ...$more,
     ]);
+    $this->failToRead = function (Repository $repository): void {
+        config(['yak.channels.github.installation_id' => 42]);
+        $this->mock(AppService::class)->shouldReceive('repositoryCollaborators')->andThrow(new RuntimeException('GitHub said no'));
+        askGitHubWhoOpensRepositories();
+        expect(fn () => app(RepositoryPeople::class)->sync($repository))->toThrow(RuntimeException::class);
+    };
     $this->namesOf = function (User $viewer): array {
         $names = [];
         $this->actingAs($viewer)->get(route('automations.index'))->assertInertia(function (Assert $page) use (&$names): Assert {
@@ -284,14 +292,46 @@ it('waits with a run and a follow-up until Yak has read who can open the reposit
     $this->open->update(['people_read_at' => now()]);
     $work();
 
-    // The second repository is still unread, and holds nobody back who can work in the first.
+    // The second repository is read any minute now, and its run would be lost.
+    expect($all->runs()->count())->toBe(0)->and($automation->runs()->count())->toBeGreaterThan(0);
+
+    ($this->failToRead)($this->secret);
+    $work();
+
+    // GitHub does not let Yak read it, so it holds nobody back who can work in the first.
     expect($all->runs()->pluck('repository')->all())->toBe(['acme/open'])
         ->and($automation->runs()->pluck('repository')->unique()->all())->toBe(['acme/open'])
         ->and(AutomationRun::query()->where('state', AutomationRunState::Skipped)->where('headline', 'like', '%GitHub%')->count())->toBe(0);
 });
 
+it('waits for a listed repository that is read any minute, so that its run is not lost', function () {
+    $this->secret->update(['people_read_at' => null]);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open', 'acme/secret'], 'next_run_at' => now()->subMinute()]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+    expect($automation->runs()->count())->toBe(0);
+
+    letOpen($this->secret, RepositoryPermission::Read, $this->priya);
+    app()->forgetScopedInstances();
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    expect($automation->runs()->orderBy('repository')->pluck('repository')->all())->toBe(['acme/open', 'acme/secret']);
+});
+
+it('keeps a follow-up in an unread repository while its automation can work in another one', function () {
+    $this->secret->update(['people_read_at' => null]);
+    ($this->failToRead)($this->secret);
+    $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open', 'acme/secret']]);
+    $followUp = AutomationFollowUp::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret', 'due_at' => now()->subMinute()]);
+
+    app(AutomationFollowUps::class)->startDue();
+
+    expect($followUp->fresh()->started_at)->toBeNull()->and($automation->runs()->count())->toBe(0);
+});
+
 it('starts in the listed repositories that its maker can open, whatever GitHub does not let Yak read', function () {
     $this->secret->update(['people_read_at' => null]);
+    ($this->failToRead)($this->secret);
     $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/open', 'acme/secret'], 'next_run_at' => now()->subMinute()]);
 
     $this->artisan('yak:run-automations')->assertSuccessful();
@@ -306,6 +346,11 @@ it('asks a caller to try again while Yak has not read who can open the repositor
 
     $this->postJson(route('webhooks.automations', 'the-token'))->assertStatus(503)->assertHeader('Retry-After', '60');
     expect($automation->runs()->count())->toBe(0);
+
+    // GitHub does not let Yak read it: the owner finds the reason in the runs.
+    ($this->failToRead)($this->open);
+    $this->postJson(route('webhooks.automations', 'the-token'))->assertStatus(202)->assertJson(['state' => 'skipped']);
+    expect($automation->runs()->sole()->headline)->toBe('Yak could not read on GitHub yet which repositories the person it acts for can open.');
 
     $this->open->update(['people_read_at' => now()]);
     app()->forgetScopedInstances();
@@ -325,6 +370,17 @@ it('gives a follow-up up after a day without an answer from GitHub', function ()
     app(AutomationFollowUps::class)->startDue();
     expect($followUp->fresh()->started_at)->not->toBeNull()
         ->and($automation->runs()->sole()->state)->toBe(AutomationRunState::Skipped);
+});
+
+it('names a private thread that a run started only to people who can see it', function () {
+    $automation = ($this->automation)($this->jane, ['repository_mode' => RepositoryMode::All]);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open']);
+    $private = Thread::factory()->private($this->jane)->create(['repo' => 'acme/open']);
+    AutomationEffect::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'subject_type' => 'thread', 'subject_ref' => $private->public_id, 'detail' => ['summary' => 'Private words']]);
+    $effect = fn (User $viewer): array => $this->actingAs($viewer)->get(route('automations.show', $automation))->assertOk()->inertiaProps('effects.0');
+
+    expect($effect($this->jane))->subject->toBe($private->public_id)->summary->toBe('Private words')
+        ->and($effect($this->priya))->subject->toBeNull()->summary->toBeNull();
 });
 
 it('hides what a run in a private thread wrote about a version', function () {

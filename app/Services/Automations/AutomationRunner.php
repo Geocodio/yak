@@ -293,13 +293,20 @@ class AutomationRunner
     }
 
     /**
-     * Whether a run has to wait, because Yak has not read yet who can open the repository, as right after the release that
-     * began to ask. One repository that GitHub never lets Yak read holds back nobody who can work in another one.
+     * Whether a run has to wait, because Yak does not know yet who can open its repository. A repository whose first read is
+     * still to come holds the others back for these minutes, because its own run would be lost. One that GitHub did not let
+     * Yak read holds back nobody who can work in another one.
      */
     public function waitsForGitHub(Automation $automation, ?string $repository = null): bool
     {
-        return ! $this->opensAny($automation, null, $repository)
-            && array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->isNotReadForActor($automation, $slug));
+        return $this->awaitsFirstRead($automation, $repository)
+            || (! $this->opensAny($automation, null, $repository)
+                && array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->isNotReadForActor($automation, $slug)));
+    }
+
+    public function awaitsFirstRead(Automation $automation, ?string $repository = null): bool
+    {
+        return array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->awaitsFirstRead($automation, $slug));
     }
 
     private function opensAny(Automation $automation, ?User $pressedBy, ?string $repository = null): bool

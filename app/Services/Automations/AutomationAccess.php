@@ -175,6 +175,12 @@ class AutomationAccess
         return $actor !== null && $slug !== null && $this->people->entry($actor, $slug) === RepositoryEntry::NotReadYet;
     }
 
+    /** The same while the first read is still to come, as in the minutes after the release that began to ask GitHub. */
+    public function awaitsFirstRead(Automation $automation, ?string $slug): bool
+    {
+        return $slug !== null && $this->isNotReadForActor($automation, $slug) && ! $this->people->hasReadFailed($slug);
+    }
+
     public function mayReadDetails(Automation $automation, User $user): bool
     {
         // A draft that a thread proposed belongs to nobody yet, so nothing in it is private to a person.

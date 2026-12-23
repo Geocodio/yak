@@ -334,6 +334,29 @@ class RepositoryPeople
             return;
         }
 
+        try {
+            $this->readPeopleOf($repository, $installationId);
+            Cache::forget(self::readFailedKey($repository->slug));
+        } catch (Throwable $exception) {
+            Cache::put(self::readFailedKey($repository->slug), true, now()->addMinutes(self::LATE_MINUTES));
+
+            throw $exception;
+        }
+    }
+
+    /** Whether the last read of the repository failed, so nobody can say when Yak will know who can open it. */
+    public function hasReadFailed(string $slug): bool
+    {
+        return Cache::has(self::readFailedKey($slug));
+    }
+
+    private static function readFailedKey(string $slug): string
+    {
+        return 'repository-people:failed:' . md5($slug);
+    }
+
+    private function readPeopleOf(Repository $repository, int $installationId): void
+    {
         // Without this, an internal repository with a new address reads as a private one and loses its members.
         app(RepositoryVisibility::class)->ensureKnown($repository);
         $before = $repository->people()->pluck('permission', 'github_id')->map(fn (RepositoryPermission $permission): string => $permission->value)->all();
