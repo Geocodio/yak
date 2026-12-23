@@ -256,3 +256,16 @@ test('keeping plain Yak changes the theme only, so a font from another device st
     expect(yak.sentTo('DELETE', '/settings/look')).toHaveLength(0);
     await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);
 });
+
+test('?look=classic on a thread also covers the sub-thread beside it', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    yak.serve('thread/families/sub-thread', (props) => {
+        props.look = forest;
+    });
+    await yak.open('thread/families/pull-requests', undefined, '/threads/thread01?look=classic#panel=thread:cd000001');
+    const frame = page.frameLocator('[data-testid="sub-thread-frame"]');
+
+    await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
+    await expect(frame.locator('body')).toHaveCSS('background-color', TODAY);
+    await expect(frame.locator('html')).not.toHaveAttribute('data-theme');
+});

@@ -45,13 +45,26 @@ let saveMoments = 0;
 let revision = 0;
 const listeners = new Set<() => void>();
 
+/** The way out when a look breaks a page. */
+function isClassicAddress(): boolean {
+    return new URLSearchParams(window.location.search).get('look') === 'classic';
+}
+
 function shownLook(): LookView | null {
     if (framed !== undefined) {
         return framed;
     }
 
-    // The way out when a look breaks a page.
-    return new URLSearchParams(window.location.search).get('look') === 'classic' ? null : (state.trial ?? state.saved);
+    return isClassicAddress() ? null : (state.trial ?? state.saved);
+}
+
+/** What the frame of the side panel must show; undefined when the look it loads itself is right. */
+function lookForFrame(): LookView | undefined {
+    if (isClassicAddress()) {
+        return DEFAULT_LOOK;
+    }
+
+    return state.trial ?? (hasSavedHere ? (state.saved ?? DEFAULT_LOOK) : undefined);
 }
 
 function draw(): void {
@@ -214,7 +227,7 @@ export const resetFromPalette = (): void => void saveFromPalette(null, RESET_TEX
  * when it starts to listen, because a message sent before that is lost.
  */
 export function shareLookWith(frame: () => Window | null | undefined): () => void {
-    const share = () => frame()?.postMessage({ source: 'yak-look', look: state.trial ?? (hasSavedHere ? (state.saved ?? DEFAULT_LOOK) : undefined) }, window.location.origin);
+    const share = () => frame()?.postMessage({ source: 'yak-look', look: lookForFrame() }, window.location.origin);
     const onMessage = (event: MessageEvent) => {
         if (event.source === frame() && event.origin === window.location.origin && event.data?.source === 'yak-look-wanted') {
             share();
