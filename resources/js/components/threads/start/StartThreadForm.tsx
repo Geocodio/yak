@@ -225,6 +225,8 @@ export function StartThreadForm({
     useEffect(() => {
         if (startWork !== undefined) {
             pickWork(startWork.work);
+            // An idea continues no pull request, so the pick is for a change.
+            form.setData((data) => ({ ...data, mode: data.mode === 'idea' ? 'fix' : data.mode }));
             textareaRef.current?.focus();
             field?.wave();
         }
