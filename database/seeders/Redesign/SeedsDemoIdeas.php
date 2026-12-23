@@ -30,7 +30,8 @@ trait SeedsDemoIdeas
 
         $this->loadDemoPeople();
         $viewer = $this->demoViewer();
-        $today = $this->start->startOfDay();
+        // The story starts an hour ago, which may be yesterday.
+        $today = $this->start->addMinutes(self::HISTORY_MINUTES)->startOfDay();
 
         DB::transaction(function () use ($today, $viewer): void {
             $this->idea(self::IDEAS_MARKER, 'What if the map still works without a connection?', $viewer, ['last_activity_at' => $today->subWeeks(5), 'idea_rested_at' => $today->subWeeks(5), 'idea_rested_by_user_id' => $viewer->id, 'idea_rests_until' => $today->toDateString(), 'idea_wakes_at' => $today]);
