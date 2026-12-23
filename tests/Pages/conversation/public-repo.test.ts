@@ -16,6 +16,7 @@ test.describe('a thread in a public repo', () => {
         const overview = page.getByTestId('public-repo-tooltip');
         await expect(overview).toContainText('Read code, push branches, open pull requests');
         await expect(overview).toContainText('Docs and public packages');
+        await expect(overview.getByRole('listitem').filter({ hasText: 'Other Yak threads' }).getByLabel('Allowed')).toBeVisible();
         await expect(overview).toContainText('Yak cannot read them here');
         await expect(overview.getByTestId('public-limits-connections')).toHaveText('Off this turn: Turn started by Yak');
         await expect(overview.getByTestId('public-limits-why')).toContainText('Anyone can write issues and comments on a public repo, and Yak reads them.');

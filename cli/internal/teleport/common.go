@@ -27,6 +27,10 @@ type Deps struct {
 	Sleep     func(time.Duration)
 	Env       func(string) string
 	Home      string
+	// Protocol is the newest protocol the server speaks.
+	Protocol int
+	// ProcessAlive reports whether a process exists; nil means none does.
+	ProcessAlive func(pid int) bool
 	// Live is set when Out is a terminal, which turns on the in-place status line.
 	Live bool
 }
@@ -125,6 +129,8 @@ func osArch() (string, string) {
 	}
 	return runtime.GOOS, arch
 }
+
+func (d Deps) isAlive(pid int) bool { return d.ProcessAlive != nil && d.ProcessAlive(pid) }
 
 func (d Deps) say(format string, a ...any) { fmt.Fprintf(d.Out, format+"\n", a...) }
 

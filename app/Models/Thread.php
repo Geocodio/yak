@@ -89,6 +89,7 @@ use Illuminate\Support\Str;
  * @property int|null $destroy_after_hours
  * @property string|null $wip_commit_sha
  * @property array{repo: string, branch: string, rescue_branch: string, remote_commit: string, at: string}|null $wip_rescue
+ * @property list<array{path: string, branch: string, head_sha: string, saved_branch: string|null, is_missing?: bool, is_removed?: bool, replaced_commit?: string}>|null $moved_worktrees
  * @property int|null $created_by_user_id
  * @property int|null $connections_turned_on_by_user_id who turned connections on in a public-repo thread that was started from outside
  * @property string|null $local_repo_path
@@ -224,6 +225,7 @@ class Thread extends Model
             'runner_pushable_repositories' => 'array',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
+            'moved_worktrees' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'is_legacy' => 'boolean',
             'builds_on_existing_branch' => 'boolean',

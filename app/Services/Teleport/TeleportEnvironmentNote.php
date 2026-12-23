@@ -55,6 +55,16 @@ class TeleportEnvironmentNote
             $sections['Directories that are not here'] = array_values($missing);
         }
 
+        $conflicts = collect($thread->moved_worktrees)->whereNotNull('replaced_commit')->pluck('replaced_commit', 'path')->all();
+
+        if ($conflicts !== []) {
+            $sections['Subagent worktrees with conflicting work'] = [];
+
+            foreach ($conflicts as $path => $commit) {
+                $sections['Subagent worktrees with conflicting work'][] = "{$path}: the files from the computer were taken. The earlier work of Yak is commit {$commit} in the history of that worktree.";
+            }
+        }
+
         $extras = $this->upExtras($thread, $teleport);
 
         if ($extras !== []) {

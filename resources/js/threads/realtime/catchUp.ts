@@ -4,6 +4,9 @@ import type { ThreadEventEnvelope } from '../../types/thread-events';
 /** A stalled link holds a request open without failing it; past this the request counts as failed and is retried. */
 const REQUEST_TIMEOUT_MS = 15000;
 
+/** The most events in one answer, which is also the most that the server allows. */
+export const EVENTS_PER_PAGE = 500;
+
 function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
     // A request dropped on the way (a flaky link, a reset connection) is retried before the feed reports it as failed.
     return fetchJsonWithRetry<T>(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), fetcher: fetchImpl });
@@ -15,7 +18,7 @@ export function fetchEventsAfter(
     after: number,
     fetchImpl: typeof fetch = fetch,
 ): Promise<{ events: ThreadEventEnvelope[]; latestSequence: number }> {
-    return getJson(`/threads/${threadId}/events?after=${after}`, fetchImpl);
+    return getJson(`/threads/${threadId}/events?after=${after}&limit=${EVENTS_PER_PAGE}`, fetchImpl);
 }
 
 /** The full stored event behind a broadcast pointer. */

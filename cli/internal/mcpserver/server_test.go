@@ -15,6 +15,7 @@ import (
 
 	"github.com/geocodio/yak/cli/internal/api"
 	"github.com/geocodio/yak/cli/internal/fakeyak"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 func rig(t *testing.T) (*fakeyak.Server, *api.Client) {
@@ -142,7 +143,7 @@ func TestNotSignedIn(t *testing.T) {
 
 func TestProtocolTooOldGivesUpdateSentence(t *testing.T) {
 	srv, client := rig(t)
-	srv.MinProtocol = 2
+	srv.MinProtocol = version.ProtocolVersion + 1
 	r := relay(t, client, listLine, callLine)
 	if localText(t, r[0]) != api.ErrProtocolTooOld.Message || localText(t, r[1]) != api.ErrProtocolTooOld.Message {
 		t.Fatal(r)

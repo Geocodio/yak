@@ -261,7 +261,7 @@ it('says connections are on in the prompt only while the gate is open', function
 
     publicGateTurn($thread, 'automation');
 
-    expect(YakPromptBuilder::refreshThreadSystemPrompt($thread->fresh()))->not->toContain('Connections stay on')->toContain('connections, other threads');
+    expect(YakPromptBuilder::refreshThreadSystemPrompt($thread->fresh()))->not->toContain('Connections stay on')->toContain('connections and automations are off');
 });
 
 it('fails closed for a turn with no message and for a repository that cannot be found', function (): void {

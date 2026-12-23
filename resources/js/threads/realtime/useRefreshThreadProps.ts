@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { reportAuthIfExpired } from '@/embed/bridge';
 import { useEffect, useRef } from 'react';
+import { wasOpenedHere } from '@/threads/openThread';
 
 export { livePropsSignature } from './livePropsSignature';
 
@@ -29,10 +30,11 @@ export function hasMutationsInFlight(): boolean {
 
 /**
  * The status pill, the composer and the panels render server props. A turn or thread event means those
- * props are stale, so this reloads them, and keeps trying while the link is down.
+ * props are stale, so this reloads them, and keeps trying while the link is down. A thread opened from another page is
+ * reloaded once in any case: its props may come from a hover some seconds ago, and they leave the sidebar out.
  */
 export function useRefreshThreadProps(signature: string): void {
-    const seen = useRef(signature);
+    const seen = useRef(wasOpenedHere() ? null : signature);
 
     useEffect(() => {
         if (seen.current === signature) {
