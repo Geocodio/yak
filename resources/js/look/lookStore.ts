@@ -38,7 +38,8 @@ let state: LookState = { saved: null, trial: null, status: 'idle', error: null, 
 let framed: LookView | undefined;
 /** Only a look that this tab changed is newer than what a fresh frame draws itself. */
 let hasSavedHere = false;
-let latestSave = 0;
+/** Saves run one after the other, so each one starts from what the one before it stored. */
+let lastSave: Promise<unknown> = Promise.resolve();
 let revision = 0;
 const listeners = new Set<() => void>();
 
@@ -132,6 +133,14 @@ export function goBack(): void {
 
 type Saved = { look: LookView; previous: LookView };
 
+/** Runs a save after the ones before it, also when one of them failed. */
+function afterOtherSaves<Result>(run: () => Promise<Result>): Promise<Result> {
+    const save = lastSave.then(run);
+    lastSave = save.catch(() => undefined);
+
+    return save;
+}
+
 async function request(change: Partial<LookChoice> | null): Promise<Saved> {
     const response = await fetch(change === null ? reset.url() : update.url(), {
         method: change === null ? 'DELETE' : 'PATCH',
@@ -154,19 +163,13 @@ async function request(change: Partial<LookChoice> | null): Promise<Saved> {
 
 /** Shows `target` at once, saves it, and says so in the bar. */
 async function save(target: LookView, action: LookState['action']): Promise<void> {
-    const attempt = ++latestSave;
-    const change = action === 'reset' || isSameChoice(target, DEFAULT_LOOK) ? null : action === 'keep' ? changedParts(state.saved ?? DEFAULT_LOOK, target) : choiceOf(target);
     set({ trial: target, status: 'saving', error: null, action });
 
     try {
-        const { look, previous } = await request(change);
-        if (attempt === latestSave) {
-            set({ saved: look, trial: null, status: action === 'keep' ? 'kept' : action === 'reset' ? 'reset' : 'idle', previous });
-        }
+        const { look, previous } = await afterOtherSaves(() => request(action === 'reset' || isSameChoice(target, DEFAULT_LOOK) ? null : action === 'keep' ? changedParts(state.saved ?? DEFAULT_LOOK, target) : choiceOf(target)));
+        set({ saved: look, trial: null, status: action === 'keep' ? 'kept' : action === 'reset' ? 'reset' : 'idle', previous });
     } catch (error) {
-        if (attempt === latestSave) {
-            set({ status: 'failed', error: (error as Error).message || null });
-        }
+        set({ status: 'failed', error: (error as Error).message || null });
     }
 }
 
@@ -177,14 +180,10 @@ export const retrySave = (): void => void (state.trial && save(state.trial, stat
 
 /** A save from the command palette: it applies with the server's answer and offers Undo in a toast. */
 async function saveFromPalette(change: Partial<LookChoice> | null, message: string | null): Promise<void> {
-    const attempt = ++latestSave;
-
     try {
-        const { look, previous } = await request(change);
-        if (attempt !== latestSave) {
-            return;
-        }
-        set({ saved: look, trial: null, status: 'idle', error: null });
+        const { look, previous } = await afterOtherSaves(() => request(change));
+        // A look that the bar is saving now comes after this one and stays on screen.
+        set({ saved: look, ...(state.status === 'saving' ? {} : { trial: null, status: 'idle' as const, error: null }) });
         if (message !== null) {
             toast.success(message, { action: { label: 'Undo', onClick: () => void saveFromPalette(isSameChoice(previous, DEFAULT_LOOK) ? null : choiceOf(previous), null) } });
         }

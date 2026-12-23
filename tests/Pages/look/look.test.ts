@@ -164,3 +164,30 @@ test('a sub-thread opened while a look is on trial shows that look', async ({ ya
     await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
     await expect(frame.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 });
+
+test('a palette pick that fails while the bar is saving leaves the bar usable', async ({ yak, page }) => {
+    answerSaves(yak);
+    await yak.open('settings/look');
+    let finishKeeping = (): void => undefined;
+    const isKept = new Promise<void>((resolve) => { finishKeeping = resolve; });
+    yak.answer('PATCH', '/settings/look', async ({ body }) => {
+        if (body.theme === 'neon') {
+            return { status: 500, json: { message: 'Server Error' } };
+        }
+        await isKept;
+
+        return { json: { look: forest, previous: look() } };
+    });
+    await page.getByTestId('look-theme-forest').click();
+    await page.getByTestId('look-keep').click();
+    await yak.waitForSent('PATCH', '/settings/look');
+    await openPalette(page);
+    await page.getByTestId('app-palette').fill('neon');
+    await page.getByTestId('palette-action-look-theme-neon').click();
+    finishKeeping();
+
+    await expect(page.getByLabel('Notifications')).toContainText('Yak could not save your look.');
+    await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
+    await expect(page.getByTestId('look-undo')).toBeEnabled();
+    await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+});
