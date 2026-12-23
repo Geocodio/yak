@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\QueuePauseReason;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\User;
@@ -210,5 +211,7 @@ class ThreadQueue
         Thread::query()->whereKey($locked->id)->update(array_map(fn (mixed $value): mixed => $value instanceof QueuePauseReason ? $value->value : $value, $values));
         $locked->forceFill($values)->syncOriginalAttributes(array_keys($values));
         ThreadShowChanged::publish($locked->id);
+        // The query fires no saved event, which queues this pass for other changes.
+        RecordThreadStatesJob::dispatchFor($locked->id);
     }
 }

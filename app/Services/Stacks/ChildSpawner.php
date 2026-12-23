@@ -12,6 +12,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Exceptions\StackRuleViolation;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -218,6 +219,8 @@ class ChildSpawner
     public function finishStartRequest(int $childId): void
     {
         Thread::query()->withoutGlobalScopes()->whereKey($childId)->update(['start_requested_at' => null]);
+        // The query fires no saved event, which queues this pass for other changes.
+        RecordThreadStatesJob::dispatchFor($childId);
     }
 
     private function claimStart(Thread $child): bool
