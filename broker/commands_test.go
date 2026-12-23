@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -50,16 +49,19 @@ func TestACommandWhoseReplyWasLostIsHandled(t *testing.T) {
 	waitFor(t, func() bool { return pendingCount(h, "threads:1") == 0 })
 }
 
-// failFirstAck makes the first XACK fail with a network-like error.
-type failFirstAck struct{ failed atomic.Bool }
+// failOnceWhenArmed fails the first XACK and the first XDEL after arm, so the entry comes back with its fields.
+type failOnceWhenArmed struct{ armed, ackFailed, deleteFailed atomic.Bool }
 
-func (f *failFirstAck) DialHook(next redis.DialHook) redis.DialHook { return next }
-func (f *failFirstAck) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+func (f *failOnceWhenArmed) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (f *failOnceWhenArmed) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return next
 }
-func (f *failFirstAck) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+func (f *failOnceWhenArmed) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if strings.EqualFold(cmd.Name(), "xack") && f.failed.CompareAndSwap(false, true) {
+		if f.armed.Load() && strings.EqualFold(cmd.Name(), "xack") && f.ackFailed.CompareAndSwap(false, true) {
+			return context.DeadlineExceeded
+		}
+		if f.armed.Load() && strings.EqualFold(cmd.Name(), "xdel") && f.deleteFailed.CompareAndSwap(false, true) {
 			return context.DeadlineExceeded
 		}
 		return next(ctx, cmd)
@@ -67,28 +69,47 @@ func (f *failFirstAck) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 }
 
 func TestACommandThatCouldNotBeAcknowledgedIsNotHandledTwice(t *testing.T) {
-	h := newHarness(t, func(h *harness) { h.redis.AddHook(&failFirstAck{}) })
+	hook := &failOnceWhenArmed{}
+	h := newHarness(t, func(h *harness) { h.redis.AddHook(hook) })
 	h.command("threads:1", commandStart)
-	waitFor(t, func() bool { return h.spawner.startCount() == 1 })
+	waitFor(t, func() bool {
+		length, _ := h.redis.XLen(context.Background(), "threads:1:in").Result()
+		return h.spawner.startCount() == 1 && length == 0
+	})
+	hook.armed.Store(true)
 	h.command("threads:1", `{"type":"turn","uuid":"u1","text":"hi"}`)
 	waitFor(t, func() bool {
 		length, _ := h.redis.XLen(context.Background(), "threads:1:in").Result()
-		return length == 0 && pendingCount(h, "threads:1") == 0
+		return hook.ackFailed.Load() && hook.deleteFailed.Load() && length == 0 && pendingCount(h, "threads:1") == 0
 	})
-	time.Sleep(1500 * time.Millisecond)
-	if lines := h.spawner.process(0).stdin.Lines(); len(lines) != 2 {
+	if lines := h.spawner.process(0).stdin.Lines(); len(lines) != 2 || strings.Count(strings.Join(lines, "\n"), `"u1"`) != 1 {
 		t.Fatalf("stdin lines = %v", lines)
 	}
 }
 
-func TestADeletedPendingEntryIsOnlyAcknowledged(t *testing.T) {
+func TestAPendingEntryWithoutFieldsIsOnlyAcknowledged(t *testing.T) {
 	h := newHarness(t)
 	ids := deliverWithoutReply(t, h.redis, "threads:1", commandStart)
-	h.redis.XDel(context.Background(), "threads:1:in", ids[0])
-	h.redis.SAdd(context.Background(), "broker:channels", "threads:1")
-	waitFor(t, func() bool { return pendingCount(h, "threads:1") == 0 })
-	if h.spawner.startCount() != 0 || strings.Contains(strings.Join(h.logs.Lines(), "\n"), "bad command") {
-		t.Fatal("a deleted entry was handled or warned about")
+	logs := &lockedBuffer{}
+	b := New(h.redis, h.spawner, nil, slog.New(slog.NewTextHandler(logs, nil)))
+	b.process(context.Background(), &channelState{name: "threads:1"}, []redis.XMessage{{ID: ids[0]}}, map[string]bool{})
+	if pendingCount(h, "threads:1") != 0 {
+		t.Fatal("entry still pending")
+	}
+	if h.spawner.startCount() != 0 || strings.Contains(strings.Join(logs.Lines(), "\n"), "bad command") {
+		t.Fatal("a fieldless entry was handled or warned about")
+	}
+}
+
+func TestEntriesAfterTheStopSignalAreNotHandled(t *testing.T) {
+	h := newHarness(t)
+	b := New(h.redis, h.spawner, nil, slog.New(slog.NewTextHandler(&lockedBuffer{}, nil)))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	messages := []redis.XMessage{{ID: "1-0", Values: map[string]any{"command": commandStart}}, {ID: "2-0", Values: map[string]any{"command": commandStart}}}
+	b.process(ctx, &channelState{name: "threads:1"}, messages, map[string]bool{})
+	if h.spawner.startCount() != 0 {
+		t.Fatal("an entry was handled after the stop signal")
 	}
 }
 

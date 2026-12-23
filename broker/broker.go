@@ -358,9 +358,13 @@ func (b *Broker) readCommands(ctx context.Context, state *channelState) {
 }
 
 // process handles each entry once and finishes it. An entry whose content was
-// deleted has no fields and is only acknowledged.
+// deleted has no fields and is only acknowledged. After the stop signal it leaves
+// the rest of the batch, which skipBacklog deletes at the next start.
 func (b *Broker) process(ctx context.Context, state *channelState, messages []redis.XMessage, handled map[string]bool) {
 	for _, message := range messages {
+		if ctx.Err() != nil {
+			return
+		}
 		if len(message.Values) > 0 && !handled[message.ID] {
 			b.handle(ctx, state, message)
 		}
