@@ -55,7 +55,8 @@ it('sends the sidebar to a browser that does not have it', function () {
 });
 
 it('keeps a flashed message for the page the person opens when another page is loaded ahead of it', function () {
-    session()->flash('success', 'Saved.');
+    // A message that has had its one request, so only the reflash keeps it.
+    $this->withSession(['_flash' => ['old' => ['success'], 'new' => []], 'success' => 'Saved.']);
 
     $this->get(route('threads.show', $this->thread), [...$this->opening, 'Purpose' => 'prefetch'])->assertJsonPath('props.flash.success', null);
     $this->get(route('threads.log'), $this->visitHeaders)->assertJsonPath('props.flash.success', 'Saved.');
