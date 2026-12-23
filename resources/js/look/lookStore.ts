@@ -40,6 +40,8 @@ let framed: LookView | undefined;
 let hasSavedHere = false;
 /** Saves run one after the other, so each one starts from what the one before it stored. */
 let lastSave: Promise<unknown> = Promise.resolve();
+/** Grows when a save starts and again when it ends, so a visit can tell whether one ran beside it. */
+let saveMoments = 0;
 let revision = 0;
 const listeners = new Set<() => void>();
 
@@ -142,6 +144,15 @@ function afterOtherSaves<Result>(run: () => Promise<Result>): Promise<Result> {
 }
 
 async function request(change: Partial<LookChoice> | null): Promise<Saved> {
+    saveMoments++;
+    try {
+        return await send(change);
+    } finally {
+        saveMoments++;
+    }
+}
+
+async function send(change: Partial<LookChoice> | null): Promise<Saved> {
     const response = await fetch(change === null ? reset.url() : update.url(), {
         method: change === null ? 'DELETE' : 'PATCH',
         credentials: 'same-origin',
@@ -228,15 +239,16 @@ export function startLook(initialPage: Page): void {
     draw();
 
     // Only a whole page carries the look: a partial reload keeps what the page had before, which may be old by now.
-    const partialVisits = new Set<string>();
+    // So may the look of a visit that ran beside a save.
+    const visits = new Map<string, { isPartial: boolean; saveMoment: number }>();
     router.on('start', (event) => {
         const { id, only, except } = event.detail.visit;
-        if (only.length > 0 || except.length > 0) {
-            partialVisits.add(id);
-        }
+        visits.set(id, { isPartial: only.length > 0 || except.length > 0, saveMoment: saveMoments });
     });
+    router.on('finish', (event) => void visits.delete(event.detail.visit.id));
     router.on('success', (event) => {
-        if (partialVisits.delete(event.detail.visitId ?? '')) {
+        const visit = visits.get(event.detail.visitId ?? '');
+        if (visit !== undefined && (visit.isPartial || visit.saveMoment !== saveMoments)) {
             return;
         }
         const isOver = state.status === 'kept' || state.status === 'reset';

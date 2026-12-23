@@ -191,3 +191,25 @@ test('a palette pick that fails while the bar is saving leaves the bar usable', 
     await expect(page.getByTestId('look-undo')).toBeEnabled();
     await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 });
+
+test('a visit that started before a save does not bring the old look back', async ({ yak, page }) => {
+    answerSaves(yak);
+    await yak.open('settings/look');
+    let answerVisit = (): void => undefined;
+    const isAnswered = new Promise<void>((resolve) => { answerVisit = resolve; });
+    const profile = savedPage('settings/profile');
+    yak.answer('GET', '/settings/profile', async () => {
+        await isAnswered;
+
+        return { json: profile, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+    });
+    await page.getByTestId('look-theme-forest').click();
+    await page.getByRole('link', { name: 'Profile', exact: true }).click();
+    await yak.waitForSent('GET', '/settings/profile');
+    await page.getByTestId('look-keep').click();
+    await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
+    answerVisit();
+
+    await expect(page.getByTestId('github-account-card')).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
+});
