@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 
 it('runs a thread with a primary, a changes and a context repo from push to close', function () {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -119,6 +120,26 @@ it('pushes a changes repo whose setup never finished, and flags the thread when 
     expect($thread->fresh())
         ->unpushed_commits_error->toBe('Could not push acme/web: remote: Internal Server Error')
         ->unpushed_commits_attempts->toBe(0);
+});
+
+it('pushes a changes repo again when GitHub cannot be reached for a moment', function () {
+    Sleep::fake();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main']);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $web = ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/rename']);
+
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('1'));
+    $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: Could not resolve host: github.com', exitCode: 128));
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('abc1234'));
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+
+    expect($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($web->fresh()->last_pushed_sha)->toBe('abc1234');
+    Sleep::assertSleptTimes(1);
 });
 
 it('flags the thread when publishing a changes repo fails before the push', function () {

@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\GitOperations;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
@@ -124,9 +125,17 @@ final class ThreadNoticeData
         }
 
         // Once the owner agreed, held commits are on their way.
-        if ($thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE) {
+        $hasFailedPush = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
+        $isWorking = $hasFailedPush && ThreadTurns::activeTurn($thread) !== null;
+
+        // The push at the end of a turn tries again, so a network error is news only when it is still there after that.
+        if ($hasFailedPush && ! ($isWorking && GitOperations::isNetworkError($thread->unpushed_commits_error))) {
             $sweepRetries = $thread->unpushed_commits_attempts < UnpushedCommits::SWEEP_ATTEMPTS && in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true);
-            $retry = $sweepRetries ? 'It will try again.' : 'Yak tries again at the end of the next turn.';
+            $retry = match (true) {
+                $isWorking => 'Yak tries again at the end of this turn.',
+                $sweepRetries => 'It will try again.',
+                default => 'Yak tries again at the end of the next turn.',
+            };
 
             $hint = str_contains($thread->unpushed_commits_error, '`workflows` permission')
                 ? ' The commits change a GitHub Actions workflow, which needs the Workflows permission (Read and write) on the Yak GitHub App. Grant it in the app settings and accept it on the installation.'

@@ -352,6 +352,20 @@ it('shows a push notice while commits are unpushed and drops it once they are', 
     expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
 });
 
+it('hides a network error while a turn works, and keeps an error that a person has to act on', function (string $error, ?string $expected) {
+    $thread = Thread::factory()->create(['unpushed_commits_error' => $error, 'unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS, 'sandbox_state' => ThreadSandboxState::Running]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+
+    expect(ThreadNoticeData::for($thread)['body'] ?? null)->toBe($expected);
+
+    $run->update(['turn_state' => TurnState::Completed]);
+
+    expect(ThreadNoticeData::for($thread)['body'])->toContain('Yak tries again at the end of the next turn.');
+})->with([
+    'network' => ['Could not reach GitHub (exit 128): fatal: Could not resolve host: github.com', null],
+    'refused' => ['WIP push failed (exit 1): rejected', 'Yak could not push the latest commits to GitHub. Yak tries again at the end of this turn. WIP push failed (exit 1): rejected'],
+]);
+
 it('shows a deleted sandbox that could not be checked for unsaved work in its own notice, without the push text', function () {
     $sentence = 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.';
     $thread = Thread::factory()->create(['sandbox_deleted_unchecked_reason' => $sentence, 'sandbox_state' => ThreadSandboxState::Destroyed]);

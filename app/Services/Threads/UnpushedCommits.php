@@ -18,12 +18,22 @@ use Illuminate\Support\Facades\Log;
  */
 class UnpushedCommits
 {
-    /** Failed pushes the sweep retries; the next turn's push still tries again after that. */
+    /** Failed pushes the sweep retries; the next turn's push tries again after that and starts the count anew. */
     public const SWEEP_ATTEMPTS = 6;
 
     private const SWEEP_BACKOFF_MINUTES = 5;
 
     public function __construct(private readonly EnsurePushedBranch $pushedBranch, private readonly ThreadSandbox $sandbox) {}
+
+    /**
+     * {@see push()} at the end of a turn. Each turn gets its own retries by the sweep, also when those of an earlier one ran out.
+     */
+    public function pushAfterTurn(Thread $thread): void
+    {
+        $thread->refresh()->forceFill(['unpushed_commits_attempts' => 0])->save();
+
+        $this->push($thread);
+    }
 
     /**
      * Pushes the thread's branch when it is behind, and records the outcome. The sandbox must be awake.
