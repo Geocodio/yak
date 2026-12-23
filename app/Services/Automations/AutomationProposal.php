@@ -4,6 +4,7 @@ namespace App\Services\Automations;
 
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
+use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Support\Arr;
 
@@ -27,11 +28,12 @@ class AutomationProposal
 
     /**
      * @param  array<string, mixed>  $input  the arguments of the tool; every v2 field is optional
+     * @param  Thread|null  $thread  the conversation that proposes it
      * @return array{proposal: Proposal, notes: list<string>}|string a sentence for the agent when something is refused
      */
-    public function validate(User $person, array $input, bool $fresh = false): array|string
+    public function validate(User $person, array $input, bool $fresh = false, ?Thread $thread = null): array|string
     {
-        $inventory = $this->inventory->for($person, $fresh);
+        $inventory = $this->inventory->for($person, $fresh, $thread);
         $proposal = [];
         $notes = [];
 

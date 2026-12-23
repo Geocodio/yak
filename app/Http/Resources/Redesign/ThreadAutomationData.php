@@ -66,7 +66,7 @@ final class ThreadAutomationData
             'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],
             'url' => route('automations.show', $automation),
             'proposal' => $canTurnOn ? $automation->proposal : null,
-            'repositories' => $automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]),
+            'repositories' => $access->openAmong($automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]), $viewer),
         ];
     }
 

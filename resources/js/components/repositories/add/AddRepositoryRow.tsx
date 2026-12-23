@@ -26,12 +26,14 @@ type Props = {
     options: RepositoryOptions;
     sentryProjects: SentryProjectOption[];
     guessedSentryProject: string | null;
+    /** Linking a Sentry project reaches past this one repository, so only a Yak admin does it. */
+    canLinkSentry: boolean;
     now: number;
     onToggle: () => void;
     onChange: (patch: Partial<RowChoice>) => void;
 };
 
-export function AddRepositoryRow({ repository, choice, errors, options, sentryProjects, guessedSentryProject, now, onToggle, onChange }: Props) {
+export function AddRepositoryRow({ repository, choice, errors, options, sentryProjects, guessedSentryProject, canLinkSentry, now, onToggle, onChange }: Props) {
     const isSelected = choice !== undefined;
     const isOpen = isSelected && (choice.isExpanded || errors.length > 0);
     const ciLabel = options.ciSystems.find((ci) => ci.value === choice?.ciSystem)?.label ?? 'None';
@@ -94,31 +96,33 @@ export function AddRepositoryRow({ repository, choice, errors, options, sentryPr
                     <Field label="CI system">
                         <Select options={options.ciSystems} value={choice.ciSystem || 'none'} onChange={(value) => onChange({ ciSystem: value ?? 'none', isDetectingCi: false })} />
                     </Field>
-                    <Field label="Sentry projects">
-                        <div className="flex flex-col gap-2">
-                            {choice.sentryProjects.length > 0 && (
-                                <ul className="flex flex-wrap gap-1.5">
-                                    {choice.sentryProjects.map((project) => (
-                                        <li key={project} className="inline-flex items-center gap-1.5 rounded-full border border-hair px-2.5 py-1 text-[12px]">
-                                            {labelFor(project)}
-                                            <button type="button" aria-label={`Remove ${labelFor(project)}`} onClick={() => onChange({ sentryProjects: choice.sentryProjects.filter((item) => item !== project) })} className="text-muted hover:text-ink">
-                                                <X size={12} aria-hidden />
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
-                            )}
-                            <Combobox
-                                aria-label={`Add a Sentry project to ${repository.name}`}
-                                placeholder="Add a Sentry project…"
-                                value={null}
-                                options={sentryProjects
-                                    .filter((project) => !choice.sentryProjects.includes(project.value))
-                                    .map((project) => ({ value: project.value, label: project.label, ...(project.linkedTo !== null ? { description: `in ${project.linkedTo}`, disabled: true } : {}) }))}
-                                onChange={(value) => value !== null && onChange({ sentryProjects: [...choice.sentryProjects, value] })}
-                            />
-                        </div>
-                    </Field>
+                    {canLinkSentry && (
+                        <Field label="Sentry projects">
+                            <div className="flex flex-col gap-2">
+                                {choice.sentryProjects.length > 0 && (
+                                    <ul className="flex flex-wrap gap-1.5">
+                                        {choice.sentryProjects.map((project) => (
+                                            <li key={project} className="inline-flex items-center gap-1.5 rounded-full border border-hair px-2.5 py-1 text-[12px]">
+                                                {labelFor(project)}
+                                                <button type="button" aria-label={`Remove ${labelFor(project)}`} onClick={() => onChange({ sentryProjects: choice.sentryProjects.filter((item) => item !== project) })} className="text-muted hover:text-ink">
+                                                    <X size={12} aria-hidden />
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <Combobox
+                                    aria-label={`Add a Sentry project to ${repository.name}`}
+                                    placeholder="Add a Sentry project…"
+                                    value={null}
+                                    options={sentryProjects
+                                        .filter((project) => !choice.sentryProjects.includes(project.value))
+                                        .map((project) => ({ value: project.value, label: project.label, ...(project.linkedTo !== null ? { description: `in ${project.linkedTo}`, disabled: true } : {}) }))}
+                                    onChange={(value) => value !== null && onChange({ sentryProjects: [...choice.sentryProjects, value] })}
+                                />
+                            </div>
+                        </Field>
+                    )}
                 </div>
             )}
         </li>

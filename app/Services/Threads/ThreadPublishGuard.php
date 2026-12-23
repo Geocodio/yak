@@ -8,6 +8,7 @@ use App\Enums\ThreadVisibility;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\CoOwner\PushHold;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
@@ -23,7 +24,7 @@ class ThreadPublishGuard
 {
     public const string ACKNOWLEDGEMENT_KEY = 'acknowledged_private_publish';
 
-    public const string MESSAGE = 'This thread is private. Opening a pull request publishes its branch and a description written from the private conversation to GitHub.';
+    public const string MESSAGE = 'This thread is private. Opening a pull request pushes its branch to GitHub.';
 
     public const string HELD_MESSAGE = 'These changes stay in the sandbox until the owner publishes them.';
 
@@ -91,12 +92,27 @@ class ThreadPublishGuard
             return false;
         }
 
-        // While the work waited for the owner, the sandbox had a token that only reads.
-        if ($thread?->fresh()?->sandbox_state === ThreadSandboxState::Running) {
-            app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        if ($thread?->fresh()?->sandbox_state !== ThreadSandboxState::Running) {
+            $publish();
+
+            return true;
         }
 
-        $publish();
+        $credentials = app(ThreadGitHubCredentials::class);
+        $push = app(PushHold::class)->applies($thread) ? $credentials->startPush($thread) : null;
+
+        try {
+            // While the work waited for the owner, the sandbox had a token that only reads.
+            if ($push === null) {
+                $credentials->ensureFresh($thread);
+            }
+
+            $publish();
+        } finally {
+            if ($push !== null) {
+                $credentials->endPush($thread, $push);
+            }
+        }
 
         return true;
     }

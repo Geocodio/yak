@@ -12,6 +12,7 @@ use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -73,7 +74,10 @@ final class BuiltInAutomationData
      */
     public static function runs(BuiltInAutomation $automation, User $viewer, int $limit): array
     {
-        return array_values(self::tasks($automation)->limit($limit)->get()->map(fn (YakTask $task): array => self::mark($task, $viewer))->all());
+        $tasks = self::tasks($automation)->limit($limit)->get();
+        app(RepositoryPeople::class)->readFamilies($tasks->pluck('thread'));
+
+        return array_values($tasks->map(fn (YakTask $task): array => self::mark($task, $viewer))->all());
     }
 
     /**

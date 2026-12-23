@@ -9,6 +9,7 @@ use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\Repository;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadActionQueue;
 use App\Services\Threads\ThreadTaskActions;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -71,7 +72,8 @@ class RequestReview extends YakTool
 
         $repository = Repository::findBySlugOrAlias($slug);
 
-        if ($repository?->is_active !== true) {
+        // A repository that the person cannot open on GitHub answers like one that does not exist.
+        if ($repository?->is_active !== true || ! app(RepositoryPeople::class)->canSee($person, $repository)) {
             throw new ToolRefused("Yak does not know {$slug}. Add the repository first, or check the name.");
         }
 

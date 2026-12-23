@@ -106,6 +106,10 @@ class AutomationEventDrain
                 continue;
             }
 
+            if (app(AutomationAccess::class)->isNotReadForActor($automation, $repository)) {
+                continue;
+            }
+
             // The runner is asked first: a limit or a working run in this repository leaves its events waiting and the batch
             // grows, and the origins of its thread events are read only for a group that may start.
             if ($this->runner->skipReason($automation, AutomationRunReason::Event, $repository) !== null) {

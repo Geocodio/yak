@@ -52,7 +52,7 @@ class RepositoryAccessRequests
             ? route('repos.edit', $result->repositorySlug, absolute: false)
             : route('repos.create', ['repo' => $card['repo'], 'thread' => $thread->public_id], absolute: false);
 
-        $notified = array_values(User::query()->admins()->whereKeyNot($asker->id)->orderBy('name')->get()
+        $notified = array_values($this->cards->adminsFor($result)->where('id', '!=', $asker->id)
             ->filter(fn (User $admin): bool => $this->push->send($admin, $asker, (string) $card['repo'], $url))
             ->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])
             ->all());

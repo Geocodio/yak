@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\Enums\RepositoryPermission;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -10,6 +11,7 @@ use App\Services\Push\PushPayloadFactory;
 use App\Services\Push\RepositoryRequestPush;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\RepositoryAccessRequests;
 use App\Services\Threads\Repos\RepositoryCardPublisher;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\ThreadTurns;
@@ -173,6 +175,26 @@ it('names only the admins that were notified', function () {
 
     $card = collect(($this->cards)())->last();
     expect(collect($card['admins'])->pluck('name')->all())->toBe(['Bo Admin'])->and($card['askedAt'])->not->toBeNull();
+});
+
+it('names and asks only the admins who can open a repository that is switched off', function () {
+    askGitHubWhoOpensRepositories();
+    $docs = Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'is_active' => false]);
+    letOpen($docs, RepositoryPermission::Write, $this->otherAdmin);
+    letOpen(Repository::query()->where('slug', $this->thread->repo)->firstOr(fn () => Repository::factory()->create(['slug' => $this->thread->repo])), RepositoryPermission::Write, $this->priya);
+    ($this->visible)(['acme/docs']);
+    app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'acme/docs', 'changes', null, app(RepositoryAccess::class)->check('acme/docs'));
+    expect(array_column(($this->cards)()[0]['admins'], 'name'))->toBe(['Bo Admin']);
+
+    $asked = [];
+    $this->mock(RepositoryRequestPush::class)->shouldReceive('send')->andReturnUsing(function (User $admin) use (&$asked): bool {
+        $asked[] = $admin->name;
+
+        return true;
+    });
+    app(RepositoryAccessRequests::class)->ask($this->thread, $this->priya, 'acme/docs');
+
+    expect($asked)->toBe(['Bo Admin']);
 });
 
 it('keeps who asked on a repeated denial, so the ask does not show again', function () {

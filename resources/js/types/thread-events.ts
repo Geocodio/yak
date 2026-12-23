@@ -1,3 +1,4 @@
+import type { StepImage } from '@/components/activity/types';
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
 import type { ThreadDecision } from '@/types/thread-decisions';
@@ -45,7 +46,7 @@ export type AssistantBlock =
 
 export type TranscriptEntry = (
     | { role: 'assistant'; messageId: string; blocks: AssistantBlock[]; blockIndex?: number; startedAt?: string; cutOff?: boolean; cutReason?: CutReason }
-    | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean }
+    | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean; images?: StepImage[] }
     | { role: 'system'; subtype: 'init'; model?: string; sessionId?: string }
     | { role: 'system'; subtype: 'compacting' }
     | { role: 'system'; subtype: 'compact_boundary'; trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null; durationMs: number | null }

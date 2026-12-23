@@ -57,6 +57,7 @@ class AutomationRunner
         private readonly AutomationOutcomes $outcomes,
         private readonly ConnectionSensitivity $sensitivity,
         private readonly AutomationSwitch $switch,
+        private readonly AutomationAccess $automationAccess,
     ) {}
 
     /**
@@ -81,6 +82,14 @@ class AutomationRunner
             $isOutdated = in_array($reason, [AutomationRunReason::Manual, AutomationRunReason::Check], true) && $locked->revision() !== $automation->revision();
             $reading = $isOutdated ? null : $reading;
             $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason, $repository);
+            $isClosed = ! $this->automationAccess->actorCanOpen($locked, $repository, $pressedBy);
+            // Everybody who sees the automation reads this, so it names no repository.
+            $skipped ??= match (true) {
+                ! $isClosed => null,
+                $this->automationAccess->isNotReadForActor($locked, $repository) => 'Yak could not read on GitHub yet which repositories the person it acts for can open.',
+                $locked->repository_mode === RepositoryMode::All && ! $this->opensAny($locked, $pressedBy) => 'The person it acts for can open no repository on GitHub.',
+                default => 'The person it acts for cannot open the repository of this run on GitHub.',
+            };
             $run = $locked->runs()->create([
                 'reason' => $reason,
                 'state' => $skipped === null ? AutomationRunState::Waiting : AutomationRunState::Skipped,
@@ -88,7 +97,8 @@ class AutomationRunner
                 ...$locked->readingColumns($reading),
                 'payload' => $payload === null ? null : mb_substr($payload, 0, 16384),
                 'incident_key' => $incidentKey,
-                'repository' => $repository,
+                // The run of a repository is hidden from who cannot open it, and this one has something to tell them.
+                'repository' => $isClosed ? null : $repository,
                 'automation_version_id' => $locked->current_version_id,
                 'trigger_depth' => $triggerDepth,
                 'origin_automation_id' => $originAutomationId,
@@ -194,9 +204,15 @@ class AutomationRunner
         $turnsBefore = $continued === null ? 0 : (int) TaskRun::query()->where('thread_id', $continued->id)->max('id');
 
         try {
-            $thread = $continued !== null && $this->continueIn($continued, $creator, $run, $text, $sensitive)
-                ? $continued
-                : $this->startThread($automation, $creator, $run, $text, $sensitive, $repository);
+            // Known before the turn starts, which gets its GitHub tokens by what the run read.
+            $run->forceFill(['thread_id' => $continued?->id])->save();
+            $isContinued = $continued !== null && $this->continueIn($continued, $creator, $run, $text, $sensitive);
+
+            if (! $isContinued) {
+                $run->forceFill(['thread_id' => null])->save();
+            }
+
+            $thread = $continued !== null && $isContinued ? $continued : $this->startThread($automation, $creator, $run, $text, $sensitive, $repository);
         } catch (ThreadAccountUnavailable $exception) {
             return $this->outcomes->failed($run, $exception->getMessage());
         } catch (Throwable $exception) {
@@ -246,7 +262,12 @@ class AutomationRunner
     {
         $runs = [];
 
-        foreach ($this->repositoriesOf($automation, $repository) as $slug) {
+        // "All" means what the person it acts for can open. A repository that the card names gets a run that says why it was skipped.
+        $isEach = $automation->repository_mode === RepositoryMode::All && $repository === null;
+        $all = $this->repositoriesOf($automation, $repository);
+        $slugs = array_filter($all, fn (?string $slug): bool => ! $isEach || $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy)) ?: array_slice($all, 0, 1);
+
+        foreach ($slugs as $slug) {
             try {
                 $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId, originChain: $originChain, stepsInBackground: $stepsInBackground);
             } catch (AuthorizationException|ValidationException $exception) {
@@ -261,12 +282,36 @@ class AutomationRunner
     }
 
     /**
-     * Where a run that a person starts to try it works: the first repository the automation runs in. One run is a try;
-     * the schedule and its events start one in each repository.
+     * Where a run that a person starts to try it works: the first repository the automation runs in that the person it acts
+     * for can open. One run is a try; the schedule and its events start one in each repository.
      */
-    public function tryRepository(Automation $automation): ?string
+    public function tryRepository(Automation $automation, ?User $pressedBy = null): ?string
     {
-        return $this->repositoriesOf($automation, null)[0] ?? null;
+        $slugs = $this->repositoriesOf($automation, null);
+
+        return array_find($slugs, fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy)) ?? $slugs[0] ?? null;
+    }
+
+    /**
+     * Whether a run has to wait, because Yak does not know yet who can open its repository. A repository whose first read is
+     * still to come holds the others back for these minutes, because its own run would be lost. One that GitHub did not let
+     * Yak read holds back nobody who can work in another one.
+     */
+    public function waitsForGitHub(Automation $automation, ?string $repository = null): bool
+    {
+        return $this->awaitsFirstRead($automation, $repository)
+            || (! $this->opensAny($automation, null, $repository)
+                && array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->isNotReadForActor($automation, $slug)));
+    }
+
+    public function awaitsFirstRead(Automation $automation, ?string $repository = null): bool
+    {
+        return array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->awaitsFirstRead($automation, $slug));
+    }
+
+    private function opensAny(Automation $automation, ?User $pressedBy, ?string $repository = null): bool
+    {
+        return array_any($this->repositoriesOf($automation, $repository), fn (?string $slug): bool => $this->automationAccess->actorCanOpen($automation, $slug, $pressedBy));
     }
 
     /**
@@ -279,7 +324,7 @@ class AutomationRunner
         }
 
         $slugs = match ($automation->repository_mode) {
-            RepositoryMode::All => Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all(),
+            RepositoryMode::All => Repository::selectable()->withoutVisibilityScope()->where('is_active', true)->orderBy('slug')->pluck('slug')->all(),
             RepositoryMode::List => $automation->repositories ?? [],
             RepositoryMode::One => array_slice($automation->repositories ?? [], 0, 1),
         };

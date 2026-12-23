@@ -358,6 +358,24 @@ test.describe('the questions', () => {
         await expect(first.getByRole('radio', { name: 'Leave them out' })).toBeDisabled();
     });
 
+    test('a picked answer is still there after a sub-thread asked a question and another item was open', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-questions');
+        yak.answer('PUT', DRAFT, { status: 500, body: 'Server error' });
+        await page.getByTestId('review-bar-action').click();
+        const answer = page.getByTestId('review-question-s1').getByRole('radio', { name: 'Leave them out' });
+        await answer.click();
+        await yak.waitForSent('PUT', DRAFT);
+
+        yak.props.openQuestions = [{ id: 'q1', kind: 'sub_thread', threadId: 'child001', from: 'scout', forName: null, questions: [{ text: 'Which size should the test use?', options: ['310 MB', '1 GB'] }], canAnswer: true }];
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'question-asked' });
+        await expect(page.getByTestId('open-question')).toBeVisible();
+
+        await page.getByTestId('review-item-finding:1').click();
+        await expect(answer).toHaveCount(0);
+        await page.getByTestId('review-bar-action').click();
+        await expect(answer).toHaveAttribute('aria-checked', 'true');
+    });
+
     test('an answer that could not be sent is kept, and all recommendations go out together', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-questions');
         await page.getByTestId('review-bar-action').click();

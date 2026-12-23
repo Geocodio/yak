@@ -93,6 +93,14 @@ it('holds every change when the repository has no concerns file', function () {
         ->and($request->profile_source)->toBe('none');
 });
 
+it('holds without any setting in the repository', function () {
+    config(['yak.co_owner_gate.default_mode' => (require config_path('yak.php'))['co_owner_gate']['default_mode']]);
+    fakeYakFiles([]);
+    Http::fake(gitHubTokenFake() + gateCompare([gateFile('docs/readme.md')]));
+
+    expect(app(CoOwnerGate::class)->hold($this->task, $this->repository)->hold_reasons)->toBe(['no_profile']);
+});
+
 it('opens the PR when the gate is off', function () {
     fakeYakFiles(['config.yml' => gateConfig('off'), 'risk-profile.yml' => concernsYaml()]);
     Http::fake(gitHubTokenFake() + gateCompare([gateFile('src/a.php')]));

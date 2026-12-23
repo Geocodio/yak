@@ -319,7 +319,7 @@ class DatasetSandbox
         $this->must('own workspace', $this->asRoot($sandbox, ['chown', '-R', 'yak:yak', $workspace]), timeout: 120);
 
         if (! $isPublic) {
-            $this->sandboxes->injectGitCredentials($sandbox, $repository);
+            $this->sandboxes->injectGitCredentials($sandbox, $repository, needsWrite: false);
         }
 
         try {

@@ -5,7 +5,7 @@ import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
-import { clearCardDrafts } from '@/components/threads/cards/useCardDraft';
+import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
 import { threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -30,6 +30,7 @@ import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { MoveRepositoryDialog } from '@/components/threads/header/MoveRepositoryDialog';
 import { PanelFrameHeader } from '@/components/threads/header/PanelFrameHeader';
 import { ThreadHeader } from '@/components/threads/header/ThreadHeader';
+import { LinearMentions } from '@/components/threads/linear/LinearMentions';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { SiblingTabs } from '@/components/threads/stack/SiblingTabs';
 import { AccessRequestCard } from '@/components/threads/share/AccessRequestCard';
@@ -66,7 +67,7 @@ import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
-import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
+import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -102,7 +103,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -272,8 +273,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [reviewAnnouncement, setReviewAnnouncement] = useState('');
     const openQuestionCards = <OpenQuestionCards key={thread.id} questions={openQuestions} isShared={hasSharedWork} isOtherWorkRunning={board?.rows.some((row) => row.state === 'working' || row.state === 'starting')} isInline={isPhone} />;
     useEffect(() => clearCardDrafts(thread.id, card), [thread.id, card]);
+    useEffect(() => clearClosedQuestionDrafts(openQuestions.map((openQuestion) => openQuestion.id)), [openQuestions]);
+    const reviewQuestions = reviews?.address?.questions ?? null;
+    useEffect(() => clearClosedReviewDrafts(reviewQuestions?.id ?? null, shownSteps(reviewQuestions).filter((step) => !step.isSent).map((step) => step.id)), [reviewQuestions]);
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
-    useEffect(() => () => clearCardDrafts(thread.id, null), [thread.id]);
+    useEffect(() => clearAllCardDrafts, [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);
@@ -731,6 +735,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 
     return (
+        <LinearMentions mentions={linearMentions ?? null} threadId={thread.id}>
         <OpenSubThreadContext.Provider value={openSubThread}>
         <OpenApiRequestContext.Provider value={openApiRequest}>
         <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
@@ -848,6 +853,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         </OpenPreviewPageContext.Provider>
         </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>
+        </LinearMentions>
     );
 }
 

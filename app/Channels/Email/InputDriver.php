@@ -6,6 +6,7 @@ use App\Channels\Contracts\InputDriver as InputDriverContract;
 use App\DataTransferObjects\TaskDescription;
 use App\Models\UserEmailAddress;
 use App\Models\YakTask;
+use App\Support\RepositoryMention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -51,9 +52,10 @@ class InputDriver implements InputDriverContract
      */
     public function describe(InboundEmail $email): TaskDescription
     {
-        $instruction = trim((string) preg_replace(['/\bin\s+[\w\-\/]+:\s*/i', '/\bresearch:\s*/i'], '', $email->instruction));
+        $repository = RepositoryMention::inText($email->instruction);
+        $instruction = trim((string) preg_replace('/\bresearch:\s*/i', '', $email->instruction));
 
-        if ($instruction === '') {
+        if (trim(RepositoryMention::strip($instruction)) === '') {
             $instruction = InboundEmail::DEFAULT_INSTRUCTION;
         }
 
@@ -66,7 +68,8 @@ class InputDriver implements InputDriverContract
             body: $body,
             channel: 'email',
             externalId: $this->generateExternalId(),
-            repository: preg_match('/\bin\s+([\w\-\/]+):/i', $email->instruction, $matches) === 1 ? $matches[1] : null,
+            repository: $repository?->name,
+            opensWithRepository: $repository?->isLeading === true,
             metadata: [
                 'instruction' => $instruction,
                 'research_requested' => preg_match('/\bresearch:/i', $email->instruction) === 1,

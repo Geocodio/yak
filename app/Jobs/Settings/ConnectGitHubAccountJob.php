@@ -4,9 +4,11 @@ namespace App\Jobs\Settings;
 
 use App\Jobs\Concerns\ReportsToActionRun;
 use App\Jobs\SpreadPersonGhTokenJob;
+use App\Models\Repository;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\GitHubKeyDirectory;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -104,7 +106,9 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
         $run->heartbeat('Fetching your SSH keys');
         $keyDirectory->refresh($user, true);
 
-        $run->succeed(['login' => $user->github_login]);
+        $people = app(RepositoryPeople::class);
+        rescue(fn () => $people->readFor($user));
+        $run->succeed(['login' => $user->github_login, 'repositories' => Repository::selectable()->withoutVisibilityScope()->where('is_active', true)->get()->filter(fn (Repository $repository): bool => $people->canSee($user, $repository))->count()]);
     }
 
     /**

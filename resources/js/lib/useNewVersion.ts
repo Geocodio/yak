@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
 import { latest as latestChangelogEntry } from '@/routes/changelog';
+import { holdsCardDrafts } from '@/components/threads/cards/useCardDraft';
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
 import { AUTO_RELOAD_WINDOW_MS, AUTO_RELOADED_AT_KEY, holdsUnsavedWork, nextNewVersionAction, RELOAD_STALL_MS, RELOADED_KEY, type NewVersionEvent, type NewVersionState } from './newVersion';
 
@@ -43,7 +44,12 @@ function hasAutoReloadedRecently(): boolean {
     return Date.now() - Number(sessionStorage.getItem(AUTO_RELOADED_AT_KEY) ?? 0) < AUTO_RELOAD_WINDOW_MS;
 }
 
-function hasUnsavedText(): boolean {
+/** True while a page load would lose something the person made on this page. */
+export function hasUnsavedText(): boolean {
+    if (holdsCardDrafts()) {
+        return true;
+    }
+
     const fields = Array.from(document.querySelectorAll<HTMLElement>('input, textarea, [contenteditable]:not([contenteditable="false"])')).map((element) => ({
         tagName: element.tagName,
         type: element instanceof HTMLInputElement ? element.type : '',

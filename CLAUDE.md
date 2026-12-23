@@ -237,7 +237,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 - Inertia 3 + React 19 + TypeScript on `@geocodio/console-ui` (Base UI + Tailwind v4)
 - Icons come from `lucide-react` by default. Use `@tabler/icons-react` (outline icons only) as a fallback: for brand marks such as Sentry, GitHub or Slack, or when Lucide has no good icon. Brand marks are single-color line icons, never full-color logos.
-- Theme follows the OS; there is no toggle, stored preference, or `data-theme` stamp
+- The Yak theme follows the OS unless a person fixed light or dark in their look; every other theme has one side. Colors come from tokens only, never from hex values in components. Ask `useIsDark()`, not `matchMedia`.
 - Live updates use Inertia's `usePoll`; forms use `useForm`
 - Markdown is rendered server-side and shown through the `Prose` component
 

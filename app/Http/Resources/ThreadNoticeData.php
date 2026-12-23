@@ -354,7 +354,7 @@ final class ThreadNoticeData
             RestoreStepName::RunSetupScript => ['label' => 'Run .yak/setup.sh', 'detail' => 'Installs what the repository needs to run.'],
             RestoreStepName::RunRefreshTriggers => ['label' => 'Run the refresh triggers', 'detail' => 'Refreshes dependencies when their lock files changed.'],
             RestoreStepName::SetUpExtraRepositories => ['label' => 'Set up the extra repositories', 'detail' => 'Clones the other repositories of this thread.'],
-            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Yak its saved session back.'],
+            RestoreStepName::RestoreSessionFiles => ['label' => 'Restore the conversation', 'detail' => 'Gives Yak its saved session and shared files back.'],
             RestoreStepName::PrepareEnvironment => ['label' => 'Start Yak', 'detail' => 'Starts the runner so your message can be read.'],
         };
     }

@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 final class ThreadTaskActions
 {
     /** @var array<string, list<string>> */
-    public const array MOVE_RULES = ['repo' => ['required', 'string', 'max:255', 'exists:repositories,slug']];
+    public const array MOVE_RULES = ['repo' => ['required', 'string', 'max:255']];
 
     /** @var array<string, list<string>> */
     /** `repo` is the old single answer (the iPhone app); `repos` takes several, the first is the primary one. */
@@ -112,11 +112,12 @@ final class ThreadTaskActions
     }
 
     /**
+     * @param  User  $mover  who picked the repository, and must be able to open it on GitHub
      * @return array{outcome: TaskActionOutcome, thread: Thread} the thread the task is on after the move
      */
-    public function move(YakTask $head, Thread $thread, string $repo): array
+    public function move(YakTask $head, Thread $thread, string $repo, User $mover): array
     {
-        $outcome = $this->actions->reroute($head, $repo);
+        $outcome = $this->actions->reroute($head, $repo, $mover);
 
         return ['outcome' => $outcome, 'thread' => $head->refresh()->thread ?? $thread];
     }
