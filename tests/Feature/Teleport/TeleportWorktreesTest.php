@@ -67,7 +67,7 @@ it('joins the work of both sides in a repository whose commit hooks fail', funct
     app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
 
     expect(file_exists("{$this->folder}/yak.txt"))->toBeTrue()
-        ->and($this->teleport->payload['worktree_conflicts'])->toBe([]);
+        ->and($this->thread->moved_worktrees[0])->not->toHaveKey('replaced_commit');
 });
 
 it('pushes the thread branch once Claude merged the saved work into it', function () {

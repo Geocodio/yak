@@ -83,6 +83,7 @@ class TeleportUpCompleter
         $prompt = collect([self::continueAgentsPrompt($agents), $heldMessage, $teleport->message])->filter(fn (?string $part): bool => filled($part))->implode("\n\n");
 
         $this->mover->toYak($thread, $teleport);
+        app(TeleportWorktrees::class)->forgetReplaced($thread);
 
         $turnStarted = false;
 

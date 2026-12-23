@@ -217,6 +217,32 @@ it('keeps the work of Yak when a subagent worktree got work on both sides', func
     'in a file that Yak deleted' => ['rm shared.txt', true, false],
 ]);
 
+it('still tells Claude about replaced work when the setup failed after the join', function () {
+    $path = '.claude/worktrees/agent-a1';
+    $folder = "{$this->git->workspace}/{$path}";
+    $worktrees = fn (string $sha): array => ['worktrees' => [['path' => $path, 'branch' => 'worktree-agent-a1', 'head_sha' => $sha]]];
+    $base = pushWorktreeHead($this->git, 'base', files: ['shared.txt' => 'base']);
+    runUpJob(preparingUpTeleport($this, $worktrees($base)));
+    file_put_contents("{$folder}/shared.txt", 'from yak');
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $this->device->id]);
+    $fromComputer = pushWorktreeHead($this->git, 'computer', $base, ['shared.txt' => 'from the computer']);
+
+    mkdir("{$this->git->workspace}/.yak");
+    file_put_contents("{$this->git->workspace}/.yak/setup.sh", 'exit 1');
+    $failed = preparingUpTeleport($this, $worktrees($fromComputer));
+    runUpJob($failed);
+    file_put_contents("{$this->git->workspace}/.yak/setup.sh", 'exit 0');
+    $this->git->calls = [];
+    $retry = preparingUpTeleport($this, $worktrees($fromComputer));
+    runUpJob($retry);
+
+    $note = collect($this->git->calls)->map(fn (array $call): string => (string) ($call['arguments']['stdin'] ?? ''))->implode("\n");
+    expect($failed->refresh()->state)->toBe(TeleportState::Failed)
+        ->and($retry->refresh()->state)->toBe(TeleportState::Completed)
+        ->and($note)->toContain('conflicting work')
+        ->and($this->thread->refresh()->moved_worktrees[0])->not->toHaveKey('replaced_commit');
+});
+
 it('leaves the thread on the device when a subagent worktree cannot come along', function (callable $arrange, string $message) {
     $payload = $arrange($this);
     $teleport = preparingUpTeleport($this, $payload);

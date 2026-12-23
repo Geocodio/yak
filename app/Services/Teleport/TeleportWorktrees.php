@@ -12,6 +12,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Arr;
 use RuntimeException;
 
 /**
@@ -29,7 +30,7 @@ class TeleportWorktrees
     public function __construct(private readonly SandboxManager $sandboxes) {}
 
     /**
-     * Records on the teleport which worktrees held conflicting work on Yak, by path with the commit that has it.
+     * Records on the thread every worktree and, for conflicting work, the commit of Yak that gave way.
      */
     public function prepare(Thread $thread, Teleport $teleport): void
     {
@@ -42,25 +43,33 @@ class TeleportWorktrees
 
         $checkout = $this->checkoutOf($thread);
         $this->mustGit($thread, $checkout, ['fetch', 'origin', ...array_map(fn (array $worktree): string => self::REF_PREFIX . $worktree['branch'], $worktrees)], implode(', ', array_column($worktrees, 'path')));
-        $conflicts = [];
 
         foreach ($worktrees as $worktree) {
             $path = "{$checkout}/{$worktree['path']}";
+            $known = collect($thread->moved_worktrees)->keyBy('path');
+            $replaced = $known[$worktree['path']]['replaced_commit'] ?? null;
 
             // An earlier teleport can have left the worktree here with work of its own.
             if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->successful()) {
-                $conflicts[$worktree['path']] = $this->join($thread, $path, $worktree);
-
-                continue;
+                $replaced = $this->join($thread, $path, $worktree) ?? $replaced;
+            } else {
+                $this->create($thread, $checkout, $worktree);
             }
 
-            $this->create($thread, $checkout, $worktree);
+            // Stored at once: a retry after a later failure finds the join done and could not tell Claude about it.
+            $known[$worktree['path']] = [...Arr::only($worktree, ['path', 'branch', 'head_sha']), 'saved_branch' => $known[$worktree['path']]['saved_branch'] ?? null, ...($replaced === null ? [] : ['replaced_commit' => $replaced])];
+            $thread->forceFill(['moved_worktrees' => $known->values()->all()])->save();
         }
+    }
 
-        $known = collect($thread->moved_worktrees)->keyBy('path');
-        $brought = collect($worktrees)->keyBy('path')->map(fn (array $worktree): array => [...$worktree, 'saved_branch' => $known[$worktree['path']]['saved_branch'] ?? null]);
-        $thread->forceFill(['moved_worktrees' => $known->merge($brought)->values()->all()])->save();
-        $teleport->forceFill(['payload' => [...($teleport->payload ?? []), 'worktree_conflicts' => array_filter($conflicts)]])->save();
+    /**
+     * Claude has been told in the environment note which commits of Yak gave way to files from the computer.
+     */
+    public function forgetReplaced(Thread $thread): void
+    {
+        if (filled($thread->moved_worktrees)) {
+            $thread->forceFill(['moved_worktrees' => array_map(fn (array $worktree): array => Arr::except($worktree, 'replaced_commit'), $thread->moved_worktrees)])->save();
+        }
     }
 
     /**

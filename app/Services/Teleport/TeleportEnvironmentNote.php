@@ -55,7 +55,7 @@ class TeleportEnvironmentNote
             $sections['Directories that are not here'] = array_values($missing);
         }
 
-        $conflicts = $teleport->payload['worktree_conflicts'] ?? [];
+        $conflicts = collect($thread->moved_worktrees)->whereNotNull('replaced_commit')->pluck('replaced_commit', 'path')->all();
 
         if ($conflicts !== []) {
             $sections['Subagent worktrees with conflicting work'] = [];
