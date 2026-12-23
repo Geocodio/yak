@@ -58,7 +58,7 @@ it('publishes a streamed line that arrives twice once', function () {
     Event::assertDispatchedTimes(ThreadActivity::class, 2);
 });
 
-it('publishes the streamed lines of a thread that was closed and reopened', function (int $oldGeneration) {
+it('publishes the streamed lines of a thread that was closed and reopened', function (int $oldGeneration, int $newStart) {
     Event::fake([ThreadActivity::class]);
     $thread = generationThread($oldGeneration);
     $thread->forceFill(['applied_generation' => $oldGeneration, 'applied_sequence' => 10])->save();
@@ -76,14 +76,14 @@ it('publishes the streamed lines of a thread that was closed and reopened', func
     $thread->forceFill(['runner_state' => RunnerState::None])->save();
     app(ThreadCommands::class)->interrupt($thread);
 
-    $driver->handle($streams->pushOut($channel, 1, 1, ['type' => 'runner.started']));
+    $driver->handle($streams->pushOut($channel, 1, $newStart, ['type' => 'runner.started']));
     $before = Event::dispatched(ThreadActivity::class)->count();
-    $driver->handle($streams->pushOut($channel, 1, 2, $delta));
-    $driver->handle($streams->pushOut($channel, 1, 3, $delta));
-    $driver->handle($streams->pushOut($channel, 1, 3, $delta));
+    $driver->handle($streams->pushOut($channel, 1, $newStart + 1, $delta));
+    $driver->handle($streams->pushOut($channel, 1, $newStart + 2, $delta));
+    $driver->handle($streams->pushOut($channel, 1, $newStart + 2, $delta));
 
     expect(Event::dispatched(ThreadActivity::class)->count() - $before)->toBe(2);
-})->with([3, 1]);
+})->with(['an older generation above 1' => [3, 1], 'the same generation' => [1, 1], 'the same generation and applied number' => [1, 10]]);
 
 it('lets a newer runner.started become current', function () {
     $thread = generationThread(1);

@@ -71,7 +71,7 @@ class ThreadDriver
     /** @var array<int, int> thread id => when a stream line last wrote its activity time */
     private array $activityWrittenAtMs = [];
 
-    /** @var array<int, array{int, int, int, int}> thread id => generation and sequence of its last streamed line, then the thread's applied generation and sequence at that moment */
+    /** @var array<int, array{int, int}> thread id => generation and sequence of its current runner's last streamed line, which can arrive twice */
     private array $lastStreamed = [];
 
     public function __construct(
@@ -132,14 +132,7 @@ class ThreadDriver
             return;
         }
 
-        $applied = [(int) $thread->applied_generation, (int) $thread->applied_sequence];
-
-        // The applied pair only grows, except when a reopened thread starts a new channel and the numbers begin again.
-        if (isset($this->lastStreamed[$threadId]) && $applied < array_slice($this->lastStreamed[$threadId], 2)) {
-            unset($this->lastStreamed[$threadId]);
-        }
-
-        if (isset($this->lastStreamed[$threadId]) && [$entry->generation, $entry->sequence] <= array_slice($this->lastStreamed[$threadId], 0, 2)) {
+        if (isset($this->lastStreamed[$threadId]) && [$entry->generation, $entry->sequence] <= $this->lastStreamed[$threadId]) {
             return;
         }
 
@@ -151,7 +144,7 @@ class ThreadDriver
         }
 
         event(new ThreadActivity($thread, $entry->generation, $entry->sequence, $this->redacted($entry->line)));
-        $this->lastStreamed[$threadId] = [$entry->generation, $entry->sequence, ...$applied];
+        $this->lastStreamed[$threadId] = [$entry->generation, $entry->sequence];
     }
 
     /**
@@ -352,6 +345,8 @@ class ThreadDriver
         $run = ThreadTurns::activeTurn($thread);
 
         if ($isStarted) {
+            // A reopened thread numbers its lines from the start again.
+            unset($this->lastStreamed[$thread->id]);
             $thread->forceFill([
                 'runner_state' => $run === null ? RunnerState::Idle : RunnerState::Busy,
                 'runner_generation' => $entry->generation,
