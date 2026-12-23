@@ -297,6 +297,16 @@ it('starts a turn that continues the subagents that moved, also without a messag
     'a message' => ['Then open a PR', 'Then open a PR'],
 ]);
 
+it('does not claim that the first turn failed while it is still being started', function () {
+    $begin = beginAndUpload($this);
+    // Ownership has moved, and the result of the first turn is not stored yet.
+    Teleport::query()->find($begin['teleport_id'])->update(['state' => TeleportState::Completed]);
+
+    $answer = $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertOk()->json();
+
+    expect($answer)->toHaveKey('turn_started', null);
+});
+
 it('queues nothing twice when the turn exists and only its start failed', function () {
     $begin = beginAndUpload($this);
     $this->turns->shouldNotReceive('steer');
