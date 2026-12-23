@@ -157,6 +157,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 visibility: thread.visibility,
                 canOpenPullRequest,
                 pullRequestOpeningState: thread.pullRequestOpening?.state,
+                hasNothingToPublish: thread.hasNothingToPublish === true,
                 publishWarning,
                 isPublicRepo,
                 openShareDialog: () => setIsSharing(true),
@@ -166,7 +167,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, thread.hasNothingToPublish, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),

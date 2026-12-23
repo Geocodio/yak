@@ -42,7 +42,7 @@ class AutomationRuns extends YakTool
         }
 
         $limit = is_numeric($request->get('limit')) ? max(1, min(20, (int) $request->get('limit'))) : 10;
-        $lines = $automation->runs()->with('thread')->latest('id')->limit($limit)->get()
+        $lines = $this->access->openRuns($automation, $person)->with('thread')->latest('id')->limit($limit)->get()
             ->map(function ($run) use ($caller): string {
                 $mark = ListAutomations::markFor($run, $caller);
 

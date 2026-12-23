@@ -2,6 +2,7 @@
 
 namespace App\Channels\Email;
 
+use App\Channels\RepositoryEntryReply;
 use App\Mail\EmailNotHandledMail;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
@@ -58,6 +59,23 @@ class DroppedEmailNotifier
             subjectLine: $email->subject,
             replyToMessageId: $email->messageId,
             threadUrl: $threadUrl,
+        ));
+    }
+
+    /**
+     * The sender may not use the repository of their request. The reply says so in the words of Slack and Linear and
+     * names a repository only when the sender named it.
+     */
+    public function repositoryRefused(InboundEmail $email, RepositoryEntryReply $reply, string $inboundAddress): void
+    {
+        $this->send($email, "repository:{$reply->entry->value}", new EmailNotHandledMail(
+            reason: EmailNotHandledMail::REASON_REPOSITORY,
+            inboundAddress: $inboundAddress,
+            senderEmail: $email->fromEmail,
+            subjectLine: $email->subject,
+            replyToMessageId: $email->messageId,
+            refusalSentence: $reply->plain(),
+            connectUrl: $reply->needsGitHub() ? $reply->connectUrl() : null,
         ));
     }
 

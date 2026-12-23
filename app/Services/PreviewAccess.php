@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
 use App\Models\BranchDeployment;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Preview\ThreadPreviewHosts;
 use App\Services\Threads\ThreadAccess;
 use App\Support\PreviewHost;
@@ -125,8 +127,9 @@ class PreviewAccess
     /**
      * Whether the user may open the preview of this host: the user exists and
      * may see the thread the preview belongs to. A thread host also needs an
-     * open thread that is not owned by a local machine. A host with no
-     * deployment, or a deployment outside any thread, has nothing to hide.
+     * open thread that is not owned by a local machine. The deployment of a
+     * branch without a thread is open to whoever can open its repository. A
+     * host with no deployment has nothing to hide.
      */
     public function mayEnter(string $host, int $userId): bool
     {
@@ -160,7 +163,14 @@ class PreviewAccess
     {
         $thread = $this->threadForDeployment($host);
 
-        return $thread === null || app(ThreadAccess::class)->canSee($user, $thread);
+        if ($thread !== null) {
+            return app(ThreadAccess::class)->canSee($user, $thread);
+        }
+
+        $repositoryId = $this->deploymentIdentity($host)?->repository_id;
+        $repository = $repositoryId === null ? null : Repository::query()->withoutVisibilityScope()->find($repositoryId);
+
+        return $repository === null || app(RepositoryPeople::class)->canSee($user, $repository);
     }
 
     private function deploymentIdentity(string $host): ?BranchDeployment

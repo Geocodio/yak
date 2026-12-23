@@ -133,6 +133,7 @@ it('keeps a follow-up waiting when its run throws before it is recorded', functi
     $this->run->forceFill(['state' => 'result'])->save();
     $due = AutomationFollowUp::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'why' => 'Look again', 'due_at' => now()->subMinute()]);
     $runner = Mockery::mock(AutomationRunner::class)->makePartial();
+    $runner->shouldReceive('waitsForGitHub')->andReturnFalse();
     $runner->shouldReceive('startFor')->andThrow(new RuntimeException('Database went away'));
     app()->instance(AutomationRunner::class, $runner);
 

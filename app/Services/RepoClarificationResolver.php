@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Channels\RepositoryEntryReply;
 use App\Enums\NotificationType;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
@@ -12,6 +13,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -55,9 +57,10 @@ class RepoClarificationResolver
     /**
      * Match the reply text against the task's offered repo options,
      * update the task with the resolved repo, and dispatch the agent
-     * job. Re-prompts via notification when the reply can't be matched.
+     * job. Re-prompts via notification when the reply can't be matched. A picker who cannot open the repository they
+     * chose gets the reason instead, and the task keeps waiting.
      */
-    public static function resolve(YakTask $task, string $replyText, bool $announcesPublicRepo = true): void
+    public static function resolve(YakTask $task, string $replyText, bool $announcesPublicRepo = true, ?User $picker = null): void
     {
         /** @var list<string> $options */
         $options = $task->clarification_options ?? [];
@@ -72,6 +75,15 @@ class RepoClarificationResolver
                 : "I didn't recognise that repo.";
 
             SendNotificationJob::dispatch($task, NotificationType::Clarification, $reprompt);
+
+            return;
+        }
+
+        $refusal = RepositoryEntryReply::forPick($picker, $matchedSlug);
+
+        if ($refusal !== null) {
+            TaskLogger::info($task, 'Repo pick refused', ['entry' => $refusal->entry->value]);
+            SendNotificationJob::dispatch($task, NotificationType::Error, $refusal->plain(), personalize: false);
 
             return;
         }

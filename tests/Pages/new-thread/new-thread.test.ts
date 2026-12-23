@@ -279,27 +279,15 @@ test('shows the connect-an-account state instead of the form when every account 
     await expect(page.getByText('claude setup-token')).toBeVisible();
 });
 
-test('shows the add-a-repository state instead of the form when no repository exists', async ({ yak, page }) => {
+test('shows the way to a first repository instead of the form', async ({ yak, page }) => {
     await yak.open('new-thread/ready', (props) => {
         props.repos = [];
         props.defaultRepo = null;
-        props.auth.user!.isAdmin = true;
     });
 
-    await expect(page.getByTestId('new-thread-no-repository')).toContainText('Add a repository first');
+    await expect(page.getByTestId('repository-access')).toHaveAttribute('data-view', 'empty');
     await expect(description(page)).toHaveCount(0);
-    await expect(page.getByTestId('new-thread-add-repository')).toHaveAttribute('href', '/repos/create');
-});
-
-test('tells a member to ask an admin when no repository exists', async ({ yak, page }) => {
-    await yak.open('new-thread/ready', (props) => {
-        props.repos = [];
-        props.defaultRepo = null;
-        props.auth.user!.isAdmin = false;
-    });
-
-    await expect(page.getByTestId('new-thread-no-repository')).toContainText('Ask an admin to add one.');
-    await expect(page.getByTestId('new-thread-add-repository')).toHaveCount(0);
+    await expect(page.getByTestId('access-add-repository')).toHaveAttribute('href', '/repos/create');
 });
 
 test.describe('while the repository is being set up', () => {
@@ -338,14 +326,14 @@ test.describe('while the repository is being set up', () => {
 });
 
 test.describe('in the new-thread dialog', () => {
-    test('shows the add-a-repository state and closes it with Not now', async ({ yak, page }) => {
+    test('shows the way to a first repository and closes it with Not now', async ({ yak, page }) => {
         await yak.open('thread/working', (props) => {
             props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null, defaultVisibility: 'team', lastPicks: null };
         });
 
         await page.getByTestId('new-thread').click();
 
-        await expect(page.getByTestId('new-thread-no-repository')).toBeVisible();
+        await expect(page.getByTestId('repository-access')).toBeVisible();
         await page.getByTestId('new-thread-not-now').click();
         await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
     });

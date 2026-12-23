@@ -260,9 +260,8 @@ it('keeps a private thread private after the move', function () {
 it('rejects a move to an unknown repository', function () {
     $task = threadActionTask();
 
-    $this->actingAs($this->user)->postJson(route('threads.move', threadActionThread($task)), ['repo' => 'nope'])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('repo');
+    $this->actingAs($this->user)->post(route('threads.move', threadActionThread($task)), ['repo' => 'nope'])
+        ->assertSessionHas('error', 'Repository not found or inactive.');
 
     expect($task->fresh()->repo)->toBe('web');
 });

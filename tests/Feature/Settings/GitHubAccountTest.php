@@ -1,9 +1,13 @@
 <?php
 
+use App\Channels\GitHub\AppService;
+use App\Enums\GitHubVisibility;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
 use App\Models\ActionRun;
 use App\Models\GithubKeySync;
+use App\Models\Repository;
+use App\Models\RepositoryPerson;
 use App\Models\SshKey;
 use App\Models\User;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -50,6 +54,21 @@ it('links the GitHub account in a job and returns to the profile', function () {
         ->and($user->github_login)->toBe('amorgan')
         ->and($user->github_linked_at)->not->toBeNull()
         ->and($user->hasLinkedGitHub())->toBeTrue();
+});
+
+it('counts the repositories that the person can open now, internal ones included', function () {
+    config(['yak.channels.github.installation_id' => 42]);
+    fakeGitHubUser();
+    $this->mock(AppService::class)->shouldReceive('collaboratorPermission')->once()->with(42, 'acme/internal', 'amorgan')->andReturn(['user' => ['id' => 4242, 'permissions' => ['pull' => true]]]);
+    askGitHubWhoOpensRepositories();
+    Repository::factory()->create(['slug' => 'acme/internal', 'github_full_name' => 'acme/internal', 'github_visibility' => GitHubVisibility::Internal, 'people_read_at' => now()]);
+    Repository::factory()->create(['slug' => 'acme/closed', 'people_read_at' => now()]);
+    RepositoryPerson::factory()->create(['repository_id' => Repository::factory()->create(['slug' => 'acme/open', 'people_read_at' => now()])->id, 'github_id' => 4242]);
+    $this->actingAs(User::factory()->create());
+
+    githubCallback($this);
+
+    expect(ActionRun::query()->where('kind', 'github.connect')->sole()->result)->toBe(['login' => 'amorgan', 'repositories' => 2]);
 });
 
 it('fetches the GitHub ssh keys as soon as the account is linked', function () {
@@ -298,7 +317,7 @@ it('finishes the connect in the job and names the account', function () {
 
     $run = ActionRun::query()->where('kind', 'github.connect')->firstOrFail();
     expect($run->status)->toBe('done')
-        ->and($run->result)->toBe(['login' => 'amorgan'])
+        ->and($run->result)->toBe(['login' => 'amorgan', 'repositories' => 0])
         ->and(json_encode($run->toArray()))->not->toContain('the-code')->not->toContain('gho_secret');
 });
 

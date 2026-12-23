@@ -2,8 +2,10 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\GitHubVisibility;
+use App\Enums\RepositoryPermission;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SetupYakJob;
@@ -11,6 +13,7 @@ use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
@@ -429,6 +432,7 @@ it('gives a repaired login the reach of its thread and never every repo', functi
     reachGitHub(['acme/widgets' => false, 'acme/secret' => true, 'acme/other' => true]);
     reachRepository('widgets', $isLimited ? 'public' : 'private');
     reachRepository('secret');
+    reachRepository('other');
     $thread = reachThread($isLimited ? ['repo' => 'acme/widgets', 'has_public_repo_limits' => true] : ['repo' => 'acme/secret']);
     $credentials = app(ThreadGitHubCredentials::class);
 
@@ -441,3 +445,21 @@ it('gives a repaired login the reach of its thread and never every repo', functi
     'limited thread' => [true, [['widgets'], ['widgets']]],
     'private thread' => [false, [['secret'], ['secret', 'other']]],
 ]);
+
+it('lets the gh token of a private session read only what everyone who sees the thread can open', function () {
+    reachGitHub(['acme/app' => true, 'acme/shared' => true, 'acme/secret' => true, 'acme/ghost' => true]);
+    askGitHubWhoOpensRepositories();
+    [$jane, $priya] = [User::factory()->withGitHub(101, 'jane')->create(), User::factory()->withGitHub(102, 'priya')->create()];
+    letOpen(reachRepository('app'), RepositoryPermission::Write, $jane, $priya);
+    letOpen(reachRepository('shared'), RepositoryPermission::Read, $jane, $priya);
+    letOpen(reachRepository('secret'), RepositoryPermission::Write, $jane);
+    $thread = reachThread(['repo' => 'acme/app', 'owner_user_id' => $jane->id, 'visibility' => ThreadVisibility::Team]);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+    expect(reachedRepositories()[1])->toEqualCanonicalizing(['app', 'shared']);
+
+    // Only its owner sees it now, so it may read what the owner can open. A repository that is not on Yak stays out.
+    $thread->update(['visibility' => ThreadVisibility::Private]);
+    app(ThreadGitHubCredentials::class)->install($thread);
+    expect(reachedRepositories()[3])->toEqualCanonicalizing(['app', 'shared', 'secret']);
+});
