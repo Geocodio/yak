@@ -458,6 +458,13 @@ it('is ready when Yak settled a finding that a later review still lists as open'
     expect(($this->status)())->toMatchArray(['key' => 'ready', 'blockers' => []]);
 });
 
+it('is ready when only nits are open and Yak settled an item', function (): void {
+    $nit = addressFinding($this->review, 'consider');
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$nit->id}", 'status' => 'handled']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready', 'blockers' => []]);
+});
+
 it('is not ready when no thread of Yak\'s works on the open findings', function (): void {
     addressFinding($this->review, 'must_fix');
     YakTask::query()->where('thread_id', $this->thread->id)->update(['targets_external_pr' => true]);
