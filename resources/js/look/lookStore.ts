@@ -43,6 +43,7 @@ let lastSave: Promise<unknown> = Promise.resolve();
 /** Grows when a save starts and again when it ends, so a visit can tell whether one ran beside it. */
 let saveMoments = 0;
 let revision = 0;
+let lastDrawn = '';
 const listeners = new Set<() => void>();
 
 /** The way out when a look breaks a page. */
@@ -96,7 +97,11 @@ function draw(): void {
     }
 
     reportLook(look ?? DEFAULT_LOOK, state.trial !== null);
-    revision++;
+    const drawn = `${look?.css ?? ''}${look?.side ?? ''}`;
+    if (drawn !== lastDrawn) {
+        lastDrawn = drawn;
+        revision++;
+    }
     listeners.forEach((listener) => listener());
 }
 
