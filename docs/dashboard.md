@@ -20,7 +20,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 ### The empty palette
 
-With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings** and **Help**. Threads, repositories and pull requests do not appear until you type.
+With nothing typed, the palette lists every action that can run now, in groups. The group for the page you are on comes first (for example **This thread**), then **Create**, **Go to**, **View**, **Settings**, **Look** and **Help**. Threads, repositories and pull requests do not appear until you type.
 
 ### What typing finds
 
@@ -169,11 +169,22 @@ Settings has three groups: Account, Agent and Workspace.
 ### Account
 
 - **Profile**: your name and email address, the Slack direct messages switch, "Email to Yak" addresses, your linked GitHub account and account deletion. See [Notifications](notifications.md).
+- **Look**: your theme, your font and light or dark. See [Look](#look).
 - **GitHub account** (a card on the Profile page): connect your GitHub account so pull requests Yak opens from your threads list you as the author. Yak also uses it to check your write access when you approve a change that needs a co-owner. If the card says Reconnect needed, reconnect once.
 - **Claude accounts**: the accounts Yak runs your threads on. See [Claude accounts](claude-accounts.md).
 - **Devices**: the computers you paired with `yak login`, with a **Revoke computer** action for each, and an install command to add another one. See [Teleport](teleport.md).
 - **Notifications**: push on and off, the four toggles and your devices. See [Notifications](notifications.md).
 - **SSH keys**: the keys that can open a shell in the sandboxes of threads you drive. Yak trusts the public keys of your linked GitHub account and you can add extra keys. See [SSH](ssh.md).
+
+### Look
+
+A look is yours alone. It is saved on your account, so it is the same on all your devices, and your teammates keep their own.
+
+- **Theme**: Yak has a light and a dark version. Every other theme is one palette that looks the same whatever your computer says.
+- **Light or dark** counts for the Yak theme. **Font** counts for every theme.
+- Picking on the page tries the look in this tab only. **Keep it** saves it, **Go back** or a reload brings the old one back. **Reset everything** goes back to the start, with **Undo**.
+- The command palette has a **Look** group. A theme picked there is saved at once, with **Undo**.
+- Add `?look=classic` to any address to open that page without your look. Nothing stored changes.
 
 ### Agent
 

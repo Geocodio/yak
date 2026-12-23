@@ -16,7 +16,7 @@ export function RetryRestoreButton({ threadId, testId, className, children = 'Re
             data-testid={testId}
             disabled={busy}
             onClick={() => router.post(retry.url(threadId), {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}
-            className={cn('cursor-pointer rounded-card bg-accent px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50', className)}
+            className={cn('cursor-pointer rounded-card bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink disabled:opacity-50', className)}
         >
             {children}
         </button>

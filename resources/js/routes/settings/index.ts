@@ -5,6 +5,7 @@ import github from './github'
 import linearCc9558 from './linear'
 import agentsMd840cd9 from './agents-md'
 import writingStyle from './writing-style'
+import lookCc2b06 from './look'
 import notifications1ce82a from './notifications'
 import threadList from './thread-list'
 import video6ca361 from './video'
@@ -99,6 +100,50 @@ agentsMd.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 agentsMd.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: agentsMd.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\LookController::look
+* @see app/Http/Controllers/Settings/LookController.php:21
+* @route '/settings/look'
+*/
+export const look = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: look.url(options),
+    method: 'get',
+})
+
+look.definition = {
+    methods: ["get","head"],
+    url: '/settings/look',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\LookController::look
+* @see app/Http/Controllers/Settings/LookController.php:21
+* @route '/settings/look'
+*/
+look.url = (options?: RouteQueryOptions) => {
+    return look.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\LookController::look
+* @see app/Http/Controllers/Settings/LookController.php:21
+* @route '/settings/look'
+*/
+look.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: look.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\LookController::look
+* @see app/Http/Controllers/Settings/LookController.php:21
+* @route '/settings/look'
+*/
+look.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: look.url(options),
     method: 'head',
 })
 
@@ -461,6 +506,7 @@ const settings = {
     linear: Object.assign(linear, linearCc9558),
     agentsMd: Object.assign(agentsMd, agentsMd840cd9),
     writingStyle: Object.assign(writingStyle, writingStyle),
+    look: Object.assign(look, lookCc2b06),
     notifications: Object.assign(notifications, notifications1ce82a),
     threadList: Object.assign(threadList, threadList),
     video: Object.assign(video, video6ca361),
