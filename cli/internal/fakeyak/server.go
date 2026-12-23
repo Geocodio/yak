@@ -62,6 +62,8 @@ type Server struct {
 	SSHNoKeySettingsURL string
 	// MCPMissing makes POST /mcp answer 404; MCPStream makes it answer as text/event-stream.
 	MCPMissing, MCPStream bool
+	// ContextRepo is a slug that every teleport up gets back as context, like a public repo beside a private one.
+	ContextRepo string
 
 	faults   []*Fault
 	codes    map[string]*pendingCode // by device_code

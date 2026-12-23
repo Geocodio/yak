@@ -272,6 +272,10 @@ func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 		}
 		d.say("Pushed %s to github.com/%s", r.prepared.Branch, r.slug)
 	}
+	if pushes[repos[0].slug+"/primary"] == nil {
+		// The thread does not work in this checkout, for example because it is a public repo that joined as context.
+		agents.leaveWorktrees()
+	}
 	if refs := agents.worktreeRefs(); len(refs) > 0 {
 		// Also after a failure or Ctrl-C: the refs hold uncommitted work and show up nowhere on GitHub.
 		defer agents.dropWorktreeRefs(ctx, d, primaryRepo, repos[0].remote, started.TeleportID)

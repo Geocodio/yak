@@ -485,6 +485,9 @@ func (s *Server) upResponse(w http.ResponseWriter, row *teleportRow, thread *Thr
 	}
 	repos := make([]api.BeginUpRepo, 0, len(req.Repos))
 	for _, rr := range req.Repos {
+		if rr.Repo == s.ContextRepo {
+			rr.Role = "context"
+		}
 		repo, _ := s.repoBySlug(rr.Repo)
 		out := api.BeginUpRepo{Repo: rr.Repo, Role: rr.Role, CloneURL: repo.CloneURL, SandboxPath: "/workspace"}
 		if rr.Role != "primary" {
@@ -640,7 +643,7 @@ func (s *Server) completeUp(w http.ResponseWriter, r *http.Request, row *telepor
 		return
 	}
 	var req api.CompleteUpRequest
-	if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Message) > 20000 {
+	if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Message) > 20000 || len(req.Repos) == 0 {
 		writeErr(w, 422, "validation_failed", "Invalid body.", nil)
 		return
 	}

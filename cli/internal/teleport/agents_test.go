@@ -183,6 +183,20 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 }
 
+func TestUpNeverPushesAWorktreeOfARepoTheThreadOnlyReads(t *testing.T) {
+	h := openSession(t, "feat")
+	h.srv.ContextRepo = "acme/widgets"
+	h.agent("a1", "Refactor", h.worktree("a1"), true, agentCall+agentStopped)
+	log := filepath.Join(t.TempDir(), "pushed")
+	if err := os.WriteFile(filepath.Join(h.origin, "hooks/pre-receive"), []byte("#!/bin/sh\ncat >> "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = h.up(PrepareOptions{Interactive: true})
+	if pushed, _ := os.ReadFile(log); len(pushed) != 0 {
+		t.Fatalf("pushed %s", pushed)
+	}
+}
+
 func TestUpWaitsUntilAnUnchangedWorktreeIsRemoved(t *testing.T) {
 	h := openSession(t, "feat")
 	dir := filepath.Join(h.cwd, ".claude/worktrees/agent-a1")

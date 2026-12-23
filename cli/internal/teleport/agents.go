@@ -205,6 +205,16 @@ func (m *agentMove) commitWorktrees(d Deps, repo gitx.Repo, opts PrepareOptions)
 	return nil
 }
 
+// leaveWorktrees keeps every worktree on this computer, and with it the paused subagents that work in one.
+func (m *agentMove) leaveWorktrees() {
+	const why = " (the thread does not work in this repo)"
+	for _, w := range m.worktrees {
+		m.stayed = append(m.stayed, w.Path+why)
+	}
+	m.worktrees = nil
+	m.paused = slices.DeleteFunc(m.paused, func(a session.Agent) bool { return a.WorktreePath != "" })
+}
+
 // insideRepo returns the slash path of a git worktree below root. Both can be reached through a symlink.
 func insideRepo(root, path string) (string, bool) {
 	if _, err := os.Stat(filepath.Join(path, ".git")); err != nil {
