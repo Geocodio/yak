@@ -266,6 +266,26 @@ func TestDownDoesNotCallACheckoutDirtyForASubagentWorktree(t *testing.T) {
 	}
 }
 
+func TestUpLeavesPausedSubagentsOfARepoTheThreadOnlyReads(t *testing.T) {
+	h := openSession(t, "feat")
+	h.agent("a1", "Refactor", h.worktree("a1"), true, agentCall+agentStopped)
+	h.agent("a2", "Read docs", "", true, agentCall+agentStopped)
+	agents, _ := session.ReadAgents(h.projectDir(h.cwd), testSession, time.Time{})
+	move, _ := sortAgents(agents)
+	if err := move.commitWorktrees(h.deps, gitxRepo(h.cwd), PrepareOptions{Interactive: true}); err != nil {
+		t.Fatal(err)
+	}
+	move.leaveWorktrees()
+	move.report(h.deps, nil, nil)
+
+	if moved := move.moved(); len(moved) != 1 || moved[0].ID != "a2" || len(move.worktreeRefs()) != 0 {
+		t.Fatalf("moved %+v, refs %v", moved, move.worktreeRefs())
+	}
+	if out := h.out.String(); !strings.Contains(out, "Not moved, because the thread does not work in the repo of their worktrees: Refactor") || !strings.Contains(out, ".claude/worktrees/agent-a1 (the thread does not work in this repo)") {
+		t.Fatal(out)
+	}
+}
+
 func TestUpNeverPushesAWorktreeOfARepoTheThreadOnlyReads(t *testing.T) {
 	h := openSession(t, "feat")
 	h.srv.ContextRepo = "acme/widgets"
