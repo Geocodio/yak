@@ -207,6 +207,25 @@ test.describe('sending', () => {
         await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
     });
 
+    test('forgets unsent messages when the person logs out from the menu of a phone', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent')).toBeVisible();
+        await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await yak.open('shell/repositories');
+        expect(await keptIn(page)).toEqual(['Hello']);
+        yak.serve('home/start');
+        yak.answer('POST', '/logout', { status: 204 });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await page.getByTestId('mobile-nav-user').getByRole('button', { name: 'Log out' }).click();
+        await page.waitForURL('/');
+        expect(await keptIn(page)).toEqual([]);
+    });
+
     test('never sends a waiting message as somebody else who signed in meanwhile', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting', as(jane));
         yak.answer('POST', messages, { status: 503 });
