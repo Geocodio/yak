@@ -252,6 +252,7 @@ test('lets a member ask the admins, and says who was asked once somebody did', a
 
     await expect(card.getByTestId('repository-connect')).toHaveCount(0);
     await expect(card.getByTestId('repository-admins')).toContainText('Mia Admin');
+    await expect(card).toContainText('A Yak admin or an admin of the repository on GitHub can connect it.');
     await card.getByTestId('repository-ask-admin').click();
 
     const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/ask');

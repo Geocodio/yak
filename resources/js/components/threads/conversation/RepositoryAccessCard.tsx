@@ -266,7 +266,7 @@ export function RepositoryAccessCard({
             </div>
             <div className="flex items-center gap-2 border-t border-hair bg-panel-2 px-3.5 py-2 text-[12px] text-muted">
                 <ShieldCheck aria-hidden className="size-3 shrink-0" />
-                <span>{isAdmin ? "Only Yak admins connect repositories. You're an admin." : 'Only Yak admins connect repositories.'}</span>
+                <span>{isAdmin ? "You can connect it, because you're a Yak admin." : 'A Yak admin or an admin of the repository on GitHub can connect it.'}</span>
             </div>
         </div>
     );
