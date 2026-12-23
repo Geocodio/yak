@@ -1,30 +1,42 @@
 import { fetchEventsAfter } from './catchUp.ts';
-import { createCatchUpRunner } from './catchUpRunner.ts';
 import { rememberFeed, startingFeed } from './feedCache.ts';
 import { reduceFeed } from './feedReducer.ts';
 
-/** A press right after a hover asks for the same history again; the one that is loading serves both. */
-const loading = new Set<string>();
+type EventPage = Awaited<ReturnType<typeof fetchEventsAfter>>;
 
-/** Loads the history of a thread that is about to open, so its conversation shows with the page. A load that fails is dropped: the open page asks again. */
+/** The pages of history that load ahead right now, by thread. */
+const loading = new Map<string, { after: number; page: Promise<EventPage | null> }>();
+
+/**
+ * Loads one page of the history of a thread that may open next, so a short conversation shows with the page. A long
+ * thread loads the rest once it is open. A load that fails is dropped: the open page asks again.
+ */
 export function loadFeedAhead(threadId: string): void {
     if (loading.has(threadId)) {
         return;
     }
-    loading.add(threadId);
-    let feed = startingFeed(threadId);
+    const start = startingFeed(threadId);
+    const after = start.state.lastSequence;
+    const page = fetchEventsAfter(threadId, after)
+        .then((result) => {
+            const newest = result.events.at(-1)?.sequence ?? after;
+            const feed = reduceFeed(start, { kind: 'events', events: result.events, latestSequence: newest });
+            const hasMore = result.events.length > 0 && newest < result.latestSequence;
+            // Only a whole history counts as live: the page shows its placeholder until the rest is there.
+            rememberFeed(threadId, hasMore ? feed : reduceFeed(feed, { kind: 'connection', connection: 'live' }));
 
-    void createCatchUpRunner({
-        fetchAfter: (after) => fetchEventsAfter(threadId, after),
-        getLastSequence: () => feed.state.lastSequence,
-        onResult: (result) => {
-            feed = reduceFeed(feed, { kind: 'events', ...result });
-        },
-        onStatus: (connection) => {
-            feed = reduceFeed(feed, { kind: 'connection', connection });
-            if (connection === 'live') {
-                rememberFeed(threadId, feed);
-            }
-        },
-    }).request().finally(() => loading.delete(threadId));
+            return result;
+        })
+        .catch(() => null)
+        .finally(() => loading.delete(threadId));
+    loading.set(threadId, { after, page });
+}
+
+/** The events after `after`. A page of them that still loads ahead is waited for, not asked for again. */
+export async function fetchOpenThreadEvents(threadId: string, after: number): Promise<EventPage> {
+    const ahead = loading.get(threadId);
+    const page = ahead?.after === after ? await ahead.page : null;
+
+    // The answer may be older than the live connection of the page, so it never counts as the last page.
+    return page !== null && page.events.length > 0 ? { events: page.events, latestSequence: Infinity } : fetchEventsAfter(threadId, after);
 }
