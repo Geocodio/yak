@@ -149,7 +149,12 @@ class CommitChecks
         try {
             $head = $this->github->findBranchHeadSha($installationId, $repository->github_full_name, $this->branchOf($row));
 
-            if ($head === null || $head !== $row->last_pushed_sha || $this->github->commitHasCiActivity($installationId, $repository->github_full_name, $head)) {
+            if ($head === null || $head !== $row->last_pushed_sha) {
+                return;
+            }
+
+            // A commit that skips CI holds unfinished work: no checks started because Yak asked for none.
+            if ($this->github->commitSkipsCi($installationId, $repository->github_full_name, $head) || $this->github->commitHasCiActivity($installationId, $repository->github_full_name, $head)) {
                 return;
             }
         } catch (\Throwable $exception) {

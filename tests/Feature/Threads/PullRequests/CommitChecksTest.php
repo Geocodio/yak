@@ -266,7 +266,7 @@ it('gives up on a slow GitHub before the job that asks reaches its time limit', 
 });
 
 /** @param list<array<string, mixed>> $checkRuns */
-function commitOnGitHub(int $workflowRuns = 0, array $checkRuns = [], string $head = 'bbb'): void
+function commitOnGitHub(int $workflowRuns = 0, array $checkRuns = [], string $head = 'bbb', string $message = 'Add the report'): void
 {
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + [
@@ -274,6 +274,7 @@ function commitOnGitHub(int $workflowRuns = 0, array $checkRuns = [], string $he
         'api.github.com/repos/acme/web/actions/runs*' => Http::response(['total_count' => $workflowRuns]),
         'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => $checkRuns]),
         'api.github.com/repos/acme/web/commits/bbb/status*' => Http::response(['total_count' => 0]),
+        'api.github.com/repos/acme/web/commits/bbb' => Http::response(['sha' => 'bbb', 'commit' => ['message' => $message]]),
     ]);
 }
 
@@ -304,6 +305,7 @@ it('keeps waiting for checks that can still answer', function (array $commit, ar
 })->with([
     'a workflow runs' => [['workflowRuns' => 1], [], null],
     'another app checks the commit' => [['checkRuns' => [['name' => 'build', 'status' => 'queued']]], [], null],
+    'a snapshot of unfinished work skips CI' => [['message' => "WIP: Yak sandbox snapshot [skip ci]\n\nCo-authored-by: Yak <yak@trailer.test>"], [], null],
     'the branch has another commit on GitHub' => [['head' => 'ccc'], [], null],
     'a newer push has its own look' => [[], ['last_pushed_sha' => 'ccc'], null],
     'conflicts hold the checks back' => [[], ['pull_request_mergeable_state' => 'dirty'], null],
@@ -325,6 +327,7 @@ it('keeps what arrives while GitHub answers', function (array $arrives, string $
     $this->row->recordPush($this->thread, 'bbb');
     $gitHub = Mockery::mock(AppService::class);
     $gitHub->shouldReceive('findBranchHeadSha')->andReturn('bbb');
+    $gitHub->shouldReceive('commitSkipsCi')->andReturn(false);
     $gitHub->shouldReceive('commitHasCiActivity')->once()->andReturnUsing(function () use ($arrives): bool {
         ThreadRepository::query()->findOrFail($this->row->id)->forceFill($arrives)->save();
 

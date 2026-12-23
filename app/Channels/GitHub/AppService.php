@@ -1052,6 +1052,19 @@ class AppService
     }
 
     /**
+     * Whether the message of a commit tells GitHub to start no workflows, as Yak's snapshots of unfinished work do.
+     * Throws when GitHub cannot be reached or refuses the request.
+     */
+    public function commitSkipsCi(int $installationId, string $repoSlug, string $commitSha): bool
+    {
+        $message = $this->installationClient($installationId)
+            ->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}")
+            ->throw()->json('commit.message', '');
+
+        return str_contains((string) $message, '[skip ci]');
+    }
+
+    /**
      * Whether the newest commit pushed to a branch still has a workflow run
      * that has not finished (queued, waiting, requested, pending, or running).
      * Throws when GitHub cannot be reached or refuses the request.
