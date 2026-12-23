@@ -53,6 +53,8 @@ test.describe("the What's new card", () => {
             props.changelogPopout = popout;
         });
         await waitForCard(page);
+        // The card listens for Escape from the moment it shows.
+        await expect(page.getByTestId('whats-new')).toBeVisible();
 
         await page.keyboard.press('Escape');
 

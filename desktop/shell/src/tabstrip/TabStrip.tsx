@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { shortTitle } from '../main/shortTitle';
 import type { NavState, StripState } from '../main/shell';
 import type { TabStripBridge } from '../preload/tabstrip';
 
@@ -8,9 +9,9 @@ declare global {
     }
 }
 
-/** Strip the " - Yak" suffix pages put on their titles. */
-function shortTitle(title: string, url: string): string {
-    const stripped = title.replace(/\s*[-\u2013\u2014]\s*Yak$/, '').trim();
+/** What a tab says: its page's title, or its path while the page has none. */
+function tabLabel(title: string, url: string): string {
+    const stripped = shortTitle(title);
     if (stripped !== '') return stripped;
     try {
         return new URL(url).pathname;
@@ -67,8 +68,8 @@ export function TabStrip() {
             {state.tabs.map((tab, index) => (
                 <div
                     key={tab.id}
-                    className={`tab${tab.id === state.activeId ? ' active' : ''}`}
-                    title={tab.title}
+                    className={`tab${tab.id === state.activeId ? ' active' : ''}${tab.isAsleep ? ' asleep' : ''}`}
+                    title={tab.isAsleep ? `${tab.title}\nAsleep to save memory. Click to open it again.` : tab.title}
                     draggable
                     onDragStart={() => (dragFrom.current = index)}
                     onDragOver={(e) => e.preventDefault()}
@@ -85,7 +86,10 @@ export function TabStrip() {
                     onClick={() => window.tabStrip.activate(tab.id)}
                 >
                     {tab.status !== 'none' && <span className={`dot ${tab.status}`} role="img" aria-label={DOT_LABEL[tab.status]} />}
-                    <span className="title">{shortTitle(tab.title, tab.url)}</span>
+                    <span className="title">
+                        {tabLabel(tab.title, tab.url)}
+                        {tab.isAsleep && <span className="visuallyHidden">, asleep</span>}
+                    </span>
                     {state.tabs.length > 1 && (
                         <button
                             className="close"

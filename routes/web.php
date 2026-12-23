@@ -655,6 +655,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-request.store');
     Route::get('threads/{thread}/linear-issues/search', [ThreadLinearIssueController::class, 'search'])
         ->name('threads.linear-issues.search');
+    Route::get('threads/{thread}/linear-issues/{identifier}/preview', [ThreadLinearIssueController::class, 'preview'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-[0-9]+')
+        ->name('threads.linear-issues.preview');
     Route::post('threads/{thread}/linear-issues', [ThreadLinearIssueController::class, 'store'])
         ->name('threads.linear-issues.store');
     Route::post('threads/{thread}/linear-issues/create', [ThreadLinearIssueController::class, 'create'])

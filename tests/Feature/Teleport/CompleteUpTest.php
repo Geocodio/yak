@@ -5,11 +5,13 @@ use App\DataTransferObjects\SandboxWake;
 use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Http\Resources\ThreadPageData;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Teleport\BranchHeadVerifier;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -17,8 +19,10 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -344,6 +348,30 @@ it('resets a live sandbox to the pushed head on a second up and runs the symlink
     expect($commands)->toContain('git -C /workspace fetch origin yak/fix-the-cache')
         ->toContain('git -C /workspace reset --hard ' . COMPLETE_HEAD);
     expect(collect($commands)->contains(fn (string $command): bool => str_contains($command, 'ln -sfn')))->toBeTrue();
+});
+
+it('captures the commits made on the computer, so a pull request can be opened without a message', function () {
+    app()->instance(SandboxManager::class, new class extends FakeSandboxManager
+    {
+        public function exec(Thread $thread, array $command, #[SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+        {
+            return match (true) {
+                in_array('rev-parse', $command, true), in_array('merge-base', $command, true) => Process::result(COMPLETE_HEAD),
+                in_array('--name-status', $command, true) => Process::result("A\0app/New.php\0"),
+                in_array('--numstat', $command, true) => Process::result("3\t0\tapp/New.php\0"),
+                default => parent::exec($thread, $command, $stdin, $env, $timeout),
+            };
+        }
+    });
+    $begin = beginAndUpload($this);
+    $thread = Thread::withoutGlobalScopes()->findOrFail($begin['thread']['id']);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'files_count' => 0]);
+    expect(ThreadPageData::build($thread, $this->device->user)['thread'])->toHaveKey('hasNothingToPublish');
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertOk()->assertJsonPath('turn_started', false);
+
+    expect(ThreadPageData::build($thread->refresh(), $this->device->user)['thread'])->not->toHaveKey('hasNothingToPublish')
+        ->and($thread->diff()->sole()->files_count)->toBe(1);
 });
 
 it('lets only the owning device complete', function () {

@@ -22,6 +22,7 @@ use App\Services\Stacks\StackProgress;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\NothingToDo;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -231,6 +232,16 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             }
 
             $recorder->finish();
+
+            // Last of all, as the close removes the sandbox.
+            if (! $isReleased) {
+                try {
+                    app(NothingToDo::class)->closeAfterTurn($thread->refresh(), $run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+
             TaskContext::clear();
         }
     }

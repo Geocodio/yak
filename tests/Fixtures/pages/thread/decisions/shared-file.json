@@ -213,6 +213,7 @@
                 "teleportCommand": null
             },
             "pullRequestOpening": null,
+            "hasNothingToPublish": true,
             "hasRepository": true
         },
         "canDrive": true,

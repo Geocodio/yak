@@ -34,6 +34,24 @@ test('says so when Linear cannot be reached', async ({ yak, page }) => {
     await expect(page.getByTestId('linear-search-unreachable')).toContainText('Could not reach Linear');
 });
 
+test('Try again asks Linear at once, and the searches after it do not', async ({ yak, page }) => {
+    await yak.open('thread/families/linear-tickets', (props) => {
+        props.familyLinearIssues.issues = [];
+    });
+    yak.answer('GET', searchPath, { json: { state: 'unreachable', data: null, updatedAt: null, error: null } });
+    const search = page.getByLabel('Search Linear tickets');
+
+    await page.getByTestId('thread-header-linear-tickets').click();
+    await search.fill('invite');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('GET', searchPath, 2)).query).toEqual({ q: 'invite', retry: '1' });
+
+    await search.fill('login');
+    expect((await yak.waitForSent('GET', searchPath, 3)).query).toEqual({ q: 'login' });
+    await search.fill('invite');
+    expect((await yak.waitForSent('GET', searchPath, 4)).query).toEqual({ q: 'invite' });
+});
+
 test('shows "2 tickets" with two dots and lists them', async ({ yak, page }) => {
     await yak.open('thread/families/linear-tickets');
 

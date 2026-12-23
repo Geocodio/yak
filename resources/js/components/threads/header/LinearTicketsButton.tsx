@@ -3,78 +3,27 @@ import { Popover } from '@base-ui/react/popover';
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ChevronDown, Ellipsis, ExternalLink, Loader2, Plus, Search, SquareCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
+import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { stateDotClass, ticketCountLabel } from '@/lib/linearIssues';
 import { create, destroy, search, store } from '@/routes/threads/linear-issues';
-import type { LinearIssueLink, LinearIssueLinks, LinearIssueSearch, LinearIssueSearchResult } from '@/types/threads';
+import type { LinearIssueLink, LinearIssueLinks, LinearIssueSearchResult } from '@/types/threads';
 
 const SEARCH_DEBOUNCE_MS = 250;
-const SEARCH_RETRY_MS = 1500;
-const SEARCH_MAX_TRIES = 10;
 const LINK_KIND = 'linear-issue.link';
 
 function StateDot({ stateType }: { stateType: string | null }) {
     return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', stateDotClass(stateType))} />;
 }
 
-/** The answer of the search for the typed text: asked 250 ms after the last key, and again while Linear has not answered yet. */
-function useLinearSearch(threadId: string, text: string): { answer: LinearIssueSearch | null; retry: () => void } {
-    const [answer, setAnswer] = useState<LinearIssueSearch | null>(null);
-    const [attempt, setAttempt] = useState(0);
-    const query = text.trim();
-
-    useEffect(() => {
-        if (query === '') {
-            setAnswer(null);
-
-            return undefined;
-        }
-
-        let isCurrent = true;
-        let tries = 0;
-        let timer: ReturnType<typeof setTimeout>;
-        const controller = new AbortController();
-        const ask = () => {
-            tries += 1;
-            fetch(search.url(threadId, { query: { q: query } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: controller.signal })
-                .then((response) => response.json() as Promise<LinearIssueSearch>)
-                .then((next) => {
-                    if (!isCurrent) {
-                        return;
-                    }
-
-                    const isWaiting = next.state === 'loading' || (next.state === 'refreshing' && next.data === null);
-
-                    if (isWaiting && tries >= SEARCH_MAX_TRIES) {
-                        setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null });
-                    } else {
-                        setAnswer(next);
-                        if (isWaiting) {
-                            timer = setTimeout(ask, SEARCH_RETRY_MS);
-                        }
-                    }
-                })
-                .catch(() => isCurrent && setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null }));
-        };
-        setAnswer({ state: 'loading', data: null, updatedAt: null, error: null });
-        timer = setTimeout(ask, SEARCH_DEBOUNCE_MS);
-
-        return () => {
-            isCurrent = false;
-            controller.abort();
-            clearTimeout(timer);
-        };
-    }, [threadId, query, attempt]);
-
-    return { answer, retry: () => setAttempt((value) => value + 1) };
-}
-
 function SearchPanel({ threadId, linkedIdentifiers, onPicked }: { threadId: string; linkedIdentifiers: string[]; onPicked: () => void }) {
     const [text, setText] = useState('');
-    const { answer, retry } = useLinearSearch(threadId, text);
+    const query = text.trim();
+    // Asked 250 ms after the last key.
+    const { answer, retry } = useLinearAnswer<LinearIssueSearchResult[]>(query === '' ? null : search.url(threadId, { query: { q: query } }), { delayMs: SEARCH_DEBOUNCE_MS });
     const results: LinearIssueSearchResult[] = (answer?.data ?? []).filter((result) => !linkedIdentifiers.includes(result.identifier));
 
     const pick = (result: LinearIssueSearchResult) => {

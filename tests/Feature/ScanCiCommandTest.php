@@ -619,6 +619,55 @@ test('a claim whose task failed is claimable again', function () {
     expect(YakTask::where('repo', 'retry-repo')->count())->toBe(2);
 });
 
+test('a commit where Yak found nothing to do is not worked on again, a newer one is', function () {
+    Repository::factory()->create(['slug' => 'settled-repo', 'ci_system' => 'github_actions']);
+    $failureAt = fn (string $commitSha, string $test = 'LoginTest'): CIBuildFailure => new CIBuildFailure(
+        testName: "Tests\\Feature\\{$test} > it works",
+        output: 'boom',
+        buildUrl: 'https://github.com/org/repo/actions/runs/78',
+        buildId: '78',
+        branch: 'main',
+        commitSha: $commitSha,
+    );
+    fakeScannerWith($failureAt('sha-old'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    $task = YakTask::where('repo', 'settled-repo')->sole();
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+    FlakyTestClaim::where('yak_task_id', $task->id)->update(['settled_at' => now()]);
+
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(1);
+
+    // Another test that fails at the same commit is new work, and only that test is in it.
+    fakeScannerWith($failureAt('sha-old'), $failureAt('sha-old', 'BillingTest'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    $second = YakTask::where('repo', 'settled-repo')->latest('id')->first();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(2)
+        ->and(FlakyTestClaim::where('yak_task_id', $second->id)->pluck('test_class')->all())->toBe(['Tests\Feature\BillingTest']);
+
+    fakeScannerWith($failureAt('sha-new'));
+    $this->artisan('yak:scan-ci', ['--repo' => 'settled-repo'])->assertSuccessful();
+    expect(YakTask::where('repo', 'settled-repo')->count())->toBe(3);
+});
+
+test('a commit whose task ended without a verdict is worked on again', function () {
+    Repository::factory()->create(['slug' => 'unsettled-repo', 'ci_system' => 'github_actions']);
+    fakeScannerWith(new CIBuildFailure(
+        testName: 'Tests\Feature\LoginTest > it logs in',
+        output: 'boom',
+        buildUrl: 'https://github.com/org/repo/actions/runs/79',
+        buildId: '79',
+        branch: 'main',
+        commitSha: 'sha-a',
+    ));
+    $this->artisan('yak:scan-ci', ['--repo' => 'unsettled-repo'])->assertSuccessful();
+    YakTask::query()->where('repo', 'unsettled-repo')->update(['status' => TaskStatus::Success, 'completed_at' => now()]);
+
+    $this->artisan('yak:scan-ci', ['--repo' => 'unsettled-repo'])->assertSuccessful();
+
+    expect(YakTask::where('repo', 'unsettled-repo')->count())->toBe(2);
+});
+
 test('a claim whose pull request closed unmerged is claimable again', function () {
     Repository::factory()->create(['slug' => 'closed-repo', 'ci_system' => 'github_actions']);
 

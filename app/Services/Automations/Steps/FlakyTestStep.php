@@ -15,6 +15,7 @@ use App\Models\YakTask;
 use App\Services\ExistingFixPrFinder;
 use App\Services\ObservationRecorder;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -113,8 +114,30 @@ class FlakyTestStep implements CodeStep
                 (string) $commitSha,
                 $this->filterAlreadyHandled($repository, $group, $claimed, $openPullRequests),
             ))
+            ->map($this->withoutSettled(...))
             ->reject(fn (FlakyCommitGroup $group): bool => $group->tests->isEmpty())
             ->values();
+    }
+
+    /**
+     * The group without the tests that Yak already looked at for this commit and found nothing to do. The scan window still
+     * holds their failures, so the same work would start again with every scan. Another test that fails at the commit, or
+     * the same one at a newer commit, is new work. A person who opens the thread again changes nothing here.
+     */
+    private function withoutSettled(FlakyCommitGroup $group): FlakyCommitGroup
+    {
+        $settled = FlakyTestClaim::query()
+            ->where('repo', $group->repository->slug)
+            ->whereNotNull('settled_at')
+            ->whereHas('task', fn (Builder $task) => $task->where('external_id', $group->key()))
+            ->pluck('id', 'test_class')
+            ->all();
+
+        foreach (array_keys($settled) as $testClass) {
+            $this->say('info', "Skipping {$testClass}: Yak found nothing to do for it at commit {$group->commitSha}.");
+        }
+
+        return $group->without($settled);
     }
 
     private function say(string $level, string $message): void

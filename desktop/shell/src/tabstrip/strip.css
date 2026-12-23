@@ -119,6 +119,29 @@ body {
     flex: 1;
 }
 
+/* An unloaded page: quieter than a loaded one, and still easy to read. */
+.tab .title {
+    transition: opacity 0.2s ease-out;
+}
+
+.tab.asleep .title {
+    opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tab .title {
+        transition: none;
+    }
+}
+
+.visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 .tab .close {
     visibility: hidden;
     border: 0;

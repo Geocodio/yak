@@ -44,7 +44,7 @@ function document(saved: SavedPage): string {
     const styles = [manifest['resources/css/app.css']?.file, ...(script.css ?? [])].filter(Boolean).map((file) => `<link rel="stylesheet" href="/build/${file}">`).join('');
     const json = JSON.stringify(saved).replaceAll('<', '\\u003c');
 
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Yak</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`
         + `<meta name="yak-embed-log" content="1">${styles}<script type="module" src="/build/${script.file}"></script></head>`
         + `<body><script data-page="app" type="application/json">${json}</script><div id="app"></div></body></html>`;
 }

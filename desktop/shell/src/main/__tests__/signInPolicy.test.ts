@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionKeeper } from '../signIn/SessionKeeper';
 import {
+    isSignInPage,
     decideSignIn,
     eventForNavigation,
     initialSignInState,
@@ -261,4 +262,13 @@ describe('restoredTabUrl', () => {
         expect(restoredTabUrl('https://evil.example.test/x', installationUrl)).toBe(`${installationUrl}/`);
         expect(restoredTabUrl('javascript:alert(1)', installationUrl)).toBe(`${installationUrl}/`);
     });
+});
+
+describe('isSignInPage', () => {
+    it.each([
+        ['https://yak.example.test/login', true],
+        ['https://yak.example.test/desktop/session', true],
+        ['https://yak.example.test/threads/1', false],
+        ['https://other.example.test/login', false],
+    ])('%s is %s', (url, expected) => expect(isSignInPage(url, 'https://yak.example.test')).toBe(expected));
 });
