@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\GitHubVisibility;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadVisibility;
 use App\Events\ThreadEventBroadcast;
@@ -250,6 +251,30 @@ it('reads only threads of its own repository in a turn that no person asked for'
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $own->public_id])->content)->toContain('Fixed the parser.')
         ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $closed->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
 });
+
+it('reads no thread that had private access in a turn that no person asked for', function (Closure $threads): void {
+    actAs(null);
+    Repository::factory()->create(['slug' => 'acme/closed']);
+    [$calling, $target] = $threads();
+
+    expect(callLimitedToolsTool($calling, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        ->and(callLimitedToolsTool($calling, 'find_threads')->content)->not->toContain($target->public_id);
+})->with([
+    'a public sub-thread and a thread of the private repo of its main thread' => [function (): array {
+        $main = Thread::factory()->create(['repo' => 'acme/closed']);
+        limitedToolsThread();
+
+        return [Thread::factory()->child($main)->create(['repo' => 'acme/open']), Thread::factory()->create(['repo' => 'acme/closed'])];
+    }],
+    'a thread that works in files without a repo' => [fn (): array => [limitedToolsThread(), Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG])]],
+    'a thread that has no repo yet' => [fn (): array => [limitedToolsThread(), Thread::factory()->create(['repo' => Thread::UNKNOWN_REPOSITORY])]],
+    'a thread that ran before the repo became public' => [function (): array {
+        $target = Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/opened'])->slug]);
+        Repository::query()->where('slug', 'acme/opened')->update(['github_visibility' => GitHubVisibility::Public]);
+
+        return [Thread::factory()->create(['repo' => 'acme/opened']), $target];
+    }],
+]);
 
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
