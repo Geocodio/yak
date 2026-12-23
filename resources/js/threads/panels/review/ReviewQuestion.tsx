@@ -39,6 +39,12 @@ export function ReviewQuestion({ threadId, questions, stepId, onSelectStep, diff
     const steps = shownSteps(questions);
     const step = steps.find((candidate) => candidate.id === stepId);
     const [local, setLocal] = useCardDraft<Record<string, QuestionAnswer>>(cardDraftKey(threadId, 'review-question', String(questions.id)), {});
+    // An answer to a step that somebody sent or Yak withdrew is nobody's draft any more.
+    useEffect(() => {
+        const open = shownSteps(questions).filter((candidate) => !candidate.isSent).map((candidate) => candidate.id);
+        setLocal((all) => Object.fromEntries(Object.entries(all).filter(([id]) => open.includes(id))));
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- `questions` is a new object on every render, its steps are not
+    }, [questions.steps, setLocal]);
     const [pending, setPending] = useState<'one' | 'all' | null>(null);
     const [failure, setFailure] = useState<{ kind: 'save' | 'send'; title: string; text: string } | null>(null);
     // What the person saw first, so options Yak adds while they answer are marked new.

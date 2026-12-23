@@ -56,8 +56,12 @@ export class SignInController {
 
     /** A closed tab leaves its flight; the next waiter takes it over. */
     dropFlight(tabId: number): void {
-        const dropped = this.queue.drop(tabId);
+        this.leaveFlight(tabId);
         this.starters.delete(tabId);
+    }
+
+    private leaveFlight(tabId: number): void {
+        const dropped = this.queue.drop(tabId);
         if (dropped?.nextOwnerTabId != null) this.starters.get(dropped.nextOwnerTabId)?.();
     }
 
@@ -70,6 +74,8 @@ export class SignInController {
         if (view === undefined || installation === null) return;
         const previous = this.stateOf(tabId);
         const wanted = safeWantedPath(previous.wantedPath, installation.url);
+        // The load below ends a redeem that is still on its way, so nothing would land to end its flight.
+        this.leaveFlight(tabId);
         this.states.set(tabId, { ...(keepRedeemWindow ? previous : initialSignInState), wantedPath: wanted });
         void view.webContents.loadURL(new URL(wanted, installation.url).toString());
     }
