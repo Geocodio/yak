@@ -9,6 +9,8 @@ use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\PrepareShellUserJob;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Listeners\DispatchAfterTurnWork;
+use App\Models\Repository;
+use App\Models\Thread;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\Factory;
 use Illuminate\Support\Facades\Queue;
@@ -67,6 +69,29 @@ it('keeps the claim after a successful dispatch', function () {
     expect($run->fresh()->completion_dispatched_at)->not->toBeNull();
 });
 
+it('marks that the changes of a turn wait to be saved', function () {
+    [, $run] = endedTurn();
+
+    (new DispatchAfterTurnWork)->handle(new TurnCompleted($run));
+
+    expect($run->fresh()->saving_since)->not->toBeNull();
+});
+
+it('marks nothing for a turn that has nothing to save', function (array $taskAttributes, array $threadAttributes, TurnState $state) {
+    [, $run, $thread] = endedTurn(taskAttributes: $taskAttributes, state: $state);
+    $thread->update($threadAttributes);
+
+    (new DispatchAfterTurnWork)->handle($state === TurnState::Failed ? new TurnFailed($run->fresh()) : new TurnCompleted($run->fresh()));
+
+    expect($run->fresh()->completion_dispatched_at)->not->toBeNull()
+        ->and($run->fresh()->saving_since)->toBeNull();
+})->with([
+    'an answer that never pushes' => [['answer_only' => true], [], TurnState::Completed],
+    'a thread without a repository' => [[], ['repo' => Thread::UNKNOWN_REPOSITORY], TurnState::Completed],
+    'a thread in the workspace' => [[], ['repo' => Repository::WORKSPACE_SLUG], TurnState::Completed],
+    'a failed turn' => [[], [], TurnState::Failed],
+]);
+
 it('gives the claim back and rethrows when the dispatch fails', function () {
     $queue = Mockery::mock(Illuminate\Contracts\Queue\Queue::class);
     $queue->shouldReceive('push', 'later')->andThrow(new RuntimeException('queue down'));
@@ -78,7 +103,8 @@ it('gives the claim back and rethrows when the dispatch fails', function () {
     [, $run] = endedTurn();
 
     expect(fn () => (new DispatchAfterTurnWork)->handle(new TurnCompleted($run)))->toThrow(RuntimeException::class)
-        ->and($run->fresh()->completion_dispatched_at)->toBeNull();
+        ->and($run->fresh()->completion_dispatched_at)->toBeNull()
+        ->and($run->fresh()->saving_since)->toBeNull();
 });
 
 it('holds the sandbox awake from dispatch so the turn-end pause leaves it for the finisher', function () {

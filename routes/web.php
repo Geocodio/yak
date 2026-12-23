@@ -172,6 +172,7 @@ use App\Http\Controllers\Threads\ThreadSettingsResetController;
 use App\Http\Controllers\Threads\ThreadShareController;
 use App\Http\Controllers\Threads\ThreadSharedFileController;
 use App\Http\Controllers\Threads\ThreadStarController;
+use App\Http\Controllers\Threads\ThreadStepImageController;
 use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
@@ -188,6 +189,7 @@ use App\Http\Middleware\ClientProtocol;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
+use App\Services\Threads\StepImages;
 use Cbox\TelemetryUi\Mcp\Servers\TelemetryServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
@@ -653,6 +655,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-request.store');
     Route::get('threads/{thread}/linear-issues/search', [ThreadLinearIssueController::class, 'search'])
         ->name('threads.linear-issues.search');
+    Route::get('threads/{thread}/linear-issues/{identifier}/preview', [ThreadLinearIssueController::class, 'preview'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-[0-9]+')
+        ->name('threads.linear-issues.preview');
     Route::post('threads/{thread}/linear-issues', [ThreadLinearIssueController::class, 'store'])
         ->name('threads.linear-issues.store');
     Route::post('threads/{thread}/linear-issues/create', [ThreadLinearIssueController::class, 'create'])
@@ -734,6 +739,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.files.show');
     Route::get('threads/{thread}/files/image', [ThreadFileController::class, 'image'])
         ->name('threads.files.image');
+    Route::get('threads/{thread}/step-images/{image}', ThreadStepImageController::class)
+        ->where('image', StepImages::NAME_PATTERN)
+        ->name('threads.step-images.show');
     Route::put('threads/{thread}/files/content', [ThreadFileController::class, 'update'])
         ->name('threads.files.update');
 

@@ -4,8 +4,10 @@ use App\Contracts\SandboxShell;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\TaskStatus;
+use App\Enums\TurnState;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -163,4 +165,40 @@ it('does not fail the task when the git token cannot be refreshed even after wak
 
     expect(RecordingFinishJob::$events)->toBe(['finishTurn:yak-thread-test', 'afterTurn'])
         ->and($task->refresh()->status)->toBe(TaskStatus::Running);
+});
+
+it('ends the wait for the changes of its turn and of those before it, and tells the page', function () {
+    fakeAfterTurnCollaborators();
+    [$task, $run, $thread] = endedTurn();
+    $turn = ['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'saving_since' => now()];
+    $later = TaskRun::factory()->create($turn);
+    $run->update(['saving_since' => now()]);
+    $revision = $thread->refresh()->page_revision;
+
+    runFinisher($run, RecordingFinishJob::class);
+
+    expect($run->refresh()->saving_since)->toBeNull()
+        ->and($later->refresh()->saving_since)->not->toBeNull()
+        ->and($thread->refresh()->page_revision)->toBeGreaterThan($revision);
+
+    $run->update(['saving_since' => now()]);
+    runFinisher($later, RecordingFinishJob::class);
+
+    expect(TaskRun::query()->whereNotNull('saving_since')->exists())->toBeFalse();
+});
+
+it('keeps the wait while it cannot start, and ends it when it fails for good', function () {
+    fakeAfterTurnCollaborators(SandboxWake::waitingForSlot());
+    [, $run] = endedTurn();
+    $run->update(['saving_since' => now()]);
+    $job = new RecordingFinishJob($run->id);
+    $job->withFakeQueueInteractions();
+
+    $job->handle(app(ThreadSandbox::class), app(SandboxManager::class));
+
+    expect($run->refresh()->saving_since)->not->toBeNull();
+
+    (new RecordingFinishJob($run->id))->failed(new RuntimeException('timed out'));
+
+    expect($run->refresh()->saving_since)->toBeNull();
 });

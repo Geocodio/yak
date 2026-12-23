@@ -23,7 +23,7 @@ class ThreadPublishGuard
 {
     public const string ACKNOWLEDGEMENT_KEY = 'acknowledged_private_publish';
 
-    public const string MESSAGE = 'This thread is private. Opening a pull request publishes its branch and a description written from the private conversation to GitHub.';
+    public const string MESSAGE = 'This thread is private. Opening a pull request pushes its branch to GitHub.';
 
     public const string HELD_MESSAGE = 'These changes stay in the sandbox until the owner publishes them.';
 

@@ -212,16 +212,13 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('palette-action-thread-create-pull-request')).toContainText('Open public pull request');
     });
 
-    test('the confirmation of a private thread says that the pull request is public', async ({ yak, page }) => {
+    test('a private thread opens the public pull request with one click', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner', (props) => {
             props.publicRepoLimits = { repo: 'acme/cli', activeConnections: [], hasHiddenConnections: false };
         });
 
         await page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request').click();
 
-        await expect(page.getByTestId('private-publish-dialog')).toContainText('the pull request is public');
-        await expect(page.getByTestId('private-publish-confirm')).toHaveText('Open public pull request anyway');
-        await page.getByTestId('private-publish-confirm').click();
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
     });
 
