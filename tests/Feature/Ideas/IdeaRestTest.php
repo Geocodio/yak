@@ -116,6 +116,17 @@ it('ends the rest when somebody comments', function () {
     expect(($this->state)())->toBe(IdeaState::Growing);
 });
 
+it('ends the rest when somebody writes in a sub-thread, and not when they only look at it', function () {
+    ($this->change)(['action' => 'rest']);
+    $child = Thread::factory()->child($this->idea->refresh())->create();
+
+    $this->actingAs($this->jane)->post(route('threads.seen', $child), ['opened' => true])->assertNoContent();
+    expect(($this->state)())->toBe(IdeaState::Resting);
+
+    app(ThreadComments::class)->add($child->refresh(), $this->jane, 'Try a smaller one.');
+    expect(($this->state)())->toBe(IdeaState::Growing);
+});
+
 it('ends the rest when a person writes, and not when an agent does', function () {
     ($this->change)(['action' => 'rest']);
     $this->idea->refresh()->forceFill(['repo' => 'unknown'])->save();

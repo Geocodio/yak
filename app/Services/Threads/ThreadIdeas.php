@@ -57,9 +57,11 @@ class ThreadIdeas
         $idea->forceFill(['idea_let_go_at' => null])->save();
     }
 
-    /** Somebody works on the idea again: it neither rests nor is let go. */
+    /** Somebody works on the idea again, in its main thread or in a sub-thread: it neither rests nor is let go. */
     public function growAgain(Thread $thread): void
     {
+        $thread = $thread->rootThread();
+
         if (! $thread->is_idea || ($thread->idea_rested_at === null && $thread->idea_let_go_at === null)) {
             return;
         }
@@ -75,7 +77,8 @@ class ThreadIdeas
     {
         $isForThem = $thread->idea_rested_by_user_id === null || $thread->idea_rested_by_user_id === $person->id;
 
-        if ($isForThem && $thread->idea_let_go_at === null && ($thread->idea_wakes_at === null || $thread->idea_wakes_at->isNowOrPast())) {
+        // A look at a sub-thread is no look at the idea.
+        if ($thread->isRoot() && $isForThem && $thread->idea_let_go_at === null && ($thread->idea_wakes_at === null || $thread->idea_wakes_at->isNowOrPast())) {
             $this->growAgain($thread);
         }
     }
