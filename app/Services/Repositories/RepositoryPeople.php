@@ -272,6 +272,34 @@ class RepositoryPeople
         return array_values(array_diff($this->familySlugs($thread), self::NO_REPOSITORY));
     }
 
+    /**
+     * The repositories of the thread's family that somebody who can open all of `$slugs` cannot open: the text of the
+     * thread would tell the readers of a thread in `$slugs` about these.
+     *
+     * @param  list<string>  $slugs
+     * @return list<string>
+     */
+    public function closedToReadersOf(array $slugs, Thread $thread): array
+    {
+        $readers = User::query();
+        Repository::query()->withoutVisibilityScope()->whereIn('slug', array_diff($slugs, self::NO_REPOSITORY))->get()
+            ->each(fn (Repository $repository) => $this->scopePeople($readers, $repository));
+
+        return array_values(array_filter(array_diff($this->repositoriesOfFamily($thread), $slugs), function (string $slug) use ($readers): bool {
+            $repository = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first();
+
+            // Nobody can be checked for a repository that Yak no longer has.
+            if ($repository === null) {
+                return true;
+            }
+
+            $able = User::query();
+            $this->scopePeople($able, $repository);
+
+            return (clone $readers)->whereNotIn('users.id', $able->select('users.id'))->exists();
+        }));
+    }
+
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
     public function coversRepositories(Thread $thread, Thread $other): bool
     {

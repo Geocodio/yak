@@ -59,7 +59,7 @@ An idea is a thread for something you do not know enough about to ask for as a c
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
 - Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
 - An idea never becomes a pull request. Yak only reads the repositories it adds. When the idea is ready, ask for a ticket or a build. A build is a new thread with everything the idea decided in its request.
-- A build that Yak starts from a private idea is private too, and you confirm before it goes to GitHub. Anybody who can write in the idea can start a build for the team instead, also when somebody else owns the idea. The text of that build then shows the whole team what the idea decided and tested. For a public repository you start the build yourself, because the text may hold something private.
+- A build that Yak starts from a private idea is private too, and you confirm before it goes to GitHub. Anybody who can write in the idea can start a build for the team instead, also when somebody else owns the idea. The text of that build then shows the whole team what the idea decided and tested. Yak does not start it when the idea read a repository that somebody who would see the build cannot open on GitHub. For a public repository you start the build yourself, because the text may hold something private.
 
 ### Let an idea rest
 

@@ -164,8 +164,9 @@ class CreateThread extends YakTool
 
     /**
      * What an idea knows may hold private text, so it goes to no public repository without a person, and to the team only
-     * when the team may use every sensitive connection that the idea read. Everybody who can write in a private idea may
-     * start a build for the team, not only its owner: whoever shares an idea trusts these people with what it decided.
+     * when whoever sees the build may use every sensitive connection and open every repository that the idea read.
+     * Everybody who can write in a private idea may start a build for the team, not only its owner: whoever shares an
+     * idea trusts these people with what it decided.
      *
      * @param  list<string>  $repositories
      *
@@ -182,6 +183,11 @@ class CreateThread extends YakTool
 
         if ($visibility === ThreadVisibility::Team) {
             app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
+            $closed = app(RepositoryPeople::class)->closedToReadersOf($repositories, $idea);
+
+            if ($closed !== []) {
+                throw new ToolRefused('Not everybody who would see this build can open ' . implode(', ', $closed) . ' on GitHub, which this idea read. Start it with visibility private, or say so to the person.');
+            }
         }
     }
 

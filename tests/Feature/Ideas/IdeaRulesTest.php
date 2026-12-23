@@ -3,6 +3,7 @@
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionAccess;
+use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
@@ -188,4 +189,34 @@ it('keeps what a sensitive connection told the idea away from the team', functio
     [$result, $build] = buildFromIdea();
     expect($result->isError)->toBeFalse($result->content)
         ->and(ThreadConnectionUse::query()->where('root_thread_id', $build->id)->value('connection_id'))->toBe($connection->id);
+});
+
+it('keeps what the idea read in a repository away from teammates who cannot open it', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret] = [Repository::factory()->create(['slug' => 'acme/widgets']), Repository::factory()->create(['slug' => 'acme/secret'])];
+    $priya = User::factory()->create();
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, $priya);
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+
+    [$result, $build] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who would see this build can open acme/secret on GitHub')->and($build)->toBeNull();
+
+    // A build that the same few people see tells nobody more, and a private one is seen by the person who starts it.
+    [$result, $build] = buildFromIdea(['visibility' => 'team', 'repositories' => [['repo' => 'acme/secret', 'role' => 'context']]]);
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
+    [$result, $build] = buildFromIdea();
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Private);
+
+    letOpen($secret, RepositoryPermission::Read, $priya);
+    [$result, $build] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
+
+    // A sub-thread of the idea read it for the idea.
+    $billing = Repository::factory()->create(['slug' => 'acme/billing']);
+    letOpen($billing, RepositoryPermission::Write, $this->jane);
+    Thread::factory()->child($this->idea)->create(['repo' => 'acme/billing']);
+    [$result] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('can open acme/billing on GitHub');
 });
