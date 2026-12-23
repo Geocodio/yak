@@ -81,7 +81,7 @@ The prompt of such a thread, and the instructions for pull request descriptions,
 
 ## Yak's own tools
 
-Yak always offers two read-only tools for other threads: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) or by its issue key, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
+Yak always offers two read-only tools for other threads, also in a public repo: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) or by its issue key, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
 
 ## Yak's own telemetry
 

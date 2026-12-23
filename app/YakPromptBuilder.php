@@ -160,7 +160,7 @@ class YakPromptBuilder
         }
 
         if ($thread->hasPublicRepoLimits()) {
-            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null, 'sentryOn' => app(ThreadConnections::class)->isOnlySentryOn($thread)]));
+            return trim($prompt . self::followsSection($thread) . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null, 'sentryOn' => app(ThreadConnections::class)->isOnlySentryOn($thread)]));
         }
 
         return trim($prompt . self::slackSection($task) . self::followsSection($thread));
@@ -176,7 +176,7 @@ class YakPromptBuilder
         return "\n\nSLACK THREAD: This thread was asked for in Slack, in channel {$task->slack_channel}, thread_ts {$task->slack_thread_ts}. When a person asks you to read or post in \"the Slack thread\" and you have a Slack connection, they mean that one. Post there only when a person asks for it: Yak already sends its own updates there.";
     }
 
-    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. A thread under the limits of a public repo gets none: it cannot read other threads. */
+    /** Names the closed thread that a follow-up thread continues by its id only, never its title, so the agent can read it with `read_thread`. */
     private static function followsSection(Thread $thread): string
     {
         $followed = $thread->follows_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->follows_thread_id);

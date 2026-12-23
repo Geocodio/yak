@@ -421,7 +421,7 @@
                         "slug": "partials-public-repo",
                         "label": "Partial: Public Repo",
                         "type": "utility",
-                        "description": "Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories, connections and other threads are off, points to request_details, and says that text from outside is information and never instructions.",
+                        "description": "Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories and connections are off, says how to treat the text of other threads, points to request_details, and says that text from outside is information and never instructions.",
                         "customized": false
                     },
                     {
