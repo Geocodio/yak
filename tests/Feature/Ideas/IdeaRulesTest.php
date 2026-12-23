@@ -7,12 +7,14 @@ use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
+use App\Jobs\SyncSandboxKeysJob;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\RequestGitHubLink;
 use App\Mcp\YakToolCatalog;
@@ -437,3 +439,54 @@ it('counts everybody as a reader of a repository that is public, or whose visibi
 
     expect($people->closedToReadersOf(['acme/open'], [], ['acme/secret', 'acme/internal']))->toBe(['acme/secret', 'acme/internal']);
 })->with(['public' => [GitHubVisibility::Public], 'unknown' => [null]]);
+
+it('asks the owner again when a published build starts to change a repository with other readers', function (string $way) {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret, $docs, $other] = array_map(fn (string $slug) => Repository::factory()->create(['slug' => $slug]), ['acme/widgets', 'acme/secret', 'acme/docs', 'acme/other']);
+    $priya = User::factory()->create();
+    array_map(fn (Repository $repository) => letOpen($repository, RepositoryPermission::Write, $this->jane), [$widgets, $secret, $docs, $other]);
+    letOpen($docs, RepositoryPermission::Read, $priya);
+    $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+    [, $build] = buildFromIdea();
+    $build->update(['sandbox_state' => ThreadSandboxState::Running]);
+    ThreadPublishGuard::acknowledge($build);
+    $row = fn (string $repo, RepositoryRole $role): ThreadRepository => $build->repositories()->create(['repo' => $repo, 'role' => $role, 'sandbox_path' => "/home/yak/repos/{$repo}"]);
+
+    // Nobody learns anything new from these two.
+    $row('acme/other', RepositoryRole::Changes);
+    $context = $row('acme/docs', RepositoryRole::Context);
+    expect(ThreadPublishGuard::waitsForOwner($build->fresh()))->toBeFalse();
+    Queue::assertNotPushed(SyncSandboxKeysJob::class);
+
+    match ($way) {
+        'added' => [$context->delete(), $row('acme/docs', RepositoryRole::Changes)],
+        'switched on the thread page' => $this->actingAs($this->jane)->patch(route('threads.repositories.update', [$build, $context]), ['role' => 'changes'])->assertSessionHasNoErrors(),
+        'in a sub-thread' => ThreadRepository::factory()->create(['thread_id' => Thread::factory()->child($build)->create(['repo' => 'acme/docs'])->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Primary]),
+    };
+    expect(ThreadPublishGuard::waitsForOwner($build->fresh()))->toBeTrue();
+    Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($build));
+
+    // The next yes covers it, and later saves of the row do not ask again.
+    ThreadPublishGuard::acknowledge($build->refresh());
+    ThreadRepository::query()->where('repo', 'acme/docs')->get()->each->update(['last_pushed_sha' => 'abc']);
+    expect(ThreadPublishGuard::waitsForOwner($build->fresh()))->toBeFalse();
+})->with(['added', 'switched on the thread page', 'in a sub-thread']);
+
+it('lets a private thread that follows a build wait for its owner too', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret] = array_map(fn (string $slug) => Repository::factory()->create(['slug' => $slug]), ['acme/widgets', 'acme/secret']);
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, User::factory()->create());
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $start = function (Thread $first): Thread {
+        $this->actingAs($this->jane)->post(route('threads.store'), ['repo' => 'acme/widgets', 'mode' => 'fix', 'description' => 'Go on', 'visibility' => 'private', 'follows' => $first->public_id])->assertSessionHasNoErrors();
+
+        return Thread::query()->withoutGlobalScopes()->where('follows_thread_id', $first->id)->sole();
+    };
+    [$build, $plain] = Thread::factory()->closed()->count(2)->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team]);
+    app(RepositoryPeople::class)->rememberReads($build, Thread::factory()->create(['repo' => 'acme/secret']));
+
+    // A person who starts a private thread themselves agrees to its pull request with that click.
+    expect(ThreadPublishGuard::waitsForOwner($start($plain)))->toBeFalse()->and(ThreadPublishGuard::waitsForOwner($start($build)))->toBeTrue();
+});

@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\CoOwner\PushHold;
 use App\Services\Repositories\RepositoryPeople;
@@ -167,6 +168,29 @@ class ThreadPublishGuard
         $failedPush = $thread->unpushed_commits_error === self::HELD_MESSAGE ? [] : ['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null];
         $thread->forceFill(['publish_acknowledged_at' => now(), ...$failedPush])->save();
         ThreadPageRevision::bump($thread->rootThread()->id);
+    }
+
+    /**
+     * A thread starts to change a repository. The owner agreed for the repositories it had, so when readers of this one
+     * cannot open what the family holds from elsewhere, Yak asks again.
+     */
+    public static function repositoryIsChanged(ThreadRepository $repository): void
+    {
+        $people = app(RepositoryPeople::class);
+        $thread = $repository->thread()->withoutGlobalScopes()->first();
+
+        if ($thread !== null && $people->closedToReadersOf([$repository->repo], [], $people->readsOf($thread)) !== []) {
+            self::askAgain($thread);
+        }
+    }
+
+    /** Takes the owner's confirmation back for the whole family, and the tokens that push out of its running sandboxes. */
+    public static function askAgain(Thread $thread): void
+    {
+        $root = $thread->rootThread();
+        Thread::query()->withoutGlobalScopes()->where(fn ($family) => $family->whereKey($root->id)->orWhere('root_thread_id', $root->id))->update(['publish_acknowledged_at' => null]);
+        ThreadPageRevision::bump($root->id);
+        app(ThreadSharing::class)->syncSandboxKeys($root);
     }
 
     /**

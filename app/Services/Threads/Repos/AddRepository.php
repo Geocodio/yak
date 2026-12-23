@@ -77,7 +77,7 @@ class AddRepository
         if ($existing !== null) {
             $this->roles->promoteToChanges($existing);
             // The change can make the thread wait for its owner; a token that pushes must not stay in the sandbox then.
-            $this->credentials->ensureFresh($thread);
+            $this->credentials->ensureFresh($thread->refresh());
 
             return new AddRepositoryOutcome('promoted', $existing->sandbox_path);
         }
@@ -111,7 +111,7 @@ class AddRepository
         ThreadRepositoryChanged::dispatch($thread, $repository);
 
         try {
-            $this->credentials->refresh($thread);
+            $this->credentials->refresh($thread->refresh());
         } catch (Throwable $exception) {
             $repository->update(['setup_status' => RepositorySetupStatus::Failed, 'setup_error' => 'Could not give the sandbox access to the repository.']);
             ThreadRepositoryChanged::dispatch($thread, $repository);

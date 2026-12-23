@@ -9,6 +9,7 @@ use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadPageRevision;
+use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
@@ -122,6 +123,9 @@ class ThreadRepository extends Model
                 $row->pull_request_mergeable_state = 'unknown';
             }
         });
+
+        static::created(fn (self $row) => $row->role === RepositoryRole::Context ? null : ThreadPublishGuard::repositoryIsChanged($row));
+        static::updated(fn (self $row) => $row->role === RepositoryRole::Context || ! $row->wasChanged('role') ? null : ThreadPublishGuard::repositoryIsChanged($row));
 
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
