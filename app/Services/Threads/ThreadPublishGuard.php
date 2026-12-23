@@ -63,7 +63,7 @@ class ThreadPublishGuard
 
     private static function needsConfirmation(Thread $thread): bool
     {
-        return self::requiresAcknowledgement($thread) || app(RepositoryPeople::class)->pullRequestsTellTooMuch($thread);
+        return self::requiresAcknowledgement($thread) || app(RepositoryPeople::class)->closedToPullRequestReaders($thread) !== [];
     }
 
     /**

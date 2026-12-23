@@ -18,7 +18,6 @@ use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -348,22 +347,23 @@ class RepositoryPeople
     }
 
     /**
-     * Whether a pull request of the thread's family would tell somebody on GitHub about a repository they cannot open. Only
-     * text that came from elsewhere counts, as in the build of an idea.
+     * The repositories that a pull request of the thread's family would tell somebody on GitHub about who cannot open them.
+     * Only text that came from elsewhere counts, as in the build of an idea. A family without a repository opens none.
+     *
+     * @return list<string>
      */
-    public function pullRequestsTellTooMuch(Thread $thread): bool
+    public function closedToPullRequestReaders(Thread $thread): array
     {
         $known = $this->readsOf($thread);
 
         if ($known === []) {
-            return false;
+            return [];
         }
 
         $family = Thread::query()->withoutGlobalScopes()->where(fn (Builder $members) => $members->whereKey(self::rootId($thread))->orWhere('root_thread_id', self::rootId($thread)));
-        $slugs = ThreadRepository::query()->whereIn('thread_id', $family->select('id'))->get(['repo', 'role'])->groupBy(fn (ThreadRepository $repository): string => $repository->role === RepositoryRole::Context ? 'context' : 'changed')
-            ->map(fn (Collection $repositories): array => array_values($repositories->pluck('repo')->map(strval(...))->unique()->all()));
+        $changed = ThreadRepository::query()->whereIn('thread_id', $family->select('id'))->where('role', '!=', RepositoryRole::Context)->whereNotIn('repo', self::NO_REPOSITORY)->distinct()->pluck('repo')->map(strval(...))->all();
 
-        return $this->closedToReadersOf($slugs['changed'] ?? [], $slugs['context'] ?? [], $known) !== [];
+        return $changed === [] ? [] : $this->closedToReadersOf(array_values($changed), [], $known);
     }
 
     /**

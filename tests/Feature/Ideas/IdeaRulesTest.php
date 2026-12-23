@@ -406,6 +406,12 @@ it('keeps the pull request of a build for its owner while its readers would lear
     ThreadPublishGuard::acknowledge($private);
     expect(ThreadPublishGuard::waitsForOwner($private->refresh()))->toBeFalse();
 
+    // An idea opens no pull request, so a shared one that read a repository waits for nobody.
+    $idea = Thread::factory()->idea($this->jane)->create(['visibility' => ThreadVisibility::Team]);
+    ThreadRepository::factory()->create(['thread_id' => $idea->id, 'repo' => Repository::WORKSPACE_SLUG, 'role' => RepositoryRole::Primary]);
+    app(RepositoryPeople::class)->rememberReads($idea, Thread::factory()->create(['repo' => 'acme/secret']));
+    expect(ThreadPublishGuard::waitsForOwner($idea))->toBeFalse();
+
     // Any other team thread publishes as before.
     expect(ThreadPublishGuard::waitsForOwner(Thread::factory()->create(['repo' => 'acme/widgets'])))->toBeFalse();
 });
