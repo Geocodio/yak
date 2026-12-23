@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\DataTransferObjects\RepoDetectionResult;
 use App\DataTransferObjects\TaskDescription;
-use App\Enums\FileKind;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
@@ -16,6 +15,12 @@ class RepoDetector
 {
     /** Said as `--repo=none`, they start a thread in the workspace. */
     private const NO_REPOSITORY_WORDS = ['none', 'no-repo', Repository::WORKSPACE_SLUG];
+
+    /**
+     * A name without an owner that can be a repository. One with a dot is a file, such as `deploy.sh`, unless it ends like
+     * the address of a website, as `geocod.io` does.
+     */
+    private const string NAME_ALONE = '/^[\w\-]+(?:\.[\w\-]+)*\.(?:com|org|net|io|dev|app|ai|co|cloud|site|page|eu)$|^[\w\-]+$/i';
 
     public function __construct(
         private readonly RepoRouter $router = new RepoRouter,
@@ -75,7 +80,7 @@ class RepoDetector
 
             // A name on its own can be one that the asker cannot open, so Yak asks instead of working somewhere else, but
             // not about a path or a file: `in README.md: ...`.
-            $isAskable = $asker !== null && $description->opensWithRepository && ! str_contains($explicitSlug, '/') && FileKind::forPath($explicitSlug) === FileKind::Other && self::canAskBack($description);
+            $isAskable = $asker !== null && $description->opensWithRepository && preg_match(self::NAME_ALONE, $explicitSlug) === 1 && self::canAskBack($description);
             $options = $isAskable ? array_values(self::activeFor($asker)->get()->all()) : [];
 
             if ($options !== []) {

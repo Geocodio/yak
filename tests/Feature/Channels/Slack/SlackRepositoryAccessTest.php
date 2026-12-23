@@ -109,7 +109,7 @@ it('does not take a file before a colon for a repository, and keeps it in the re
     sayToYakInSlack($text, 'U_JANE');
 
     expect(YakTask::sole())->repo->toBe('acme/api')->description->toBe($text);
-})->with(['in app/Models: fix the login bug', 'in config/app.php: rename the timezone key', 'in README.md: fix the typo']);
+})->with(['in app/Models: fix the login bug', 'in config/app.php: rename the timezone key', 'in README.md: fix the typo', 'in deploy.sh: fix the path', 'in index.html: fix the title', 'in main.tf: rename the bucket']);
 
 it('answers a call for help with the help card, whichever repository it names', function (string $text) {
     sayToYakInSlack($text, 'U_JANE');
