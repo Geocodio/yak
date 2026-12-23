@@ -47,6 +47,7 @@ use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
 use Laravel\Mcp\Request;
@@ -533,4 +534,21 @@ it('lets an idea send text into a running thread only when everybody there can o
     $reader = Thread::factory()->private($this->jane)->create(['repo' => 'acme/widgets']);
     expect(callFrom($reader, 'read_thread', ['thread' => $thread->public_id])->isError)->toBeFalse()
         ->and(app(RepositoryPeople::class)->repositoriesOfFamily($reader))->toContain('acme/secret');
+});
+
+it('works out once for a family what its pull requests would tell too much about', function () {
+    askGitHubWhoOpensRepositories();
+    [$widgets, $secret] = array_map(fn (string $slug) => Repository::factory()->create(['slug' => $slug]), ['acme/widgets', 'acme/secret']);
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, User::factory()->create());
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $build = Thread::factory()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id, 'visibility' => ThreadVisibility::Team]);
+    ThreadRepository::factory()->create(['thread_id' => $build->id, 'repo' => 'acme/widgets', 'role' => RepositoryRole::Primary]);
+    $children = Thread::factory()->child($build)->count(5)->create(['repo' => 'acme/widgets']);
+    app(RepositoryPeople::class)->rememberReads($build, Thread::factory()->create(['repo' => 'acme/secret']));
+    $children->each->setRelation('root', $build);
+
+    DB::enableQueryLog();
+    expect(ThreadPublishGuard::waitsForOwner($build))->toBeTrue();
+    DB::flushQueryLog();
+    expect($children->every(fn (Thread $child): bool => ThreadPublishGuard::waitsForOwner($child)))->toBeTrue()->and(DB::getQueryLog())->toBe([]);
 });

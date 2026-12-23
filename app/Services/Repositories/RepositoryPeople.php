@@ -65,6 +65,9 @@ class RepositoryPeople
     /** @var array<int, list<string>> what these families hold from elsewhere, by root id */
     private array $reads = [];
 
+    /** @var array<int, list<string>> what a pull request of these families would tell too much about, by root id */
+    private array $closed = [];
+
     private ?CarbonImmutable $rememberedSince = null;
 
     public function __construct(private readonly AppService $github) {}
@@ -77,6 +80,7 @@ class RepositoryPeople
         $this->unread = null;
         $this->families = [];
         $this->reads = [];
+        $this->closed = [];
         $this->rememberedSince = null;
     }
 
@@ -360,10 +364,14 @@ class RepositoryPeople
             return [];
         }
 
+        if (isset($this->closed[self::rootId($thread)])) {
+            return $this->closed[self::rootId($thread)];
+        }
+
         $family = Thread::query()->withoutGlobalScopes()->where(fn (Builder $members) => $members->whereKey(self::rootId($thread))->orWhere('root_thread_id', self::rootId($thread)));
         $changed = ThreadRepository::query()->whereIn('thread_id', $family->select('id'))->where('role', '!=', RepositoryRole::Context)->whereNotIn('repo', self::NO_REPOSITORY)->distinct()->pluck('repo')->map(strval(...))->all();
 
-        return $changed === [] ? [] : $this->closedToReadersOf(array_values($changed), [], $known);
+        return $this->closed[self::rootId($thread)] = $changed === [] ? [] : $this->closedToReadersOf(array_values($changed), [], $known);
     }
 
     /**
@@ -388,7 +396,7 @@ class RepositoryPeople
     {
         $rootId = self::rootId($reader);
         DB::table('thread_repository_reads')->insertOrIgnore(array_map(fn (string $slug): array => ['root_thread_id' => $rootId, 'repo' => $slug], $slugs));
-        unset($this->families[$rootId], $this->reads[$rootId]);
+        unset($this->families[$rootId], $this->reads[$rootId], $this->closed[$rootId]);
     }
 
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */

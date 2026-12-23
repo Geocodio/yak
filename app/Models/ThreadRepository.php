@@ -7,6 +7,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadPublishGuard;
@@ -124,6 +125,11 @@ class ThreadRepository extends Model
             }
         });
 
+        // One request asks for every row of a list who may open what a family uses, so it remembers the answer.
+        $forget = fn () => app(RepositoryPeople::class)->forget();
+        static::created($forget);
+        static::updated(fn (self $row) => $row->wasChanged(['role', 'repo']) ? $forget() : null);
+        static::deleted($forget);
         static::created(fn (self $row) => $row->role === RepositoryRole::Context ? null : ThreadPublishGuard::repositoryIsChanged($row));
         static::updated(fn (self $row) => $row->role === RepositoryRole::Context || ! $row->wasChanged('role') ? null : ThreadPublishGuard::repositoryIsChanged($row));
 
