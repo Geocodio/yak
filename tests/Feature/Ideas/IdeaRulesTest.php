@@ -79,11 +79,13 @@ it('names only tools that the thread has', function (bool $isLimited) {
 })->with(['an idea' => [false], 'under the limits of a public repository' => [true]]);
 
 it('never gives a repository the role that opens a pull request', function () {
+    // A private repository, which any other thread may change.
+    Repository::factory()->create(['slug' => 'acme/app']);
     $outcome = app(AddRepository::class)->add($this->idea, 'acme/app', RepositoryRole::Changes, 'Try it');
-    expect($outcome->status)->toBe('invalid')->and($outcome->message)->toContain('context');
+    expect($outcome->status)->toBe('invalid')->and($outcome->message)->toContain('An idea only reads repositories');
 
     $context = $this->idea->repositories()->create(['repo' => 'acme/app', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/app']);
-    expect(fn () => app(ThreadRepositoryRoles::class)->promoteToChanges($context))->toThrow(RepositoryRoleBlocked::class);
+    expect(fn () => app(ThreadRepositoryRoles::class)->promoteToChanges($context))->toThrow(RepositoryRoleBlocked::class, 'An idea only reads repositories');
 });
 
 /** The turn of the idea in which the agent calls the tool. */
