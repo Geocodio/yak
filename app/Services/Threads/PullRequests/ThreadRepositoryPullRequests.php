@@ -6,7 +6,6 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\TaskMode;
-use App\GitOperations;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
@@ -138,7 +137,7 @@ class ThreadRepositoryPullRequests
                 $row->forceFill(['branch' => ThreadRepositoryBranches::extraBranchFor($thread)])->save();
             }
 
-            $push = GitOperations::retryNetworkErrors(fn (): ProcessResult => $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]));
+            $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
         }, $row->repo);
 
         if ($push === null) {

@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\GitOperations;
 use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Thread;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -11,6 +12,7 @@ use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 /**
  * Pushes the commits a thread's turns left in its sandbox, and remembers on the thread when the push fails so the
@@ -26,13 +28,23 @@ class UnpushedCommits
     public function __construct(private readonly EnsurePushedBranch $pushedBranch, private readonly ThreadSandbox $sandbox) {}
 
     /**
-     * {@see push()} at the end of a turn. Each turn gets its own retries by the sweep, also when those of an earlier one ran out.
+     * {@see push()} at the end of a turn, up to three times in all while the network fails. Only here: the sweep pushes
+     * thread after thread, so a wait there would hold up every other thread. Each turn gets its own retries by the
+     * sweep, also when those of an earlier one ran out.
      */
     public function pushAfterTurn(Thread $thread): void
     {
-        $thread->refresh()->forceFill(['unpushed_commits_attempts' => 0])->save();
+        foreach ([2, 5, null] as $waitSeconds) {
+            $thread->refresh()->forceFill(['unpushed_commits_attempts' => 0])->save();
 
-        $this->push($thread);
+            $this->push($thread);
+
+            if ($waitSeconds === null || ! GitOperations::isNetworkError((string) $thread->unpushed_commits_error)) {
+                return;
+            }
+
+            Sleep::for($waitSeconds)->seconds();
+        }
     }
 
     /**

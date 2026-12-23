@@ -32,6 +32,7 @@ beforeEach(function () {
 
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('ensureFresh');
+    $credentials->shouldReceive('expire');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 });
 
@@ -182,4 +183,20 @@ it('flags the thread after three tries, and gives every turn its own retries by 
         ->unpushed_commits_error->toContain('Could not resolve host')
         ->unpushed_commits_attempts->toBe(1);
     Sleep::assertSleptTimes(2);
+});
+
+it('does not wait for the network in the sweep, which pushes one thread after another', function () {
+    Sleep::fake();
+    [, , $thread] = endedTurn(kind: TaskRunKind::FollowUp);
+    threadWithWorkspace($this, $thread);
+    $thread->update(['unpushed_commits_error' => 'Could not reach GitHub', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subHour()]);
+    commitInWorkspace($this, 'change.txt');
+    $this->git->failNetwork('ls-remote');
+
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toContain('Could not resolve host')
+        ->unpushed_commits_attempts->toBe(2);
+    Sleep::assertNeverSlept();
 });

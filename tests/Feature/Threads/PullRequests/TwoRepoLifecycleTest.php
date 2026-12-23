@@ -122,20 +122,23 @@ it('pushes a changes repo whose setup never finished, and flags the thread when 
         ->unpushed_commits_attempts->toBe(0);
 });
 
-it('pushes a changes repo again when GitHub cannot be reached for a moment', function () {
+it('pushes a changes repo again after a turn when GitHub cannot be reached for a moment', function () {
     Sleep::fake();
     Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main']);
     $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
     $web = ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/rename']);
+    $primary = Mockery::mock(EnsurePushedBranch::class);
+    $primary->shouldReceive('pushPrimaryIfBehind')->twice()->andReturn(false);
+    app()->instance(EnsurePushedBranch::class, $primary);
 
     $sandboxes = app(SandboxManager::class);
-    $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: Could not resolve host: github.com', exitCode: 128));
+    $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('abc1234'));
 
-    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+    app(UnpushedCommits::class)->pushAfterTurn($thread);
 
     expect($thread->fresh()->unpushed_commits_error)->toBeNull()
         ->and($web->fresh()->last_pushed_sha)->toBe('abc1234');

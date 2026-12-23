@@ -286,7 +286,7 @@ class EnsurePushedBranch
 
     private function pushNow(Thread $thread, string $path, string $branch): void
     {
-        $push = GitOperations::retryNetworkErrors(fn (): ProcessResult => $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]));
+        $push = $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]);
 
         if ($push->failed()) {
             app(ThreadGitHubCredentials::class)->expire($thread);
@@ -297,7 +297,7 @@ class EnsurePushedBranch
 
     private function lookUpRemote(Thread $thread, string $path, string $branch): ProcessResult
     {
-        return GitOperations::retryNetworkErrors(fn (): ProcessResult => $this->sandboxes->exec($thread, ['git', '-C', $path, 'ls-remote', '--exit-code', '--heads', 'origin', $branch]));
+        return $this->sandboxes->exec($thread, ['git', '-C', $path, 'ls-remote', '--exit-code', '--heads', 'origin', $branch]);
     }
 
     /** Exit 0 means the remote has the branch and exit 2 that it lacks it; with anything else the remote said nothing. */

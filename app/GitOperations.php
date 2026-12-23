@@ -4,7 +4,6 @@ namespace App;
 
 use App\Contracts\SandboxShell;
 use App\Models\YakTask;
-use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Sleep;
 use RuntimeException;
@@ -26,23 +25,13 @@ class GitOperations
     private const string TRANSIENT_NETWORK_ERROR = '/Could not resolve host|Connection timed out|Failed to connect to|Operation timed out|Temporary failure in name resolution|Connection reset by peer|early EOF/i';
 
     /**
-     * Runs a git command in a sandbox with {@see retryNetworkErrors()}.
+     * Runs a git command in a sandbox, and runs it again, up to three times in all, while it fails with a
+     * network error that clears by itself. Any other result, success or not, is returned at once.
      */
     public static function runRetryingNetworkErrors(SandboxShell $sandbox, string $containerName, string $command, int $timeout): ProcessResult
     {
-        return self::retryNetworkErrors(fn (): ProcessResult => $sandbox->run($containerName, $command, timeout: $timeout));
-    }
-
-    /**
-     * Runs a git command, and runs it again, up to three times in all, while it fails with a network error that
-     * clears by itself. Any other result, success or not, is returned at once.
-     *
-     * @param  Closure(): ProcessResult  $command
-     */
-    public static function retryNetworkErrors(Closure $command): ProcessResult
-    {
         foreach ([2, 5] as $waitSeconds) {
-            $result = $command();
+            $result = $sandbox->run($containerName, $command, timeout: $timeout);
 
             if ($result->successful() || ! self::isNetworkError($result->errorOutput())) {
                 return $result;
@@ -51,7 +40,7 @@ class GitOperations
             Sleep::for($waitSeconds)->seconds();
         }
 
-        return $command();
+        return $sandbox->run($containerName, $command, timeout: $timeout);
     }
 
     /**
