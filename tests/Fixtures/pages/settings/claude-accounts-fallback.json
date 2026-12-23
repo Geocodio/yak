@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -398,7 +399,7 @@
         }
     },
     "url": "/settings/claude-accounts",
-    "version": "588833d04dae4429ee6d36e7c8759497",
+    "version": "00e6175570a5e3865d47648a37072e89",
     "sharedProps": [
         "errors",
         "userActionRuns",
