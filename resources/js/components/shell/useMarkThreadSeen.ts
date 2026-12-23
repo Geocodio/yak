@@ -9,6 +9,7 @@ let pendingPosts = 0;
 
 /** True while the thread page asks for the recap of a return to the tab: no seen post may reach the server first. */
 let isSeenHeld = false;
+let seenHold: Promise<void> = Promise.resolve();
 
 /**
  * Holds every seen post until `answered` settles. The thread page calls it when the person comes back to a hidden tab,
@@ -16,7 +17,7 @@ let isSeenHeld = false;
  */
 export function holdSeenUntil(answered: Promise<unknown>): void {
     isSeenHeld = true;
-    void answered.finally(() => {
+    seenHold = answered.then(() => undefined, () => undefined).then(() => {
         isSeenHeld = false;
     });
 }
@@ -72,7 +73,8 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
 /**
  * Posts `threads.seen` once when a thread page opens and again when the person leaves it: another page, a hidden tab
  * or a closed page. The stored position is where the person left, so it is never posted while they scroll or read,
- * and a tab that is already hidden posts nothing more when it closes or moves on.
+ * and a tab that is already hidden posts nothing more when it closes or moves on. A page opened in a background tab is opened
+ * when the person first looks at it.
  */
 export function useMarkThreadSeen(url: string): void {
     const postedId = useRef<string | null>(null);
@@ -83,28 +85,34 @@ export function useMarkThreadSeen(url: string): void {
             postedId.current = null;
             return;
         }
-        if (postedId.current !== threadId) {
-            postedId.current = threadId;
-            if (isLooking()) {
+        let isArrivalPending = postedId.current !== threadId;
+        const arrive = () => {
+            if (isArrivalPending && isLooking()) {
+                isArrivalPending = false;
+                postedId.current = threadId;
                 void postSeen(threadId, { opened: true });
             }
-        }
+        };
+        arrive();
 
         const leave = () => {
             if (isLooking()) {
                 void postSeen(threadId, { keepalive: true });
             }
         };
-        const leaveWhenHidden = () => {
-            if (document.visibilityState === 'hidden' && !isSeenHeld) {
+        const onVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                // The thread page may hold the posts from this same event on, until it has its recap.
+                window.setTimeout(() => void seenHold.then(arrive), 0);
+            } else if (!isSeenHeld) {
                 void postSeen(threadId, { keepalive: true });
             }
         };
-        document.addEventListener('visibilitychange', leaveWhenHidden);
+        document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('pagehide', leave);
 
         return () => {
-            document.removeEventListener('visibilitychange', leaveWhenHidden);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
             window.removeEventListener('pagehide', leave);
             leave();
         };

@@ -146,3 +146,17 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('section-panel-operations').getByRole('link', { name: 'Ideas' })).toHaveAttribute('href', '/ideas');
     });
 });
+
+test('an idea opened in a background tab counts as opened once the person looks at it', async ({ yak, page }) => {
+    await page.addInitScript(() => Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }));
+    await yak.open('ideas/thread');
+    await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+    expect(yak.sentTo('POST', '/threads/dream010/seen')).toEqual([]);
+
+    await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await page.clock.runFor(100);
+    expect((await yak.waitForSent('POST', '/threads/dream010/seen')).query).toEqual({ opened: '1' });
+});
