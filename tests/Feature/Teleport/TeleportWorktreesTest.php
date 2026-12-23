@@ -70,6 +70,17 @@ it('joins the work of both sides in a repository whose commit hooks fail', funct
         ->and($this->teleport->payload['worktree_conflicts'])->toBe([]);
 });
 
+it('pushes the thread branch once Claude merged the saved work into it', function () {
+    $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+    $this->git->git(['merge', '--ff-only', 'worktree-agent-a1'], $this->git->workspace);
+
+    app(WipPreserver::class)->preserveForTeleport($this->thread);
+
+    expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+});
+
 it('tells the computer where the work of a moved worktree is', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);

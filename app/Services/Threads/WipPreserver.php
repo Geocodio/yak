@@ -122,7 +122,7 @@ class WipPreserver
         $this->assertNotOnDefaultBranch($thread);
 
         $isDirty = trim($this->git($thread, ['status', '--porcelain'])->output()) !== '';
-        $isAhead = $this->hasLocalCommits($thread);
+        $isAhead = $this->hasLocalCommits($thread) || $this->isBranchBehind($thread);
 
         if (! $isDirty && ! $isAhead) {
             return new WipResult(false, false, null);
@@ -163,6 +163,17 @@ class WipPreserver
     private function hasLocalCommits(Thread $thread, ?string $path = null): bool
     {
         return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+    }
+
+    /**
+     * Whether the thread's branch on GitHub lacks commits of the checkout that another branch there has, such as the
+     * saved work of a subagent worktree that Claude merged.
+     */
+    private function isBranchBehind(Thread $thread): bool
+    {
+        $missing = $this->git($thread, ['rev-list', '--count', "refs/remotes/origin/{$thread->branch}..HEAD"]);
+
+        return $missing->successful() && (int) trim($missing->output()) > 0;
     }
 
     private function push(Thread $thread): bool
