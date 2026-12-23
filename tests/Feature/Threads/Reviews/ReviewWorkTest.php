@@ -174,6 +174,15 @@ it('leaves nothing open when the review stopped without any finding', function (
     'the review failed' => [fn (ThreadRepository $row, string $url) => YakTask::factory()->create(['mode' => TaskMode::Review, 'thread_id' => null, 'repo' => 'acme/app', 'pr_url' => $url, 'status' => TaskStatus::Failed]), 'failed'],
 ]);
 
+it('leaves nothing open when only nits are left and Yak settled one of them', function (): void {
+    $nit = addressFinding($this->review, 'consider');
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$nit->id}", 'status' => 'wont_fix']);
+    $this->row->update(['review_stopped_for' => 'person']);
+
+    $this->actingAs($this->jane)->getJson(route('threads.list'))->assertOk();
+    expect(reviewWorkOf($this->row)[0])->toBe([]);
+});
+
 it('forgets its answer as soon as something behind it changes', function (): void {
     $finding = addressFinding($this->review);
     $state = fn (): ?string => reviewWorkOf($this->row)[0][$this->row->id] ?? null;
