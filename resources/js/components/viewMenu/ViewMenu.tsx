@@ -9,8 +9,7 @@ const POPUP = 'ui-floating max-h-[min(560px,var(--available-height))] overflow-y
 const LINE = 'flex h-8 w-full cursor-default select-none items-center gap-2 rounded-control px-2.5 text-left text-[13px] text-body outline-none data-[highlighted]:bg-panel-2 max-md:h-11 max-md:text-[14px]';
 const SUBMENU_OPEN = 'data-[popup-open]:bg-panel-2';
 const TITLE = 'px-2.5 pt-2 pb-1 text-[12px] text-muted';
-// The name keeps its whole width until only the least of the filters is left beside it; a shrinking flex item loses a fraction and cuts it.
-const TRIGGER = 'flex h-8 max-w-[calc(100%-3.75rem)] shrink-0 items-center only:max-w-full gap-1 rounded-control px-2 text-[14.5px] font-semibold tracking-tight text-body hover:bg-panel-2 data-[popup-open]:bg-panel-2 max-md:h-10';
+const TRIGGER = 'flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-[14.5px] font-semibold tracking-tight text-body hover:bg-panel-2 data-[popup-open]:bg-panel-2 max-md:h-10';
 
 function ChoiceContent({ entry }: { entry: MenuChoice }) {
     return (
@@ -181,6 +180,8 @@ function ViewSheet({ sections, testId, trigger }: { sections: MenuSection[]; tes
 export function ViewMenu({ title, note, sections, filters, onClearFilters, testId, className }: { title: string; note?: string; sections: MenuSection[]; filters: string[]; onClearFilters: () => void; testId: string; className?: string }) {
     const isPhone = useMediaQuery('(max-width: 767px)');
     const summary = filters.join(', ');
+    // The name keeps its whole width until only the least of the filters is left beside it; a shrinking flex item loses a fraction and cuts it.
+    const triggerClass = cn(TRIGGER, filters.length > 0 ? 'max-w-[calc(100%-3.75rem)]' : 'max-w-full');
     const label = (
         <>
             <span className="truncate">{title}</span>
@@ -196,14 +197,14 @@ export function ViewMenu({ title, note, sections, filters, onClearFilters, testI
                     sections={sections}
                     testId={testId}
                     trigger={(open, isOpen) => (
-                        <button type="button" aria-haspopup="dialog" aria-expanded={isOpen} title="Change this view" className={TRIGGER} onClick={open} data-testid={testId}>
+                        <button type="button" aria-haspopup="dialog" aria-expanded={isOpen} title="Change this view" className={triggerClass} onClick={open} data-testid={testId}>
                             {label}
                         </button>
                     )}
                 />
             ) : (
                 <Menu.Root>
-                    <Menu.Trigger title="Change this view" className={TRIGGER} data-testid={testId}>
+                    <Menu.Trigger title="Change this view" className={triggerClass} data-testid={testId}>
                         {label}
                     </Menu.Trigger>
                     <Menu.Portal>

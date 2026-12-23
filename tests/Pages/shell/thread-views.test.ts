@@ -130,6 +130,18 @@ test('the name of a view stays whole beside long filters', async ({ yak, page })
     expect(missing).toBeLessThanOrEqual(0.01);
 });
 
+test('a long view name keeps its width while the menu is open', async ({ yak, page }) => {
+    await openWithViews(yak, page, [{ ...mineView, name: 'Everything the platform team still has to look at', repos: [], sources: [] }]);
+    await pickThreadView(page, 'thread-view-pick-1');
+    const width = () => title(page).evaluate((element) => element.getBoundingClientRect().width);
+    const closed = await width();
+
+    await title(page).click();
+    await expect(page.getByTestId('thread-view-menu-menu')).toBeVisible();
+
+    expect(await width()).toBe(closed);
+});
+
 test('a saved view of another tab comes back with that tab after a reload', async ({ yak, page }) => {
     await openWithViews(yak, page);
     yak.props.threadList!.views = [mineView, teamView] as never;
