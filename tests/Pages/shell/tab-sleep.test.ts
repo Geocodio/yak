@@ -37,6 +37,23 @@ test('a picked answer keeps the tab awake until it is sent', async ({ yak, page 
     await expect.poll(() => canSleep(page)).toBe(false);
 });
 
+test('an open question lets the tab sleep again once it is answered', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/conversation/question');
+    yak.answer('POST', '/threads/thread01/open-questions', () => {
+        yak.props.openQuestions = [];
+    });
+    const option = page.getByTestId('open-question-option').first();
+
+    await option.click();
+    await expect(page.getByTestId('open-question-position')).toContainText('2 of 2');
+    expect(await canSleep(page)).toBe(false);
+
+    await option.click();
+    await expect(page.getByTestId('open-question')).toHaveCount(0);
+    await expect.poll(() => canSleep(page)).toBe(true);
+});
+
 test('a sub-thread open beside the thread keeps the tab awake', async ({ yak, page }) => {
     await openInMacApp(page);
     await page.setViewportSize({ width: 1440, height: 900 });

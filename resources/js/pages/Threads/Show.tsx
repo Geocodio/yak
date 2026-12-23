@@ -271,9 +271,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isBriefWaiting = publicReview?.checks.some((check) => check.kind === 'brief') ?? false;
     const [reviewAnnouncement, setReviewAnnouncement] = useState('');
     const openQuestionCards = <OpenQuestionCards key={thread.id} questions={openQuestions} isShared={hasSharedWork} isOtherWorkRunning={board?.rows.some((row) => row.state === 'working' || row.state === 'starting')} isInline={isPhone} />;
-    useEffect(() => clearCardDrafts(thread.id, card), [thread.id, card]);
+    useEffect(() => clearCardDrafts(thread.id, card, openQuestions.map((openQuestion) => openQuestion.id)), [thread.id, card, openQuestions]);
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
-    useEffect(() => () => clearCardDrafts(thread.id, null), [thread.id]);
+    useEffect(() => () => clearCardDrafts(thread.id, null, []), [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);

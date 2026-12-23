@@ -124,6 +124,7 @@ export function ReviewQuestion({ threadId, questions, stepId, onSelectStep, diff
 
                     return;
                 }
+                setLocal((all) => Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id))));
                 const next = nextOpenStep(steps.filter((candidate) => candidate.id === step.id || !ids.includes(candidate.id)), step.id);
 
                 if (next !== null) {

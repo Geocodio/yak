@@ -35,10 +35,17 @@ export function cardDraftKey(threadId: string, cardKind: string, field: string):
     return `${threadId}:${cardKind}:${field}`;
 }
 
-/** Forgets the drafts of a thread's cards other than the one now shown, so a card that comes back starts empty. */
-export function clearCardDrafts(threadId: string, keepCardKind: string | null): void {
+/**
+ * Forgets the drafts of a thread's cards other than the one now shown, so a card that comes back starts empty. Open
+ * questions have cards of their own, also for sub-threads: their drafts go once the question is answered or put away.
+ */
+export function clearCardDrafts(threadId: string, keepCardKind: string | null, openQuestionIds: string[]): void {
     for (const key of drafts.keys()) {
-        if (key.startsWith(`${threadId}:`) && !key.startsWith(`${threadId}:${keepCardKind}:`)) {
+        const isKept = key.includes(':open_question:')
+            ? openQuestionIds.some((id) => key.includes(`:open_question:${id}:`))
+            : !key.startsWith(`${threadId}:`) || key.startsWith(`${threadId}:${keepCardKind}:`);
+
+        if (!isKept) {
             drafts.delete(key);
         }
     }
