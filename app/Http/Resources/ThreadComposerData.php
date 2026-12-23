@@ -124,7 +124,7 @@ final class ThreadComposerData
     /**
      * The end of the oldest turn whose changes still wait to be stored and pushed; null when all are.
      */
-    private static function savingSince(Thread $thread): ?string
+    public static function savingSince(Thread $thread): ?string
     {
         // A mark this old was left behind: its job got lost, or a worker of the release before this one, which knows no mark, ran it.
         return TaskRun::query()

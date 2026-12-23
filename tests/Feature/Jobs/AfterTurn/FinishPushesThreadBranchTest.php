@@ -16,6 +16,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
@@ -31,6 +32,7 @@ beforeEach(function () {
 
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('ensureFresh');
+    $credentials->shouldReceive('expire');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
 });
 
@@ -151,4 +153,50 @@ it('marks the primary repo CI as running once a turn pushes a commit', function 
     app(UnpushedCommits::class)->push($thread->fresh());
 
     expect($primary->fresh()->ci_status)->toBe('passing');
+});
+
+it('waits and tries again when GitHub cannot be reached for a moment', function (string $subcommand) {
+    Sleep::fake();
+    [, $run, $thread] = endedTurn(kind: TaskRunKind::FollowUp);
+    threadWithWorkspace($this, $thread);
+    commitInWorkspace($this, 'change.txt');
+    $this->git->failNetwork($subcommand, times: 2);
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($this->git->git(['rev-parse', "refs/heads/{$this->git->branch}"]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
+    Sleep::assertSleptTimes(2);
+})->with(['ls-remote', 'push']);
+
+it('flags the thread after three tries, and gives every turn its own retries by the sweep', function () {
+    Sleep::fake();
+    [, $run, $thread] = endedTurn(kind: TaskRunKind::FollowUp);
+    threadWithWorkspace($this, $thread);
+    $thread->update(['unpushed_commits_error' => 'Could not reach GitHub', 'unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS, 'unpushed_commits_at' => now()->subHour()]);
+    commitInWorkspace($this, 'change.txt');
+    $this->git->failNetwork('ls-remote');
+
+    runFinisher($run, FinishFollowUpTurnJob::class);
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toContain('Could not resolve host')
+        ->unpushed_commits_attempts->toBe(1);
+    Sleep::assertSleptTimes(2);
+});
+
+it('does not wait for the network in the sweep, which pushes one thread after another', function () {
+    Sleep::fake();
+    [, , $thread] = endedTurn(kind: TaskRunKind::FollowUp);
+    threadWithWorkspace($this, $thread);
+    $thread->update(['unpushed_commits_error' => 'Could not reach GitHub', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subHour()]);
+    commitInWorkspace($this, 'change.txt');
+    $this->git->failNetwork('ls-remote');
+
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toContain('Could not resolve host')
+        ->unpushed_commits_attempts->toBe(2);
+    Sleep::assertNeverSlept();
 });

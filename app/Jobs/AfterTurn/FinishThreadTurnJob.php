@@ -323,7 +323,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
      */
     private function pushUnpushedCommits(Thread $thread): void
     {
-        app(UnpushedCommits::class)->push($thread);
+        app(UnpushedCommits::class)->pushAfterTurn($thread);
 
         $task = $this->task->fresh();
 
@@ -348,7 +348,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
         try {
             if (app(ThreadSandbox::class)->ensureAwake($thread->refresh())->ready) {
-                app(UnpushedCommits::class)->push($thread->refresh());
+                app(UnpushedCommits::class)->pushAfterTurn($thread);
             }
         } catch (\Throwable $e) {
             report($e);

@@ -4,6 +4,7 @@ namespace App\Services\Teleport;
 
 use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
+use App\GitOperations;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -210,7 +211,7 @@ class EnsurePushedBranch
 
         $remote = $this->lookUpRemote($thread, $path, $branch);
 
-        if (! $this->hasAnswered($remote)) {
+        if (! $this->hasAnswered($remote) && ! GitOperations::isNetworkError($remote->errorOutput())) {
             // The sandbox may have lost its GitHub login while Yak still counts it as fresh.
             app(ThreadGitHubCredentials::class)->expire($thread);
             app(ThreadGitHubCredentials::class)->ensureFresh($thread);
