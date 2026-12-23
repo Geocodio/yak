@@ -18,7 +18,7 @@ use RuntimeException;
  */
 class ThreadShell implements SandboxShell
 {
-    /** Raw bytes per sandbox read; the base64 reply is a third larger. */
+    /** Raw bytes per sandbox read or write; the base64 text is a third larger. */
     private const CHUNK_BYTES = 3 * 1024 * 1024;
 
     public function __construct(private readonly Thread $thread, private readonly SandboxManager $sandboxes) {}
@@ -117,16 +117,29 @@ class ThreadShell implements SandboxShell
         }
     }
 
+    /** The file goes in parts, so a large one never fills the PHP memory limit. */
     public function pushFile(string $containerName, string $localPath, string $remotePath): void
     {
-        $result = $this->run(
-            $containerName,
-            sprintf('mkdir -p %s && base64 -d > %s', escapeshellarg(dirname($remotePath)), escapeshellarg($remotePath)),
-            input: base64_encode(File::get($localPath)),
-        );
+        $handle = fopen($localPath, 'rb');
 
-        if ($result->failed()) {
-            throw new RuntimeException("Could not push {$remotePath}: " . trim($result->errorOutput()));
+        if ($handle === false) {
+            throw new RuntimeException("Could not read {$localPath}.");
+        }
+
+        $prepare = 'mkdir -p ' . escapeshellarg(dirname($remotePath)) . ' && base64 -d > ';
+
+        try {
+            do {
+                $result = $this->run($containerName, $prepare . escapeshellarg($remotePath), input: base64_encode((string) fread($handle, self::CHUNK_BYTES)));
+
+                if ($result->failed()) {
+                    throw new RuntimeException("Could not push {$remotePath}: " . trim($result->errorOutput()));
+                }
+
+                $prepare = 'base64 -d >> ';
+            } while (! feof($handle));
+        } finally {
+            fclose($handle);
         }
     }
 

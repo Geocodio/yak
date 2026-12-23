@@ -1,5 +1,6 @@
 ---
 description: Teleport this session to Yak
+disable-model-invocation: true
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/yak:*)
 ---
 

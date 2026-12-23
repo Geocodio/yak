@@ -206,7 +206,7 @@ The plugin calls these. You do not run them yourself.
 
 ## The /yak:yak slash command
 
-Inside Claude Code the plugin adds `/yak:yak teleport`, described as "Teleport this session to Yak". It runs `yak teleport` for the session it is typed in, passing that session's id, and shows the output.
+Inside Claude Code the plugin adds `/yak:yak teleport`, described as "Teleport this session to Yak". It runs `yak teleport` for the session it is typed in, passing that session's id, and shows the output. Only you can run it: Claude cannot start a teleport by itself. When you ask Claude for a new Yak thread, it uses the `create_thread` tool and your session stays where it is.
 
 | Form | Meaning |
 | --- | --- |
@@ -222,7 +222,7 @@ Any other word after `/yak:yak` shows `Could not read that command: unknown subc
 - On resume of a session, the plugin shows the environment note for a thread you just teleported down, once. If the thread is on your computer, it also shows unseen messages from its sub-threads, as `Message from Yak, <title> (<kind>)`.
 - When you send a prompt in a session whose thread is on Yak, the plugin blocks it with `This session is on Yak. Run yak teleport <N> to bring it back, or run yak marker clear <id> to use it as a local session again (its work can be teleported up as a new thread).`
 - Sessions with no marker are untouched. The hooks make no network call without a marker, wait at most 3 seconds for Yak, and never fail a prompt.
-- The `yak` MCP server has one tool, `spawn_thread`. It always refuses with "Teleport this session to Yak first. Sub-threads run on Yak. Run /yak:yak teleport, then ask again."
+- The `yak` MCP server passes the Yak tools on from your Yak, for example `create_thread` and `read_thread`. When this computer is not signed in, it shows one tool that says "Sign in to Yak first: run yak login."
 
 ## Releasing
 
