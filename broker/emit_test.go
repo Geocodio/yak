@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -22,6 +23,10 @@ type swallowProxy struct {
 	hang     atomic.Bool
 	// bytesPerSecond slows the link down while it is above zero.
 	bytesPerSecond atomic.Int64
+	// smallBuffers gives new connections socket buffers of a few KB, so a slow link blocks the sender.
+	smallBuffers atomic.Bool
+	// appendConnections counts the connections that carried an XADD.
+	appendConnections atomic.Int32
 }
 
 func newSwallowProxy(t *testing.T, target string) *swallowProxy {
@@ -54,9 +59,13 @@ func (p *swallowProxy) copy(to, from net.Conn) {
 	defer to.Close()
 	defer from.Close()
 	buffer := make([]byte, 4096)
-	begun, total := time.Now(), 0
+	begun, total, counted := time.Now(), 0, false
 	for {
 		count, err := from.Read(buffer)
+		if !counted && bytes.Contains(bytes.ToLower(buffer[:count]), []byte("xadd")) {
+			counted = true
+			p.appendConnections.Add(1)
+		}
 		if count > 0 && !p.hang.Load() {
 			if _, writeErr := to.Write(buffer[:count]); writeErr != nil {
 				return
@@ -324,22 +333,31 @@ func TestTryLimitGrowsWithTheLine(t *testing.T) {
 	}
 }
 
-func TestALongLineOnASlowLinkArrivesOnce(t *testing.T) {
+func TestALongLineOnASlowLinkArrivesOnceOnOneConnection(t *testing.T) {
 	o := outageBroker(t, true)
 	app := appClient(t, o.server)
-	before := app.XLen(context.Background(), "threads:1:out").Val()
-	o.proxy.bytesPerSecond.Store(250_000)
-	// 1.5 MB at 250 KB per second needs about 6 seconds, longer than a normal try.
-	o.spawner.process(0).Emit(strings.Repeat("y", 1_500_000))
-	waitFor(t, func() bool { return app.XLen(context.Background(), "threads:1:out").Val() > before })
-	count := 0
-	for _, entry := range o.outEntries() {
-		if line, _ := entry.Values["line"].(string); len(line) == 1_500_000 {
-			count++
+	ctx := context.Background()
+	const size = 2_400_000
+	countLong := func() (count int) {
+		for _, entry := range o.outEntries() {
+			if line, _ := entry.Values["line"].(string); len(line) == size {
+				count++
+			}
 		}
+		return count
 	}
-	if count != 1 || strings.Contains(strings.Join(o.logs.Lines(), "\n"), "retrying") {
-		t.Fatalf("the line arrived %d times, logs %v", count, o.logs.Lines())
+	before := app.XLen(ctx, "threads:1:out").Val()
+	o.proxy.smallBuffers.Store(true)
+	o.proxy.bytesPerSecond.Store(400_000)
+	o.proxy.appendConnections.Store(0)
+	// 2.4 MB at 400 KB per second needs about 6 seconds, longer than the 5 seconds of a normal try.
+	o.spawner.process(0).Emit(strings.Repeat("y", size))
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() > before })
+	o.proxy.bytesPerSecond.Store(0)
+	o.spawner.process(0).Emit("short")
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == before+2 })
+	if count := countLong(); count != 1 || o.proxy.appendConnections.Load() != 1 {
+		t.Fatalf("the line arrived %d times over %d connections, logs %v", count, o.proxy.appendConnections.Load(), o.logs.Lines())
 	}
 }
 

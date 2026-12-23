@@ -74,7 +74,8 @@ func (b *Broker) appendUntilTaken(forgotten <-chan struct{}, stream string, valu
 			limit = appendLastTryLimit
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
-		err := b.redis.XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: values, MaxLen: outStreamMaxLength, Approx: true}).Err()
+		// WithTimeout also sets the client's own read and write limits, which otherwise end a long try early.
+		err := b.redis.WithTimeout(limit).XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: values, MaxLen: outStreamMaxLength, Approx: true}).Err()
 		cancel()
 		if err == nil {
 			return nil
