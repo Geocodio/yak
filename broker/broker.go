@@ -98,6 +98,9 @@ type Broker struct {
 	stopping chan struct{}
 	// gaveUp is set when a last try after stopping failed; appends then return at once.
 	gaveUp atomic.Bool
+	// cleaned holds, per container of an earlier broker, a channel that closes once its leftover runners are
+	// killed. Only startup writes it, before any channel is served.
+	cleaned map[string]chan struct{}
 	// now is the clock that new generations start at.
 	now func() time.Time
 	// cleanLimit is how long killing the leftover runners of one container may take at the start.
@@ -159,7 +162,7 @@ func New(client *redis.Client, spawner Spawner, revoker PlaceholderRevoker, logg
 		revoker = noopRevoker{}
 	}
 	hostname, _ := os.Hostname()
-	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), now: time.Now, cleanLimit: 20 * time.Second, firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
+	b := &Broker{redis: client, spawner: spawner, revoker: revoker, logger: logger, consumer: hostname, channels: map[string]*channelState{}, cap: newRestartCap(), stopping: make(chan struct{}), cleaned: map[string]chan struct{}{}, now: time.Now, cleanLimit: 20 * time.Second, firstWait: appendFirstWait, longestWait: appendLongestWait, hostEvery: 5 * time.Second, hostExpiry: 30 * time.Second, poolEvery: time.Minute, poolLimit: 5 * time.Second, stopWait: 4 * time.Second, wakeReadCount: 10, forgetWait: 30 * time.Second, forgetRetryWait: time.Second}
 	for _, option := range options {
 		option(b)
 	}
@@ -217,12 +220,10 @@ func (b *Broker) startup(ctx context.Context) error {
 		}
 		containers[name] = container
 	}
-	cleaned := map[string]chan struct{}{}
-	for _, name := range names {
-		container := containers[name]
-		if cleaned[container] == nil {
+	for _, container := range containers {
+		if b.cleaned[container] == nil {
 			done := make(chan struct{})
-			cleaned[container] = done
+			b.cleaned[container] = done
 			b.wg.Add(1)
 			go func() {
 				defer b.wg.Done()
@@ -230,7 +231,9 @@ func (b *Broker) startup(ctx context.Context) error {
 				b.cleanContainer(ctx, container)
 			}()
 		}
-		b.watch(ctx, name, "$", container, cleaned[container])
+	}
+	for _, name := range names {
+		b.watch(ctx, name, "$", containers[name], b.cleaned[containers[name]])
 	}
 	return nil
 }
@@ -288,6 +291,10 @@ func (b *Broker) watch(ctx context.Context, name, groupStart, container string, 
 		defer b.wg.Done()
 		if cleaned != nil {
 			<-cleaned
+			// The next broker announces the restart.
+			if ctx.Err() != nil {
+				return
+			}
 		}
 		in := b.key(name + ":in")
 		err := b.redis.XGroupCreateMkStream(ctx, in, groupName, groupStart).Err()
@@ -543,6 +550,10 @@ func (b *Broker) startRunner(ctx context.Context, state *channelState, cmd comma
 		writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishLimit)
 		defer cancel()
 		b.redis.HSet(writeCtx, b.key(containersKey), state.name, cmd.Container)
+	}
+	// The cleanup kills every runner in the container, so a new one starts after it.
+	if done := b.cleaned[state.container]; done != nil {
+		<-done
 	}
 	if err := b.spawner.KillRunner(ctx, state.container, state.name); err != nil {
 		b.logger.Warn("kill before start failed", "channel", state.name, "error", err)

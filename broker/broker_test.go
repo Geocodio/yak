@@ -291,11 +291,41 @@ func TestAHangingCleanupHoldsUpOnlyItsOwnChannels(t *testing.T) {
 	app.SAdd(ctx, "broker:channels", "threads:3")
 	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:3:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c3")}})
 	waitFor(t, func() bool { return startedCount(spawner.fakeSpawner) == 1 })
-	if app.XLen(ctx, "threads:1:out").Val() != 0 {
-		t.Fatal("a channel was announced before its container was clean")
+	// A new channel whose runner belongs in the container that is still being cleaned waits too. The
+	// command is read once its runner's container is stored.
+	app.SAdd(ctx, "broker:channels", "threads:4")
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:4:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "hangs")}})
+	waitFor(t, func() bool { return app.HGet(ctx, "broker:containers", "threads:4").Val() == "hangs" })
+	time.Sleep(100 * time.Millisecond)
+	if app.XLen(ctx, "threads:1:out").Val() != 0 || startedCount(spawner.fakeSpawner) != 1 {
+		t.Fatal("a channel was announced or a runner started before the container was clean")
 	}
 	close(spawner.release)
-	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 1 })
+	waitFor(t, func() bool {
+		return app.XLen(ctx, "threads:1:out").Val() == 1 && startedCount(spawner.fakeSpawner) == 2
+	})
+}
+
+func TestABrokerThatStopsDuringTheCleanupAnnouncesNothing(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx, cancel := context.WithCancel(context.Background())
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	app.HSet(ctx, "broker:containers", "threads:1", "hangs")
+	spawner := &hangingCleanup{fakeSpawner: &fakeSpawner{}, container: "hangs", release: make(chan struct{})}
+	client := newRedisClient(server.Addr(), "", "")
+	t.Cleanup(func() { _ = client.Close() })
+	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), noStopWait)
+	done := make(chan struct{})
+	go func() { _ = broker.Run(ctx); close(done) }()
+	waitFor(t, func() bool { return server.Exists("broker:alive") })
+
+	cancel()
+
+	<-done
+	if server.Exists("threads:1:out") {
+		t.Fatal("a stopping broker announced a restart")
+	}
 }
 
 func TestAHangingCleanupEndsAtItsLimit(t *testing.T) {
