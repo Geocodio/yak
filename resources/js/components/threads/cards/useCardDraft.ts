@@ -39,18 +39,28 @@ export function cardDraftKey(threadId: string, cardKind: string, field: string):
     return `${threadId}:${cardKind}:${field}`;
 }
 
-/**
- * Forgets the drafts of a thread's cards other than the one now shown, so a card that comes back starts empty. Open
- * questions have cards of their own, also for sub-threads: their drafts go once the question is answered or put away.
- */
-export function clearCardDrafts(threadId: string, keepCardKind: string | null, openQuestionIds: string[]): void {
-    for (const key of drafts.keys()) {
-        const isKept = key.includes(':open_question:')
-            ? openQuestionIds.some((id) => key.includes(`:open_question:${id}:`))
-            : !key.startsWith(`${threadId}:`) || key.startsWith(`${threadId}:${keepCardKind}:`);
+/** Questions that are not the thread's card, so a change of the card says nothing about their drafts. */
+const isOwnQuestion = (key: string): boolean => key.includes(':open_question:') || key.includes(':review-question:');
 
-        if (!isKept) {
+function forget(isGone: (key: string) => boolean): void {
+    for (const key of drafts.keys()) {
+        if (isGone(key)) {
             drafts.delete(key);
         }
     }
+}
+
+/** Forgets the drafts of a thread's cards other than the one now shown, so a card that comes back starts empty. */
+export function clearCardDrafts(threadId: string, keepCardKind: string | null): void {
+    forget((key) => key.startsWith(`${threadId}:`) && !key.startsWith(`${threadId}:${keepCardKind}:`) && !isOwnQuestion(key));
+}
+
+/** Forgets the drafts of open questions that were answered or put away, also those of sub-threads. */
+export function clearClosedQuestionDrafts(openQuestionIds: string[]): void {
+    forget((key) => key.includes(':open_question:') && !openQuestionIds.some((id) => key.includes(`:open_question:${id}:`)));
+}
+
+/** Forgets every draft, for a reader who leaves the thread. */
+export function clearAllCardDrafts(): void {
+    drafts.clear();
 }

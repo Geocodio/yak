@@ -5,7 +5,7 @@ import { cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
-import { clearCardDrafts } from '@/components/threads/cards/useCardDraft';
+import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
 import { threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -271,9 +271,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isBriefWaiting = publicReview?.checks.some((check) => check.kind === 'brief') ?? false;
     const [reviewAnnouncement, setReviewAnnouncement] = useState('');
     const openQuestionCards = <OpenQuestionCards key={thread.id} questions={openQuestions} isShared={hasSharedWork} isOtherWorkRunning={board?.rows.some((row) => row.state === 'working' || row.state === 'starting')} isInline={isPhone} />;
-    useEffect(() => clearCardDrafts(thread.id, card, openQuestions.map((openQuestion) => openQuestion.id)), [thread.id, card, openQuestions]);
+    useEffect(() => clearCardDrafts(thread.id, card), [thread.id, card]);
+    useEffect(() => clearClosedQuestionDrafts(openQuestions.map((openQuestion) => openQuestion.id)), [openQuestions]);
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
-    useEffect(() => () => clearCardDrafts(thread.id, null, []), [thread.id]);
+    useEffect(() => clearAllCardDrafts, [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);
