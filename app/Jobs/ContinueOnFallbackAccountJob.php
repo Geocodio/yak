@@ -6,13 +6,16 @@ use App\Actions\RequestPullRequestReview;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
@@ -28,7 +31,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
 
     public function __construct(public readonly int $accountId) {}
 
-    public function handle(FallbackAccounts $fallbacks, StoppedReviews $stoppedReviews, RequestPullRequestReview $requestReview, QueuedMessageRunner $runner): void
+    public function handle(FallbackAccounts $fallbacks, StoppedReviews $stoppedReviews, RequestPullRequestReview $requestReview, QueuedMessageRunner $runner, AccountConcurrency $concurrency): void
     {
         $account = ClaudeAccount::query()->find($this->accountId);
         $fallback = $fallbacks->current();
@@ -49,7 +52,7 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
 
         foreach ($this->waitingThreadIds($account) as $threadId) {
             // A queued turn starts by itself; only a thread blocked at the limit has to be started.
-            if ($this->move($threadId, $account, $fallback)) {
+            if ($this->move($threadId, $account, $fallback, $concurrency)) {
                 $runner->startNext(Thread::query()->withoutGlobalScopes()->findOrFail($threadId), resumedBecause: 'moved to the fallback Claude account');
             }
         }
@@ -73,21 +76,69 @@ class ContinueOnFallbackAccountJob implements ShouldQueue
             ->all());
     }
 
-    /** Moves the thread and its queued turns, and says whether it was blocked at the limit and waits to be started. */
-    private function move(int $threadId, ClaudeAccount $from, ClaudeAccount $to): bool
+    /**
+     * Moves the thread and its queued turns, and says whether it was blocked at the limit and waits to be started. A
+     * turn that is being started right now is left alone; the next check of the fallback comes back to it.
+     */
+    private function move(int $threadId, ClaudeAccount $from, ClaudeAccount $to, AccountConcurrency $concurrency): bool
     {
-        return DB::transaction(function () use ($threadId, $from, $to): bool {
-            $thread = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($threadId);
+        $locks = [];
 
-            if ($thread === null || $thread->claude_account_id !== $from->id || $thread->sessions()->exists()) {
-                return false;
+        try {
+            foreach (TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->pluck('id') as $runId) {
+                // The lock that starting a turn holds.
+                $lock = Cache::lock("thread-turns:advance:{$runId}", ThreadTurns::ADVANCE_LOCK_SECONDS);
+
+                if (! $lock->get()) {
+                    return false;
+                }
+
+                $locks[] = $lock;
             }
 
-            $isBlocked = $thread->blocked_reason === ThreadBlockReason::UsageLimit;
-            $thread->forceFill(['claude_account_id' => $to->id, ...($isBlocked ? ['blocked_reason' => null, 'blocked_at' => null] : [])])->save();
-            TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->update(['claude_account_id' => $to->id]);
+            return DB::transaction(fn (): bool => $this->moveLocked($threadId, $from, $to, $concurrency));
+        } finally {
+            foreach ($locks as $lock) {
+                $lock->release();
+            }
+        }
+    }
 
-            return $isBlocked;
-        });
+    private function moveLocked(int $threadId, ClaudeAccount $from, ClaudeAccount $to, AccountConcurrency $concurrency): bool
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->lockForUpdate()->find($threadId);
+
+        if ($thread === null || $thread->claude_account_id !== $from->id || $thread->status !== ThreadStatus::Open
+            || $thread->runner_state !== RunnerState::None || $thread->sessions()->exists()) {
+            return false;
+        }
+
+        $runs = TaskRun::query()->where('thread_id', $threadId)->whereNull('finished_at')->get();
+
+        if ($runs->contains(fn (TaskRun $run): bool => $run->getAttribute('turn_state') === TurnState::Running)) {
+            return false;
+        }
+
+        $isBlocked = $thread->blocked_reason === ThreadBlockReason::UsageLimit;
+        $changes = ['claude_account_id' => $to->id, ...($isBlocked ? ['blocked_reason' => null, 'blocked_at' => null] : [])];
+
+        foreach ($runs as $run) {
+            if ($run->account_slot_held_at === null) {
+                $run->forceFill(['claude_account_id' => $to->id])->save();
+
+                continue;
+            }
+
+            // A slot is of one account: it goes back, and the turn takes one of the fallback's or queues for it.
+            $concurrency->releaseRun($run);
+
+            if (! $concurrency->acquire($to, $run)) {
+                $changes = [...$changes, 'blocked_reason' => ThreadBlockReason::WaitingForAccount, 'blocked_at' => now()];
+            }
+        }
+
+        $thread->forceFill($changes)->save();
+
+        return $isBlocked;
     }
 }

@@ -19,11 +19,13 @@ use App\Models\Thread;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Threads\QueuedMessageRunner;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -205,4 +207,34 @@ it('moves a thread of Yak that is queued for the account, with its turn, and doe
 
     expect($turn->fresh()->claude_account_id)->toBe($this->backup->id)
         ->and($queued->fresh())->claude_account_id->toBe($this->backup->id)->blocked_reason->toBe(ThreadBlockReason::WaitingForAccount);
+});
+
+it('takes a slot of the fallback for a turn that held one, and queues it when the fallback is full', function (): void {
+    ($this->limit)($this->main);
+    $this->backup->update(['max_concurrent_turns' => 1]);
+    $waiting = fn (): TaskRun => TaskRun::factory()->create([
+        'thread_id' => Thread::factory()->create(['claude_account_id' => $this->main->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'created_by_user_id' => null])->id,
+        'claude_account_id' => $this->main->id, 'turn_state' => TurnState::WaitingForSandbox, 'account_slot_held_at' => now(), 'finished_at' => null,
+    ]);
+    [$first, $second] = [$waiting(), $waiting()];
+
+    app()->call([new ContinueOnFallbackAccountJob($this->main->id), 'handle']);
+
+    expect(app(AccountConcurrency::class)->heldCount($this->backup))->toBe(1)
+        ->and(app(AccountConcurrency::class)->heldCount($this->main))->toBe(0)
+        ->and($first->fresh()->getAttribute('turn_state'))->toBe(TurnState::WaitingForSandbox)
+        ->and($second->fresh())->claude_account_id->toBe($this->backup->id)->account_slot_held_at->toBeNull()->turn_state->toBe(TurnState::WaitingForAccount)
+        ->and($second->thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::WaitingForAccount);
+});
+
+it('leaves a thread alone while its turn is being started', function (): void {
+    ($this->limit)($this->main);
+    $thread = Thread::factory()->create(['claude_account_id' => $this->main->id, 'created_by_user_id' => null]);
+    $turn = TaskRun::factory()->create(['thread_id' => $thread->id, 'claude_account_id' => $this->main->id, 'turn_state' => TurnState::Pending, 'finished_at' => null]);
+    Cache::lock("thread-turns:advance:{$turn->id}", 60)->get();
+
+    app()->call([new ContinueOnFallbackAccountJob($this->main->id), 'handle']);
+
+    expect($thread->fresh()->claude_account_id)->toBe($this->main->id)
+        ->and($turn->fresh()->claude_account_id)->toBe($this->main->id);
 });

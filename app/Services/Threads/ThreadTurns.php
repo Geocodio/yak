@@ -82,7 +82,7 @@ class ThreadTurns
 
     private const MAX_ADVANCE_FAILURES = 5;
 
-    private const ADVANCE_LOCK_SECONDS = 960;
+    public const ADVANCE_LOCK_SECONDS = 960;
 
     /** @var (Closure(string): void)|null Told which step a turn that is being prepared has reached. */
     private ?Closure $progress = null;
