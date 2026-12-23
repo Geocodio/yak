@@ -104,6 +104,7 @@ export function createOutbox(options: OutboxOptions) {
             return () => listeners.delete(listener);
         },
         messages: (threadId: string): UnsentMessage[] => queues.get(threadId) ?? EMPTY,
+        isEmpty: (): boolean => [...queues.values()].every((messages) => messages.length === 0),
         enqueue(threadId: string, text: string, model: string | null, effort: string | null, files: File[] = [], refs: string[] = [], kind: 'ask' | 'comment' = 'ask', delivery?: MessageDelivery, holdIds?: string[]): void {
             write(threadId, [...(queues.get(threadId) ?? EMPTY), { key: newKey(), text, model, effort, files, refs, kind, delivery, holdIds, status: 'queued', reason: null, createdAt: new Date().toISOString() }]);
             void pump(threadId);
