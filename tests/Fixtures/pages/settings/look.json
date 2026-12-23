@@ -131,6 +131,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -409,7 +415,7 @@
         }
     },
     "url": "/settings/look",
-    "version": "9c70c83c1f270ffd9a1d64d5f8920a23",
+    "version": "588833d04dae4429ee6d36e7c8759497",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -421,6 +427,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",
