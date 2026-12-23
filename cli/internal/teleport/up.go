@@ -352,7 +352,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 	}
 	d.say("Yak has the thread. This session is now read-only.")
 	reportUpRepos(d, repos, done.Sandbox.Repos, missing)
-	agents.report(d, repos[0].prepared.LeftUntracked)
+	agents.report(d, repos[0].prepared.Checkouts)
 	if name := started.Thread.ClaudeAccount.Name; name != "" {
 		d.say("Yak runs it under the %s Claude account; turns you run here use your local Claude login.", name)
 	} else {

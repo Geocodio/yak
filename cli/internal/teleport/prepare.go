@@ -34,6 +34,8 @@ type Prepared struct {
 	Detached        bool
 	PickedUntracked []string
 	LeftUntracked   []string
+	// Checkouts are git checkouts inside this one. They never go into its commit.
+	Checkouts []string
 }
 
 // Refusal is a reason the teleport stops before anything is sent. Nothing changed locally unless the kind says
@@ -126,6 +128,7 @@ func PrepareUp(p ui.Prompter, repo gitx.Repo, opts PrepareOptions) (Prepared, er
 			prepared.LeftUntracked = append(prepared.LeftUntracked, c.Path)
 		}
 	}
+	prepared.Checkouts = after.Checkouts
 	prepared.Branch, prepared.Head = after.Branch, after.Head
 	if prepared.Detached {
 		prepared.Head = prepared.WIPCommit
@@ -176,14 +179,10 @@ func checkTrackedSecrets(p ui.Prompter, opts PrepareOptions, tracked []string) e
 }
 
 // pickUntracked returns the untracked files that go into the WIP commit: all of them, except files that look like
-// secrets unless IncludeSecrets is set. A path that ends in a slash is another git checkout, such as the worktree of
-// a subagent: committed, it would become a submodule link that nobody can fetch.
+// secrets unless IncludeSecrets is set.
 func pickUntracked(opts PrepareOptions, untracked []string) []string {
 	picked := make([]string, 0, len(untracked))
 	for _, path := range untracked {
-		if strings.HasSuffix(path, "/") {
-			continue
-		}
 		if hit, _ := secrets.IsSecretFile(path); hit && !opts.IncludeSecrets {
 			continue
 		}

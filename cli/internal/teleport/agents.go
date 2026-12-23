@@ -38,6 +38,8 @@ type agentMove struct {
 	worktrees []api.MovedWorktree
 	// stayed are the worktrees of ended subagents that could not move.
 	stayed []string
+	// left are the paused subagents that cannot move, because their worktree cannot.
+	left []string
 }
 
 // pauseAgents stops every running subagent at its next step and waits until all have stopped, so the files and
@@ -212,7 +214,12 @@ func (m *agentMove) leaveWorktrees() {
 		m.stayed = append(m.stayed, w.Path+why)
 	}
 	m.worktrees = nil
-	m.paused = slices.DeleteFunc(m.paused, func(a session.Agent) bool { return a.WorktreePath != "" })
+	m.paused = slices.DeleteFunc(m.paused, func(a session.Agent) bool {
+		if a.WorktreePath != "" {
+			m.left = append(m.left, a.Label())
+		}
+		return a.WorktreePath != ""
+	})
 }
 
 // insideRepo returns the slash path of a git worktree below root. Both can be reached through a symlink.
@@ -276,7 +283,7 @@ func (m *agentMove) moved() []api.MovedAgent {
 }
 
 // report prints which subagents and worktrees moved, and which checkouts inside this one did not.
-func (m *agentMove) report(d Deps, leftUntracked []string) {
+func (m *agentMove) report(d Deps, checkouts []string) {
 	if n := len(m.paused); n > 0 {
 		d.say("%d %s moved. Claude continues %s on Yak:", n, plural(n, "subagent", "subagents"), plural(n, "it", "them"))
 		for _, a := range m.paused {
@@ -287,6 +294,9 @@ func (m *agentMove) report(d Deps, leftUntracked []string) {
 			d.say("  %s", a.Label())
 		}
 	}
+	if len(m.left) > 0 {
+		d.say("! Not moved, because the thread does not work in the repo of their worktrees: %s", strings.Join(m.left, ", "))
+	}
 	moved := map[string]bool{}
 	if len(m.worktrees) > 0 {
 		d.say("Moved the subagent %s:", plural(len(m.worktrees), "worktree", "worktrees"))
@@ -295,8 +305,8 @@ func (m *agentMove) report(d Deps, leftUntracked []string) {
 			d.say("  %s", w.Path)
 		}
 	}
-	for _, path := range leftUntracked {
-		if dir, isCheckout := strings.CutSuffix(path, "/"); isCheckout && !moved[dir] && !slices.ContainsFunc(m.stayed, func(s string) bool { return strings.Contains(s, dir) }) {
+	for _, dir := range checkouts {
+		if !moved[dir] && !slices.ContainsFunc(m.stayed, func(s string) bool { return strings.Contains(s, dir) }) {
 			m.stayed = append(m.stayed, dir+" (a git checkout of its own)")
 		}
 	}

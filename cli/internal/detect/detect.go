@@ -22,6 +22,9 @@ type Status struct {
 	Staged    []Change
 	Unstaged  []Change
 	Untracked []Change
+	// Checkouts are untracked git checkouts inside this one, such as the worktree of a subagent. They are no change
+	// of this checkout, and committed they would become submodule links that nobody can fetch.
+	Checkouts []string
 
 	repo gitx.Repo
 }
@@ -64,6 +67,10 @@ func Read(repo gitx.Repo) (Status, error) {
 			}
 		case strings.HasPrefix(rec, "# "):
 		case rec[0] == '?':
+			if dir, isCheckout := strings.CutSuffix(rec[2:], "/"); isCheckout {
+				s.Checkouts = append(s.Checkouts, dir)
+				continue
+			}
 			s.Untracked = append(s.Untracked, Change{Path: rec[2:], Kind: "untracked"})
 		case rec[0] == '1', rec[0] == '2', rec[0] == 'u':
 			fields := 9 // "1 XY sub mH mI mW hH hI path"

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/geocodio/yak/cli/internal/api"
 	"github.com/geocodio/yak/cli/internal/config"
 	"github.com/geocodio/yak/cli/internal/gitx"
 	"github.com/geocodio/yak/cli/internal/session"
@@ -180,6 +181,16 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 	if !strings.Contains(h.out.String(), "Refactor (starts again, in a new worktree)") {
 		t.Fatal(h.out.String())
+	}
+}
+
+func TestDownDoesNotCallACheckoutDirtyForASubagentWorktree(t *testing.T) {
+	h := openSession(t, "feat")
+	h.worktree("a1")
+	head := h.local.Git("rev-parse", "HEAD")
+	mode, err := chooseApplyMode(h.deps, gitxRepo(h.cwd), h.cwd, DownOptions{}, &api.LastTeleportUp{Branch: "feat", HeadSHA: head}, "feat", "k1")
+	if err != nil || mode != "ff" {
+		t.Fatalf("mode %q, err %v\n%s", mode, err, h.out)
 	}
 }
 
