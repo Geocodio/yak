@@ -79,6 +79,16 @@
         fail_msg: "Required variables are missing. Check vault/secrets.yml."
       tags: always
 
+    # The first run has no GitHub App yet, and its role explains how to make one.
+    - name: Validate the GitHub sign-in
+      ansible.builtin.assert:
+        that:
+          - github_app_client_id | default('') | length > 0
+          - github_app_client_secret | default('') | length > 0
+        fail_msg: "Set github_app_client_id and github_app_client_secret in vault/secrets.yml. People see only the repositories that they can open on GitHub, so without them nobody sees one. See docs/channels.md, User sign-in with GitHub."
+      when: github_app_id | default('') | string | length > 0
+      tags: always
+
   roles:
     - role: base
       tags: [base]

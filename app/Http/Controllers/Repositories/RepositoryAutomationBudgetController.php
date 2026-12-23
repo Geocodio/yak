@@ -14,7 +14,6 @@ class RepositoryAutomationBudgetController extends Controller
 {
     public function __invoke(Request $request, Repository $repository): RedirectResponse
     {
-        abort_unless($request->user()?->isAdmin() === true, 403);
         $validated = $request->validate(['automation_pr_budget' => ['required', 'integer', 'min:0', 'max:50']]);
 
         $repository->forceFill(['automation_pr_budget' => $validated['automation_pr_budget']])->save();

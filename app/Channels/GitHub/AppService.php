@@ -2,6 +2,7 @@
 
 namespace App\Channels\GitHub;
 
+use App\Enums\RepositoryPermission;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\GitHubInstallationToken;
 use App\Services\RepositoryConfigParser;
@@ -2213,6 +2214,36 @@ GRAPHQL;
         }
 
         return (array) $response->throw()->json();
+    }
+
+    /**
+     * Everyone who can open the repository: its collaborators, the members of its teams, and the members and owners of the
+     * organization it is open to.
+     *
+     * @return array<int, RepositoryPermission> by GitHub user id
+     */
+    public function repositoryCollaborators(int $installationId, string $repoSlug): array
+    {
+        $people = [];
+        $page = 1;
+
+        do {
+            $answer = (array) $this->installationClient($installationId)
+                ->timeout(20)
+                ->get("https://api.github.com/repos/{$repoSlug}/collaborators", ['affiliation' => 'all', 'per_page' => 100, 'page' => $page++])
+                ->throw()
+                ->json();
+
+            foreach ($answer as $person) {
+                $permission = RepositoryPermission::fromGitHub((array) ($person['permissions'] ?? []));
+
+                if ($permission !== null && (int) ($person['id'] ?? 0) > 0) {
+                    $people[(int) $person['id']] = $permission;
+                }
+            }
+        } while (count($answer) === 100);
+
+        return $people;
     }
 
     /** The current login for a GitHub user id, or null when the account is gone. */

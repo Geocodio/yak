@@ -26,6 +26,7 @@
         "nav": null,
         "operationsPanel": null,
         "setup": null,
+        "repositoryAccess": null,
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -355,6 +356,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -369,10 +371,6 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
-        "settingsStop": null,
-        "allowances": [],
-        "endedAllowances": [],
-        "holds": [],
         "question": {
             "taskId": "s4rqdaj3",
             "expiresAt": "2026-03-09T09:30:00+00:00",
@@ -400,6 +398,10 @@
                 }
             ]
         },
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -654,6 +656,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

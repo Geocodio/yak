@@ -1,12 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Palette, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { channels, prompts, skills, system } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { agentsMd, limits, notifications, prReview, video } from '@/routes/settings';
+import { agentsMd, limits, look, notifications, prReview, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
+export type SettingsSlug = 'profile' | 'look' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -22,6 +22,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 icon: icon(User),
                 description: 'Update your name, email address, and Slack direct messages.',
                 keywords: ['name', 'email'],
+            },
+            {
+                slug: 'look',
+                href: look.url(),
+                label: 'Look',
+                icon: icon(Palette),
+                description: 'The colors and the font. It is the same on all your devices, and your teammates keep their own.',
+                keywords: ['theme', 'dark', 'light', 'font', 'appearance', 'colors'],
             },
             {
                 slug: 'claude-accounts',

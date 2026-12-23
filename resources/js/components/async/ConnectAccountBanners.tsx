@@ -6,6 +6,7 @@ import { redirect as linearRedirect } from '@/routes/auth/linear';
 import { connect as githubConnect } from '@/routes/settings/github';
 import type { ActionRun } from '@/types/async';
 import type { SharedProps } from '@/types/shared';
+import { PAGES_WITH_ACCESS_CARD } from '@/components/setup/accessCardPages';
 import { STILL_WORKING_AFTER_MS } from './asyncState';
 import { useLiveProps } from './useLiveProps';
 
@@ -38,13 +39,18 @@ type Provider = {
     connectedDetail: (run: ActionRun) => string;
 };
 
+/** What connecting opened up; a person who sees none gets the reason from the page itself. */
+function repositoryCount(count: unknown): string {
+    return typeof count !== 'number' || count === 0 ? '.' : `, and ${count === 1 ? 'your repository is' : `your ${count} repositories are`} ready.`;
+}
+
 const PROVIDERS: Provider[] = [
     {
         kind: 'github.connect',
         name: 'GitHub',
         pendingDetail: 'Reading your account and its SSH keys',
         connectUrl: () => githubConnect.url({ query: { return: window.location.pathname + window.location.search } }),
-        connectedDetail: (run) => (typeof run.result?.login === 'string' ? `Signed in as ${run.result.login}` : 'Your account is linked'),
+        connectedDetail: (run) => (typeof run.result?.login === 'string' ? `You are ${run.result.login} there${repositoryCount(run.result.repositories)}` : 'Your account is linked'),
     },
     {
         kind: 'linear.connect',
@@ -125,7 +131,10 @@ function Banner({ provider, run }: { provider: Provider; run: ActionRun }) {
  * code, so every page can show "Connecting…", the result, or the reason with Try again.
  */
 export function ConnectAccountBanners() {
-    const { userActionRuns, auth } = usePage<SharedProps>().props;
+    const { userActionRuns, auth, setup } = usePage<SharedProps>().props;
+    const { component } = usePage();
+    // The card on these pages shows how the connect goes, up to the moment it is done.
+    const isSaidByCard = PAGES_WITH_ACCESS_CARD.includes(component) && setup?.hasLinkedGitHub !== true;
     const runs = userActionRuns ?? undefined;
     const hasConnectRun = runs !== undefined && PROVIDERS.some((provider) => runs[provider.kind] !== undefined);
     const pendingRunIds = PROVIDERS.map((provider) => runs?.[provider.kind]).filter((run) => run?.status === 'pending').map((run) => run?.id).join(',');
@@ -154,7 +163,7 @@ export function ConnectAccountBanners() {
 
     return (
         <>
-            {PROVIDERS.map((provider) => (runs[provider.kind] ? <Banner key={`${provider.kind}-${runs[provider.kind].id}`} provider={provider} run={runs[provider.kind]} /> : null))}
+            {PROVIDERS.filter((provider) => !(provider.kind === 'github.connect' && isSaidByCard)).map((provider) => (runs[provider.kind] ? <Banner key={`${provider.kind}-${runs[provider.kind].id}`} provider={provider} run={runs[provider.kind]} /> : null))}
         </>
     );
 }

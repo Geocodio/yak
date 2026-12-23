@@ -201,6 +201,16 @@ describe('TabManager', () => {
         expect(state.activeId).toBe(state.tabs[1].id);
     });
 
+    it('keeps the address as the title of a tab that has no page yet, and leaves a real title alone', () => {
+        const tab = tabs.open(`${HOME}a`);
+        tabs.setUrl(tab.id, `${HOME}a#card`);
+        expect(tabs.state.tabs[0]).toMatchObject({ url: `${HOME}a#card`, title: `${HOME}a#card` });
+
+        tabs.setTitle(tab.id, 'Add team invites');
+        tabs.setUrl(tab.id, `${HOME}b`);
+        expect(tabs.state.tabs[0]).toMatchObject({ url: `${HOME}b`, title: 'Add team invites' });
+    });
+
     it('restores an empty snapshot as a no-op', () => {
         const fresh = makeDelegate();
         const restored = new TabManager(fresh.delegate);

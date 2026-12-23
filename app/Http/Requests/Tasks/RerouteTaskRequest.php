@@ -15,7 +15,7 @@ class RerouteTaskRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'repo' => ['required', 'string', 'exists:repositories,slug'],
+            'repo' => ['required', 'string', 'max:255'],
         ];
     }
 }

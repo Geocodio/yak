@@ -155,6 +155,7 @@ it('builds a task description whose repo comes from the note only', function () 
     expect($description->channel)->toBe('email')
         ->and($description->repository)->toBe('acme')
         ->and($description->externalId)->toBe('EMAIL-' . now()->format('Ymd') . '-1')
-        ->and($description->body)->toStartWith('why so many errors?')
+        ->and($description->body)->toStartWith('in acme: why so many errors?')
+        ->and($description->withoutRepository()->body)->toStartWith('why so many errors?')
         ->and($description->body)->toContain('Please check in locate: the import.');
 });

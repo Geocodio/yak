@@ -8,7 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\RepositoryRunData;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadFactory;
 use App\Support\TaskPageUrl;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,7 @@ class TaskRedirectController extends Controller
             ->first();
 
         if ($found === null) {
-            return $this->toPrivateThread($task);
+            return $this->toPrivateThread($task, $request->user() ?? abort(401));
         }
 
         $this->giveWaitingConversationItsThread($found);
@@ -47,7 +49,7 @@ class TaskRedirectController extends Controller
      * A temporary redirect, because the answer changes once the person has access. A numeric id can be guessed by
      * counting, so it never leads to a private thread.
      */
-    private function toPrivateThread(string $task): RedirectResponse
+    private function toPrivateThread(string $task, User $viewer): RedirectResponse
     {
         $hidden = YakTask::query()->withoutGlobalScopes()
             ->where('public_id', $task)
@@ -56,7 +58,11 @@ class TaskRedirectController extends Controller
         // Reviews and repository runs live on pages of their own, which stay hidden.
         abort_if($hidden?->thread_id === null || $hidden->mode === TaskMode::Review || RepositoryRunData::isRepositoryRun($hidden), 404);
 
-        return redirect()->route('threads.show', Thread::publicIdForKey($hidden->thread_id) ?? abort(404));
+        $thread = Thread::query()->withoutGlobalScopes()->findOrFail($hidden->thread_id);
+        // The thread page offers to ask its owner for access, which does not help without access to the repository.
+        abort_unless(app(RepositoryPeople::class)->canSeeThread($viewer, $thread), 404);
+
+        return redirect()->route('threads.show', $thread->public_id);
     }
 
     private function giveWaitingConversationItsThread(YakTask $found): void

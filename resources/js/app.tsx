@@ -7,10 +7,13 @@ import { ComponentType, StrictMode } from 'react';
 import { healStandaloneViewport } from '@/lib/healStandaloneViewport';
 import { installReceiver, isEmbedActive } from '@/embed/bridge';
 import * as Sentry from '@sentry/react';
+import { desktopBridge } from '@/lib/desktop';
 import { initSentry } from '@/lib/sentry';
+import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { startLook } from '@/look/lookStore';
 
 const appName = 'Yak';
 
@@ -118,6 +121,9 @@ router.on('error', (event) => {
 });
 
 healStandaloneViewport();
+if (desktopBridge() !== null) {
+    installTabSleep();
+}
 // The iPhone app's web view takes push natively, and the Mac app's window has no service worker to use; a service worker there would only cache nothing for nobody.
 if (!/YakApp\/|YakDesktop\//.test(navigator.userAgent)) {
     if (document.readyState === 'complete') {
@@ -136,6 +142,8 @@ createInertiaApp({
             installReceiver();
         }
 
+        startLook(props.initialPage);
+
         createRoot(el, {
             onUncaughtError: Sentry.reactErrorHandler(),
             onCaughtError: Sentry.reactErrorHandler(),
@@ -148,5 +156,6 @@ createInertiaApp({
     },
     // A short delay keeps fast visits from flashing the bar, while a slow
     // phone round trip still shows it well before a second tap.
-    progress: { color: '#c4643a', delay: 100 },
+    // A look with another theme sets `--loading-bar` to its accent.
+    progress: { color: 'var(--loading-bar, #c4643a)', delay: 100 },
 });

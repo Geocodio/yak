@@ -51,7 +51,8 @@ function isDraft(value: unknown): value is ApiDraft {
     );
 }
 
-const storageKey = (threadId: number | string) => `yak.apiDrafts.${threadId}`;
+const KEY_PREFIX = 'yak.apiDrafts.';
+const storageKey = (threadId: number | string) => `${KEY_PREFIX}${threadId}`;
 
 /** The drafts of this browser tab by request id; empty when storage is missing or holds something else. */
 export function readDrafts(threadId: number | string): Record<string, ApiDraft> {
@@ -66,6 +67,11 @@ export function readDrafts(threadId: number | string): Record<string, ApiDraft> 
     } catch {
         return {};
     }
+}
+
+/** True while this browser tab keeps an edited request of any thread. */
+export function holdsDrafts(): boolean {
+    return Object.keys(window.sessionStorage).some((key) => key.startsWith(KEY_PREFIX) && window.sessionStorage.getItem(key) !== '{}');
 }
 
 export function writeDrafts(threadId: number | string, drafts: Record<string, ApiDraft>): void {

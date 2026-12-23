@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Http\Resources\ThreadUnavailableData;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use Inertia\ExceptionResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -25,7 +26,7 @@ final class ThreadUnavailablePage
             return null;
         }
 
-        $thread = self::hiddenThread((string) $request->route()?->originalParameter('thread'));
+        $thread = self::privateThread($user, (string) $request->route()?->originalParameter('thread'));
 
         return $response->render('Threads/Unavailable', ThreadUnavailableData::for($user, $thread))
             ->withSharedData()
@@ -34,10 +35,13 @@ final class ThreadUnavailablePage
     }
 
     /**
-     * A numeric id is a legacy link. It can be guessed by counting, so it never confirms that a thread exists.
+     * A numeric id is a legacy link. It can be guessed by counting, so it never confirms that a thread exists. Neither
+     * does a link to a thread in a repository that the person cannot open: its owner could not let them in.
      */
-    private static function hiddenThread(string $publicId): ?Thread
+    private static function privateThread(User $user, string $publicId): ?Thread
     {
-        return ctype_digit($publicId) ? null : Thread::query()->withoutGlobalScopes()->where('public_id', $publicId)->first();
+        $thread = ctype_digit($publicId) ? null : Thread::query()->withoutGlobalScopes()->where('public_id', $publicId)->first();
+
+        return $thread !== null && app(RepositoryPeople::class)->canSeeThread($user, $thread) ? $thread : null;
     }
 }

@@ -12,7 +12,7 @@ import { boostFor, pickedFirst, recordPick } from '@/commandPalette/rankingMemor
 import { gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
 import { usePaletteSearch } from '@/commandPalette/usePaletteSearch';
 import { show as showThread } from '@/routes/threads';
-import { buildSections } from '@/commandPalette/sections';
+import { buildSections, placeResults } from '@/commandPalette/sections';
 import { decideSelection, popStep, pushStep } from '@/commandPalette/selection';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import type { PaletteAction, PaletteStep } from '@/commandPalette/types';
@@ -186,7 +186,7 @@ export function AppCommandPalette() {
             .filter((section) => section.rows.length > 0)
             .map((section) => ({ title: section.title, items: pickedFirst(section.rows, boostFor).map((action) => toItem({ action })) }));
 
-        return [...actionSections, ...resultSections];
+        return placeResults(actionSections, resultSections);
     };
 
     return (

@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
  * @property string $test_class
  * @property string|null $skipped_pr_url
  * @property int|null $yak_task_id
+ * @property Carbon|null $settled_at when the task found nothing to do for the test at its commit
  */
 class FlakyTestClaim extends Model
 {
@@ -40,6 +41,7 @@ class FlakyTestClaim extends Model
     {
         return [
             'created_at' => 'datetime',
+            'settled_at' => 'datetime',
         ];
     }
 

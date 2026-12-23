@@ -4,6 +4,8 @@ use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\GitHub\YakPullRequests;
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\TaskRunKind;
+use App\Enums\TurnState;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -12,6 +14,7 @@ use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -810,6 +813,93 @@ test('PR body splits the agent summary into its description and a collapsed chan
             && ! str_contains($body, '## Summary')
             && ! str_contains($body, '## Yak Automated PR');
     });
+});
+
+/** A task whose turns ended with these texts, oldest first; the pull request opens for the last one. */
+function taskAfterTurns(string ...$answers): YakTask
+{
+    $thread = Thread::factory()->create(['repo' => 'org/my-repo']);
+
+    foreach ($answers as $position => $answer) {
+        $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'thread_id' => $thread->id, 'branch_name' => 'yak/tooltip', 'result_summary' => $answer]);
+        TaskRun::factory()->create([
+            'yak_task_id' => $task->id,
+            'thread_id' => $thread->id,
+            'turn_state' => TurnState::Completed,
+            'finished_at' => now()->subMinutes(count($answers) - $position),
+            'last_result_event' => ['type' => 'result', 'result' => $answer],
+        ]);
+    }
+
+    return $task;
+}
+
+test('PR text comes from the turn that reported the work, not from a later answer', function (string $report) {
+    config()->set('yak.pr_title_writer.enabled', true);
+    PullRequestTitleWriter::fake(['Add a tooltip to the thread list']);
+    fakePrOpening();
+
+    app()->call([new CreatePullRequestJob(taskAfterTurns("## Summary\n\nAn older report.", $report, 'Yes, Jane, I built it. It is not live yet.')), 'handle']);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], 'Added a tooltip to the thread list.')
+        && str_contains($request['body'], 'One tooltip per row')
+        && ! str_contains($request['body'], 'An older report.')
+        && ! str_contains($request['body'], 'clarification')
+        && ! str_contains($request['body'], 'Yes, Jane'));
+    PullRequestTitleWriter::assertPrompted(fn ($prompt): bool => $prompt->contains('Added a tooltip to the thread list.') && ! $prompt->contains('Yes, Jane'));
+})->with([
+    'the report of a first turn' => ["## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row"],
+    'a report that ended with a question' => ["## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row\n\n```clarification\n{\"questions\": [{\"question\": \"Which colour?\"}]}\n```"],
+    'the description a follow-up wrote' => ["## What changed in this run\n\n- Renamed it\n\n## PR description\n\n## Summary\n\nAdded a tooltip to the thread list.\n\n## What to check\n\n- One tooltip per row"],
+]);
+
+test('PR text keeps the answer when no turn reported the work since the last pull request', function () {
+    fakePrOpening();
+    $task = taskAfterTurns("## Summary\n\nThe work of the merged pull request.", 'Renamed the button.');
+    YakTask::query()->where('thread_id', $task->thread_id)->oldest('id')->first()->update(['pr_opened_at' => now()->subSeconds(90)]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], 'Renamed the button.')
+        && ! str_contains($request['body'], 'merged pull request'));
+});
+
+test('PR text leaves out what a follow-up wrote for the pull request that was merged', function (?string $newReport, string $expected) {
+    fakePrOpening();
+    $followUp = "## What changed in this run\n\n- Renamed it\n\n## PR description\n\n## Summary\n\nThe work of the merged pull request.";
+    $task = taskAfterTurns("## Summary\n\nThe first report.", $followUp, ...array_filter([$newReport]), ...['Renamed the button.']);
+    $runs = TaskRun::query()->where('thread_id', $task->thread_id)->orderBy('id')->get();
+    $url = 'https://github.com/org/my-repo/pull/7';
+    $row = ThreadRepository::factory()->create(['thread_id' => $task->thread_id, 'repo' => 'org/my-repo', 'role' => 'primary', 'branch' => 'yak/tooltip', 'pull_request_url' => $url, 'pull_request_number' => 7, 'pull_request_state' => 'open', 'pull_request_head_sha' => 'aaa', 'last_pushed_sha' => 'aaa']);
+    YakTask::query()->whereKey($runs[0]->yak_task_id)->update(['pr_opened_at' => $runs[0]->finished_at->addSeconds(10), 'pr_url' => $url]);
+
+    // The pull request is merged after the follow-up, and the next push leaves it.
+    app(ThreadPullRequestSync::class)->recordOutcome($row, merged: true, at: $runs[1]->finished_at->addSeconds(10));
+    $row->refresh()->recordPush($row->thread, 'bbb');
+
+    app()->call([new CreatePullRequestJob($task->refresh()), 'handle']);
+
+    expect($row->refresh()->previous_pull_request_ended_at?->equalTo($runs[1]->finished_at->addSeconds(10)))->toBeTrue();
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], $expected)
+        && ! str_contains($request['body'], 'merged pull request'));
+})->with([
+    'no report since' => [null, 'Renamed the button.'],
+    'a report since' => ["## Summary\n\nThe work after the merge.", 'The work after the merge.'],
+]);
+
+test('PR text leaves out a turn that worked on the pull request of another repository', function () {
+    fakePrOpening();
+    $task = taskAfterTurns("## Summary\n\nAdded a tooltip.", "## Summary\n\nFixed the checks of the other repository.", 'Yes, I built it.');
+    TaskRun::query()->where('thread_id', $task->thread_id)->orderBy('id')->skip(1)->first()->update(['kind' => TaskRunKind::RepositoryEvent]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/repos/org/my-repo/pulls')
+        && str_contains($request['body'], 'Added a tooltip.')
+        && ! str_contains($request['body'], 'other repository'));
 });
 
 test('PR body omits the Files changed section and Yak warning footer', function () {

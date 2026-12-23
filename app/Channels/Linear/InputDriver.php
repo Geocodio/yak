@@ -6,7 +6,9 @@ use App\Channels\Contracts\InputDriver as InputDriverContract;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\TaskMode;
 use App\Models\Repository;
+use App\Services\RepoDetector;
 use App\Services\TaskIntentClassification;
+use App\Support\RepositoryMention;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -44,7 +46,7 @@ class InputDriver implements InputDriverContract
 
         $externalId = $identifier !== '' ? "LINEAR-{$identifier}" : $issueId;
         $mode = $this->detectMode($title, $issue, $issueId);
-        $repository = $this->detectRepo($description);
+        $repository = RepositoryMention::repoLine($description);
         $parsed = app(IssueImages::class)->extract($this->composeBody($title, $description, $promptContextXml));
 
         $payloadCreator = $session['creator']['name'] ?? null;
@@ -61,7 +63,8 @@ class InputDriver implements InputDriverContract
             body: $parsed['text'],
             channel: 'linear',
             externalId: $externalId,
-            repository: $repository,
+            repository: $repository?->name,
+            opensWithRepository: $repository?->isLeading === true,
             metadata: [
                 'mode' => $mode->value,
                 'title' => $title,
@@ -148,19 +151,25 @@ class InputDriver implements InputDriverContract
     }
 
     /**
-     * Detect repo from an explicit `repo: owner/name` mention in the
-     * issue description.
+     * The slug of the repository that an issue names with `repo: owner/name` or a link, for an event without a person.
+     * Without a slug the event wakes every automation on all repositories, so one that is switched off keeps its slug, and
+     * a name that several repositories share stays as it is, which is no repository.
      */
     public function detectRepo(string $description): ?string
     {
-        if (preg_match('/\brepo:\s*([\w\-\/]+)/i', $description, $matches)) {
-            $slug = $matches[1];
-            if (Repository::where('slug', $slug)->exists()) {
-                return $slug;
-            }
+        $name = RepositoryMention::repoLine($description)?->name;
+
+        if ($name === null) {
+            return null;
         }
 
-        return null;
+        $matching = RepoDetector::matching($name, null);
+
+        return match (count($matching)) {
+            0 => Repository::resolveFromGitHub(null, $name)->slug ?? Repository::query()->where('slug', 'like', '%/' . addcslashes($name, '%_\\'))->value('slug'),
+            1 => $matching[0]->slug,
+            default => $name,
+        };
     }
 
     /**

@@ -118,6 +118,7 @@
             }
         ],
         "nextAttachmentNumber": 4,
+        "savingSince": null,
         "state": "idle",
         "turn": null
     },

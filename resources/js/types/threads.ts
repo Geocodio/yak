@@ -60,6 +60,8 @@ export type ThreadData = {
     /** When a second person first worked in the thread; null while one person has. */
     sharedWorkStartedAt: string | null;
     preview: ThreadPreviewData;
+    /** The last diff has nothing for a pull request; absent when it has, or when there is no diff yet. */
+    hasNothingToPublish?: true;
     /** A pull request asked for from this page: opening, held for a co-owner, or failed; null otherwise. */
     pullRequestOpening: { state: 'opening' | 'held' | 'failed'; error: string | null; at: string | null } | null;
 };
@@ -476,6 +478,8 @@ export type ThreadPageData = {
     familyLinearIssues: LinearIssueLinks;
     /** Web only: the linked ticket Yak holds for an answer, or null. */
     linearIssueCheck: LinearIssueCheck | null;
+    /** Web only: what turns a ticket name in the text into a link; absent while Linear is not connected or its team keys are not known yet. */
+    linearMentions?: LinearMentions;
     /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
     hasFailed: boolean;
     isPausedForUpdate: boolean;
@@ -654,6 +658,8 @@ export type ThreadComposer = {
     turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string; isRunning: boolean } | null;
     /** The merge conflicts of the pull request and how far their fix is: `none` when nobody works on them. `since` is when the push began. */
     conflicts?: { rowId: number; number: number; base: string; state: 'none' | 'waiting' | 'fixing' | 'pushing'; since: string | null; canFix: boolean } | null;
+    /** The end of the oldest turn whose changes still wait to be stored and pushed; null when all are. */
+    savingSince?: string | null;
 };
 
 export type ThreadNoticeKind =
@@ -781,8 +787,26 @@ export type LinearIssueCheck = { rowId: number; identifier: string; stateName: s
 
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 
-/** The answer of the search route: a remote read the page polls until it is `ready`. */
-export type LinearIssueSearch = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: LinearIssueSearchResult[] | null; updatedAt: string | null; error: string | null };
+/** The answer of a Linear route: a remote read the page polls until it is `ready`. */
+export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };
+
+/** `issueUrl` ends in a slash; the ticket's name follows it. */
+export type LinearMentions = { issueUrl: string; teamKeys: string[] };
+
+/** The hover card of a ticket named in the thread. */
+export type LinearIssuePreview = {
+    identifier: string;
+    title: string;
+    stateName: string | null;
+    stateType: LinearIssueState | null;
+    priorityLabel: string | null;
+    assigneeName: string | null;
+    estimate: number | null;
+    labels: string[];
+    excerpt: string;
+    createdAt: string;
+    updatedAt: string;
+};
 
 /** The card of a thread its settings check stopped, as `SettingsStopData` builds it. */
 export type SettingsStop = {

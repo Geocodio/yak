@@ -43,9 +43,10 @@ class EnvironmentNote
     /**
      * @param  list<string>  $refreshRan  Refresh commands that ran during the restore.
      * @param  list<string>  $missingIgnored  Gitignored files the conversation touched that are gone.
+     * @param  list<string>  $lostSharedFiles  Shared files that could not be written back.
      * @return array<string, string|list<string>>
      */
-    public function sectionsForRestore(Thread $thread, array $refreshRan, bool $setupRan, ?string $wipSha, ?DatasetAvailability $dataset = null, array $missingIgnored = []): array
+    public function sectionsForRestore(Thread $thread, array $refreshRan, bool $setupRan, ?string $wipSha, ?DatasetAvailability $dataset = null, array $missingIgnored = [], bool $isSharedPutBack = false, array $lostSharedFiles = []): array
     {
         $workspace = (string) config('yak.sandbox.workspace_path', '/workspace');
         $sections = [];
@@ -77,6 +78,12 @@ class EnvironmentNote
         }
         if ($wipSha !== null) {
             $restored[] = 'Restored uncommitted work from the last WIP commit';
+        }
+        if ($isSharedPutBack) {
+            $restored[] = 'Put your earlier shared files back in .yak-artifacts/shared/';
+        }
+        if ($lostSharedFiles !== []) {
+            $restored[] = 'Could not put back these shared files: ' . implode(', ', $lostSharedFiles);
         }
         $restored[] = 'Sandbox-only state (database rows, installs not in .yak/setup.sh) was lost';
         $sections['Restore'] = $restored;

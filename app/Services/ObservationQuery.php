@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\BranchDeployment;
 use App\Models\Observation;
+use App\Models\Scopes\VisibleRepoColumnScope;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\Threads\ThreadList;
 use App\Support\ObservationKind;
@@ -110,7 +111,8 @@ class ObservationQuery
             ->where('outcome', Observation::OUTCOME_DECLINED)
             ->whereIn('yak_task_id', $openings->whereIn('id', $openingIds)->pluck('yak_task_id')->unique());
 
-        $ranked = Observation::query()
+        // The rows inside are filtered already, and the scope names the table, which has another name here.
+        $ranked = Observation::query()->withoutGlobalScope(VisibleRepoColumnScope::class)
             ->fromSub($followUps, 'follow_ups')
             ->select('follow_ups.*')
             ->selectRaw('row_number() over (partition by opening_id order by created_at desc, id desc) as follow_up_rank')

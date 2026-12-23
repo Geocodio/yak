@@ -77,8 +77,8 @@ class ThreadTaskActionController extends Controller
         }
         $repo = $request->validate(ThreadTaskActions::MOVE_RULES)['repo'];
 
-        return $this->respond($thread, function () use ($thread, $head, $repo): RedirectResponse {
-            $moved = $this->actions->move($head, $thread, $repo);
+        return $this->respond($thread, function () use ($request, $thread, $head, $repo): RedirectResponse {
+            $moved = $this->actions->move($head, $thread, $repo, $this->user($request));
             $redirect = redirect()->route('threads.show', $moved['thread']);
 
             return $moved['outcome']->sentence === '' ? $redirect : $redirect->with('success', $moved['outcome']->sentence);

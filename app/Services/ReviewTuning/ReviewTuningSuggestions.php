@@ -10,6 +10,7 @@ use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\PromptResolver;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -177,6 +178,18 @@ final class ReviewTuningSuggestions
         }
 
         return $text;
+    }
+
+    /**
+     * The suggestions that the signed-in person may read: the ones for every repository, and the ones for a repository they can open.
+     *
+     * @return Builder<ReviewTuningSuggestion>
+     */
+    public function visible(): Builder
+    {
+        return ReviewTuningSuggestion::query()->where(fn (Builder $open) => $open
+            ->where('scope', ReviewTuningSuggestion::SCOPE_GLOBAL)
+            ->orWhereIn('scope', Repository::query()->select('slug')));
     }
 
     public function repositoryOf(ReviewTuningSuggestion $suggestion): ?Repository

@@ -5,10 +5,13 @@ namespace App\Services\Threads\Repos;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\RepositorySetupStatus;
+use App\Models\Repository;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -82,12 +85,29 @@ class RepositoryCardPublisher
             'cause' => $result->cause,
             'github' => $result->github,
             'repositorySlug' => $result->repositorySlug,
-            'admins' => $admins ?? User::query()->admins()->orderBy('name')->get(['id', 'name'])->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
+            'admins' => $admins ?? $this->adminsFor($result)->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
             'installUrl' => $result->cause === RepositoryAccessResult::APP_MISSING ? $this->installUrl() : null,
             'askedBy' => $askedBy,
             'askedAt' => $askedAt,
             'noAdminNotified' => $noAdminNotified,
         ]);
+    }
+
+    /**
+     * The admins who can do something about it: for a repository that Yak has, those who can open its page.
+     *
+     * @return Collection<int, User>
+     */
+    public function adminsFor(RepositoryAccessResult $result): Collection
+    {
+        $admins = User::query()->admins()->orderBy('name');
+        $repository = $result->repositorySlug === null ? null : Repository::query()->withoutVisibilityScope()->where('slug', $result->repositorySlug)->first();
+
+        if ($repository !== null) {
+            app(RepositoryPeople::class)->scopePeople($admins, $repository);
+        }
+
+        return $admins->get();
     }
 
     /**

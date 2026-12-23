@@ -24,6 +24,9 @@ request URL) and a label (subject_ref the same, `detail.label` the label). Every
  */
 class AutomationLedger
 {
+    /** `owner/repo#12`, or the address of a pull request or an issue. */
+    private const string PULL_REQUEST = '~^(?:https://github\.com/)?([\w.-]+/[\w.-]+)(?:#|/(?:pull|issues)/)(\d+)~';
+
     /**
      * Writes one effect of a run.
      *
@@ -128,12 +131,18 @@ class AutomationLedger
         app(AppService::class)->removeLabel($this->installationId(), $slug, $number, $label);
     }
 
+    /** The GitHub name of the repository whose pull request or issue the effect touched. */
+    public static function repositoryNameOf(AutomationEffect $effect): ?string
+    {
+        return preg_match(self::PULL_REQUEST, $effect->subject_ref, $parts) === 1 ? $parts[1] : null;
+    }
+
     /**
      * @return array{0: string, 1: int} the GitHub name of the repository and the number
      */
     private function pullRequestOf(AutomationEffect $effect): array
     {
-        $matched = preg_match('~^(?:https://github\.com/)?([\w.-]+/[\w.-]+)(?:#|/(?:pull|issues)/)(\d+)~', $effect->subject_ref, $parts) === 1;
+        $matched = preg_match(self::PULL_REQUEST, $effect->subject_ref, $parts) === 1;
 
         if (! $matched) {
             throw ThreadActionRefused::because('not_found', 'Yak cannot find this pull request.');

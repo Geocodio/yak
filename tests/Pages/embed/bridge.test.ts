@@ -55,19 +55,19 @@ test('scrolls to the element a focus message names, marks it, and moves focus th
 test('marks the target without taking focus from a field the person is typing in', async ({ yak, page }) => {
     await openEmbedThread(yak, 'conversation');
     await expect(page.locator('#card-question')).toBeVisible();
-    // The field takes the cursor back whenever it is not in the card, so a page that moved it there shows.
     await page.evaluate(() => {
         const field = document.createElement('input');
         field.id = 'typing';
         document.body.appendChild(field);
         field.focus();
-        setInterval(() => document.activeElement !== field && !document.getElementById('card-question')?.contains(document.activeElement) && field.focus(), 10);
+        field.addEventListener('blur', () => field.setAttribute('data-lost-cursor', ''));
     });
 
     await fromApp(page, { v: 1, type: 'focus', fragment: 'card-question' });
 
     await expect(page.locator('#card-question')).toHaveAttribute('data-fragment-target', /.*/);
     await expect(page.locator('#typing')).toBeFocused();
+    await expect(page.locator('#typing')).not.toHaveAttribute('data-lost-cursor');
 });
 
 test('tells the app when the element a focus message names is not on the page', async ({ yak, page }) => {
