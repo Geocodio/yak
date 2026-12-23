@@ -3,7 +3,7 @@ title: Make Yak look the way you like
 kind: feature
 icon: sparkles
 link: /settings/look
-link_label: Look settings
+link_label: Look
 ---
 - Pick one of thirteen themes, or keep Yak's own colors in light, dark or like your computer.
 - Choose the font: IBM Plex, the font of your computer, or Inter with JetBrains Mono.
