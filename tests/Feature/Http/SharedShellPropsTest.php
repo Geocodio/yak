@@ -35,8 +35,8 @@ test('does not share a private thread of another user', function () {
 test('guests get null', function () {
     $shared = (new HandleInertiaRequests)->share(Request::create('/login'));
 
-    expect(value($shared['threadList']))->toBeNull()
-        ->and(value($shared['nav'])['needsYouCount'])->toBe(0);
+    expect($shared['threadList']())->toBeNull()
+        ->and($shared['nav']()['needsYouCount'])->toBe(0);
 });
 
 test('the header count is the shared needs-you count, threads plus tasks', function () {

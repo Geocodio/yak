@@ -8,7 +8,6 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
-use Pest\Browser\Execution;
 
 require_once __DIR__ . '/../Support/RecapHelpers.php';
 require_once __DIR__ . '/../Helpers/BrowserHelpers.php';
@@ -46,12 +45,6 @@ function readPositionOf(Thread $thread, User $person): ?int
     $stored = ThreadView::query()->where('thread_id', $thread->id)->where('user_id', $person->id)->value('last_read_sequence');
 
     return $stored === null ? null : (int) $stored;
-}
-
-/** Waits until the check passes: the page stores a position a moment after the person acts. */
-function waitUntilStored(Closure $check): void
-{
-    Execution::instance()->waitForExpectation($check);
 }
 
 const RECAP_LINE = '[data-testid="thread-unread-line"]';

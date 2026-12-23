@@ -3,7 +3,7 @@ import { ArrowDown, Bot } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AgentItemCard, PhaseTiles } from '@/components/threads/conversation/AgentCard';
 import { ClaudeMessage, type MessageAuthor } from '@/components/threads/conversation/ClaudeMessage';
-import { ConversationSkeleton } from '@/components/threads/conversation/Conversation';
+import { ConversationSkeleton } from '@/components/threads/conversation/ConversationSkeleton';
 import type { ConversationItem } from '@/components/threads/conversation/conversationItem';
 import { EditsBlock } from '@/components/threads/conversation/EditsBlock';
 import { latestEntryKey } from '@/components/threads/conversation/latestEntryKey';
