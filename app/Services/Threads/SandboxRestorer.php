@@ -117,6 +117,8 @@ class SandboxRestorer
 
     private function createSandbox(Thread $thread): bool
     {
+        app(TeleportWorktrees::class)->markMissing($thread);
+
         // A sandbox its starter warmed while typing is copied and started already.
         if (app(WarmSandboxes::class)->adopt($thread)) {
             return $this->recordRunning($thread);

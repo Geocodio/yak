@@ -149,6 +149,17 @@ class TeleportWorktrees
     }
 
     /**
+     * A new sandbox has none of the worktrees until {@see restore()} rebuilt them, which a restore that stops earlier
+     * never reaches.
+     */
+    public function markMissing(Thread $thread): void
+    {
+        if (filled($thread->moved_worktrees)) {
+            $thread->forceFill(['moved_worktrees' => array_map(fn (array $worktree): array => [...$worktree, 'is_missing' => true], $thread->moved_worktrees)])->save();
+        }
+    }
+
+    /**
      * Rebuilds the worktrees in a new sandbox.
      *
      * @return list<string> what happened to each, for the output of the restore
