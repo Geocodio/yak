@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -10,6 +11,7 @@ use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Tests\Support\LocalGitSandboxManager;
 
 const MOVED_WORKTREE = '.claude/worktrees/agent-a1';
@@ -213,6 +215,21 @@ it('leaves the worktrees of a thread that never moved a subagent alone', functio
     expect(app(TeleportWorktrees::class)->save($this->thread))->toBeFalse()
         ->and(app(TeleportWorktrees::class)->restore($this->thread))->toBe([])
         ->and($this->git->calls)->toBe([]);
+});
+
+it('remembers replaced work when a later worktree fails', function () {
+    file_put_contents("{$this->folder}/README.md", 'made on Yak');
+    $blob = $this->git->git(['rev-parse', 'main:.gitignore']);
+    $tree = trim(Process::path($this->git->bare)->input("100644 blob {$blob}\tREADME.md\n")->run(['git', 'mktree'])->output());
+    $fromComputer = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', 'main', '-m', 'On the computer']);
+    $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $fromComputer]);
+    $this->teleport->forceFill(['payload' => ['worktrees' => [
+        ['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $fromComputer],
+        ['path' => '.claude/worktrees/agent-a2', 'branch' => 'worktree-agent-a1', 'head_sha' => 'abc1234'],
+    ]]])->save();
+
+    expect(fn () => app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport))->toThrow(SandboxCommandFailed::class)
+        ->and($this->thread->refresh()->moved_worktrees[0])->toHaveKey('replaced_commit');
 });
 
 it('tells the computer where the work of a moved worktree is', function () {
