@@ -847,9 +847,9 @@ class AppService
     }
 
     /**
-     * The name, conclusion and duration of every check run on a commit.
+     * The id, name, conclusion and duration of every check run on a commit. For GitHub Actions the id is the job's.
      *
-     * @return list<array{name: string, conclusion: ?string, durationSeconds: ?int}>
+     * @return list<array{id: int, name: string, conclusion: ?string, durationSeconds: ?int}>
      */
     public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
@@ -867,6 +867,7 @@ class AppService
             $completed = isset($run['completed_at']) ? strtotime((string) $run['completed_at']) : false;
 
             $summaries[] = [
+                'id' => (int) ($run['id'] ?? 0),
                 'name' => (string) ($run['name'] ?? ''),
                 'conclusion' => $run['conclusion'] ?? null,
                 'durationSeconds' => $started !== false && $completed !== false ? max(0, $completed - $started) : null,
@@ -940,10 +941,10 @@ class AppService
      * push the useful output away from the end of the log. Each line's
      * timestamp prefix is dropped to save prompt space.
      */
-    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80): ?string
+    public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80, int $timeoutSeconds = 30): ?string
     {
         $response = $this->installationClient($installationId)
-            ->timeout(30)
+            ->timeout($timeoutSeconds)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/jobs/{$jobId}/logs");
 
         if (! $response->successful() || trim($response->body()) === '') {

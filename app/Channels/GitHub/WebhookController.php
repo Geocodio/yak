@@ -1077,6 +1077,8 @@ class WebhookController extends Controller
      * Returns true while a re-run is in flight, meaning the result is not
      * final yet.
      *
+     * A commit whose every failure is on the default branch now gets no re-run.
+     *
      * A branch behind a default branch that passes the failing checks gets no
      * re-run: it builds the branch's own files, so the caller updates the
      * branch first. The updated branch is current, so it gets the one re-run.
@@ -1093,6 +1095,13 @@ class WebhookController extends Controller
         );
 
         if ($failedFirstAttempts !== [] && $this->updatesStaleBranchInstead($task, $row, $repository, $branch)) {
+            return false;
+        }
+
+        // A failure the default branch has now would only fail again. The caller then waits for the default branch.
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($repository, $commitSha) !== null) {
+            TaskLogger::info($task, 'CI failed with failures the default branch has too, not repeating the jobs', ['commit' => $commitSha]);
+
             return false;
         }
 

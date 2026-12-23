@@ -72,6 +72,9 @@ class RepositoryCiRetry
             return;
         }
 
+        // A new result ends an earlier wait on the default branch.
+        $row->default_branch_wait_checks = null;
+
         if ($passed) {
             $row->forceFill(['ci_retry_count' => 0])->recordChecks('passing', $commitSha);
 
@@ -87,6 +90,16 @@ class RepositoryCiRetry
 
         if ($synced === true) {
             $row->forceFill(['last_commit_sha' => $commitSha ?? $row->last_commit_sha])->recordChecks('running');
+
+            return;
+        }
+
+        $shared = $repository === null || $commitSha === null ? null : $this->defaultBranchCi->failuresSharedWithDefaultBranch($repository, $commitSha);
+
+        // The branch caused none of this, so no turn starts: the branch is updated once the default branch passes.
+        if ($shared !== null) {
+            $row->default_branch_wait_checks = $shared;
+            $row->recordChecks('failing', $commitSha);
 
             return;
         }

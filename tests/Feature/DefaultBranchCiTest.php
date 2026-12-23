@@ -10,6 +10,7 @@ use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Models\CiJobFailure;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -18,6 +19,7 @@ use App\Models\YakTask;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\DefaultBranchCi;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -379,4 +381,36 @@ test('merging the pull request settles a task still waiting on the default branc
     expect($task->status)->toBe(TaskStatus::Success)
         ->and($task->waiting_on_default_branch_at)->toBeNull()
         ->and($task->default_branch_wait_checks)->toBeNull();
+});
+
+test('a failure recorded on the default branch parks the task while the newest commit there is still being checked', function () {
+    Queue::fake();
+    CiJobFailure::factory()->create(['repo' => 'org/widgets', 'branch' => 'main', 'job_name' => 'Security Audit']);
+    fakeGitHubChecks(['Security Audit' => 'failure'], []);
+
+    (new ProcessCIResultJob($this->task, false, '## Security Audit'))->handle();
+
+    expect($this->task->fresh()->default_branch_wait_checks)->toBe(['Security Audit']);
+    Queue::assertNotPushed(RetryYakJob::class);
+});
+
+test('a thread branch with a failure from the default branch waits without a turn and is updated once it passes there', function () {
+    Queue::fake();
+    $row = ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create(['repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open']);
+    fakeGitHubChecks(['Security Audit' => 'failure'], ['Security Audit' => 'failure']);
+
+    app(RepositoryCiRetry::class)->handleResult($row, false, '## Security Audit', 'yak/fix');
+
+    expect($row->refresh()->default_branch_wait_checks)->toBe(['Security Audit'])
+        ->and($row->ci_status)->toBe('failing')
+        ->and($row->ci_retry_count)->toBe(0);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+
+    Http::swap(new Factory);
+    fakeGitHubChecks([], ['Security Audit' => 'success']);
+    app(DefaultBranchCi::class)->unparkReadyTasks($this->repository);
+
+    expect($row->refresh()->default_branch_wait_checks)->toBeNull()
+        ->and($row->ci_status)->toBe('running')
+        ->and(sentTo('pulls/7/update-branch'))->toBeTrue();
 });

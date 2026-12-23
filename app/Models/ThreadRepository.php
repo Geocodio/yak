@@ -71,6 +71,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $setup_started_at
  * @property string|null $ci_status
  * @property array<int, array{name: string, state: string, durationSeconds?: int|null, excerpt?: string|null}>|null $ci_checks
+ * @property list<string>|null $default_branch_wait_checks set while a red branch waits for the default branch to pass these checks
  * @property string|null $last_commit_sha
  * @property string|null $last_pushed_sha
  * @property string|null $merge_reason
@@ -148,6 +149,7 @@ class ThreadRepository extends Model
             'setup_status' => RepositorySetupStatus::class,
             'setup_started_at' => 'datetime',
             'ci_checks' => 'array',
+            'default_branch_wait_checks' => 'array',
             'pull_request_closed_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
             'review_acted_at' => 'immutable_datetime',
