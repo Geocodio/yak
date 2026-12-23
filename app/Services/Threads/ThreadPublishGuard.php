@@ -14,6 +14,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -40,9 +41,20 @@ class ThreadPublishGuard
      */
     public static function onlyOwnerCan(Thread $thread, string $action): string
     {
-        $why = self::requiresAcknowledgement($thread) ? 'This thread is private.' : 'This thread holds text of a repository that not everybody who can read its pull request can open.';
+        return self::whyHeld($thread) . ' Only ' . self::ownerName($thread) . " can {$action}.";
+    }
 
-        return "{$why} Only " . self::ownerName($thread) . " can {$action}.";
+    /** Why the work waits, so the owner knows what a yes tells the readers of the pull request. */
+    public static function whyHeld(Thread $thread): string
+    {
+        $closed = app(RepositoryPeople::class)->closedToPullRequestReaders($thread);
+        $isPrivate = self::requiresAcknowledgement($thread);
+
+        if ($closed === []) {
+            return 'This thread is private.';
+        }
+
+        return ($isPrivate ? 'This thread is private, and it holds text of ' : 'This thread holds text of ') . Arr::join($closed, ', ', ' and ') . ', which not everybody who can read its pull request can open on GitHub.';
     }
 
     public static function ownerName(Thread $thread): string

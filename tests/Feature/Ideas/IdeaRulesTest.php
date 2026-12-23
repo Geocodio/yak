@@ -14,6 +14,7 @@ use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
+use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\RequestGitHubLink;
@@ -405,6 +406,13 @@ it('keeps the pull request of a build for its owner while its readers would lear
     app(ThreadSharing::class)->apply($private, $this->jane, ThreadShareMode::Everyone);
     $private->refresh();
     expect($private->visibility)->toBe(ThreadVisibility::Team)->and(ThreadPublishGuard::waitsForOwner($private))->toBeTrue();
+    $private->update(['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    $notice = fn (Thread $thread): string => ThreadNoticeData::for($thread->fresh(), $this->jane)['body'] ?? '';
+    expect($notice($private))->toStartWith('This thread holds text of acme/secret, which not everybody who can read its pull request can open on GitHub. Its commits wait')
+        ->and(($this->promptOf)($private))->toContain('has not published its work yet')->not->toContain('This thread is private');
+    $private->update(['visibility' => ThreadVisibility::Private]);
+    expect($notice($private))->toStartWith('This thread is private, and it holds text of acme/secret, which');
+    $private->update(['visibility' => ThreadVisibility::Team, 'unpushed_commits_error' => null]);
     ThreadPublishGuard::acknowledge($private);
     expect(ThreadPublishGuard::waitsForOwner($private->refresh()))->toBeFalse();
 
