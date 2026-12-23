@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 /** A server that holds a thread of `total` events, and the `after` of every page it was asked for. */
-function serve(total, { isHeld = false } = {}) {
+function serve(total, { isHeld = false, latestSequence = total } = {}) {
     const asked = [];
     let release = () => {};
     const held = isHeld ? new Promise((resolve) => (release = resolve)) : Promise.resolve();
@@ -21,7 +21,7 @@ function serve(total, { isHeld = false } = {}) {
         await held;
         const events = Array.from({ length: Math.min(PAGE, total - after) }, (_, index) => ({ sequence: after + index + 1, type: 'text', data: { text: 'x' }, createdAt: '2026-03-02T09:30:00Z' }));
 
-        return new Response(JSON.stringify({ events, latestSequence: total }), { headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ events, latestSequence }), { headers: { 'Content-Type': 'application/json' } });
     };
 
     return { asked, release };
@@ -66,6 +66,16 @@ test('a short history is whole after the hover', async () => {
 
     assert.equal(startingFeed('short').state.connection, 'live');
     assert.equal(startingFeed('short').state.lastSequence, 3);
+});
+
+test('a short history is whole when the newest event is one that the server does not store', async () => {
+    serve(3, { latestSequence: 4 });
+    loadFeedAhead('live-only');
+    await settle();
+
+    assert.equal(startingFeed('live-only').state.connection, 'live');
+    // The open page asks from the newest event it has, so an event that is only late is not skipped.
+    assert.equal(startingFeed('live-only').state.lastSequence, 3);
 });
 
 test('a thread that opens while its history loads ahead does not ask for that page again', async () => {

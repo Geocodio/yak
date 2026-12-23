@@ -1,4 +1,4 @@
-import { fetchEventsAfter } from './catchUp.ts';
+import { EVENTS_PER_PAGE, fetchEventsAfter } from './catchUp.ts';
 import { rememberFeed, startingFeed } from './feedCache.ts';
 import { reduceFeed } from './feedReducer.ts';
 
@@ -21,7 +21,8 @@ export function loadFeedAhead(threadId: string): void {
         .then((result) => {
             const newest = result.events.at(-1)?.sequence ?? after;
             const feed = reduceFeed(start, { kind: 'events', events: result.events, latestSequence: newest });
-            const hasMore = result.events.length > 0 && newest < result.latestSequence;
+            // `latestSequence` also counts events that are never stored, so a page with room left is the last one.
+            const hasMore = result.events.length >= EVENTS_PER_PAGE && newest < result.latestSequence;
             // Only a whole history counts as live: the page shows its placeholder until the rest is there.
             rememberFeed(threadId, hasMore ? feed : reduceFeed(feed, { kind: 'connection', connection: 'live' }));
 
