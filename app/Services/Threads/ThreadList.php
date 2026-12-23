@@ -1265,7 +1265,7 @@ class ThreadList
             'isWorking' => $isUnderWay && (in_array($row['status'], [ThreadListStatus::Running->value, ThreadListStatus::WaitingForRepository->value], true)
                 || $boardState === 'working'
                 || ($boardState === 'starting' && $thread->start_requested_at !== null)),
-            'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued')),
+            'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued' && $thread->blocked_reason === null)),
             // The work is pushed, and its pull request opens only after the checks.
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.

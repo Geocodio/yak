@@ -214,6 +214,18 @@ it('stays the turn of the owner while a card in the family waits for them and a 
     'a sub-thread has a decision to make' => [[], ['queue_paused_reason' => QueuePauseReason::Decision], 'sub', ['queue_paused_reason' => null]],
 ]);
 
+it('does not call a queued sub-thread working once something blocks it that waits for a person', function (ThreadBlockReason $reason) {
+    [$owner, $teammate] = User::factory()->count(2)->create();
+    $main = Thread::factory()->create(['created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id]);
+    Thread::factory()->child($main)->create(['created_by_user_id' => $owner->id, 'queued_for_slot_at' => now(), 'blocked_reason' => $reason]);
+
+    $seenByTeammate = ThreadList::for($teammate, ThreadListFilter::Everyone)['threads'][0];
+
+    expect($seenByTeammate['children'][0]['viewerState'])->toBe('waiting_on_others')
+        ->and($seenByTeammate['viewerState'])->toBe('waiting_on_others')
+        ->and(rowOf($owner, $main)['viewerState'])->toBe('needs_you');
+})->with([ThreadBlockReason::RepositorySetupFailed, ThreadBlockReason::UsageLimit]);
+
 it('is the turn of the owner again once they stopped a stack that waited for its place', function (ThreadBlockReason $reason) {
     $owner = User::factory()->create();
     $main = Thread::factory()->create(['created_by_user_id' => $owner->id, 'stack_stopped_at' => now()]);
