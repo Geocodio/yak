@@ -20,7 +20,7 @@ export type SavedPage = { component: string; url: string; savedAt: string; props
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
 type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
-type Answering = Answer | ((sent: SentRequest) => Answer | void | Promise<Answer | void>);
+type Answering = Answer | ((sent: SentRequest, headers: Record<string, string>) => Answer | void | Promise<Answer | void>);
 
 const publicFiles = new Map<string, Buffer | null>();
 
@@ -49,9 +49,12 @@ function document(saved: SavedPage): string {
         + `<body><script data-page="app" type="application/json">${json}</script><div id="app"></div></body></html>`;
 }
 
+/** The props that a browser keeps between pages: the server marks them on every page, and a saved page leaves the mark out. */
+const onceProps = { threadList: { prop: 'threadList', expiresAt: null }, nav: { prop: 'nav', expiresAt: null } };
+
 /** A page that tests/Feature/Pages saved from the real server. Every call gives a fresh copy. */
 export function savedPage(name: string): SavedPage {
-    return JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')) as SavedPage;
+    return { ...JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')), onceProps: structuredClone(onceProps) } as SavedPage;
 }
 
 /** Who looks at the page. Give it as the change of `open`: `yak.open('thread/team', as(priya))`. */
@@ -165,7 +168,7 @@ export class Yak {
         this.sent.push(sent);
 
         const custom = this.customAnswers.find((candidate) => candidate.method === method && candidate.path.test(address));
-        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent) : custom.answer;
+        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent, headers) : custom.answer;
 
         if (answer !== undefined) {
             return route.fulfill({ status: answer.status ?? 200, headers: answer.headers, contentType: answer.contentType, ...(answer.json === undefined ? { body: answer.body ?? '' } : { json: answer.json }) });

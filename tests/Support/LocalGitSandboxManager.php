@@ -20,6 +20,9 @@ class LocalGitSandboxManager extends FakeSandboxManager
 
     public string $branch = 'yak/thread-branch';
 
+    /** @var array<string, int> how often each git subcommand still fails to reach the network */
+    private array $networkFailures = [];
+
     public static function withRepository(string $tempDir): static
     {
         $manager = new static; // @phpstan-ignore new.static
@@ -58,6 +61,12 @@ class LocalGitSandboxManager extends FakeSandboxManager
         $this->run($this->workspace, ['git', 'checkout', '-B', $branch, 'origin/main']);
     }
 
+    /** Makes the next runs of a git subcommand fail as they do while the sandbox cannot look up GitHub. */
+    public function failNetwork(string $subcommand, int $times = PHP_INT_MAX): void
+    {
+        $this->networkFailures[$subcommand] = $times;
+    }
+
     /** Pushes a commit to the thread branch from a second clone. */
     public function pushFromElsewhere(string $file, string $contents): void
     {
@@ -85,6 +94,14 @@ class LocalGitSandboxManager extends FakeSandboxManager
         // Commands fed through stdin write outside the workspace (the environment note); they are recorded, not run.
         if ($stdin !== null) {
             return Process::result();
+        }
+
+        $subcommand = $command[3] ?? '';
+
+        if (($this->networkFailures[$subcommand] ?? 0) > 0) {
+            $this->networkFailures[$subcommand]--;
+
+            return $this->run($this->workspace, ['sh', '-c', "echo 'fatal: unable to access: Could not resolve host: github.com' >&2; exit 128"]);
         }
 
         // The real sandbox user has passwordless sudo; the test machine does not.

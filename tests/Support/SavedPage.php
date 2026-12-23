@@ -54,6 +54,8 @@ class SavedPage
             $actual['props'][$key] = test()->get($actual['url'], ['X-Inertia' => 'true', 'X-Inertia-Version' => $actual['version'], 'X-Inertia-Partial-Component' => $actual['component'], 'X-Inertia-Partial-Data' => $key])->assertOk()->json("props.{$key}");
         }
         unset($actual['deferredProps']);
+        // The server of a page test sends every page whole, so what a browser may keep between pages is not saved.
+        unset($actual['onceProps']);
 
         // A prop loaded on a click is part of the saved page too, so the page test can answer the partial reload.
         foreach ($optionalProps as $key => $address) {

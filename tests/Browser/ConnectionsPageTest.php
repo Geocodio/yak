@@ -17,11 +17,11 @@ it('lets an admin change the settings of a connection in place', function () {
         ->assertSee('On')
         ->assertAttribute('[role="switch"][aria-label="Analytics holds sensitive data"]', 'aria-checked', 'true');
 
-    expect($connection->refresh()->is_sensitive)->toBeTrue();
+    waitUntilStored(fn () => expect($connection->refresh()->is_sensitive)->toBeTrue());
 
     $page->click('button[aria-pressed="false"]:has-text("Create report")')
         ->assertPresent('button[aria-pressed="true"]:has-text("Create report")')
         ->assertNoJavascriptErrors();
 
-    expect($connection->refresh()->allowed_tools)->toBe(['run_query', 'create_report']);
+    waitUntilStored(fn () => expect($connection->refresh()->allowed_tools)->toBe(['run_query', 'create_report']));
 });

@@ -16,6 +16,7 @@ import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 import { startLook } from '@/look/lookStore';
+import { dropLostLoadAhead, failOpening, installThreadOpening, visitOptions } from '@/threads/openThread';
 
 const appName = 'Yak';
 
@@ -36,6 +37,11 @@ router.on('httpException', (event) => {
         window.location.reload();
 
         return;
+    }
+
+    // The page of the thread that did not load says so itself, with Retry.
+    if (failOpening()) {
+        return false;
     }
 
     if (status === 403) {
@@ -88,7 +94,11 @@ router.on('location', (event) => {
     }
 });
 
-router.on('networkError', () => {
+router.on('networkError', (event) => {
+    if (dropLostLoadAhead(event.detail.error) || failOpening()) {
+        return false;
+    }
+
     toast.error('Could not reach the server. Check your connection and try again.');
 
     return false;
@@ -122,6 +132,7 @@ router.on('error', (event) => {
     }
 });
 
+installThreadOpening();
 healStandaloneViewport();
 if (desktopBridge() !== null) {
     installTabSleep();
@@ -150,6 +161,15 @@ createInertiaApp({
 
         startLook(props.initialPage);
 
+        // The code of the thread page is the largest of the app: it loads while the browser is idle, not at the first click.
+        if (props.initialPage.props.threadList) {
+            // Safari has no idle callback.
+            (window.requestIdleCallback ?? window.setTimeout)(() => {
+                void pages['./pages/Threads/Opening.tsx']();
+                void pages['./pages/Threads/Show.tsx']();
+            });
+        }
+
         createRoot(el, {
             onUncaughtError: Sentry.reactErrorHandler(),
             onCaughtError: Sentry.reactErrorHandler(),
@@ -160,6 +180,7 @@ createInertiaApp({
             </StrictMode>,
         );
     },
+    defaults: { visitOptions },
     // A short delay keeps fast visits from flashing the bar, while a slow
     // phone round trip still shows it well before a second tap.
     // A look with another theme sets `--loading-bar` to its accent.
