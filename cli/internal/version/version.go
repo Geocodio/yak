@@ -4,7 +4,7 @@ package version
 import "fmt"
 
 // Version is overridden at release time with -ldflags -X.
-var Version = "0.2.6"
+var Version = "0.2.7"
 
 // ProtocolVersion is sent as X-Yak-Protocol on every request. The changes per number are in docs/api-changelog.md.
 const ProtocolVersion = 2
