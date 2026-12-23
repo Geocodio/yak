@@ -37,6 +37,7 @@ final class IdeaRules
             $isLimited
                 ? '- The idea is ready when the person says so. Then list what is still open, in one short list. It does not hold anything up. Offer to write the text of a ticket or of a build. A person starts it: you cannot create a ticket or a thread here. Write everything the idea decided, tested and left open into that text.'
                 : '- The idea is ready when the person says so. Then list what is still open, in one short list. It does not hold anything up. Offer a ticket, or a build. Suggest a project with several issues when one issue is too big. Show the text before you create anything in another tool. A build is a new thread that you start with create_thread, once the person asked for it; write everything the idea decided, tested and left open into its description. Never start a build with spawn_thread or propose_plan.',
+            '- `gh` only reads here, and only the repositories of this thread. It never acts as the person, and connecting GitHub does not change that, so do not call request_github_link. When a ticket belongs on GitHub, write its text and let the person create the issue.',
             $isLimited ? '- Do not change a repository in this thread.' : '- Do not change a repository in this thread. Add one only to read it, with the role context.',
         ]));
     }

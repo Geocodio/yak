@@ -10,8 +10,11 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\RequestGitHubLink;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
@@ -21,6 +24,7 @@ use App\Models\RepositoryPerson;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
@@ -41,6 +45,7 @@ use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
+use Laravel\Mcp\Request;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -54,7 +59,7 @@ beforeEach(function () {
 });
 
 it('gives the rules to an idea and to no other thread', function () {
-    expect(($this->promptOf)($this->idea))->toContain('IDEAS: This thread works on an idea.', 'where-are-we.html', 'idea-cover.png');
+    expect(($this->promptOf)($this->idea))->toContain('IDEAS: This thread works on an idea.', 'where-are-we.html', 'idea-cover.png', '`gh` only reads here');
 
     Repository::factory()->create(['slug' => 'acme/widgets']);
 
@@ -398,4 +403,13 @@ it('keeps the pull request of a build for its owner while its readers would lear
 
     // Any other team thread publishes as before.
     expect(ThreadPublishGuard::waitsForOwner(Thread::factory()->create(['repo' => 'acme/widgets'])))->toBeFalse();
+});
+
+it('asks nobody to connect GitHub in an idea, where gh never writes', function () {
+    foreach ([$this->idea, Thread::factory()->child($this->idea)->create()] as $thread) {
+        $response = app(RequestGitHubLink::class)->handle(new Request(['reason' => 'create the issue']), new ToolCaller($this->jane, $thread, ToolSource::Thread));
+        expect($response->isError())->toBeTrue()->and((string) $response->content())->toContain('`gh` only reads in an idea');
+    }
+
+    expect(ThreadGitHubLinkRequest::query()->count())->toBe(0);
 });

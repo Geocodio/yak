@@ -43,6 +43,11 @@ class RequestGitHubLink extends YakTool
             throw new ToolRefused('Give the reason as a short phrase of at most ' . self::MAX_REASON . ' characters, for example "re-run the failed lint job on #412".');
         }
 
+        // The token of an idea never writes, whoever is connected.
+        if ($thread->rootThread()->is_idea) {
+            throw new ToolRefused('`gh` only reads in an idea and its sub-threads, also for a person who connected GitHub. Write the text, and tell the person to post it on GitHub themselves.');
+        }
+
         // A research sub-thread's gh reads the file of its parent's sandbox, so the parent's turn decides.
         $identity = ThreadGhIdentity::for($thread->sharesParentSandbox() ? Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id) : $thread);
 
