@@ -164,6 +164,7 @@ class ThreadStarter
 
             if ($follows !== null) {
                 app(ConnectionSensitivity::class)->copyUses($follows, $thread);
+                app(RepositoryPeople::class)->copyReads($follows, $thread);
             }
 
             ThreadRepository::query()->create(['thread_id' => $thread->id, 'repo' => $repo, 'role' => RepositoryRole::Primary, 'sandbox_path' => ThreadRepository::sandboxPathFor($repo, RepositoryRole::Primary), 'branch' => $existingWork?->branch]);

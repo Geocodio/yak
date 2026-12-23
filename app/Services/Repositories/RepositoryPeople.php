@@ -199,7 +199,7 @@ class RepositoryPeople
     }
 
     /**
-     * Hides the thread families in which any thread uses a repository that the person cannot open. A repository that was
+     * Hides the thread families in which any thread uses or read a repository that the person cannot open. A repository that was
      * removed from Yak leaves its threads to their owner, because nobody else can be checked.
      *
      * @param  Builder<covariant \Illuminate\Database\Eloquent\Model>|QueryBuilder  $query
@@ -214,6 +214,7 @@ class RepositoryPeople
             ->select('repository_root.id')
             ->join('threads as repository_root', 'repository_root.id', '=', DB::raw('coalesce(repository_thread.root_thread_id, repository_thread.id)'))
             ->when($column === 'family_repository.repo', fn (QueryBuilder $extras) => $extras->join('thread_repositories as family_repository', 'family_repository.thread_id', '=', 'repository_thread.id'))
+            ->when($column === 'repository_read.repo', fn (QueryBuilder $reads) => $reads->join('thread_repository_reads as repository_read', 'repository_read.root_thread_id', '=', 'repository_thread.id'))
             ->whereNotIn($column, $open)
             ->where(fn (QueryBuilder $unowned) => $unowned
                 ->whereIn($column, $known)
@@ -221,7 +222,7 @@ class RepositoryPeople
                 ->orWhere('repository_root.owner_user_id', '!=', $user->id));
 
         // MariaDB runs a UNION inside IN again for every row; from a derived table it runs once.
-        $closedRoots = DB::query()->fromSub($families('repository_thread.repo')->union($families('family_repository.repo')), 'closed_roots')->select('id');
+        $closedRoots = DB::query()->fromSub($families('repository_thread.repo')->union($families('family_repository.repo'))->union($families('repository_read.repo')), 'closed_roots')->select('id');
 
         $query
             ->whereNotIn("{$threads}.id", $closedRoots)
@@ -263,7 +264,7 @@ class RepositoryPeople
     }
 
     /**
-     * Every repository that the thread, its main thread or a sub-thread uses, also one that Yak no longer has.
+     * Every repository that the thread, its main thread or a sub-thread uses or read, also one that Yak no longer has.
      *
      * @return list<string>
      */
@@ -310,6 +311,28 @@ class RepositoryPeople
             return (clone $viewers)->where(fn (Builder $unable) => $unable->whereNull('github_id')->orWhereNotIn('github_id', $able))->exists()
                 || RepositoryPerson::query()->whereIn('repository_id', $published->modelKeys())->whereNotIn('github_id', $able)->exists();
         }));
+    }
+
+    /**
+     * Text of the `$source` family goes into another thread, whose family then follows the rules of these repositories too.
+     */
+    public function rememberReads(Thread $reader, Thread $source): void
+    {
+        $this->remember($reader, array_values(array_diff($this->repositoriesOfFamily($source), $this->repositoriesOfFamily($reader))));
+    }
+
+    /** A thread that continues or replaces another keeps what the first one read elsewhere. */
+    public function copyReads(Thread $from, Thread $to): void
+    {
+        $this->remember($to, array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($from))->pluck('repo')->map(strval(...))->all()));
+    }
+
+    /** @param  list<string>  $slugs */
+    private function remember(Thread $reader, array $slugs): void
+    {
+        $rootId = self::rootId($reader);
+        DB::table('thread_repository_reads')->insertOrIgnore(array_map(fn (string $slug): array => ['root_thread_id' => $rootId, 'repo' => $slug], $slugs));
+        unset($this->families[$rootId]);
     }
 
     /** Whether the first thread's family works in every repository of the second one's, so it learns of no other. */
@@ -619,9 +642,10 @@ class RepositoryPeople
         $family = DB::table('threads')->where(fn (QueryBuilder $members) => $members->whereIn('threads.id', $rootIds)->orWhereIn('threads.root_thread_id', $rootIds));
         $root = 'coalesce(threads.root_thread_id, threads.id) as root_id';
         $extras = (clone $family)->join('thread_repositories', 'thread_repositories.thread_id', '=', 'threads.id')->selectRaw("{$root}, thread_repositories.repo as slug");
+        $reads = DB::table('thread_repository_reads')->whereIn('root_thread_id', $rootIds)->select('root_thread_id as root_id', 'repo as slug');
         $slugs = [];
 
-        foreach ($family->selectRaw("{$root}, threads.repo as slug")->union($extras)->get() as $row) {
+        foreach ($family->selectRaw("{$root}, threads.repo as slug")->union($extras)->union($reads)->get() as $row) {
             $slugs[(int) $row->root_id][] = (string) $row->slug;
         }
 

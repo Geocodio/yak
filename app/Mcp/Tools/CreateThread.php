@@ -135,7 +135,9 @@ class CreateThread extends YakTool
                 // Claude wrote the request, so the new thread never takes its words for an approval of the person.
                 taskSource: $idea === null ? null : PendingSteeringMessage::AGENT_SOURCE,
                 claim: $idea === null ? null : function (YakTask $task) use ($idea): void {
-                    Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id)->update(['asked_by_user_ids' => $this->requestersOf($idea)]);
+                    $build = Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id);
+                    $build->update(['asked_by_user_ids' => $this->requestersOf($idea)]);
+                    app(RepositoryPeople::class)->rememberReads($build, $idea);
                 },
             );
         } catch (ThreadAccountUnavailable $unavailable) {

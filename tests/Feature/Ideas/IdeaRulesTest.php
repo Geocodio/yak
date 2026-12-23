@@ -6,6 +6,7 @@ use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
+use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\RepositoryRoleBlocked;
@@ -22,16 +23,20 @@ use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Settings\AgentsMd;
 use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequesters;
+use App\Services\Threads\ThreadSharing;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -246,4 +251,32 @@ it('starts no build for the team when the idea read a repository that Yak remove
 
     [$result, $build] = buildFromIdea(['visibility' => 'team']);
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/removed')->and($build)->toBeNull();
+});
+
+it('hides a private build that is shared later from who cannot open what the idea read', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret] = [Repository::factory()->create(['slug' => 'acme/widgets']), Repository::factory()->create(['slug' => 'acme/secret'])];
+    [$priya, $sam] = User::factory()->count(2)->create();
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, $priya, $sam);
+    letOpen($secret, RepositoryPermission::Write, $this->jane, $sam);
+    $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+    [, $build] = buildFromIdea();
+    $sees = fn (User $person, Thread $thread): array => [
+        app(ThreadAccess::class)->canSee($person, $thread->fresh()),
+        Thread::query()->withoutGlobalScopes()->visibleTo($person)->whereKey($thread->id)->exists(),
+        app(ThreadAccess::class)->peopleWhoCanSee($thread->fresh())->whereKey($person->id)->exists(),
+    ];
+
+    expect(fn () => app(ThreadSharing::class)->addPerson($build, $this->jane, $priya))->toThrow(ValidationException::class, 'cannot open the repository of this thread');
+
+    app(ThreadSharing::class)->apply($build, $this->jane, ThreadShareMode::Everyone);
+    expect($sees($priya, $build))->toBe([false, false, false])
+        ->and($sees($sam, $build))->toBe([true, true, true])
+        ->and($sees($this->jane, $build))->toBe([true, true, true]);
+
+    // The thread that goes on with the work of the build knows it too.
+    $next = Thread::factory()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id]);
+    app(RepositoryPeople::class)->copyReads($build, $next);
+    expect($sees($priya, $next))->toBe([false, false, false])->and($sees($sam, $next))->toBe([true, true, true]);
 });
