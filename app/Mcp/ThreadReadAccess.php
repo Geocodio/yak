@@ -2,18 +2,21 @@
 
 namespace App\Mcp;
 
+use App\Enums\ThreadSource;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadRequesters;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * The one rule for text of another thread: it is shown only when everybody who can see the calling thread can see it
  * too, so a result never carries text to somebody who could not open its source. Work that nobody asked for has no
  * person to check, so it reads only team threads of the repositories that it works in itself. In a public repo outsiders
- * can shape such work, so there it reads only threads that always had the limits and never read a connection or another thread.
+ * can shape such work, so there it reads only threads that always had the limits and got no text that Yak knows may be private.
  */
 class ThreadReadAccess
 {
@@ -40,14 +43,22 @@ class ThreadReadAccess
             || $access->peopleWhoCanSee($callingRoot)->whereNotIn('users.id', $access->peopleWhoCanSee($target)->select('users.id'))->doesntExist();
     }
 
-    /** Whether Claude used a tool in the thread's family that can bring private text into it. A call that was refused counts too. */
+    /**
+     * Whether private text may have come into the thread, its sub-threads or a thread that it continues: Claude used a
+     * tool that can bring it (a refused call counts too), an automation passed on what its runs read, or the
+     * conversation was on a computer, where Yak does not see what was read.
+     */
     private static function mayHoldPrivateText(Thread $thread): bool
     {
-        $rootId = $thread->root_thread_id ?? $thread->id;
+        $familyIds = app(ThreadRequesters::class)->familyIds($thread);
 
-        return DB::table('thread_tool_calls')
-            ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
-            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
-            ->exists();
+        return DB::table('thread_tool_calls')->whereIn('thread_id', $familyIds)->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])->exists()
+            || Thread::query()->withoutGlobalScopes()->whereKey($familyIds)
+                ->where(fn (Builder $threads) => $threads
+                    ->whereIn('source', [ThreadSource::Automation, ThreadSource::Teleport])
+                    ->orWhereNotNull('automation_run_id')
+                    ->orWhereNotNull('started_by_run_id')
+                    ->orWhereHas('teleports'))
+                ->exists();
     }
 }

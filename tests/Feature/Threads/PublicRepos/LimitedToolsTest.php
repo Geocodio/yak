@@ -4,16 +4,19 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\GitHubVisibility;
 use App\Enums\StackThreadMessageKind;
+use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\Connections\CallConnectionJob;
 use App\Mcp\ThreadTarget;
 use App\Mcp\YakToolCatalog;
+use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Prompt;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
+use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
@@ -303,6 +306,30 @@ it('reads no thread of its own repository that used a tool which can bring priva
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 })->with(['connection_call', 'find_threads', 'read_thread'])->with(['in the thread' => [false], 'in a sub-thread' => [true]]);
+
+it('reads no thread of its own repository that got text from an automation or a computer, unless a person asked', function (Closure $makeTarget): void {
+    $thread = limitedToolsThread();
+    $target = $makeTarget();
+    $target->forceFill(['result_summary' => 'Fixed the parser.'])->save();
+
+    actAs(null);
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+})->with([
+    'started by a run' => [fn (): Thread => limitedToolsThread(['started_by_run_id' => AutomationRun::factory()->create()->id])],
+    'the thread of a run' => [fn (): Thread => limitedToolsThread(['automation_run_id' => AutomationRun::factory()->create()->id])],
+    'of an automation whose run is gone' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Automation])],
+    'started on a computer' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Teleport])],
+    'was on a computer for a while' => [function (): Thread {
+        $target = limitedToolsThread();
+        Teleport::factory()->create(['thread_id' => $target->id]);
+
+        return $target;
+    }],
+    'continues a thread that was started on a computer' => [fn (): Thread => limitedToolsThread(['continued_from_thread_id' => limitedToolsThread(['source' => ThreadSource::Teleport])->id])],
+]);
 
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
