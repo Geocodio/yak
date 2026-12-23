@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
+use App\Support\ToolCallText;
 use Carbon\CarbonImmutable;
 use Database\Factories\StepHoldFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -68,6 +69,14 @@ class StepHold extends Model
             'answer' => StepHoldAnswer::class,
             'answered_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The title people see. A step nobody named has its tool's code name as its title, which reads as words here.
+     */
+    public function displayTitle(): string
+    {
+        return $this->title === null || $this->title === $this->tool_name ? ToolCallText::name($this->tool_name) : $this->title;
     }
 
     /**

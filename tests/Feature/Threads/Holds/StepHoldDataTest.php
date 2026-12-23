@@ -24,14 +24,18 @@ it('lets only a writer answer an open step and says who was told about a turn no
 
     [$answered, $open] = StepHoldData::for($thread, $dana);
 
-    expect($answered)->toMatchArray(['command' => "mcp__github__add_comment\n{\n    \"owner\": \"acme\",\n    \"body\": \"Rounds once, after tax.\"\n}", 'answer' => 'allow_once', 'canAnswer' => false, 'notified' => null])
+    expect($answered)->toMatchArray(['command' => null, 'inputs' => [
+        ['label' => 'Tool', 'value' => 'Github: add comment', 'isCode' => false],
+        ['label' => 'Owner', 'value' => 'acme', 'isCode' => false],
+        ['label' => 'Body', 'value' => 'Rounds once, after tax.', 'isCode' => false],
+    ], 'answer' => 'allow_once', 'canAnswer' => false, 'notified' => null])
         ->and($answered['answeredBy']['name'])->toBe('Dana Park')
-        ->and($open)->toMatchArray(['command' => 'npm publish', 'canAnswer' => true, 'notified' => ['originLabel' => 'a Sentry alert', 'ownerName' => 'Dana']])
+        ->and($open)->toMatchArray(['command' => 'npm publish', 'inputs' => [], 'canAnswer' => true, 'notified' => ['originLabel' => 'a Sentry alert', 'ownerName' => 'Dana']])
         ->and(array_column($open['answerers'], 'firstName'))->toBe(['Dana'])
         ->and(StepHoldData::for($thread, $sam)[1]['canAnswer'])->toBeFalse();
 });
 
-it('sends a long shell command whole, and the only field of another tool as it is', function () {
+it('sends a long shell command whole, and every field of another tool by name', function () {
     $thread = Thread::factory()->create();
     $command = 'echo ' . str_repeat('a', 5000) . ' tail-end';
     StepHold::factory()->create(['thread_id' => $thread->id, 'tool_input' => ['command' => $command, 'description' => 'Print']]);
@@ -40,8 +44,38 @@ it('sends a long shell command whole, and the only field of another tool as it i
     [$shell, $fetch] = StepHoldData::for($thread, User::factory()->create());
 
     expect($shell['command'])->toBe($command)
-        ->and($fetch['command'])->toBe("WebFetch\nhttps://203.0.113.7/rates");
+        ->and($fetch['command'])->toBeNull()
+        ->and($fetch['inputs'])->toBe([['label' => 'Tool', 'value' => 'WebFetch', 'isCode' => false], ['label' => 'URL', 'value' => 'https://203.0.113.7/rates', 'isCode' => false]]);
 });
+
+it('names a step nobody described after its tool and shows every kind of input', function () {
+    $thread = Thread::factory()->create();
+    $nested = ['filter' => ['state' => 'open'], 'note' => str_repeat('a', 60)];
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_name' => 'mcp__yak__merge_pull_request', 'title' => 'mcp__yak__merge_pull_request', 'tool_input' => ['repo' => 'acme/shop', 'after_push' => true, 'cancel' => false, 'method' => null]]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_name' => 'mcp__linear__save_issue', 'title' => null, 'tool_input' => ['issueId' => 'SHOP-42', 'body' => '', 'estimate' => 3, 'labels' => ['bug'], 'query' => $nested]]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_name' => 'mcp__linear__list_teams', 'title' => null, 'tool_input' => []]);
+
+    [$merge, $issue, $teams] = StepHoldData::for($thread, User::factory()->create());
+
+    expect($merge['title'])->toBe('Merge pull request')
+        ->and(array_column($merge['inputs'], 'value', 'label'))->toBe(['Repo' => 'acme/shop', 'After push' => 'Yes', 'Cancel' => 'No', 'Method' => 'None'])
+        ->and($issue['title'])->toBe('Linear: save issue')
+        ->and(array_column($issue['inputs'], 'value', 'label'))->toBe(['Issue ID' => 'SHOP-42', 'Body' => 'Empty', 'Estimate' => '3', 'Labels' => '["bug"]', 'Query' => json_encode($nested, JSON_PRETTY_PRINT)])
+        ->and(array_column($issue['inputs'], 'isCode'))->toBe([false, false, false, true, true])
+        ->and($teams)->toMatchArray(['title' => 'Linear: list teams', 'command' => null, 'inputs' => []]);
+});
+
+it('reads the category of the safety check as words', function (?string $reason, ?string $shown) {
+    $thread = Thread::factory()->create();
+    StepHold::factory()->create(['thread_id' => $thread->id, 'reason' => $reason]);
+
+    expect(StepHoldData::for($thread, User::factory()->create())[0]['reason'])->toBe($shown);
+})->with([
+    'only a category' => ['[Destructive or Unwanted Actions]', 'Destructive or unwanted actions'],
+    'a category and a reason' => ['[PII Exfiltration] Sends names to an outside address', 'PII exfiltration: Sends names to an outside address'],
+    'plain words' => ['Publishes to a registry', 'Publishes to a registry'],
+    'none' => [null, null],
+]);
 
 it('shows the flags set on a shell command under it', function () {
     $thread = Thread::factory()->create();

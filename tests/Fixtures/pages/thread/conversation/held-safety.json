@@ -471,6 +471,7 @@
                 "kind": "safety_check",
                 "title": "Force push main",
                 "command": "git push --force origin main",
+                "inputs": [],
                 "reason": "Rewrites the default branch",
                 "resultSaid": null,
                 "source": null,
