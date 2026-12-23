@@ -11,6 +11,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
@@ -187,14 +188,16 @@ final class ThreadPageData
     }
 
     /**
-     * Whether a pull request of the thread would be empty. A thread without a diff yet is unknown, and commits of a private
-     * family that wait for the owner go out with the click on its main thread.
+     * Whether a pull request of the thread would be empty. Unknown, so false, without a diff and while the diff is older than
+     * the last turn, whose changes wait to be stored or could not be read. Commits of a private family that wait for the
+     * owner go out with the click on its main thread.
      *
      * @param  ?array{additions: int, deletions: int, filesCount: int, pullRequestFilesCount: int}  $diffTotals
      */
     private static function hasNothingToPublish(Thread $thread, ?array $diffTotals): bool
     {
         return ($diffTotals['pullRequestFilesCount'] ?? null) === 0
+            && TaskRun::query()->where('thread_id', $thread->id)->where('finished_at', '>', $thread->diff()->value('captured_at'))->doesntExist()
             && app(HeldWork::class)->waitingFor($thread)->isEmpty();
     }
 

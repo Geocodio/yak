@@ -1,10 +1,13 @@
 <?php
 
+use App\Enums\TurnState;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ThreadPublishGuard;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -55,6 +58,25 @@ it('says when a pull request would be empty', function (?int $files, bool $hasTh
     'an empty diff' => [0, false, true],
     'only throwaway files' => [0, true, true],
     'a change without lines, such as an image' => [1, false, false],
+]);
+
+it('does not call a pull request empty by a diff from before the last turn', function (TurnState $state, int $capturedAfterSeconds, bool $isEmpty) {
+    $this->freezeSecond();
+    $thread = Thread::factory()->create();
+    $turn = ['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'thread_id' => $thread->id];
+    TaskRun::factory()->create([...$turn, 'turn_state' => TurnState::Completed, 'finished_at' => now()->subHour()]);
+    TaskRun::factory()->create([...$turn, 'turn_state' => $state, 'finished_at' => $state === TurnState::Running ? null : now()->subMinute()]);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'files_count' => 0, 'captured_at' => now()->subMinute()->addSeconds($capturedAfterSeconds)]);
+
+    $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $isEmpty
+        ? $page->where('thread.hasNothingToPublish', true)
+        : $page->missing('thread.hasNothingToPublish'));
+})->with([
+    'the last turn is not stored yet' => [TurnState::Completed, -30, false],
+    'the last turn failed and was not stored' => [TurnState::Failed, -30, false],
+    'stored in the second the turn ended' => [TurnState::Completed, 0, true],
+    'stored after the last turn' => [TurnState::Completed, 5, true],
+    'a new turn still runs' => [TurnState::Running, -30, true],
 ]);
 
 it('keeps the button of a private main thread whose sub-thread has commits that wait for the owner', function () {
