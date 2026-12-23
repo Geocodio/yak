@@ -1,4 +1,4 @@
-import type { Page } from '@inertiajs/core';
+import type { Page, PendingVisit } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useSyncExternalStore } from 'react';
@@ -260,17 +260,29 @@ export function startLook(initialPage: Page): void {
     draw();
 
     // Only a whole page carries the look: a partial reload keeps what the page had before, which may be old by now.
-    // So may the look of a visit that ran beside a save.
-    const visits = new Map<string, { isPartial: boolean; saveMoment: number }>();
-    router.on('start', (event) => {
-        const { id, only, except } = event.detail.visit;
-        visits.set(id, { isPartial: only.length > 0 || except.length > 0, saveMoment: saveMoments });
+    // So may the look of a page that the server made before or beside a save.
+    const visits = new Map<string, { isPartial: boolean; address: string; saveMoment?: number }>();
+    /** The save moment of each page loaded ahead of its click, by address: such a page has no start of its own. */
+    const loadedAhead = new Map<string, number>();
+    const remember = ({ id, only, except, url }: PendingVisit, saveMoment?: number) => {
+        visits.set(id, { isPartial: only.length > 0 || except.length > 0, address: url.pathname + url.search, saveMoment });
+    };
+    router.on('before', (event) => remember(event.detail.visit));
+    router.on('start', (event) => remember(event.detail.visit, saveMoments));
+    // On arrival, not at the start: a click may still use the page before a refresh of it that is under way.
+    router.on('prefetched', (event) => {
+        const { address, saveMoment } = visits.get(event.detail.visit.id) ?? {};
+        if (address !== undefined && saveMoment !== undefined) {
+            loadedAhead.set(address, saveMoment);
+        }
     });
     router.on('finish', (event) => void visits.delete(event.detail.visit.id));
     router.on('success', (event) => {
-        // A page loaded ahead of its click has no start here, so it may be older than any save of this tab.
-        const { isPartial, saveMoment } = visits.get(event.detail.visitId ?? '') ?? { isPartial: false, saveMoment: 0 };
-        if (isPartial || saveMoment !== saveMoments) {
+        const visitId = event.detail.visitId ?? '';
+        const visit = visits.get(visitId);
+        visits.delete(visitId);
+        const saveMoment = visit?.saveMoment ?? loadedAhead.get(visit?.address ?? '') ?? 0;
+        if (visit?.isPartial || saveMoment !== saveMoments) {
             return;
         }
         set({ saved: lookOfPage(event.detail.page) });
