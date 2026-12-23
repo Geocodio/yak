@@ -93,6 +93,34 @@ it('pushes the thread branch once Claude merged the saved work into it', functio
     expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
 });
 
+it('pushes a merge of saved work also after Claude removed the worktree', function () {
+    $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(WipPreserver::class)->preserveAll($this->thread);
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(WipPreserver::class)->preserveAll($this->thread);
+
+    $this->git->git(['merge', '--ff-only', 'worktree-agent-a1'], $this->git->workspace);
+    app(WipPreserver::class)->preserveAll($this->thread);
+
+    expect($this->git->git(['show', "{$this->git->branch}:yak.txt"]))->toBe('made on Yak')
+        ->and($this->thread->moved_worktrees)->toBe([]);
+});
+
+it('does not rebuild a worktree that Claude removed, and still knows its branch', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    app(TeleportWorktrees::class)->save($this->thread);
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(TeleportWorktrees::class)->save($this->thread);
+    rebuildCheckout($this->git);
+    app(TeleportWorktrees::class)->markMissing($this->thread);
+
+    expect(app(TeleportWorktrees::class)->restore($this->thread))->toBe([])
+        ->and(file_exists($this->folder))->toBeFalse();
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->thread->moved_worktrees[0]['saved_branch'])->toBe($this->savedBranch);
+});
+
 it('pushes nothing for a checkout on another branch that GitHub has', function () {
     $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
     $before = $this->git->git(['rev-parse', $this->git->branch]);

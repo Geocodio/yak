@@ -124,7 +124,8 @@ class TeleportWorktrees
 
     /**
      * Commits the work in every worktree and pushes what the thread's branch lacks to a branch beside it. One
-     * that Claude removed is forgotten; one that this sandbox never got back is kept.
+     * that Claude removed is forgotten once GitHub has its work on the thread's branch or the default branch: until
+     * then a merge of it can still wait for its push. One that this sandbox never got back is kept.
      *
      * @return bool True when work is held back, so this sandbox has the only copy of it.
      */
@@ -145,12 +146,14 @@ class TeleportWorktrees
             if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->failed()) {
                 if ($worktree['is_missing'] ?? false) {
                     $kept[] = $worktree;
+                } elseif ($worktree['saved_branch'] !== null && ! $this->isMerged($thread, $checkout, $worktree['head_sha'], $defaultBranch)) {
+                    $kept[] = [...$worktree, 'is_removed' => true];
                 }
 
                 continue;
             }
 
-            unset($worktree['is_missing']);
+            unset($worktree['is_missing'], $worktree['is_removed']);
             $this->commitLooseFiles($thread, $path, $worktree['path']);
             $worktree['head_sha'] = trim($this->mustGit($thread, $path, ['rev-parse', 'HEAD'], $worktree['path'])->output());
 
@@ -168,6 +171,11 @@ class TeleportWorktrees
         $thread->forceFill(['moved_worktrees' => $kept])->save();
 
         return $isHeld;
+    }
+
+    private function isMerged(Thread $thread, string $checkout, string $sha, string $defaultBranch): bool
+    {
+        return array_any([$thread->branch, $defaultBranch], fn (?string $branch): bool => $this->git($thread, $checkout, ['merge-base', '--is-ancestor', $sha, "refs/remotes/origin/{$branch}"])->successful());
     }
 
     /**
@@ -199,6 +207,13 @@ class TeleportWorktrees
 
         foreach ($thread->moved_worktrees as $worktree) {
             unset($worktree['is_missing']);
+
+            // Claude removed it, so only its branch stays known.
+            if ($worktree['is_removed'] ?? false) {
+                $restored[] = $worktree;
+
+                continue;
+            }
 
             try {
                 if ($worktree['saved_branch'] !== null) {
@@ -257,7 +272,7 @@ class TeleportWorktrees
     /**
      * The known worktrees and the ones that Claude made in this sandbox since.
      *
-     * @return list<array{path: string, branch: string, head_sha: string, saved_branch: string|null, is_missing?: bool, replaced_commit?: string}>
+     * @return list<array{path: string, branch: string, head_sha: string, saved_branch: string|null, is_missing?: bool, is_removed?: bool, replaced_commit?: string}>
      */
     private function withClaudesOwn(Thread $thread, string $checkout): array
     {
