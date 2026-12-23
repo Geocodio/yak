@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
 {
+    /** The approval waits for a review of the new head, so nothing may stand in for that review. */
+    public const CHANGED_SINCE_REVIEW = 'Pull request changed since the review; Yak will review again.';
+
     public const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
     /**
@@ -103,7 +106,7 @@ class ReviewApprovalPolicy
             return [$hold];
         }
         if (($live['head']['sha'] ?? null) !== ($metadata['head_sha'] ?? '') || ($live['base']['ref'] ?? null) !== ($metadata['base_ref'] ?? '')) {
-            return ['Pull request changed since the review; Yak will review again.'];
+            return [self::CHANGED_SINCE_REVIEW];
         }
         if (($live['changed_files'] ?? null) !== count($files)) {
             return ['Changed file list is incomplete.'];

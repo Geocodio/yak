@@ -41,6 +41,14 @@ class AccountNotifier
         }
     }
 
+    public function weeklyUsage(ClaudeAccount $account, CarbonImmutable $resetsAt, ?ClaudeAccount $fallback): void
+    {
+        $next = $fallback === null ? 'work on it stops until then' : "new team work moves to \"{$fallback->name}\"";
+        $when = "It resets {$resetsAt->format('D, M j, g:i A T')}. When it reaches the limit, {$next}.";
+
+        app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" has used 90% of its weekly limit. {$when} {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" has used 90% of its weekly limit", 'Usage warning', $when), 'Claude account');
+    }
+
     public function expiringSoon(ClaudeAccount $account): void
     {
         app(PersonMessages::class)->send($this->owners($account), "Claude account \"{$account->name}\" expires soon. Replace its token before it stops working: {$this->link()}", new AccountProblemMail("Claude account \"{$account->name}\" expires soon", 'Expires soon', 'Replace its token before it stops working.'), 'Claude account');
@@ -52,9 +60,11 @@ class AccountNotifier
     }
 
     /**
+     * The person whose account it is, or the admins for a shared one.
+     *
      * @return list<User>
      */
-    private function owners(ClaudeAccount $account): array
+    public function owners(ClaudeAccount $account): array
     {
         if ($account->owner !== null) {
             return [$account->owner];

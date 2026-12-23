@@ -3,7 +3,7 @@ import { CornerUpLeft } from 'lucide-react';
 import { ACCOUNT_COLORS } from '@/components/accounts/accountAppearance';
 import { AccountMark } from '@/components/accounts/AccountMark';
 import type { RouteCell, RoutedAccount, RoutedWork, Routing } from '@/types/claudeAccounts';
-import { ALL_REPOSITORIES, canRoute, formatCost, formatMoment, repoLabel, standInOf, WORK_LABEL } from './routes';
+import { ALL_REPOSITORIES, canRoute, formatCost, formatMoment, formatUntil, repoLabel, standInOf, WORK_LABEL } from './routes';
 
 type Props = {
     routing: Routing;
@@ -40,7 +40,7 @@ export function RouteCellButton({ routing, slug, work, cell, cost = 0, armed = n
                     <span className={cn('min-w-0 flex-1 truncate text-[13px]', isOwn || slug === ALL_REPOSITORIES ? 'font-medium text-body' : 'font-normal text-muted')}>{shown?.name ?? 'No account'}</span>
                     {cost > 0 && <span className="text-[12px] font-normal tabular-nums text-muted">{formatCost(cost)}</span>}
                 </span>
-                {note && <span className={cn('block truncate text-[11.5px]', isStopped ? 'text-fail' : 'text-muted')}>{note}</span>}
+                {note && <span title={note} className={cn('block truncate text-[11.5px]', isStopped ? 'text-fail' : 'text-muted')}>{standIn && routed?.standIn ? `Until ${formatUntil(routed.standIn.until, Date.now())}` : note}</span>}
             </span>
         </>
     );

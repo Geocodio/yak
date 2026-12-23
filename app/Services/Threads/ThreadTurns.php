@@ -82,7 +82,7 @@ class ThreadTurns
 
     private const MAX_ADVANCE_FAILURES = 5;
 
-    private const ADVANCE_LOCK_SECONDS = 960;
+    public const ADVANCE_LOCK_SECONDS = 960;
 
     /** @var (Closure(string): void)|null Told which step a turn that is being prepared has reached. */
     private ?Closure $progress = null;
@@ -1118,6 +1118,11 @@ class ThreadTurns
 
         try {
             if (in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)) {
+                // The turn can have moved to another account since the caller read it.
+                if ($run->claude_account_id !== null && $run->claude_account_id !== $account->id) {
+                    $account = ClaudeAccount::query()->findOrFail($run->claude_account_id);
+                }
+
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }

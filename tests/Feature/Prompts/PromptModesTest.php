@@ -139,7 +139,7 @@ it('the recording turn checks and fixes before it films, keeps a steps list and 
         ->toContain('`AskUserQuestion`')
         ->toContain('Stage only the files of the fix, by path.')
         ->toContain('never `git add -A`')
-        ->toContain('replace TEST LOCALLY')
+        ->toContain('replace any whole-suite run that TEST LOCALLY asks for')
         ->toContain('Film nothing until every check passes.')
         ->toContain('Visual capture: failed')
         ->toContain('Visual capture: skipped')

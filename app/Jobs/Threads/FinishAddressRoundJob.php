@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\Thread;
+use App\Services\ReviewCoverage;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewReplyBody;
 use App\Services\Threads\ThreadPageRevision;
@@ -83,6 +84,12 @@ class FinishAddressRoundJob extends ThreadActionJob
                     $round->update(['state' => 'done']);
                     $isOpen = false;
                 }
+            }
+
+            // The head needs no review of its own, so none would end the round: the teammates are asked now.
+            if ($isOpen && app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
+                $round->update(['state' => 'skipped']);
+                $isOpen = false;
             }
 
             // Yak may not review this head (a draft, reviews off): nothing would end the round, so ask the teammates now. In

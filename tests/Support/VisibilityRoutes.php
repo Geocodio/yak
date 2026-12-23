@@ -271,7 +271,7 @@ class VisibilityRoutes
             'prompts', 'prompts.show', 'prompts.update', 'prompts.reset', 'prompts.preview', 'prompts.versions.show',
             'settings.claude-accounts', 'settings.claude-accounts.store', 'settings.claude-accounts.update',
             'settings.claude-accounts.destroy', 'settings.claude-accounts.rotate', 'settings.claude-accounts.routes.update',
-            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run',
+            'settings.claude-accounts.stand-in.store', 'settings.claude-accounts.stand-in.destroy', 'settings.claude-accounts.stopped-reviews.run', 'settings.claude-accounts.fallback.update',
             'settings.github.connect', 'settings.github.callback', 'settings.github.disconnect',
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',

@@ -1,0 +1,421 @@
+{
+    "component": "Settings/ClaudeAccounts",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.6",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": "yak@yak.example.test",
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "canManageYakAccounts": true,
+        "awakeShare": [],
+        "models": [
+            {
+                "family": "opus",
+                "latest": {
+                    "value": "opus",
+                    "label": "Opus 5.6",
+                    "description": "For complex work and everyday tasks",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "fable",
+                "latest": {
+                    "value": "fable",
+                    "label": "Fable 5.2",
+                    "description": "For your toughest challenges",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "sonnet",
+                "latest": {
+                    "value": "sonnet",
+                    "label": "Sonnet 5.6",
+                    "description": "Most efficient for simpler tasks",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            },
+            {
+                "family": "haiku",
+                "latest": {
+                    "value": "haiku",
+                    "label": "Haiku 5.5",
+                    "description": "Fastest for quick answers",
+                    "efforts": [
+                        "low",
+                        "medium",
+                        "high",
+                        "xhigh",
+                        "max"
+                    ]
+                },
+                "older": []
+            }
+        ],
+        "docsUrl": "https://geocodio.github.io/yak/claude-accounts/",
+        "accounts": [],
+        "yakAccounts": [
+            {
+                "id": 1,
+                "name": "Yak Acme",
+                "kind": "setup_token",
+                "icon": "bot",
+                "color": "slate",
+                "isSystem": true,
+                "isDefault": true,
+                "defaultModel": "sonnet",
+                "defaultEffort": null,
+                "maxConcurrentTurns": 16,
+                "maxConcurrentDeepReviews": 2,
+                "status": "active",
+                "validatedAt": "2026-03-02T09:30:00+00:00",
+                "expiresAt": null,
+                "expiresSoon": false,
+                "lastUsedAt": null,
+                "lastError": null,
+                "routes": []
+            },
+            {
+                "id": 2,
+                "name": "Yak Backup",
+                "kind": "setup_token",
+                "icon": "shield",
+                "color": "green",
+                "isSystem": true,
+                "isDefault": false,
+                "defaultModel": "sonnet",
+                "defaultEffort": null,
+                "maxConcurrentTurns": 16,
+                "maxConcurrentDeepReviews": 2,
+                "status": "active",
+                "validatedAt": "2026-03-02T09:30:00+00:00",
+                "expiresAt": null,
+                "expiresSoon": false,
+                "lastUsedAt": null,
+                "lastError": null,
+                "routes": []
+            },
+            {
+                "id": 3,
+                "name": "Yak Research",
+                "kind": "setup_token",
+                "icon": "flask",
+                "color": "plum",
+                "isSystem": true,
+                "isDefault": false,
+                "defaultModel": "sonnet",
+                "defaultEffort": null,
+                "maxConcurrentTurns": 16,
+                "maxConcurrentDeepReviews": 2,
+                "status": "active",
+                "validatedAt": "2026-03-02T09:30:00+00:00",
+                "expiresAt": null,
+                "expiresSoon": false,
+                "lastUsedAt": null,
+                "lastError": null,
+                "routes": []
+            }
+        ],
+        "routing": {
+            "accounts": [
+                {
+                    "id": 1,
+                    "name": "Yak Acme",
+                    "icon": "bot",
+                    "color": "slate",
+                    "isShared": true,
+                    "isMine": false,
+                    "canManage": true,
+                    "usable": true,
+                    "fiveHour": null,
+                    "weekly": {
+                        "percent": 100,
+                        "resetsAt": "2026-03-04T13:30:00+00:00"
+                    },
+                    "stop": {
+                        "reason": "limit",
+                        "window": "seven_day",
+                        "resetsAt": "2026-03-04T13:30:00+00:00"
+                    },
+                    "standIn": {
+                        "accountId": 2,
+                        "until": "2026-03-04T13:30:00+00:00"
+                    },
+                    "stoppedReviews": [],
+                    "waitingThreads": 3
+                },
+                {
+                    "id": 2,
+                    "name": "Yak Backup",
+                    "icon": "shield",
+                    "color": "green",
+                    "isShared": true,
+                    "isMine": false,
+                    "canManage": true,
+                    "usable": true,
+                    "fiveHour": {
+                        "percent": 12,
+                        "resetsAt": "2026-03-02T12:30:00+00:00"
+                    },
+                    "weekly": {
+                        "percent": 30,
+                        "resetsAt": "2026-03-06T13:30:00+00:00"
+                    },
+                    "stop": null,
+                    "standIn": null,
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
+                },
+                {
+                    "id": 3,
+                    "name": "Yak Research",
+                    "icon": "flask",
+                    "color": "plum",
+                    "isShared": true,
+                    "isMine": false,
+                    "canManage": true,
+                    "usable": true,
+                    "fiveHour": null,
+                    "weekly": null,
+                    "stop": null,
+                    "standIn": null,
+                    "stoppedReviews": [],
+                    "waitingThreads": 0
+                }
+            ],
+            "defaults": {
+                "reviews": {
+                    "accountId": 1,
+                    "routeId": null
+                },
+                "observations": {
+                    "accountId": 1,
+                    "routeId": null
+                },
+                "setup": {
+                    "accountId": 1,
+                    "routeId": null
+                },
+                "threads": {
+                    "accountId": 2,
+                    "routeId": null
+                }
+            },
+            "repositories": [
+                {
+                    "slug": "acme/app",
+                    "cells": {
+                        "reviews": {
+                            "accountId": 1,
+                            "routeId": null
+                        },
+                        "observations": {
+                            "accountId": 1,
+                            "routeId": null
+                        },
+                        "setup": {
+                            "accountId": 1,
+                            "routeId": null
+                        },
+                        "threads": {
+                            "accountId": 2,
+                            "routeId": null
+                        }
+                    },
+                    "costs": {
+                        "reviews": 0,
+                        "observations": 0,
+                        "setup": 0
+                    }
+                }
+            ],
+            "sharedAccountId": 1,
+            "fallbackAccountId": 2,
+            "canRouteTeamWork": true
+        }
+    },
+    "url": "/settings/claude-accounts",
+    "version": "588833d04dae4429ee6d36e7c8759497",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}
