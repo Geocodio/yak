@@ -306,8 +306,8 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                // A person token reads and writes wherever the person may, so an idea and a thread whose push is held back keep the read-only agent token.
-                $person = $identity->kind === 'person' && $access === 'write' && ! $thread->rootThread()->is_idea ? $identity->person : null;
+                // A person token reads and writes wherever the person may, so an idea, which only reads, and a thread whose push is held back keep the read-only agent token.
+                $person = $identity->kind === 'person' && $access === 'write' ? $identity->person : null;
 
                 // No person token reaches a sandbox where an old shell of `yak` could still read it.
                 if ($person !== null) {
@@ -593,7 +593,7 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
+        return $thread->rootThread()->is_idea || ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
     }
 
     /** Whether the tokens only read because somebody without write access asked, and Yak is not pushing right now. */

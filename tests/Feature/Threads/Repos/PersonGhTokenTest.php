@@ -172,7 +172,8 @@ it('gives an idea a token that only reads the repositories it added, also in a p
     app(ThreadGitHubCredentials::class)->install($holder);
 
     expect($this->world->files['box'])->toBe('ghs_read')
-        ->and($this->world->repositoryNames)->each->toBe(['app']);
+        ->and($this->world->repositoryNames)->each->toBe(['app'])
+        ->and(array_column($this->world->tokenRequests, 'contents'))->toBe(['read', 'read']);
 })->with(['the idea' => [false], 'its sub-thread' => [true]]);
 
 it('a person turn writes no token into a sandbox whose old shells are not locked out yet', function () {
