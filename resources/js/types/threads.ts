@@ -654,6 +654,8 @@ export type ThreadComposer = {
     turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string; isRunning: boolean } | null;
     /** The merge conflicts of the pull request and how far their fix is: `none` when nobody works on them. `since` is when the push began. */
     conflicts?: { rowId: number; number: number; base: string; state: 'none' | 'waiting' | 'fixing' | 'pushing'; since: string | null; canFix: boolean } | null;
+    /** The end of the oldest turn whose changes still wait to be stored and pushed; null when all are. */
+    savingSince?: string | null;
 };
 
 export type ThreadNoticeKind =

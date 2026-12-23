@@ -78,6 +78,7 @@ Schedule::command('yak:co-owner:sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:preview-repair:sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:prune-session-store')->daily();
 Schedule::command('yak:prune-thread-events')->daily();
+Schedule::command('yak:prune-step-images')->daily();
 Schedule::command('yak:claude-accounts-expiry')->daily();
 Schedule::command('yak:deliver-stack-results')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:check-stack-usage')->everyFiveMinutes()->withoutOverlapping(30);

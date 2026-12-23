@@ -405,6 +405,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": {
@@ -466,7 +467,7 @@
                 {
                     "key": "restore_session_files",
                     "label": "Restore the conversation",
-                    "detail": "Gives Yak its saved session back.",
+                    "detail": "Gives Yak its saved session and shared files back.",
                     "status": "pending",
                     "error": null,
                     "durationSeconds": null,
