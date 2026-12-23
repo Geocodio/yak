@@ -9,7 +9,8 @@ const POPUP = 'ui-floating max-h-[min(560px,var(--available-height))] overflow-y
 const LINE = 'flex h-8 w-full cursor-default select-none items-center gap-2 rounded-control px-2.5 text-left text-[13px] text-body outline-none data-[highlighted]:bg-panel-2 max-md:h-11 max-md:text-[14px]';
 const SUBMENU_OPEN = 'data-[popup-open]:bg-panel-2';
 const TITLE = 'px-2.5 pt-2 pb-1 text-[12px] text-muted';
-const TRIGGER = 'flex h-8 min-w-0 shrink items-center gap-1 rounded-control px-2 text-[14.5px] font-semibold tracking-tight text-body hover:bg-panel-2 data-[popup-open]:bg-panel-2 max-md:h-10';
+// The name keeps its whole width until only the least of the filters is left beside it; a shrinking flex item loses a fraction and cuts it.
+const TRIGGER = 'flex h-8 max-w-[calc(100%-3.75rem)] shrink-0 items-center only:max-w-full gap-1 rounded-control px-2 text-[14.5px] font-semibold tracking-tight text-body hover:bg-panel-2 data-[popup-open]:bg-panel-2 max-md:h-10';
 
 function ChoiceContent({ entry }: { entry: MenuChoice }) {
     return (
@@ -219,8 +220,7 @@ export function ViewMenu({ title, note, sections, filters, onClearFilters, testI
                     type="button"
                     title={`Remove filters: ${summary}`}
                     onClick={onClearFilters}
-                    // The name of the view keeps its room: the filters shrink long before it does.
-                    className="flex h-7 min-w-14 shrink-[100] items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10"
+                    className="flex h-7 min-w-0 items-center gap-1 rounded-control px-1.5 text-[12px] text-muted hover:bg-panel-2 hover:text-body max-md:h-10"
                     data-testid={`${testId}-filters`}
                 >
                     <span className="sr-only">Remove filters: </span>

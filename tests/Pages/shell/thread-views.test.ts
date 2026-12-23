@@ -120,7 +120,14 @@ test('the name of a view stays whole beside long filters', async ({ yak, page })
 
     const name = title(page).getByText('Broken checks');
     await expect(name).toBeVisible();
-    expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    // The text's own width against its box, unrounded: a fraction too little already draws an ellipsis.
+    const missing = await name.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+
+        return range.getBoundingClientRect().width - element.getBoundingClientRect().width;
+    });
+    expect(missing).toBeLessThanOrEqual(0.01);
 });
 
 test('a change in a view marks it as edited, leaves the account alone, and updates the view on request', async ({ yak, page }) => {
