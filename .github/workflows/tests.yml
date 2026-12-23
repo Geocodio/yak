@@ -63,7 +63,7 @@ jobs:
           if [ -f /tmp/mariadb.tar ]; then
             docker load --input /tmp/mariadb.tar
           else
-            docker pull --quiet "$image"
+            docker pull --quiet "$image" || { sleep 15; docker pull --quiet "$image"; } || { sleep 60; docker pull --quiet "$image"; }
             docker save --output /tmp/mariadb.tar "$image"
           fi
           docker run --detach --name mariadb --publish 3306:3306 --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=yak "$image"
