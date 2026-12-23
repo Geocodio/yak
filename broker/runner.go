@@ -88,18 +88,21 @@ done
 true`
 }
 
-// killAllRunnersScript kills every runner in the container.
-var killAllRunnersScript = killScript(`[/]opt/yak-runner/runner.mjs`)
+// killAllScript kills every runner started from the script at path. The first character of
+// the path sits in brackets so the pattern does not match the shell that runs the script.
+func killAllScript(path string) string {
+	return killScript(`[` + path[:1] + `]` + path[1:])
+}
 
-// killRunnerScript kills only the runner serving one channel. The pattern is anchored at the
+// killChannelScript kills only the runner serving one channel. The pattern is anchored at the
 // end of the command line so channel threads_1 never matches threads_12.
-func killRunnerScript(channel string) string {
-	return killScript(`[/]opt/yak-runner/runner.mjs --channel ` + sanitizeChannel(channel) + `$`)
+func killChannelScript(path, channel string) string {
+	return killScript(`[` + path[:1] + `]` + path[1:] + ` --channel ` + sanitizeChannel(channel) + `$`)
 }
 
 // KillRunner kills the runner of one channel in the container, leaving other runners alone.
 func (IncusSpawner) KillRunner(ctx context.Context, container, channel string) error {
-	return incusKill(ctx, container, killRunnerScript(channel))
+	return incusKill(ctx, container, killChannelScript(runnerPath, channel))
 }
 
 func incusKill(ctx context.Context, container, script string) error {
@@ -124,7 +127,7 @@ func sanitizeChannel(name string) string {
 
 // KillAllRunners kills every runner in the container, its session and every process below it.
 func (IncusSpawner) KillAllRunners(ctx context.Context, container string) error {
-	return incusKill(ctx, container, killAllRunnersScript)
+	return incusKill(ctx, container, killAllScript(runnerPath))
 }
 
 // maxLineBytes is the longest runner stdout line the broker forwards. A longer line is

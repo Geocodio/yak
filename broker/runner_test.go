@@ -575,11 +575,14 @@ func TestLateExitOfOldGenerationDoesNotRevokeNewPlaceholder(t *testing.T) {
 	})
 }
 
+// decoyPath differs from the real runner path so the kill tests never match a live runner.
+const decoyPath = "/opt/yak-runner-decoy/runner.mjs"
+
 // startDecoy starts a fake runner whose argv ends in the channel and whose child sleeps in a
 // session of its own, like a Bash tool process.
 func startDecoy(t *testing.T, channel, sleepMarker string) {
 	t.Helper()
-	decoy := exec.Command("perl", "-e", `use POSIX; if (!fork) { POSIX::setsid(); exec "sleep", "`+sleepMarker+`" } sleep 300;`, "/opt/yak-runner/runner.mjs", "--channel", channel)
+	decoy := exec.Command("perl", "-e", `use POSIX; if (!fork) { POSIX::setsid(); exec "sleep", "`+sleepMarker+`" } sleep 300;`, decoyPath, "--channel", channel)
 	// The real runner leads its own session (setsid). The kill script kills the runner's whole
 	// session, so a decoy sharing the test process's session would take the test run down with it.
 	decoy.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -605,7 +608,7 @@ func requirePerl(t *testing.T) {
 func TestKillAllScriptKillsToolProcessesInTheirOwnSession(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_1", "300.7")
-	if err := exec.Command("sh", "-c", killAllRunnersScript).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killAllScript(decoyPath)).Run(); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return !toolRunning("300.7") })
@@ -615,7 +618,7 @@ func TestKillRunnerScriptKillsOnlyItsChannel(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_1", "300.71")
 	startDecoy(t, "threads_2", "300.72")
-	if err := exec.Command("sh", "-c", killRunnerScript("threads:1")).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killChannelScript(decoyPath, "threads:1")).Run(); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return !toolRunning("300.71") })
@@ -627,12 +630,21 @@ func TestKillRunnerScriptKillsOnlyItsChannel(t *testing.T) {
 func TestKillRunnerScriptDoesNotMatchPrefixChannel(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_12", "300.73")
-	if err := exec.Command("sh", "-c", killRunnerScript("threads:1")).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killChannelScript(decoyPath, "threads:1")).Run(); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(500 * time.Millisecond)
 	if !toolRunning("300.73") {
 		t.Fatal("threads_12 was killed by the threads_1 script")
+	}
+}
+
+func TestKillScriptsTargetTheRealRunnerPath(t *testing.T) {
+	if !strings.Contains(killAllScript(runnerPath), `pgrep -f '[/]opt/yak-runner/runner.mjs'`) {
+		t.Fatal(killAllScript(runnerPath))
+	}
+	if !strings.Contains(killChannelScript(runnerPath, "threads:1"), `pgrep -f '[/]opt/yak-runner/runner.mjs --channel threads_1$'`) {
+		t.Fatal(killChannelScript(runnerPath, "threads:1"))
 	}
 }
 
