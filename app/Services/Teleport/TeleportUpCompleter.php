@@ -128,7 +128,7 @@ class TeleportUpCompleter
         }
 
         if ($restarted->isNotEmpty()) {
-            $parts[] = "The git worktree of each of these did not come along. Do not send them a message: they would work in the checkout of this thread. Start each one again with the Agent tool, with the same task and `isolation: \"worktree\"`. When another subagent had started it, tell that subagent to do so:\n\n{$list($restarted)}";
+            $parts[] = "The git worktree of each of these did not come along. Do not send them a message: they would work in the checkout of this thread. Start each one again with the Agent tool, with the same task and `isolation: \"worktree\"`. When another subagent had started it, tell that subagent to do so. The new worktree exists only in this sandbox, so bring its work into the branch of this thread when the subagent is done:\n\n{$list($restarted)}";
         }
 
         return implode("\n\n", $parts);
@@ -219,6 +219,7 @@ class TeleportUpCompleter
 
             $primary = $this->entryOfThreadRepo($lockedThread, $validated['repos']) ?? $this->firstEntryUnlessPublic($validated['repos']);
             $lockedThread->branch ??= $primary['branch'] ?? null;
+            TeleportWorktrees::track($lockedThread, $validated);
             $lockedThread->save();
 
             foreach ($validated['repos'] as $entry) {

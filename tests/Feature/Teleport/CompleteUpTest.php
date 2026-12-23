@@ -334,6 +334,9 @@ it('has Claude start a subagent again when its worktree is gone', function () {
         ...completeBody(),
         'agents' => [['id' => 'a1', 'description' => 'Tests'], ['id' => 'b2', 'description' => 'Refactor', 'restart' => true]],
     ], cliHeaders($this->token))->assertOk();
+
+    // From here on, Yak keeps the worktrees that Claude makes for them.
+    expect(Thread::withoutGlobalScopes()->find($begin['thread']['id'])->moved_worktrees)->toBe([]);
 });
 
 it('takes a worktree on any branch name that git allows', function (string $branch) {

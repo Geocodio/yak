@@ -114,6 +114,33 @@ it('keeps the earlier worktrees and their saved branches on a second teleport up
     expect(array_column($this->thread->moved_worktrees, 'saved_branch', 'path'))->toBe([MOVED_WORKTREE => $this->savedBranch, '.claude/worktrees/agent-a2' => null]);
 });
 
+it('keeps the new worktree of a subagent that Claude started again on Yak', function () {
+    $this->thread->forceFill(['moved_worktrees' => []])->save();
+    $this->teleport->forceFill(['payload' => []])->save();
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+    $folder = "{$this->git->workspace}/.claude/worktrees/agent-new";
+    $this->git->git(['worktree', 'add', '-b', 'worktree-agent-new', $folder], $this->git->workspace);
+    file_put_contents("{$folder}/new.txt", 'made on Yak');
+    file_put_contents("{$this->git->workspace}/own.txt", 'work of the thread');
+
+    app(WipPreserver::class)->preserveAll($this->thread);
+    expect($this->git->git(['ls-tree', '-r', '--name-only', $this->git->branch]))->toContain('own.txt')->not->toContain('.claude');
+
+    rebuildCheckout($this->git);
+    app(TeleportWorktrees::class)->restore($this->thread->refresh());
+    expect(file_get_contents("{$folder}/new.txt"))->toBe('made on Yak')
+        ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
+});
+
+it('leaves the worktrees of a thread that never moved a subagent alone', function () {
+    $this->thread->forceFill(['moved_worktrees' => null])->save();
+    $this->git->calls = [];
+
+    expect(app(TeleportWorktrees::class)->save($this->thread))->toBeFalse()
+        ->and(app(TeleportWorktrees::class)->restore($this->thread))->toBe([])
+        ->and($this->git->calls)->toBe([]);
+});
+
 it('tells the computer where the work of a moved worktree is', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);

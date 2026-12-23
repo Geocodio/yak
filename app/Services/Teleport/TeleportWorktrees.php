@@ -27,7 +27,23 @@ class TeleportWorktrees
     /** Keeps the worktree out of `git add -A` in the checkout, where it would become a submodule link. */
     private const IGNORE_SCRIPT = 'cd "$1" && mkdir -p .git/info && { grep -qxF "/$2/" .git/info/exclude 2>/dev/null || echo "/$2/" >> .git/info/exclude; }';
 
+    /** Where Claude Code makes the worktree of a subagent. */
+    private const CLAUDE_FOLDER = '.claude/worktrees';
+
     public function __construct(private readonly SandboxManager $sandboxes) {}
+
+    /**
+     * Has the thread keep the worktrees of its subagents, also of those that Claude starts again on Yak. A thread that
+     * never moved a subagent with a worktree has null instead of a list.
+     *
+     * @param  array<string, mixed>  $payload  the payload of a teleport up
+     */
+    public static function track(Thread $thread, array $payload): void
+    {
+        if (($payload['worktrees'] ?? []) !== [] || collect($payload['agents'] ?? [])->contains('restart', true)) {
+            $thread->moved_worktrees ??= [];
+        }
+    }
 
     /**
      * Records on the thread every worktree and, for conflicting work, the commit of Yak that gave way.
@@ -37,11 +53,17 @@ class TeleportWorktrees
         /** @var list<array{path: string, branch: string, head_sha: string}> $worktrees */
         $worktrees = $teleport->payload['worktrees'] ?? [];
 
-        if ($worktrees === []) {
+        if ($worktrees === [] && $thread->moved_worktrees === null) {
             return;
         }
 
         $checkout = $this->checkoutOf($thread);
+        $this->ignore($thread, $checkout, self::CLAUDE_FOLDER);
+
+        if ($worktrees === []) {
+            return;
+        }
+
         $this->mustGit($thread, $checkout, ['fetch', 'origin', ...array_map(fn (array $worktree): string => self::REF_PREFIX . $worktree['branch'], $worktrees)], implode(', ', array_column($worktrees, 'path')));
 
         foreach ($worktrees as $worktree) {
@@ -86,7 +108,7 @@ class TeleportWorktrees
      */
     public function save(Thread $thread): bool
     {
-        if (blank($thread->moved_worktrees)) {
+        if ($thread->moved_worktrees === null) {
             return false;
         }
 
@@ -95,7 +117,7 @@ class TeleportWorktrees
         $isHeld = false;
         $kept = [];
 
-        foreach ($thread->moved_worktrees as $worktree) {
+        foreach ($this->withClaudesOwn($thread, $checkout) as $worktree) {
             $path = "{$checkout}/{$worktree['path']}";
 
             if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->failed()) {
@@ -133,11 +155,12 @@ class TeleportWorktrees
      */
     public function restore(Thread $thread): array
     {
-        if (blank($thread->moved_worktrees)) {
+        if ($thread->moved_worktrees === null) {
             return [];
         }
 
         $checkout = $this->checkoutOf($thread);
+        rescue(fn () => $this->ignore($thread, $checkout, self::CLAUDE_FOLDER));
         $lines = [];
         $restored = [];
 
@@ -186,12 +209,39 @@ class TeleportWorktrees
      */
     private function create(Thread $thread, string $checkout, array $worktree): void
     {
-        if ($this->sandboxes->exec($thread, ['sh', '-c', self::IGNORE_SCRIPT, 'sh', $checkout, $worktree['path']])->failed()) {
-            throw $this->failure($worktree['path']);
-        }
-
+        $this->ignore($thread, $checkout, $worktree['path']);
         $this->mustGit($thread, $checkout, ['worktree', 'prune'], $worktree['path']);
         $this->mustGit($thread, $checkout, ['worktree', 'add', '-B', $worktree['branch'], "{$checkout}/{$worktree['path']}", $worktree['head_sha']], $worktree['path']);
+    }
+
+    private function ignore(Thread $thread, string $checkout, string $folder): void
+    {
+        if ($this->sandboxes->exec($thread, ['sh', '-c', self::IGNORE_SCRIPT, 'sh', $checkout, $folder])->failed()) {
+            throw $this->failure($folder);
+        }
+    }
+
+    /**
+     * The known worktrees and the ones that Claude made in this sandbox since.
+     *
+     * @return list<array{path: string, branch: string, head_sha: string, saved_branch: string|null, is_missing?: bool, replaced_commit?: string}>
+     */
+    private function withClaudesOwn(Thread $thread, string $checkout): array
+    {
+        $worktrees = array_column($thread->moved_worktrees ?? [], null, 'path');
+        $listed = $this->mustGit($thread, $checkout, ['worktree', 'list', '--porcelain'], self::CLAUDE_FOLDER)->output();
+
+        foreach (explode("\n\n", trim($listed)) as $block) {
+            if (preg_match('/^worktree (.+)$/m', $block, $folder) !== 1 || preg_match('/^HEAD ([0-9a-f]+)$/m', $block, $head) !== 1 || ! str_starts_with($folder[1], "{$checkout}/" . self::CLAUDE_FOLDER . '/')) {
+                continue;
+            }
+
+            $path = substr($folder[1], strlen($checkout) + 1);
+            $branch = preg_match('#^branch refs/heads/(.+)$#m', $block, $name) === 1 ? $name[1] : basename($path);
+            $worktrees[$path] ??= ['path' => $path, 'branch' => $branch, 'head_sha' => $head[1], 'saved_branch' => null];
+        }
+
+        return array_values($worktrees);
     }
 
     /**
