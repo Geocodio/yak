@@ -272,12 +272,13 @@ type Sandbox struct {
 }
 
 type CompleteUpResponse struct {
-	Teleport            Teleport `json:"teleport"`
-	Ownership           string   `json:"ownership"`
-	Sandbox             Sandbox  `json:"sandbox"`
-	TurnStarted         bool     `json:"turn_started"`
-	HeldEventsDelivered int      `json:"held_events_delivered"`
-	Marker              Marker   `json:"marker"`
+	Teleport  Teleport `json:"teleport"`
+	Ownership string   `json:"ownership"`
+	Sandbox   Sandbox  `json:"sandbox"`
+	// TurnStarted is nil while Yak still starts the first turn.
+	TurnStarted         *bool  `json:"turn_started"`
+	HeldEventsDelivered int    `json:"held_events_delivered"`
+	Marker              Marker `json:"marker"`
 }
 
 type CancelRequest struct {

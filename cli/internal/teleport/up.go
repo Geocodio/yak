@@ -352,7 +352,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (result UpResult, err error) {
 	}
 	d.say("Yak has the thread. This session is now read-only.")
 	reportUpRepos(d, repos, done.Sandbox.Repos, missing)
-	agents.report(d, repos[0].prepared.Checkouts)
+	agents.report(d, repos[0].prepared.Checkouts, done.TurnStarted)
 	if name := started.Thread.ClaudeAccount.Name; name != "" {
 		d.say("Yak runs it under the %s Claude account; turns you run here use your local Claude login.", name)
 	} else {
@@ -466,6 +466,18 @@ func completeUp(ctx context.Context, d Deps, started api.BeginUpResponse, req ap
 		failures = 0
 		resp.Teleport = next
 	}
+	// A poll tells only the state, so the full answer is asked for once more. It is news for the person, no more.
+	for tries := 0; resp.TurnStarted == nil && tries < maxPollFailures; tries++ {
+		if tries > 0 {
+			if err := d.sleep(ctx, time.Second); err != nil {
+				break
+			}
+		}
+		if err := d.API.Do(ctx, "POST", path, req, &resp); err != nil {
+			break
+		}
+	}
+	resp.Teleport.State = "completed"
 	return resp, nil
 }
 

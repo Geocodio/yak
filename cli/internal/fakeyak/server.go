@@ -64,6 +64,8 @@ type Server struct {
 	MCPMissing, MCPStream bool
 	// ContextRepo is a slug that every teleport up gets back as context, like a public repo beside a private one.
 	ContextRepo string
+	// NoFirstTurn makes the first turn after a teleport up fail to start.
+	NoFirstTurn bool
 
 	faults   []*Fault
 	codes    map[string]*pendingCode // by device_code

@@ -16,6 +16,8 @@ The first protocol: device flow sign-in, `me`, repository resolution, teleport a
 
 `POST teleports/{teleport}/complete` for a teleport up takes two optional fields. `agents` lists the subagents that were stopped for the move (`id`, optional `description` and `restart`), and Yak starts a turn that continues them. With `restart`, the worktree of the subagent is gone and Claude starts it again in a new one. `worktrees` lists the git worktrees of subagents (`path` in the primary repository, `branch`, `head_sha`), whose heads the client has pushed to `refs/yak/worktrees/{branch}`; Yak rebuilds each at the same path.
 
+`turn_started` in the answer is null while Yak still starts the first turn, just after the thread moved; ask again a moment later. When it is false, the list of subagents goes along with the next turn of the thread.
+
 Both are additions, so `min` stays 1. The number went up so that a client can tell from `me` whether `protocol.current` is at least 2. An older server ignores the fields without an error, and the subagents would be lost, so a client must not move running subagents to it.
 
 ## App API

@@ -103,7 +103,7 @@ Subagents move with the session. The command pauses them first, so their last fi
 
 1. Each running subagent stops at its next step. The command prints "✓ Paused <name>", or "✓ <name> finished" when it ended by itself.
 2. Everything moves as usual.
-3. On Yak, Claude gets a message with the list and continues each subagent where it stopped. This starts a turn, also when you gave no message.
+3. On Yak, Claude gets a message with the list and continues each subagent where it stopped. This starts a turn, also when you gave no message. If that turn cannot start, the command says so, and Claude continues the subagents in the next turn of the thread.
 
 A subagent that has not changed anything in its worktree yet loses that worktree when it pauses, because Claude Code removes it. Claude then starts that subagent again on Yak, in a new worktree.
 

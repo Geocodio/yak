@@ -184,6 +184,23 @@ func TestUpHasClaudeRestartASubagentWhoseWorktreeWasRemoved(t *testing.T) {
 	}
 }
 
+func TestUpSaysWhenClaudeDidNotStartOnYak(t *testing.T) {
+	for _, isSlow := range []bool{false, true} {
+		h := openSession(t, "feat")
+		h.agent("a1", "Write tests", "", true, agentCall+agentStopped)
+		h.srv.NoFirstTurn = true
+		if isSlow {
+			h.srv.SlowCompleteForPolls(1)
+		}
+		if _, err := h.up(PrepareOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		if out := h.out.String(); !strings.Contains(out, "did not confirm that Claude started") || strings.Contains(out, "Claude continues it on Yak:") {
+			t.Fatalf("slow %v:\n%s", isSlow, out)
+		}
+	}
+}
+
 func TestDownDoesNotCallACheckoutDirtyForASubagentWorktree(t *testing.T) {
 	h := openSession(t, "feat")
 	h.worktree("a1")

@@ -703,8 +703,9 @@ func (s *Server) finishUp(row *teleportRow) {
 	if sandbox == "" {
 		sandbox = "ready"
 	}
+	turnStarted := !s.NoFirstTurn && (req.Message != "" || len(req.Agents) > 0)
 	row.completed = api.CompleteUpResponse{
-		Teleport: row.object(), Ownership: "yak", Sandbox: api.Sandbox{State: sandbox, Repos: s.tele.sandboxRepos}, TurnStarted: req.Message != "",
+		Teleport: row.object(), Ownership: "yak", Sandbox: api.Sandbox{State: sandbox, Repos: s.tele.sandboxRepos}, TurnStarted: &turnStarted,
 		Marker: api.Marker{ThreadID: thread.ID, TeleportID: row.id, Owner: "yak", ThreadURL: thread.URL},
 	}
 }

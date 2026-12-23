@@ -27,6 +27,8 @@ use Throwable;
  */
 class TeleportUpCompleter
 {
+    private const CONTINUE_AGENTS_TEXT = 'Continue the subagents that moved here with the session.';
+
     public function __construct(
         private readonly ClaudeAccountResolver $accounts,
         private readonly OwnershipMover $mover,
@@ -84,8 +86,12 @@ class TeleportUpCompleter
         $turnStarted = false;
 
         if ($prompt !== '') {
-            $shownText = $teleport->message ?: ($agents === [] ? null : collect(['Continue the subagents that moved here with the session.', $heldMessage])->filter()->implode("\n\n"));
+            $shownText = $teleport->message ?: ($agents === [] ? null : collect([self::CONTINUE_AGENTS_TEXT, $heldMessage])->filter()->implode("\n\n"));
             $turnStarted = $this->startTurn($thread, $teleport, $prompt, $shownText);
+
+            if (! $turnStarted) {
+                $this->keepForNextTurn($thread, $teleport, self::continueAgentsPrompt($agents));
+            }
         }
 
         $delivered = $turnStarted && $heldMessage !== null ? $this->held->markDelivered($thread) : 0;
@@ -274,6 +280,27 @@ class TeleportUpCompleter
     }
 
     /**
+     * Nothing else would tell Claude about the subagents or the person's message: the list goes along with whatever
+     * turn starts next, and the message waits in the queue of the thread.
+     */
+    private function keepForNextTurn(Thread $thread, Teleport $teleport, ?string $agentsPrompt): void
+    {
+        rescue(function () use ($thread, $teleport, $agentsPrompt): void {
+            $turns = app(ThreadTurns::class);
+
+            if ($agentsPrompt !== null) {
+                $turns->steer($thread, $agentsPrompt, null, null);
+            }
+
+            $message = $teleport->message ?: ($agentsPrompt === null ? null : self::CONTINUE_AGENTS_TEXT);
+
+            if ($message !== null) {
+                $turns->steer($thread, $message, $teleport->user, null, source: 'thread', isQueueOnly: true);
+            }
+        });
+    }
+
+    /**
      * @return list<array{repo: string, role: string, status: string, reason: ?string}>
      */
     private function sandboxRepos(Teleport $teleport): array
@@ -328,7 +355,8 @@ class TeleportUpCompleter
                 'state' => $sandboxState,
                 'repos' => $this->sandboxRepos($teleport),
             ], fn (mixed $value, string $key): bool => $key !== 'repos' || $value !== [], ARRAY_FILTER_USE_BOTH),
-            'turn_started' => (bool) ($result['turn_started'] ?? false),
+            // Null while the first turn is still being started: ownership moves just before it.
+            'turn_started' => $result['turn_started'] ?? null,
             'held_events_delivered' => (int) ($result['held_events_delivered'] ?? 0),
             'marker' => [
                 'thread_id' => $teleport->thread_id,

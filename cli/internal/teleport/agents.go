@@ -283,9 +283,13 @@ func (m *agentMove) moved() []api.MovedAgent {
 }
 
 // report prints which subagents and worktrees moved, and which checkouts inside this one did not.
-func (m *agentMove) report(d Deps, checkouts []string) {
+func (m *agentMove) report(d Deps, checkouts []string, turnStarted *bool) {
 	if n := len(m.paused); n > 0 {
-		d.say("%d %s moved. Claude continues %s on Yak:", n, plural(n, "subagent", "subagents"), plural(n, "it", "them"))
+		if turnStarted != nil && *turnStarted {
+			d.say("%d %s moved. Claude continues %s on Yak:", n, plural(n, "subagent", "subagents"), plural(n, "it", "them"))
+		} else {
+			d.say("! %d %s moved, but Yak did not confirm that Claude started. If the thread shows no turn, send a message there and Claude continues %s:", n, plural(n, "subagent", "subagents"), plural(n, "it", "them"))
+		}
 		for _, a := range m.paused {
 			if a.WorktreeRemoved {
 				d.say("  %s (starts again, in a new worktree)", a.Label())

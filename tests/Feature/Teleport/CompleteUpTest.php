@@ -3,10 +3,12 @@
 use App\DataTransferObjects\ResolvedAccount;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\TeleportState;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -328,9 +330,26 @@ it('refuses a subagent or worktree that could reach outside the checkout', funct
 it('keeps ownership on Yak when the first turn cannot start', function () {
     $begin = beginAndUpload($this);
     $this->turns->shouldReceive('start')->andThrow(new RuntimeException('busy'));
+    $this->turns->shouldReceive('steer')->once();
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(message: 'go'), cliHeaders($this->token))
         ->assertOk()->assertJsonPath('turn_started', false)->assertJsonPath('ownership', 'yak');
+});
+
+it('keeps the subagents and the message for the next turn when the first one cannot start', function () {
+    app()->forgetInstance(ThreadTurns::class);
+    app()->bind(ThreadTurns::class);
+    $begin = beginAndUpload($this);
+    Thread::withoutGlobalScopes()->whereKey($begin['thread']['id'])->update(['lock_holder' => ThreadLockHolder::Sandbox]);
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [...completeBody(message: 'Then open a PR'), 'agents' => [['id' => 'a1']]], cliHeaders($this->token))
+        ->assertOk()->assertJsonPath('turn_started', false);
+
+    $kept = PendingSteeringMessage::query()->orderBy('id')->get();
+    expect($kept->pluck('source')->all())->toBe(['system', 'thread'])
+        ->and($kept[0]->text)->toContain('- a1')->toContain('SendMessage')
+        ->and($kept[1]->text)->toBe('Then open a PR')
+        ->and($kept[1]->author_user_id)->toBe($this->device->user_id);
 });
 
 it('returns the same body when complete is repeated', function () {
