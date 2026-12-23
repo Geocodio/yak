@@ -12,7 +12,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Runs as soon as a task starts waiting on GitHub Actions for a branch without a pull request. When no workflow can
+ * Runs right after the push of a task that waits on GitHub Actions for a branch without a pull request. When no workflow can
  * start on a push to that branch, nothing will ever report, so the pull request opens at once. In every other case
  * {@see CheckCiStartedJob} decides after its wait.
  */
@@ -21,6 +21,8 @@ class OpenWithoutPushCiJob implements ShouldQueue
     use Queueable;
 
     public int $timeout = 60;
+
+    public int $tries = 3;
 
     public function __construct(public readonly YakTask $task)
     {
@@ -40,6 +42,7 @@ class OpenWithoutPushCiJob implements ShouldQueue
             || $task->branch_name === null
             || $task->pr_url !== null
             || $repository === null
+            || $repository->settings()->ciSystem() !== 'github_actions'
             || $installationId === 0) {
             return;
         }
@@ -47,8 +50,16 @@ class OpenWithoutPushCiJob implements ShouldQueue
         try {
             $headSha = $github->findBranchHeadSha($installationId, $repository->github_full_name, $task->branch_name);
 
-            if ($headSha === null
-                || $github->findOpenPullRequestForBranchOrFail($installationId, $repository->github_full_name, $task->branch_name) !== null
+            // GitHub can take a moment to show a branch that was just pushed.
+            if ($headSha === null) {
+                if ($this->attempts() < $this->tries) {
+                    $this->release(10);
+                }
+
+                return;
+            }
+
+            if ($github->findOpenPullRequestForBranchOrFail($installationId, $repository->github_full_name, $task->branch_name) !== null
                 || $workflows->mayStart($repository, $task->branch_name, $headSha)
                 || $github->commitHasCiActivity($installationId, $repository->github_full_name, $headSha)) {
                 return;

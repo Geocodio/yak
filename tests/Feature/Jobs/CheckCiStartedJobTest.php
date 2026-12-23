@@ -139,13 +139,15 @@ function runPushWorkflowCheck(YakTask $task): void
     app()->call([new OpenWithoutPushCiJob($task), 'handle']);
 }
 
-it('asks at once whether a push can start CI', function () {
-    Queue::fake();
+it('looks again when GitHub does not show the pushed branch yet', function () {
     $task = ciStartTask();
-
     $task->update(['status' => TaskStatus::AwaitingCi]);
+    Http::fake(['api.github.com/repos/org/nociy/branches/*' => Http::response(['message' => 'Branch not found'], 404)]);
 
-    Queue::assertPushed(OpenWithoutPushCiJob::class, fn ($job) => $job->task->id === $task->id && $job->delay === null);
+    $job = (new OpenWithoutPushCiJob($task))->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $job->assertReleased(10);
 });
 
 it('opens the pull request at once when no workflow runs on a push to the branch', function () {

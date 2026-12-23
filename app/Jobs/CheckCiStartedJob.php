@@ -34,7 +34,6 @@ class CheckCiStartedJob implements ShouldQueue
         $repository = Repository::where('slug', $task->repo)->first();
 
         if ($repository?->settings()->ciSystem() === 'github_actions') {
-            OpenWithoutPushCiJob::dispatch($task);
             self::dispatch($task)->delay(now()->addSeconds((int) config('yak.ci_start_grace_seconds', 180)));
         }
     }

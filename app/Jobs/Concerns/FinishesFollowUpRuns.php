@@ -14,6 +14,7 @@ use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
 use App\GitOperations;
 use App\Jobs\FlushSteeringMessagesJob;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\DailyCost;
@@ -203,6 +204,7 @@ trait FinishesFollowUpRuns
         if ($ciSystem === 'none') {
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
         } else {
+            OpenWithoutPushCiJob::dispatch($this->task)->afterCommit();
             $message = YakPersonality::generate(NotificationType::Progress, "Pushed your changes on branch {$branchName} -- waiting for CI before updating the PR.");
             SendNotificationJob::dispatch($this->task, NotificationType::Progress, $message);
         }
