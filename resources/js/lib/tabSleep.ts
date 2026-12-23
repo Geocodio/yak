@@ -1,3 +1,4 @@
+import { holdsDrafts } from '@/threads/api-requests/draft';
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
 import { hasUnsavedText } from './useNewVersion';
 
@@ -16,13 +17,9 @@ function hasMessageInComposer(): boolean {
     return Array.from(document.querySelectorAll<HTMLTextAreaElement>('[data-testid="thread-composer"] textarea')).some((field) => field.value.trim() !== '');
 }
 
-/** Edited API requests are kept per browser tab, and a tab that wakes up starts with empty tab storage. */
-function hasEditedApiRequests(): boolean {
-    return Object.keys(sessionStorage).some((key) => key.startsWith('yak.apiDrafts.') && sessionStorage.getItem(key) !== '{}');
-}
-
 function canSleep(): boolean {
-    return !hasMutationsInFlight() && !hasUnsavedText() && !hasMessageInComposer() && !hasEditedApiRequests() && document.querySelector(LIVES_IN_THE_PAGE) === null;
+    // Edited API requests are kept per browser tab, and a tab that wakes up starts with empty tab storage.
+    return !hasMutationsInFlight() && !hasUnsavedText() && !hasMessageInComposer() && !holdsDrafts() && document.querySelector(LIVES_IN_THE_PAGE) === null;
 }
 
 export function installTabSleep(): void {
