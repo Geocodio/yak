@@ -59,7 +59,9 @@ it('answers the repository search of the form without asking GitHub, and queues 
     config()->set('yak.channels.github.installation_id', 42);
     Http::preventStrayRequests();
 
-    $this->actingAs(User::factory()->admin()->create())->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('repos', []);
+    $admin = User::factory()->admin()->withGitHub()->create();
+    $admin->forceFill(['github_access_token' => 'gho_token'])->save();
+    $this->actingAs($admin)->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('repos', []);
 
     Queue::assertPushed(RefreshRemoteReadJob::class, 1);
 });

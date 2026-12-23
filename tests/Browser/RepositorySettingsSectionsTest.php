@@ -3,17 +3,17 @@
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Bus;
 
-it('adds a repository from the list, sees its setup, and saves a change on General, and saves a change with the save bar', function () {
+it('lets somebody who administers a repository on GitHub add it, see its setup and change its settings', function () {
     // The .yak/ files are a background read; it runs, and the reload below stands in for the broadcast that tells the page.
     Bus::fake()->except(RefreshRemoteReadJob::class);
     fakeYakFiles([]);
-    $this->actingAs(User::factory()->admin()->create());
-
-    config(['yak.channels.github.installation_id' => 42]);
-    RemoteRead::put('github-installation-repos:42', [['id' => 7, 'full_name' => 'acme/widget-shop', 'name' => 'Widget Shop', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widget-shop.git', 'pushed_at' => now()->subDay()->toIso8601String(), 'private' => true, 'language' => 'PHP', 'archived' => false]]);
+    askGitHubWhoOpensRepositories();
+    // Not an administrator of Yak: GitHub alone decides.
+    $jane = User::factory()->create();
+    $this->actingAs($jane);
+    offerRepositories($jane, ['full_name' => 'acme/widget-shop', 'name' => 'Widget Shop', 'pushed_at' => now()->subDay()->toIso8601String()]);
 
     visit('/repos/create')
         ->assertSee('Widget Shop')

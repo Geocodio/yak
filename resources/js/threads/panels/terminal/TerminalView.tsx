@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal, type ITheme } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, type MutableRefObject } from 'react';
+import { isDark, onLookChange } from '@/look/lookStore';
 
 export type TerminalControls = {
     clear: () => void;
@@ -24,7 +25,7 @@ function token(name: string, fallback: string): string {
 }
 
 function buildTheme(): ITheme {
-    const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = isDark();
 
     return {
         background: token('--panel-2', dark ? '#1b1d21' : '#eef0f2'),
@@ -35,6 +36,8 @@ function buildTheme(): ITheme {
         brightBlack: dark ? '#8a9099' : '#6b727b',
     };
 }
+
+const codeFont = (): string => token('--font-mono', 'ui-monospace, SFMono-Regular, Menlo, monospace');
 
 /** The xterm.js surface. Lazy-loaded so the xterm bundle stays out of the thread page until the Terminal tab opens. */
 export default function TerminalView({ onInput, onResize, subscribe, controls, label }: Props) {
@@ -51,7 +54,8 @@ export default function TerminalView({ onInput, onResize, subscribe, controls, l
         const terminal = new Terminal({
             scrollback: 5000,
             cursorBlink: true,
-            fontFamily: token('--font-mono', 'ui-monospace, SFMono-Regular, Menlo, monospace'),
+            // xterm measures its columns in this font, so a font that is still loading waits behind a generic one.
+            fontFamily: document.fonts.check(`13px ${codeFont()}`) ? codeFont() : 'monospace',
             fontSize: 13,
             theme: buildTheme(),
         });
@@ -85,11 +89,24 @@ export default function TerminalView({ onInput, onResize, subscribe, controls, l
 
         const dataSubscription = terminal.onData((data) => latest.current.onInput(data));
         const unsubscribe = subscribe((chunk) => terminal.write(chunk));
-        const scheme = window.matchMedia('(prefers-color-scheme: dark)');
-        const retheme = () => {
-            terminal.options.theme = buildTheme();
+        let isDisposed = false;
+        const applyCodeFont = () => {
+            const font = codeFont();
+            void document.fonts
+                .load(`13px ${font}`)
+                .catch(() => [])
+                .then(() => {
+                    if (!isDisposed && terminal.options.fontFamily !== font) {
+                        terminal.options.fontFamily = font;
+                        refit();
+                    }
+                });
         };
-        scheme.addEventListener('change', retheme);
+        applyCodeFont();
+        const stopFollowing = onLookChange(() => {
+            terminal.options.theme = buildTheme();
+            applyCodeFont();
+        });
 
         controls.current = {
             clear: () => terminal.clear(),
@@ -99,7 +116,8 @@ export default function TerminalView({ onInput, onResize, subscribe, controls, l
 
         return () => {
             controls.current = null;
-            scheme.removeEventListener('change', retheme);
+            isDisposed = true;
+            stopFollowing();
             if (debounce) {
                 clearTimeout(debounce);
             }

@@ -2,14 +2,17 @@
 
 namespace App\Channels\GitHub;
 
+use App\Enums\RepositoryEntry;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * Whether a person on GitHub may start or steer Yak: their numeric GitHub id
- * belongs to a linked Yak user, or they have write access to the repository.
- * Bots never may. A failed lookup is a no, and is never cached.
+ * belongs to a linked Yak user who can open the repository, or they have write
+ * access to the repository. Bots never may. A failed lookup is a no, and is never cached.
  */
 class AllowedPeople
 {
@@ -30,7 +33,7 @@ class AllowedPeople
             return false;
         }
 
-        if (User::query()->where('github_id', $userId)->exists()) {
+        if ($this->linkedUserCanOpen($repoFullName, $userId)) {
             return true;
         }
 
@@ -69,5 +72,13 @@ class AllowedPeople
         Cache::put("allowed-people:{$repoFullName}:{$userId}", $verdict, now()->addMinutes(5));
 
         return $verdict;
+    }
+
+    /** A linked Yak user is let in only for the repositories that Yak shows them. */
+    private function linkedUserCanOpen(string $repoFullName, int $githubId): bool
+    {
+        $user = User::query()->where('github_id', $githubId)->first();
+
+        return $user !== null && app(RepositoryPeople::class)->entry($user, Repository::resolveFromGitHub(null, $repoFullName)->slug ?? $repoFullName) === RepositoryEntry::Open;
     }
 }

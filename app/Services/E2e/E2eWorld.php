@@ -4,6 +4,7 @@ namespace App\Services\E2e;
 
 use App\DataTransferObjects\ClarificationQuestion;
 use App\Enums\DeviceKind;
+use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -20,6 +21,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\DeviceTokens;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Facades\Artisan;
 use RuntimeException;
@@ -85,15 +87,16 @@ final class E2eWorld
      */
     private function build(string $url): array
     {
-        $person = User::factory()->create(['name' => 'Test Person', 'email' => 'test-person@example.com']);
+        $person = User::factory()->withGitHub()->create(['name' => 'Test Person', 'email' => 'test-person@example.com']);
 
-        Repository::factory()->default()->create([
+        $repository = Repository::factory()->default()->create([
             'slug' => 'example/api',
             'name' => 'API',
             'github_full_name' => 'example/api',
             'git_url' => 'https://github.com/example/api.git',
             'ci_system' => 'github_actions',
         ]);
+        app(RepositoryPeople::class)->rememberAdder($repository, $person, RepositoryPermission::Admin);
         ClaudeAccount::factory()->system()->default()->create(['name' => 'Shared account', 'validated_at' => now()]);
 
         $phones = [

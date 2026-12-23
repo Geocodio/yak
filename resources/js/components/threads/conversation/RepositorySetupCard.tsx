@@ -18,7 +18,7 @@ export function RepositorySetupCard({ notice, threadId }: { notice: ThreadNotice
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>
                     <div className="mt-3 flex flex-wrap gap-2">
                         {isFailed && notice.repositoryUrl != null && (
-                            <a href={notice.repositoryUrl} data-testid="thread-open-repository" className="inline-block rounded-card bg-fail px-3 py-1.5 text-[13px] font-medium text-white">
+                            <a href={notice.repositoryUrl} data-testid="thread-open-repository" className="inline-block rounded-card bg-fail px-3 py-1.5 text-[13px] font-medium text-accent-ink">
                                 Open repository
                             </a>
                         )}

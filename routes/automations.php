@@ -34,7 +34,7 @@ Route::post('automations/{automation}/memory/{repository}/{memoryVersion}/restor
 Route::post('automations/{automation}/drafts/{draft}/start', [AutomationDraftController::class, 'start'])->name('automations.drafts.start');
 Route::post('automations/{automation}/drafts/{draft}/skip', [AutomationDraftController::class, 'skip'])->name('automations.drafts.skip');
 Route::post('automations/{automation}/adopt', AutomationAdoptController::class)->name('automations.adopt');
-Route::put('repos/{repository}/automation-budget', RepositoryAutomationBudgetController::class)->name('repos.automation-budget.update')->middleware('can:manageRepositories')->where('repository', '.+');
+Route::put('repos/{repository}/automation-budget', RepositoryAutomationBudgetController::class)->name('repos.automation-budget.update')->middleware('can:manageRepository,repository')->where('repository', '.+');
 
 // versions
 Route::get('automations/{automation}/versions', [AutomationVersionController::class, 'index'])->name('automations.versions.index');

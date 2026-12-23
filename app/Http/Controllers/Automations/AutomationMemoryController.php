@@ -9,6 +9,8 @@ use App\Http\Requests\Automations\UpdateAutomationMemoryRequest;
 use App\Models\Automation;
 use App\Models\AutomationMemoryVersion;
 use App\Models\Repository;
+use App\Models\User;
+use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationMemory;
 use App\Services\Automations\AutomationMemoryFile;
 use Illuminate\Http\JsonResponse;
@@ -29,8 +31,8 @@ class AutomationMemoryController extends Controller
 
     public function show(Request $request, Automation $automation, string $repository): JsonResponse
     {
-        $this->authorizeRead($request, $automation);
-        $this->assertWorksIn($automation, $repository);
+        $user = $this->authorizeRead($request, $automation);
+        $this->assertWorksIn($automation, $repository, $user);
 
         return response()->json($this->payload($automation, $repository));
     }
@@ -38,7 +40,7 @@ class AutomationMemoryController extends Controller
     public function update(UpdateAutomationMemoryRequest $request, Automation $automation, string $repository): JsonResponse
     {
         $user = $this->authorizeChange($request, $automation);
-        $this->assertWorksIn($automation, $repository);
+        $this->assertWorksIn($automation, $repository, $user);
 
         if ($this->memory->isLocked($automation, $repository)) {
             return response()->json(['message' => 'A run is working on this memory. Try again when it has finished.'], 423);
@@ -56,7 +58,7 @@ class AutomationMemoryController extends Controller
     public function restore(Request $request, Automation $automation, string $repository, AutomationMemoryVersion $memoryVersion): JsonResponse
     {
         $user = $this->authorizeChange($request, $automation);
-        $this->assertWorksIn($automation, $repository);
+        $this->assertWorksIn($automation, $repository, $user);
         abort_unless($memoryVersion->automation_id === $automation->id && $memoryVersion->repository === $repository, 404);
 
         if ($this->memory->isLocked($automation, $repository)) {
@@ -69,12 +71,12 @@ class AutomationMemoryController extends Controller
     }
 
     /**
-     * A repository the automation works in, or one it kept memory for.
+     * A repository the automation works in, or one it kept memory for, and the person can open.
      */
-    private function assertWorksIn(Automation $automation, string $repository): void
+    private function assertWorksIn(Automation $automation, string $repository, User $user): void
     {
-        $works = in_array($repository, [...($automation->repositories ?? []), $automation->repository ?? Repository::workspace()->slug], true)
-            || $this->memory->current($automation, $repository) !== null;
+        $works = app(AutomationAccess::class)->mayOpenRepository($user, $repository) && (in_array($repository, [...($automation->repositories ?? []), $automation->repository ?? Repository::workspace()->slug], true)
+            || $this->memory->current($automation, $repository) !== null);
 
         abort_unless($works, 404);
     }

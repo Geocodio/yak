@@ -74,6 +74,12 @@ export function scrubEvent<T extends Sentry.ErrorEvent>(event: T): T {
     return event;
 }
 
+/** Names the look of the page on every report, so a page that only one theme breaks can be found. */
+export function reportLook({ theme, font, mode }: { theme: string; font: string; mode: string }, onTrial: boolean): void {
+    Sentry.setTag('theme', theme);
+    Sentry.setContext('look', { theme, font, mode, onTrial });
+}
+
 /** Starts browser error reporting only when the page carries a DSN. */
 export function initSentry(): void {
     const dsn = metaContent('dsn');

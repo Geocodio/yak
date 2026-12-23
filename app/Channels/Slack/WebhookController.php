@@ -2,6 +2,7 @@
 
 namespace App\Channels\Slack;
 
+use App\Channels\RepositoryEntryReply;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\NotificationType;
 use App\Enums\SlackReplyVerdict;
@@ -202,7 +203,7 @@ class WebhookController extends Controller
     {
         // Intercept help queries (`@yak`, `@yak help`, `@yak ?`) before
         // creating a task — post a capabilities card instead and exit.
-        if (HelpCard::isHelpQuery($description->body)) {
+        if (HelpCard::isHelpQuery($description->withoutRepository()->body)) {
             $this->postHelpCard(
                 channel: (string) ($description->metadata['slack_channel'] ?? ''),
                 threadTs: (string) ($description->metadata['slack_thread_ts'] ?? ''),
@@ -219,6 +220,18 @@ class WebhookController extends Controller
         $tasks = $this->tasksIn($mentionChannel, $mentionThreadTs);
 
         if ($tasks->isNotEmpty()) {
+            if (! $this->mayReplyIn($tasks, $event['user'] ?? null)) {
+                // They spoke to Yak by name, so silence would read as a fault.
+                $speaker = $this->slackUser(is_string($event['user'] ?? null) ? $event['user'] : null);
+                $reason = $tasks->map(fn (YakTask $task): ?string => RepositoryEntryReply::toReply($speaker, $task))->filter()->first();
+
+                if ($reason !== null) {
+                    $this->postThreadReply($mentionChannel, $mentionThreadTs, $reason);
+                }
+
+                return response()->json(['ok' => true, 'skipped' => 'no_access']);
+            }
+
             $gate = app(ReplyGate::class);
 
             if ($gate->verdict($request, $event, $tasks) === SlackReplyVerdict::Stop) {
@@ -233,10 +246,20 @@ class WebhookController extends Controller
             }
         }
 
-        $detector = new RepoDetector;
-        $detection = $detector->detect($description);
+        $sender = $this->slackUser($description->metadata['slack_user_id'] ?? null);
+        $detection = (new RepoDetector)->detect($description, $sender);
+        $refusal = RepositoryEntryReply::refusalFor($sender, $detection);
+
+        if ($refusal !== null) {
+            $this->postThreadReply($mentionChannel, $mentionThreadTs, $refusal->slack());
+            Telemetry::feature('repository_refused', ['entry' => $refusal->entry->value], source: 'slack');
+
+            return response()->json(['ok' => true, 'skipped' => 'repository_refused']);
+        }
+
+        $description = $detection->isNamed ? $description->withoutRepository() : $description;
         $authorName = UserNameResolver::resolve($description->metadata['slack_user_id'] ?? null);
-        $starterId = $this->slackUser($description->metadata['slack_user_id'] ?? null)?->id;
+        $starterId = $sender?->id;
         $channelCard = ChannelCard::slack($mentionChannel, $mentionTs, $mentionThreadTs, $description->metadata['slack_user_id'] ?? null);
 
         // Multi-repo: create one task per repo
@@ -421,6 +444,30 @@ class WebhookController extends Controller
             ]);
     }
 
+    private function postThreadReply(string $channel, string $threadTs, string $text): void
+    {
+        $token = (string) config('yak.channels.slack.bot_token');
+
+        if ($token === '' || $channel === '' || $threadTs === '') {
+            return;
+        }
+
+        Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $channel, 'thread_ts' => $threadTs, 'text' => $text]);
+    }
+
+    /**
+     * Whether the sender may take part in what Yak does in the thread. Somebody who cannot see it neither steers nor stops
+     * it, and gets no answer that says it exists.
+     *
+     * @param  Collection<int, YakTask>  $tasks
+     */
+    private function mayReplyIn(Collection $tasks, mixed $slackUserId): bool
+    {
+        $replier = $this->slackUser(is_string($slackUserId) ? $slackUserId : null);
+
+        return $tasks->every(fn (YakTask $task): bool => RepositoryEntryReply::mayReply($replier, $task));
+    }
+
     private function postHelpCard(string $channel, string $threadTs): void
     {
         $token = (string) config('yak.channels.slack.bot_token');
@@ -510,6 +557,10 @@ class WebhookController extends Controller
             return $this->handleAddressed($request, $event, (new InputDriver)->parse($request));
         }
 
+        if (! $this->mayReplyIn($tasks, $event['user'] ?? null)) {
+            return response()->json(['ok' => true, 'skipped' => 'no_access']);
+        }
+
         return match ($gate->verdict($request, $event, $tasks)) {
             SlackReplyVerdict::Stop => $this->stopThread($channel, $threadTs, (string) ($event['ts'] ?? '')),
             SlackReplyVerdict::Silent => $this->keepAsComment($gate, $event, $tasks),
@@ -572,7 +623,7 @@ class WebhookController extends Controller
      */
     private function startsNewRequest(array $work, TaskDescription $description): bool
     {
-        return OpenWork::namesOtherRepository($work['task'], $description->repository)
+        return OpenWork::namesOtherRepository($work['task'], $description->repository, $this->slackUser($description->metadata['slack_user_id'] ?? null))
             || ($work['kind'] === OpenWork::RESEARCH && ($description->metadata['mode'] ?? null) === TaskMode::Fix->value);
     }
 
@@ -600,7 +651,7 @@ class WebhookController extends Controller
             TaskLogger::info($task, 'Clarification received');
 
             if (RepoClarificationResolver::awaitingRepoChoice($task)) {
-                RepoClarificationResolver::resolve($task, $replyText);
+                RepoClarificationResolver::resolve($task, $replyText, picker: $replier);
             } elseif (ClarificationMessage::acceptsReply($task)) {
                 $isAnswered = app(ClarificationAnswerSubmitter::class)->submitReply($task, $replyText, $authorName ?? 'Slack user', 'slack', $replier);
 

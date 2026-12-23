@@ -3,7 +3,9 @@ import { toast } from '@geocodio/console-ui';
 import { useMemo } from 'react';
 import { NAV_ITEMS, SECONDARY_NAV_ITEMS, SETTINGS_ITEM, openNewThread } from '@/components/Sidebar';
 import { home } from '@/routes';
-import { claudeAccounts, devices, linear, notifications, people, sshKeys, video } from '@/routes/settings';
+import { claudeAccounts, devices, linear, look, notifications, people, sshKeys, video } from '@/routes/settings';
+import { THEMES } from '@/look/look';
+import { pickTheme, resetFromPalette } from '@/look/lookStore';
 import { edit as profileEdit } from '@/routes/profile';
 import { show as showThread } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
@@ -15,6 +17,7 @@ export const NEW_THREAD_KEYWORDS = ['create', 'new', 'start', 'spawn', 'task'];
 
 const SETTINGS_PAGES = [
     { label: 'Profile', url: profileEdit.url() },
+    { label: 'Look', url: look.url() },
     { label: 'Devices', url: devices.url() },
     { label: 'SSH keys', url: sshKeys.url() },
     { label: 'Claude accounts', url: claudeAccounts.url() },
@@ -82,6 +85,16 @@ export function useGlobalActions(): void {
 
     const settings = useMemo<PaletteAction[]>(() => SETTINGS_PAGES.map((page) => goTo(`settings-${slugify(page.label)}`, page.label, page.url, ['settings'])), []);
 
+    const looks = useMemo<PaletteAction[]>(
+        () => [
+            // Few match words: a pick saves at once, so a word like "app" must not lead to a theme.
+            ...THEMES.map(([id, label]): PaletteAction => ({ id: `look-theme-${id}`, label, keywords: ['look', 'theme'], run: () => pickTheme(id, label) })),
+            { id: 'look-reset', label: 'Reset everything', keywords: ['look', 'theme', 'default'], run: resetFromPalette },
+            goTo('look-settings', 'Look settings', look.url(), ['theme', 'appearance', 'font', 'dark', 'light']),
+        ],
+        [],
+    );
+
     const help = useMemo<PaletteAction[]>(
         () => [
             {
@@ -109,5 +122,6 @@ export function useGlobalActions(): void {
     useCommandPaletteActions('Create', create);
     useCommandPaletteActions('Go to', goToActions);
     useCommandPaletteActions('Settings', settings);
+    useCommandPaletteActions('Look', looks);
     useCommandPaletteActions('Help', help);
 }

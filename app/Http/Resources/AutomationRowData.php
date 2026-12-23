@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionAccess;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -54,8 +55,8 @@ final class AutomationRowData
             'schedule' => $automation->schedule,
             'timezone' => $automation->timezone,
             'check' => $check === null ? null : [...$check, 'connectionName' => $loaded['connections']->get($check['connectionId'] ?? 0)],
-            'repository' => $automation->repository,
-            'repositories' => $automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]),
+            'repository' => $automation->repository !== null && app(AutomationAccess::class)->mayOpenRepository($viewer, $automation->repository) ? $automation->repository : null,
+            'repositories' => app(AutomationAccess::class)->openAmong($automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]), $viewer),
             'repositoryMode' => $automation->repository_mode->value,
             'builtIn' => $automation->built_in,
             'claudeAccountId' => $automation->claude_account_id,
@@ -220,9 +221,13 @@ final class AutomationRowData
         $starterIds = $automations->map(fn (Automation $automation): int => $automation->created_by_user_id ?? $viewer->id)->unique()->values();
         $repositories = $automations->map(fn (Automation $automation): string => $automation->repository ?? Repository::WORKSPACE_SLUG)->unique()->values();
 
+        $runs = self::newest($ids, null, self::RUNS_SHOWN, $viewer)->orderByDesc('automation_runs.id')->get();
+        $lastResults = self::newest($ids, AutomationRunState::Result, 1, $viewer)->get();
+        app(RepositoryPeople::class)->readFamilies([...$runs->pluck('thread'), ...$lastResults->pluck('thread')]);
+
         return [
-            'runs' => self::newest($ids, null, self::RUNS_SHOWN)->orderByDesc('automation_runs.id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
-            'lastResults' => self::newest($ids, AutomationRunState::Result, 1)->get()->keyBy('automation_id'),
+            'runs' => $runs->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
+            'lastResults' => $lastResults->keyBy('automation_id'),
             'users' => User::query()->whereIn('id', $automations->flatMap(fn (Automation $automation): array => $automation->tell_user_ids ?? [])->unique()->all())->get(['id', 'name'])->keyBy('id'),
             'connections' => $connections->pluck('name', 'id'),
             'readableConnectionIds' => array_values($connections->filter(fn (Connection $connection): bool => app(ConnectionAccess::class)->mayUse($viewer, $connection))->pluck('id')->all()),
@@ -237,12 +242,13 @@ final class AutomationRowData
      * @param  list<int>  $ids
      * @return Builder<AutomationRun>
      */
-    private static function newest(array $ids, ?AutomationRunState $state, int $limit): Builder
+    private static function newest(array $ids, ?AutomationRunState $state, int $limit, User $viewer): Builder
     {
+        $access = app(AutomationAccess::class);
         $newestIds = AutomationRun::query()->select('id as newest_id')->whereRaw('1 = 0');
 
         foreach ($ids as $id) {
-            $newestIds->unionAll(AutomationRun::query()->select('id as newest_id')->where('automation_id', $id)->when($state, fn (Builder $query) => $query->where('state', $state))->orderByDesc('id')->limit($limit));
+            $newestIds->unionAll($access->onlyOpen(AutomationRun::query()->select('id as newest_id')->where('automation_id', $id)->when($state, fn (Builder $query) => $query->where('state', $state))->orderByDesc('id')->limit($limit), 'repository', $viewer));
         }
 
         return AutomationRun::query()

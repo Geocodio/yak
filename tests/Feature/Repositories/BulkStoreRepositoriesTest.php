@@ -8,7 +8,6 @@ use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryVisibility;
 use Illuminate\Support\Facades\Cache;
@@ -36,6 +35,7 @@ beforeEach(function () {
     $this->user = User::factory()->create(['is_admin' => true]);
     $this->actingAs($this->user);
     Cache::put('sentry-projects', [], 300);
+    offerRepositories($this->user, 'acme/widgets', 'acme/gadgets', 'acme/existing', 'acme/broken', ['full_name' => 'acme/new-name', 'id' => 555]);
 });
 
 test('it adds every repository and redirects to the progress page', function () {
@@ -127,7 +127,7 @@ test('a GitHub repository id that is already on Yak fails its item and not the b
     Repository::factory()->create(['slug' => 'acme/old-name', 'github_full_name' => 'acme/old-name', 'github_repo_id' => 555]);
 
     $this->post(route('repos.bulk-store'), [
-        'repositories' => [addableItem('acme/new-name', ['selected_github_repo_id' => 555]), addableItem('acme/widgets')],
+        'repositories' => [addableItem('acme/new-name'), addableItem('acme/widgets')],
     ])->assertSessionHasErrors(['repositories.0.selected_github_repo'])->assertSessionHas('added', ['acme/widgets']);
 });
 
@@ -159,11 +159,7 @@ test('the progress page lists the repositories with their setup state', function
 
 test('the pick page lists only repositories that are not on Yak, with the count of those that are', function () {
     Repository::factory()->create(['slug' => 'acme/existing', 'github_full_name' => 'acme/existing']);
-    RemoteRead::put('github-installation-repos:42', [
-        ['id' => 1, 'full_name' => 'acme/existing', 'name' => 'existing', 'description' => null, 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/existing.git', 'pushed_at' => null, 'private' => true, 'language' => 'PHP', 'archived' => false],
-        ['id' => 2, 'full_name' => 'acme/widgets', 'name' => 'widgets', 'description' => 'Widgets', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/widgets.git', 'pushed_at' => '2026-12-01T10:00:00Z', 'private' => false, 'language' => 'Go', 'archived' => true],
-    ]);
-    config(['yak.channels.github.installation_id' => 42]);
+    offerRepositories($this->user, 'acme/existing', ['full_name' => 'acme/widgets', 'archived' => true]);
 
     $this->get(route('repos.create'))
         ->assertInertia(fn (Assert $page) => $page
