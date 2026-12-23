@@ -28,6 +28,7 @@ use App\Services\Settings\AgentsMd;
 use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadSharing;
@@ -279,4 +280,32 @@ it('hides a private build that is shared later from who cannot open what the ide
     $next = Thread::factory()->create(['repo' => 'acme/widgets', 'owner_user_id' => $this->jane->id]);
     app(RepositoryPeople::class)->copyReads($build, $next);
     expect($sees($priya, $next))->toBe([false, false, false])->and($sees($sam, $next))->toBe([true, true, true]);
+
+    // So does the thread that the idea itself moves to.
+    $moved = app(ThreadFactory::class)->moved($this->idea->refresh(), $this->task->refresh(), 'acme/widgets');
+    $moved->update(['visibility' => ThreadVisibility::Team]);
+    expect($sees($priya, $moved))->toBe([false, false, false])->and($sees($sam, $moved))->toBe([true, true, true]);
+});
+
+it('remembers the repositories of a thread that the idea read', function () {
+    askGitHubWhoOpensRepositories();
+    ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => true]);
+    [$widgets, $secret] = [Repository::factory()->create(['slug' => 'acme/widgets']), Repository::factory()->create(['slug' => 'acme/secret'])];
+    letOpen($widgets, RepositoryPermission::Write, $this->jane, User::factory()->create());
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $source = Thread::factory()->create(['repo' => 'acme/secret', 'title' => 'Rotate the keys', 'owner_user_id' => $this->jane->id]);
+    $other = Thread::factory()->private($this->jane)->create(['repo' => 'acme/widgets']);
+    $knows = fn (Thread $thread): array => app(RepositoryPeople::class)->repositoriesOfFamily($thread);
+    $read = function (Thread $thread) use ($source): string {
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'turn_state' => 'running', 'driver_user_id' => $this->jane->id]);
+        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $this->jane->id, 'source' => 'thread', 'text' => 'Look there']);
+
+        return app(YakToolRouter::class)->handle($thread, new YakToolCall('r1', 'read_thread', ['thread' => $source->public_id]))->content;
+    };
+
+    expect($read($this->idea))->toContain('Rotate the keys')->and($knows($this->idea))->toBe(['acme/secret']);
+    [$result] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
+
+    expect($read($other))->toContain('Rotate the keys')->and($knows($other))->toBe(['acme/widgets']);
 });

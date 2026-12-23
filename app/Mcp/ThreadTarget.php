@@ -5,6 +5,7 @@ namespace App\Mcp;
 use App\Enums\PublicTextCheckKind;
 use App\Models\Thread;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\PublicTextChecks;
 use Illuminate\Support\Facades\Gate;
 
@@ -50,6 +51,11 @@ class ThreadTarget
 
         if ($caller->thread !== null && ! app(ConnectionSensitivity::class)->carryInto($caller->thread, $target, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused(self::NOT_FOUND);
+        }
+
+        // The text of an idea goes on into a build, which other people may see.
+        if ($caller->thread?->rootThread()->is_idea === true) {
+            app(RepositoryPeople::class)->rememberReads($caller->thread, $target);
         }
 
         return $target;

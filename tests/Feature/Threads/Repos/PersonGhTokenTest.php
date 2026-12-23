@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\GitHubVisibility;
+use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
@@ -15,6 +16,7 @@ use App\Listeners\DispatchAfterTurnWork;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -44,7 +46,7 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => [], 'isShellUserReady' => true, 'isShellSetupFailing' => false];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'isMintDown' => false, 'revokedTokens' => [], 'revokeStatus' => 204, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => [], 'repositoryNames' => [], 'isShellUserReady' => true, 'isShellSetupFailing' => false];
 
     Http::fake(function (Request $request) use ($world) {
         if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
@@ -68,7 +70,7 @@ beforeEach(function () {
         }
 
         if (str_contains($request->url(), '/installation/repositories')) {
-            return Http::response(['total_count' => 1, 'repositories' => [['id' => 1, 'full_name' => 'acme/app', 'name' => 'app', 'default_branch' => 'main', 'clone_url' => 'https://github.com/acme/app.git', 'private' => true]]]);
+            return Http::response(['total_count' => 2, 'repositories' => array_map(fn (string $name): array => ['id' => crc32($name), 'full_name' => "acme/{$name}", 'name' => $name, 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'private' => true], ['app', 'lib'])]);
         }
 
         if (! str_ends_with($request->url(), '/access_tokens')) {
@@ -84,6 +86,7 @@ beforeEach(function () {
         }
 
         $world->tokenRequests[] = $request['permissions'];
+        $world->repositoryNames[] = $request['repositories'];
         $token = ($request['permissions']['issues'] ?? '') === 'write' ? 'ghs_bot' : (($request['permissions']['contents'] ?? '') === 'write' ? 'ghs_git' : 'ghs_read');
 
         return Http::response(['token' => $token, 'repository_selection' => 'selected', 'repositories' => [['name' => 'app']], 'permissions' => $request['permissions']], 201);
@@ -158,6 +161,19 @@ it('a person turn writes the person\'s stored token', function () {
         ->and($this->world->refreshes)->toBe([])
         ->and($this->wrappers)->toBe(['box']);
 });
+
+it('gives an idea a token that only reads the repositories it added, also in a person turn', function (bool $isSubThread) {
+    $thread = Thread::factory()->idea($this->jane)->create(['visibility' => ThreadVisibility::Team, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'role' => RepositoryRole::Context]);
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+    $holder = ! $isSubThread ? $thread : Thread::factory()->child($thread)->create(['repo' => 'acme/app', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+    personGhTurn($holder, $this->jane);
+
+    app(ThreadGitHubCredentials::class)->install($holder);
+
+    expect($this->world->files['box'])->toBe('ghs_read')
+        ->and($this->world->repositoryNames)->each->toBe(['app']);
+})->with(['the idea' => [false], 'its sub-thread' => [true]]);
 
 it('a person turn writes no token into a sandbox whose old shells are not locked out yet', function () {
     $thread = personGhThread();

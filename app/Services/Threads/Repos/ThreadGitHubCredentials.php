@@ -193,13 +193,14 @@ class ThreadGitHubCredentials
 
     /**
      * What `gh` may read besides the repositories of the thread: only what everyone who sees the thread can open, because
-     * they all see what Claude found.
+     * they all see what Claude found. An idea reads only what it added: its text can go into a build for other people, and
+     * Yak does not hear what `gh` read.
      *
      * @return list<string>
      */
     private function readableSlugs(Thread $thread): array
     {
-        return $thread->hasPublicRepoLimits() ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
+        return $thread->hasPublicRepoLimits() || $thread->rootThread()->is_idea ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
     }
 
     /**
@@ -305,8 +306,8 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                // A person token writes wherever the person may, so a thread whose push is held back keeps the read-only agent token.
-                $person = $identity->kind === 'person' && $access === 'write' ? $identity->person : null;
+                // A person token reads and writes wherever the person may, so an idea and a thread whose push is held back keep the read-only agent token.
+                $person = $identity->kind === 'person' && $access === 'write' && ! $thread->rootThread()->is_idea ? $identity->person : null;
 
                 // No person token reaches a sandbox where an old shell of `yak` could still read it.
                 if ($person !== null) {

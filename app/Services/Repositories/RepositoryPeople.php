@@ -321,9 +321,18 @@ class RepositoryPeople
         $this->remember($reader, array_values(array_diff($this->repositoriesOfFamily($source), $this->repositoriesOfFamily($reader))));
     }
 
-    /** A thread that continues or replaces another keeps what the first one read elsewhere. */
+    /**
+     * A thread that continues or replaces another keeps what the first one read elsewhere. An idea holds text of every
+     * repository it added.
+     */
     public function copyReads(Thread $from, Thread $to): void
     {
+        if ($from->rootThread()->is_idea) {
+            $this->rememberReads($to, $from);
+
+            return;
+        }
+
         $this->remember($to, array_values(DB::table('thread_repository_reads')->where('root_thread_id', self::rootId($from))->pluck('repo')->map(strval(...))->all()));
     }
 
