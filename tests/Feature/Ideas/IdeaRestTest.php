@@ -62,8 +62,22 @@ it('takes only a day after today where the person is', function () {
     ($this->change)(['action' => 'rest', 'until' => 'soon', 'timezone' => 'UTC'])->assertSessionHasErrors('until');
     ($this->change)(['action' => 'rest', 'until' => '2040-01-01', 'timezone' => 'UTC'])->assertSessionHasErrors('until');
     ($this->change)(['action' => 'rest', 'until' => '2026-04-01'])->assertSessionHasErrors('timezone');
+    ($this->change)(['action' => 'rest', 'until' => '2026-04-01', 'timezone' => 'Mars/Base'])->assertSessionHasErrors('timezone');
     ($this->change)(['action' => 'sleep'])->assertSessionHasErrors('action');
 });
+
+it('knows the time zone a browser reports, also by its old name', function (string $zone, string $wakesAt) {
+    $this->travelTo('2026-02-20 12:00:00');
+
+    ($this->change)(['action' => 'rest', 'until' => '2026-03-01', 'timezone' => $zone])->assertSessionHasNoErrors();
+
+    expect($this->idea->refresh()->idea_wakes_at->toDateTimeString())->toBe($wakesAt);
+})->with([
+    'India' => ['Asia/Calcutta', '2026-02-28 18:30:00'],
+    'Ukraine' => ['Europe/Kiev', '2026-02-28 22:00:00'],
+    'UTC' => ['UTC', '2026-03-01 00:00:00'],
+    'a fixed offset' => ['Etc/GMT+5', '2026-03-01 05:00:00'],
+]);
 
 it('opens a woken idea and ends its rest', function () {
     $this->idea->update(['idea_rested_at' => now()->subMonth(), 'idea_rested_by_user_id' => $this->jane->id, 'idea_rests_until' => now()->toDateString(), 'idea_wakes_at' => now()->startOfDay()]);
