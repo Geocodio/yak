@@ -112,7 +112,9 @@ class CreateThread extends YakTool
         $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($idea?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
 
         if ($idea !== null) {
-            $this->assertMayLeave($idea, $visibility, [$repository->slug, ...array_column($validated['repositories'] ?? [], 'repo')]);
+            $roles = array_column($validated['repositories'] ?? [], 'role', 'repo');
+            $changed = [$repository->slug, ...array_keys($roles, RepositoryRole::Changes->value, true)];
+            $this->assertMayLeave($idea, $visibility, $changed, array_keys($roles, RepositoryRole::Context->value, true));
         }
 
         try {
@@ -164,18 +166,19 @@ class CreateThread extends YakTool
 
     /**
      * What an idea knows may hold private text, so it goes to no public repository without a person, and to the team only
-     * when whoever sees the build may use every sensitive connection and open every repository that the idea read.
-     * Everybody who can write in a private idea may start a build for the team, not only its owner: whoever shares an
-     * idea trusts these people with what it decided.
+     * when whoever sees the build or its pull request may use every sensitive connection and open every repository that
+     * the idea read. Everybody who can write in a private idea may start a build for the team, not only its owner:
+     * whoever shares an idea trusts these people with what it decided.
      *
-     * @param  list<string>  $repositories
+     * @param  list<string>  $changed  the repositories that get a pull request
+     * @param  list<string>  $context
      *
      * @throws ToolRefused
      * @throws ThreadActionRefused
      */
-    private function assertMayLeave(Thread $idea, ThreadVisibility $visibility, array $repositories): void
+    private function assertMayLeave(Thread $idea, ThreadVisibility $visibility, array $changed, array $context): void
     {
-        $public = app(RepositoryMix::class)->publicOf($repositories);
+        $public = app(RepositoryMix::class)->publicOf([...$changed, ...$context]);
 
         if ($public !== []) {
             throw new ToolRefused("{$public[0]} is public, so a person starts that thread. Save the full request as a shared file, and ask the person to read it and start it with New thread.");
@@ -183,10 +186,10 @@ class CreateThread extends YakTool
 
         if ($visibility === ThreadVisibility::Team) {
             app(ConnectionSensitivity::class)->assertMayShare($idea->rootThread(), null);
-            $closed = app(RepositoryPeople::class)->closedToReadersOf($repositories, $idea);
+            $closed = app(RepositoryPeople::class)->closedToReadersOf($changed, $context, $idea);
 
             if ($closed !== []) {
-                throw new ToolRefused('Not everybody who would see this build can open ' . implode(', ', $closed) . ' on GitHub, which this idea read. Start it with visibility private, or say so to the person.');
+                throw new ToolRefused('Not everybody who would see this build or its pull request can open ' . implode(', ', $closed) . ' on GitHub, which this idea read. Start it with visibility private, or say so to the person.');
             }
         }
     }

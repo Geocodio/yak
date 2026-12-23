@@ -3,6 +3,7 @@
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionAccess;
+use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadVisibility;
@@ -13,6 +14,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\RepositoryPerson;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -201,17 +203,32 @@ it('keeps what the idea read in a repository away from teammates who cannot open
     $this->idea->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
 
     [$result, $build] = buildFromIdea(['visibility' => 'team']);
-    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who would see this build can open acme/secret on GitHub')->and($build)->toBeNull();
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who would see this build or its pull request can open acme/secret on GitHub')->and($build)->toBeNull();
 
-    // A build that the same few people see tells nobody more, and a private one is seen by the person who starts it.
-    [$result, $build] = buildFromIdea(['visibility' => 'team', 'repositories' => [['repo' => 'acme/secret', 'role' => 'context']]]);
-    expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
+    // The pull request goes to everybody who can open acme/widgets, whatever the build itself reads or changes beside it.
+    foreach (['context', 'changes'] as $role) {
+        [$result] = buildFromIdea(['visibility' => 'team', 'repositories' => [['repo' => 'acme/secret', 'role' => $role]]]);
+        expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
+    }
+
     [$result, $build] = buildFromIdea();
     expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Private);
 
     letOpen($secret, RepositoryPermission::Read, $priya);
     [$result, $build] = buildFromIdea(['visibility' => 'team']);
     expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
+
+    // Somebody without a Yak account reads the pull request on GitHub too.
+    RepositoryPerson::query()->create(['repository_id' => $widgets->id, 'github_id' => 555, 'permission' => RepositoryPermission::Read]);
+    [$result] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
+    RepositoryPerson::query()->create(['repository_id' => $secret->id, 'github_id' => 555, 'permission' => RepositoryPermission::Read]);
+
+    // Everybody in the enterprise opens an internal repository, and Yak does not know them all.
+    $widgets->update(['github_visibility' => GitHubVisibility::Internal]);
+    [$result] = buildFromIdea(['visibility' => 'team']);
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
+    $widgets->update(['github_visibility' => GitHubVisibility::Private]);
 
     // A sub-thread of the idea read it for the idea.
     $billing = Repository::factory()->create(['slug' => 'acme/billing']);

@@ -273,19 +273,22 @@ class RepositoryPeople
     }
 
     /**
-     * The repositories of the thread's family that somebody who can open all of `$slugs` cannot open: the text of the
-     * thread would tell the readers of a thread in `$slugs` about these.
+     * The repositories of the thread's family that would become known to somebody who cannot open them, when its text goes
+     * into a team thread with these repositories. Yak shows that thread to whoever can open all of them. GitHub shows its
+     * pull requests to everybody who can open the repository of each, also to people without a Yak account.
      *
-     * @param  list<string>  $slugs
+     * @param  list<string>  $changed  the repositories that get a pull request
+     * @param  list<string>  $context
      * @return list<string>
      */
-    public function closedToReadersOf(array $slugs, Thread $thread): array
+    public function closedToReadersOf(array $changed, array $context, Thread $thread): array
     {
-        $readers = User::query();
-        Repository::query()->withoutVisibilityScope()->whereIn('slug', array_diff($slugs, self::NO_REPOSITORY))->get()
-            ->each(fn (Repository $repository) => $this->scopePeople($readers, $repository));
+        $target = Repository::query()->withoutVisibilityScope()->where('is_workspace', false)->whereIn('slug', [...$changed, ...$context])->get();
+        $published = $target->whereIn('slug', $changed);
+        $viewers = User::query();
+        $target->each(fn (Repository $repository) => $this->scopePeople($viewers, $repository));
 
-        return array_values(array_filter(array_diff($this->repositoriesOfFamily($thread), $slugs), function (string $slug) use ($readers): bool {
+        return array_values(array_filter($this->repositoriesOfFamily($thread), function (string $slug) use ($published, $viewers): bool {
             $repository = Repository::query()->withoutVisibilityScope()->where('slug', $slug)->first();
 
             // Nobody can be checked for a repository that Yak no longer has.
@@ -293,10 +296,19 @@ class RepositoryPeople
                 return true;
             }
 
-            $able = User::query();
-            $this->scopePeople($able, $repository);
+            if ($repository->github_visibility === GitHubVisibility::Public) {
+                return false;
+            }
 
-            return (clone $readers)->whereNotIn('users.id', $able->select('users.id'))->exists();
+            // Yak knows only some of the people who can open an internal repository.
+            if ($repository->github_visibility !== GitHubVisibility::Internal && $published->contains('github_visibility', GitHubVisibility::Internal)) {
+                return true;
+            }
+
+            $able = $this->isRead($repository) ? $repository->people()->pluck('github_id')->all() : [];
+
+            return (clone $viewers)->where(fn (Builder $unable) => $unable->whereNull('github_id')->orWhereNotIn('github_id', $able))->exists()
+                || RepositoryPerson::query()->whereIn('repository_id', $published->modelKeys())->whereNotIn('github_id', $able)->exists();
         }));
     }
 
