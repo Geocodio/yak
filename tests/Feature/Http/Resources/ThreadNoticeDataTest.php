@@ -352,13 +352,18 @@ it('shows a push notice while commits are unpushed and drops it once they are', 
     expect(ThreadNoticeData::for($thread->fresh()))->toBeNull();
 });
 
-it('hides a network error while a turn works, and keeps an error that a person has to act on', function (string $error, ?string $expected) {
+it('hides a network error while a turn works or its push runs, and keeps an error that a person has to act on', function (string $error, ?string $expected) {
     $thread = Thread::factory()->create(['unpushed_commits_error' => $error, 'unpushed_commits_attempts' => UnpushedCommits::SWEEP_ATTEMPTS, 'sandbox_state' => ThreadSandboxState::Running]);
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
 
     expect(ThreadNoticeData::for($thread)['body'] ?? null)->toBe($expected);
 
-    $run->update(['turn_state' => TurnState::Completed]);
+    // The turn is over, and its own push has not finished yet.
+    $run->update(['turn_state' => TurnState::Completed, 'saving_since' => now()]);
+
+    expect(ThreadNoticeData::for($thread)['body'] ?? null)->toBe($expected);
+
+    $run->update(['saving_since' => null]);
 
     expect(ThreadNoticeData::for($thread)['body'])->toContain('Yak tries again at the end of the next turn.');
 })->with([

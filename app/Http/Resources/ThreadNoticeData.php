@@ -126,7 +126,7 @@ final class ThreadNoticeData
 
         // Once the owner agreed, held commits are on their way.
         $hasFailedPush = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
-        $isWorking = $hasFailedPush && ThreadTurns::activeTurn($thread) !== null;
+        $isWorking = $hasFailedPush && (ThreadTurns::activeTurn($thread) !== null || ThreadComposerData::savingSince($thread) !== null);
 
         // The push at the end of a turn tries again, so a network error is news only when it is still there after that.
         if ($hasFailedPush && ! ($isWorking && GitOperations::isNetworkError($thread->unpushed_commits_error))) {
