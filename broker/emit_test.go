@@ -23,8 +23,6 @@ type swallowProxy struct {
 	hang     atomic.Bool
 	// bytesPerSecond slows the link down while it is above zero.
 	bytesPerSecond atomic.Int64
-	// smallBuffers gives new connections socket buffers of a few KB, so a slow link blocks the sender.
-	smallBuffers atomic.Bool
 	// appendConnections counts the connections that carried an XADD.
 	appendConnections atomic.Int32
 }
@@ -347,7 +345,6 @@ func TestALongLineOnASlowLinkArrivesOnceOnOneConnection(t *testing.T) {
 		return count
 	}
 	before := app.XLen(ctx, "threads:1:out").Val()
-	o.proxy.smallBuffers.Store(true)
 	o.proxy.bytesPerSecond.Store(400_000)
 	o.proxy.appendConnections.Store(0)
 	// 2.4 MB at 400 KB per second needs about 6 seconds, longer than the 5 seconds of a normal try.

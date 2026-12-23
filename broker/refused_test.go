@@ -7,42 +7,38 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/alicebob/miniredis/v2/server"
 	"github.com/redis/go-redis/v9"
 )
 
-// refusedWrite is the answer of a Redis that serves reads and refuses writes.
-type refusedWrite string
-
-func (e refusedWrite) Error() string { return string(e) }
-func (refusedWrite) RedisError()     {}
-
-// refuseAppends answers every XADD like a full Redis while on is set. Other commands go through.
-type refuseAppends struct{ on atomic.Bool }
-
-func (r *refuseAppends) DialHook(next redis.DialHook) redis.DialHook { return next }
-func (r *refuseAppends) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
-	return next
+// refuseAppends answers every XADD like a full Redis while on is set. Other commands go through. It sits in
+// the server, because a go-redis hook does not see calls made through WithTimeout.
+type refuseAppends struct {
+	on      atomic.Bool
+	refused atomic.Int32
 }
-func (r *refuseAppends) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
-	return func(ctx context.Context, cmd redis.Cmder) error {
-		if r.on.Load() && cmd.Name() == "xadd" {
-			err := refusedWrite("OOM command not allowed when used memory > 'maxmemory'.")
-			cmd.SetErr(err)
-			return err
+
+func (r *refuseAppends) install(redisServer *miniredis.Miniredis) {
+	redisServer.Server().SetPreHook(func(peer *server.Peer, command string, _ ...string) bool {
+		if !r.on.Load() || !strings.EqualFold(command, "xadd") {
+			return false
 		}
-		return next(ctx, cmd)
-	}
+		r.refused.Add(1)
+		peer.WriteError("OOM command not allowed when used memory > 'maxmemory'.")
+		return true
+	})
 }
 
 // startBroker runs a broker whose appends can be refused, and stops it on cleanup.
-func startBroker(t *testing.T, server *miniredis.Miniredis, spawner *fakeSpawner, refuse *refuseAppends, options ...Option) {
+func startBroker(t *testing.T, redisServer *miniredis.Miniredis, spawner *fakeSpawner, refuse *refuseAppends, options ...Option) {
 	t.Helper()
-	client := newRedisClient(server.Addr(), "", "")
-	client.AddHook(refuse)
+	client := newRedisClient(redisServer.Addr(), "", "")
+	refuse.install(redisServer)
 	ctx, cancel := context.WithCancel(context.Background())
 	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), options...)
 	done := make(chan struct{})
@@ -54,9 +50,9 @@ func startBroker(t *testing.T, server *miniredis.Miniredis, spawner *fakeSpawner
 	})
 }
 
-func appClient(t *testing.T, server *miniredis.Miniredis) *redis.Client {
+func appClient(t *testing.T, redisServer *miniredis.Miniredis) *redis.Client {
 	t.Helper()
-	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	client := redis.NewClient(&redis.Options{Addr: redisServer.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
 	return client
 }
@@ -76,6 +72,7 @@ func TestStartupCleansEveryContainerWhileRedisRefusesWrites(t *testing.T) {
 		killed := spawner.killAllCalls()
 		return slices.Contains(killed, "c1") && slices.Contains(killed, "c2")
 	})
+	waitFor(t, func() bool { return refuse.refused.Load() >= 2 })
 }
 
 func TestARemovedChannelLeavesNoStreamWhileRedisRefusesWrites(t *testing.T) {
@@ -91,6 +88,7 @@ func TestARemovedChannelLeavesNoStreamWhileRedisRefusesWrites(t *testing.T) {
 
 	refuse.on.Store(true)
 	spawner.process(0).Emit("a line that Redis refuses")
+	waitFor(t, func() bool { return refuse.refused.Load() > 0 })
 	app.SRem(ctx, "broker:channels", "threads:1")
 
 	// The entry of the container goes last, so the broker has forgotten the channel when it is gone.
