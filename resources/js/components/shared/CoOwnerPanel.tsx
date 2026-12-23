@@ -91,7 +91,7 @@ function relativeTime(iso: string): string {
     return minutes < 60 ? format.format(-minutes, 'minute') : minutes < 1440 ? format.format(-Math.round(minutes / 60), 'hour') : format.format(-Math.round(minutes / 1440), 'day');
 }
 
-/** Who asked and when, what it touches and who is next, in the words of the thread's held-change card. */
+/** Who asked and when, what it touches and when the request ends, in the words of the thread's held-change card. */
 function cardSentences(coOwner: CoOwnerData, isRequesterView: boolean, holdSentence: string | null): string[] {
     const asked = coOwner.asked;
     const ago = relativeTime(coOwner.heldAt);
@@ -117,9 +117,7 @@ function cardSentences(coOwner: CoOwnerData, isRequesterView: boolean, holdSente
             sentences.push(coOwner.viewerIsAsked === true ? `${firstName(coOwner.requesterName)} asked you ${ago}.` : `${firstName(coOwner.requesterName)} asked ${joinNames(asked)} ${ago}.`);
         }
     }
-    if (coOwner.fallbackOwner !== null) {
-        sentences.push(`If nobody answers by ${dateAndTime(coOwner.expiresAt)}, Yak asks ${coOwner.fallbackOwner}.`);
-    }
+    sentences.push(`If nobody answers by ${dateAndTime(coOwner.expiresAt)}, the request ends and the branch stays.`);
 
     return sentences;
 }
@@ -466,7 +464,7 @@ function ChangedFiles({ coOwner, onOpenChanges }: { coOwner: CoOwnerData; onOpen
             ))}
             {rest > 0 && (
                 <button type="button" onClick={onOpenChanges} className="w-fit cursor-pointer text-left text-[12.5px] text-accent-text hover:underline" data-testid="co-owner-more-files">
-                    and {rest} more {rest === 1 ? 'file' : 'files'} in Files
+                    {listed.length === 0 ? `See ${formatCount(rest)} changed ${rest === 1 ? 'file' : 'files'}` : `and ${formatCount(rest)} more ${rest === 1 ? 'file' : 'files'} in Files`}
                 </button>
             )}
         </div>
