@@ -16,6 +16,7 @@ use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
+use App\Services\ReviewCoverage;
 use App\Services\ReviewFindings\ReferencedLines;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewLoop;
@@ -252,6 +253,22 @@ it('asks the teammates again once the next round has no must-fix, or at once wit
     expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['priya-shah']);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/214/comments') && str_contains((string) ($request->data()['body'] ?? ''), 'usage limit'));
+});
+
+it('asks the teammates again when the round only merged the default branch, so no review ends it', function (): void {
+    $this->mock(ReviewCoverage::class)->shouldReceive('coversHead')->andReturnTrue();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'number' => 214, 'html_url' => $this->review->pr_url, 'head' => ['sha' => 'b72d4f1000', 'ref' => 'fix'], 'base' => ['sha' => 'a1', 'ref' => 'main'], 'user' => ['login' => 'jane', 'id' => 5150]]),
+        'api.github.com/repos/acme/app/pulls/214/requested_reviewers' => Http::response([], 201),
+    ]);
+    Queue::fake([FinishAddressRoundJob::class]);
+    $round = finishRound($this);
+
+    (new FinishAddressRoundJob(ActionRuns::latest($this->thread, "address-round:{$round->id}")->id, $round->id))->handle();
+
+    expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['priya-shah']);
 });
 
 it('asks the teammates again instead of starting a round Yak must not review, such as a draft', function (): void {

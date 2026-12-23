@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { chipText, reviewStatusText } from './reviewStatus.ts';
+import { chipText, failedChecks, reviewStatusText } from './reviewStatus.ts';
 
 const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 };
 const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
@@ -94,4 +94,13 @@ test('a reply that waits says whose comment it answers', () => {
 
 test('a merge conflict that Yak resolves has a title and no detail', () => {
     assert.deepEqual(words({ key: 'resolving', tone: 'work' }), ['Fixing a merge conflict', null]);
+});
+
+test('names at most three failed checks and counts the rest', () => {
+    const failing = (...names) => failedChecks({ blockers: [...names.map((name) => ({ kind: 'checks', name, url: `https://github.test/${name}` })), { kind: 'approval', name: null }] });
+
+    assert.deepEqual(failing('tests'), { shown: [{ name: 'tests', url: 'https://github.test/tests' }], more: 0 });
+    assert.equal(failing('a', 'b', 'c').more, 0);
+    assert.deepEqual([failing('a', 'b', 'c', 'd', 'e').shown.map(({ name }) => name), failing('a', 'b', 'c', 'd', 'e').more], [['a', 'b', 'c'], 2]);
+    assert.deepEqual(failedChecks({ blockers: [{ kind: 'checks', name: null }] }), { shown: [], more: 0 });
 });

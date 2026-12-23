@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -269,11 +270,11 @@
             "applied": []
         },
         "filters": {
-            "repo": "",
-            "severity": "",
-            "category": "",
-            "scope": "",
-            "reviewer": "",
+            "repo": [],
+            "severity": [],
+            "category": [],
+            "scope": [],
+            "reviewer": [],
             "reactions": false,
             "sort": "submitted_at",
             "dir": "desc",
@@ -293,6 +294,11 @@
                     "sam-lee"
                 ]
             }
+        },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
         }
     },
     "url": "/pr-reviews?tab=by_reviewer",

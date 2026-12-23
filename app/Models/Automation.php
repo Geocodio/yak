@@ -100,11 +100,8 @@ class Automation extends Model
             return $accounts->forNewThread($person, $repository, $this->claude_account_id, $this->model, $this->effort);
         }
 
-        $chosen = $accounts->forNewThread(null, $repository, $this->claude_account_id, $this->model, $this->effort);
-
-        return $this->claude_account_id !== null && $chosen->account?->id === $this->claude_account_id
-            ? $chosen
-            : $accounts->forNewThread(null, $repository, $accounts->sharedAccountFor($repository)?->id, $this->model, $this->effort);
+        // Without a person only a shared account can come back, also when the one of the automation is a person's.
+        return $accounts->forNewThread(null, $repository, $this->claude_account_id, $this->model, $this->effort);
     }
 
     /**

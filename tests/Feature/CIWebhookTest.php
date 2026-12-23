@@ -7,6 +7,7 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\SettleCiFailureJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Models\CiJobFailure;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\TaskLog;
@@ -381,6 +382,7 @@ function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $co
 {
     $checkRuns = fn (array $checks): array => ['check_runs' => array_map(fn (string $name, ?string $conclusion): array => [
         'id' => 1,
+        'app' => ['slug' => 'github-actions'],
         'name' => $name,
         'conclusion' => $conclusion,
         'html_url' => "https://github.com/{$repoSlug}/runs/1",
@@ -388,6 +390,7 @@ function fakeFailureNextToDefaultBranch(string $repoSlug, int $behindBy, int $co
     ], array_keys($checks), array_values($checks))];
 
     Http::fake([
+        "https://api.github.com/repos/{$repoSlug}/actions/jobs/1/logs" => Http::response("npm error\n"),
         "https://api.github.com/repos/{$repoSlug}/actions/runs/77/rerun-failed-jobs" => Http::response([], 201),
         "https://api.github.com/repos/{$repoSlug}/actions/runs*" => Http::response(workflowRunsResponse(runAttempt: 1)),
         "https://api.github.com/repos/{$repoSlug}/commits/main/check-runs*" => Http::response($checkRuns($defaultChecks)),
@@ -422,7 +425,7 @@ test('the reads that decide about the re-run give up before the webhook job does
 
     postFailedCheckSuite()->assertOk()->assertWebhookJson(['skipped' => 'rerunning failed jobs']);
 
-    expect($timeouts)->toBe([3, 3, 3, 3]);
+    expect($timeouts)->toBe([3, 3, 3, 3, 3, 3]);
 });
 
 test('a failure on a branch current with the default branch still gets its re-run', function () {
@@ -454,7 +457,6 @@ test('a stale branch keeps its re-run unless the default branch passed the faili
 })->with([
     'the default branch never ran it' => [['lint' => 'success']],
     'it still runs on the default branch' => [['tests' => null, 'lint' => 'success']],
-    'the default branch fails it too' => [['tests' => 'failure']],
     'the default branch has no checks' => [[]],
 ]);
 
@@ -739,6 +741,7 @@ test('a failed check_suite stores each check on the primary thread repository ro
     expect($checks)->toHaveCount(2)
         ->and($checks['tests']['state'])->toBe('failing')
         ->and($checks['tests']['durationSeconds'])->toBe(125)
+        ->and($checks['tests']['url'])->toBe('https://github.com/org/my-repo/runs/1')
         ->and($checks['tests']['excerpt'])->toContain('3 tests failed')->toContain('AuthTest::testLogin failed')
         ->and($checks['lint']['state'])->toBe('passing')
         ->and($checks['lint']['excerpt'])->toBeNull();
@@ -837,4 +840,44 @@ test('GitHub check_suite.completed of Yak\'s own app is not a CI result', functi
     ])->assertOk()->assertWebhookJson(['ok' => true, 'skipped' => 'check suite of Yak itself']);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
+});
+
+test('a failure the default branch has now is not repeated', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 0, defaultChecks: ['tests' => 'failure']);
+
+    postFailedCheckSuite()->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
+    Queue::assertPushed(ProcessCIResultJob::class);
+});
+
+test('a failed job is repeated unless its failed tests are the ones failing on the default branch', function (string $failedOnBranch, bool $isRepeated, array $defaultChecks) {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    CiJobFailure::factory()->create(['repo' => 'org/my-repo', 'branch' => 'main', 'job_name' => 'tests', 'test_names' => ['Tests\Feature\MoneyTest > it rounds']]);
+    Http::fake(['https://api.github.com/repos/org/my-repo/actions/jobs/1/logs' => Http::response("  FAILED  {$failedOnBranch}\n  Tests:    1 failed\n")]);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 0, defaultChecks: $defaultChecks);
+
+    postFailedCheckSuite()->assertOk();
+
+    $sent = Http::recorded(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'))->isNotEmpty();
+    expect($sent)->toBe($isRepeated);
+})->with([
+    'the same test, default still running' => ['Tests\Feature\MoneyTest > it rounds', false, ['tests' => null]],
+    'another test in the same job' => ['Tests\Feature\MoneyTest > it adds', true, ['tests' => 'failure']],
+    'the default branch passes the job again' => ['Tests\Feature\MoneyTest > it rounds', true, ['tests' => 'success']],
+]);
+
+test('a test failing on the default branch is not repeated when a split run puts it in another job', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    setUpFailingGitHubActionsTask();
+    CiJobFailure::factory()->create(['repo' => 'org/my-repo', 'branch' => 'main', 'job_name' => 'tests 3', 'test_names' => ['Tests\Feature\MoneyTest > it rounds']]);
+    Http::fake(['https://api.github.com/repos/org/my-repo/actions/jobs/1/logs' => Http::response("  FAILED  Tests\\Feature\\MoneyTest > it rounds\n  Tests:    1 failed\n")]);
+    fakeFailureNextToDefaultBranch('org/my-repo', behindBy: 0, defaultChecks: ['tests' => 'success', 'tests 3' => 'failure']);
+
+    postFailedCheckSuite()->assertOk();
+
+    Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/rerun-failed-jobs'));
 });

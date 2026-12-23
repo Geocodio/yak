@@ -35,7 +35,7 @@ class RepositoryCiRetry
     ) {}
 
     /**
-     * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string}>|null  $checks
+     * @param  list<array{name: string, state: string, durationSeconds?: ?int, excerpt?: ?string, url?: ?string}>|null  $checks
      * @param  bool  $defersOptionalCheck  a red result is handed to {@see SettleCiFailureJob}, which asks GitHub whether the failing checks are required: for a caller that runs in a web request
      */
     public function handleResult(ThreadRepository $row, bool $passed, ?string $output, ?string $commitSha, ?array $checks = null, bool $defersOptionalCheck = false): void
@@ -72,6 +72,9 @@ class RepositoryCiRetry
             return;
         }
 
+        // A new result ends an earlier wait on the default branch.
+        $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
+
         if ($passed) {
             $row->forceFill(['ci_retry_count' => 0])->recordChecks('passing', $commitSha);
 
@@ -87,6 +90,19 @@ class RepositoryCiRetry
 
         if ($synced === true) {
             $row->forceFill(['last_commit_sha' => $commitSha ?? $row->last_commit_sha])->recordChecks('running');
+
+            return;
+        }
+
+        $shared = $repository === null || $commitSha === null ? null : $this->defaultBranchCi->failuresSharedWithDefaultBranch($repository, $commitSha);
+
+        // The branch caused none of this, so no turn starts: the branch is updated once the default branch passes.
+        if ($shared !== null) {
+            $row->forceFill(['waiting_on_default_branch_at' => now(), 'default_branch_wait_checks' => $shared])->recordChecks('failing', $commitSha);
+
+            if ($headTask !== null) {
+                SendNotificationJob::dispatch($headTask, NotificationType::Progress, 'CI failed on ' . RepositoryTurnPrompts::pullRequestReference($row) . ', but ' . implode(', ', $shared) . " also fails on {$repository?->default_branch}. Not retrying; I'll update the branch once it passes there.");
+            }
 
             return;
         }
@@ -136,7 +152,26 @@ class RepositoryCiRetry
     }
 
     /**
+     * The default branch did not pass within the limit. The branch stops waiting, and the person hears it.
+     */
+    public function endOverdueDefaultBranchWaits(): void
+    {
+        $overdue = ThreadRepository::query()->where('waiting_on_default_branch_at', '<=', now()->subHours(DefaultBranchCi::WAIT_LIMIT_HOURS))->get();
+
+        foreach ($overdue as $row) {
+            $row->forceFill(['waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null])->save();
+            $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+
+            if ($thread?->isOpen() === true && ! $row->hasEnded()) {
+                $defaultBranch = Repository::query()->where('slug', $row->repo)->value('default_branch') ?? 'the default branch';
+                $this->giveUp($row, YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first(), 'after ' . DefaultBranchCi::WAIT_LIMIT_HOURS . " hours of waiting for {$defaultBranch} to pass");
+            }
+        }
+    }
+
+    /**
      * A turn that had to fix the checks and left them red made no commit, so no new result comes: this is the last word.
+     * A branch that waits for the default branch had no such turn, and goes on by itself.
      */
     public function afterTurn(TaskRun $run): void
     {
@@ -144,7 +179,7 @@ class RepositoryCiRetry
             return;
         }
 
-        ThreadRepository::query()->where('thread_id', $run->thread_id)->where('ci_status', 'failing')->get()
+        ThreadRepository::query()->where('thread_id', $run->thread_id)->where('ci_status', 'failing')->whereNull('waiting_on_default_branch_at')->get()
             ->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo() && $row->hasOpenPullRequest())
             ->each(fn (ThreadRepository $row) => $this->giveUp($row, $run->task, 'and Yak found nothing to change'));
     }

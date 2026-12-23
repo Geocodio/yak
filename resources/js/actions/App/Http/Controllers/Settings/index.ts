@@ -14,6 +14,7 @@ import WritingStyleController from './WritingStyleController'
 import LookController from './LookController'
 import NotificationController from './NotificationController'
 import ThreadListPreferenceController from './ThreadListPreferenceController'
+import ListArrangementController from './ListArrangementController'
 import PushDeviceController from './PushDeviceController'
 import VideoThemeController from './VideoThemeController'
 import ClaudeAccountController from './ClaudeAccountController'
@@ -41,6 +42,7 @@ const Settings = {
     LookController: Object.assign(LookController, LookController),
     NotificationController: Object.assign(NotificationController, NotificationController),
     ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
+    ListArrangementController: Object.assign(ListArrangementController, ListArrangementController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),
     VideoThemeController: Object.assign(VideoThemeController, VideoThemeController),
     ClaudeAccountController: Object.assign(ClaudeAccountController, ClaudeAccountController),

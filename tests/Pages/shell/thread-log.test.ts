@@ -15,12 +15,48 @@ test('lists threads from several sources and marks the log as the current page',
 test('picking a source puts it in the address and asks the server for it', async ({ yak, page }) => {
     await yak.open('threads/log');
 
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-filter').click();
     await page.getByTestId('filter-source').click();
     await page.getByTestId('filter-source-sentry').click();
 
     const sent = await yak.waitForSent('GET', '/threads/log', 2);
     expect(sent.query).toMatchObject({ 'sources[]': 'sentry' });
     await expect.poll(() => decodeURIComponent(new URL(page.url()).search)).toContain('sources[]=sentry');
+});
+
+test('grouping by a second level saves both and puts a heading where each group starts', async ({ yak, page }) => {
+    await yak.open('threads/log', (props) => {
+        props.arrangement!.group = 'source';
+    });
+    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+        yak.props.arrangement = body;
+    });
+    await expect(page.getByTestId('group-heading-0')).toHaveText(['Linear', 'Sentry', 'Dashboard']);
+
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-group').click();
+    // The menu that led here stays beside its submenu.
+    await expect(page.getByTestId('view-sort')).toBeVisible();
+    await page.getByTestId('view-subgroup-day').click();
+
+    expect((await yak.waitForSent('PATCH', '/settings/lists/thread-log')).body).toEqual({ group: 'source', subgroup: 'day', hidden: [] });
+    await expect(page.getByTestId('group-heading-1')).toHaveText(['Today', 'Today', 'Today', 'Older']);
+});
+
+test('a hidden column leaves the table at once', async ({ yak, page }) => {
+    await yak.open('threads/log');
+    yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+        yak.props.arrangement = body;
+    });
+    await expect(page.getByRole('columnheader', { name: 'Cost' })).toBeVisible();
+
+    await page.getByTestId('thread-log-view').click();
+    await page.getByTestId('view-details').click();
+    await page.getByTestId('view-detail-cost').click();
+
+    await expect(page.getByTestId('thread-log-table').locator('th', { hasText: 'Cost' })).toHaveCount(0);
+    expect((await yak.waitForSent('PATCH', '/settings/lists/thread-log')).body).toMatchObject({ hidden: ['cost'] });
 });
 
 test('shows an empty log and an empty filtered log', async ({ yak, page }) => {
@@ -69,9 +105,14 @@ test.describe('on a phone', () => {
     test('filters from the sheet', async ({ yak, page }) => {
         await yak.open('threads/log');
 
-        await page.getByTestId('open-filters').click();
-        await page.getByTestId('thread-log-filters-sheet').getByTestId('filter-source').click();
+        await page.getByTestId('thread-log-view').click();
+        const sheet = page.getByRole('dialog', { name: 'View' });
+        await sheet.getByTestId('view-filter').click();
+        await page.getByTestId('filter-source').click();
         await page.getByTestId('filter-source-sentry').click();
+        // A submenu takes the sheet over, and Back returns to the one before it.
+        await page.getByTestId('view-menu-back').click();
+        await expect(page.getByTestId('filter-status')).toBeVisible();
 
         await expect.poll(() => decodeURIComponent(new URL(page.url()).search)).toContain('sources[]=sentry');
     });
@@ -101,4 +142,68 @@ test('offers a retry when loading more threads fails', async ({ yak, page }) => 
 
     await expect(page.getByTestId('thread-log-row-older001')).toBeVisible();
     await expect(page.getByText('Could not load more threads.')).toHaveCount(0);
+});
+
+// The second one saves what is already saved: the answer is page 1 again all the same.
+for (const [change, submenu, choice] of [
+    ['a hidden column', 'view-details', 'view-detail-cost'],
+    ['the same group picked again', 'view-group', 'view-group-none'],
+]) {
+    test(`${change} after scrolling starts the scroll at page 2 again, so no rows go missing`, async ({ yak, page }) => {
+        const saved = await yak.open('threads/log');
+        const first = saved.props.rows;
+        yak.answer('GET', '/threads/log', ({ query }) => {
+            if (query.page === undefined) {
+                return;
+            }
+            const next = Number(query.page);
+            const rows = { ...first, current_page: next, data: [{ ...first.data[0], id: `onpage0${next}`, title: `On page ${next}` }] };
+
+            return { json: { ...saved, props: { ...saved.props, rows }, scrollProps: { rows: { ...saved.scrollProps.rows, currentPage: next, previousPage: next - 1, nextPage: next + 1 } } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
+        });
+        yak.answer('PATCH', '/settings/lists/thread-log', ({ body }) => {
+            yak.props.arrangement = body;
+        });
+        const timesAskedForPage2 = () => yak.sentTo('GET', '/threads/log').filter(({ query }) => query.page === '2').length;
+        const scrollDown = () => page.getByTestId('thread-log-scroll').evaluate((box) => box.scrollTo(0, 100000));
+        await scrollDown();
+        await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
+        expect(timesAskedForPage2()).toBe(1);
+
+        await page.getByTestId('thread-log-view').click();
+        await page.getByTestId(submenu).click();
+        await page.getByTestId(choice).click();
+        await yak.waitForSent('PATCH', '/settings/lists/thread-log');
+
+        // The save sent page 1 again, so the rows of page 2 have to come again too.
+        await expect
+            .poll(async () => {
+                await scrollDown();
+
+                return timesAskedForPage2();
+            })
+            .toBe(2);
+        await expect(page.getByTestId('thread-log-row-onpage02')).toBeVisible();
+    });
+}
+
+test('a thread that leaves its group and the pages on screen leaves the list with the next refresh', async ({ yak, page }) => {
+    const statuses = { working: { key: 'working', label: 'Working', tone: 'info' }, done: { key: 'done', label: 'Done', tone: 'ok' } };
+    const saved = await yak.open('threads/log', (props) => {
+        props.arrangement!.group = 'status';
+        props.rows.data.forEach((row: { status: object }, index: number) => (row.status = index < 2 ? statuses.working : statuses.done));
+    });
+    const [finished, working] = saved.props.rows.data;
+    const headings = page.getByTestId('group-heading-0');
+    await expect(headings).toHaveText(['Working', 'Done']);
+    const asked = page.waitForRequest((request) => request.headers()['x-yak-loaded-pages'] !== undefined);
+
+    // It finishes, and sorts among the done threads of a later page.
+    saved.props.rows.data = saved.props.rows.data.slice(1);
+    await page.clock.fastForward(16_000);
+
+    expect((await asked).headers()).toMatchObject({ 'x-yak-loaded-pages': '1', 'x-inertia-reset': 'rows' });
+    await expect(page.getByTestId(`thread-log-row-${finished.id}`)).toHaveCount(0);
+    await expect(page.getByTestId(`thread-log-row-${working.id}`)).toBeVisible();
+    await expect(headings).toHaveText(['Working', 'Done']);
 });

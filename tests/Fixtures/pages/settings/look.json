@@ -34,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -130,6 +131,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -409,7 +416,7 @@
         }
     },
     "url": "/settings/look",
-    "version": "9c70c83c1f270ffd9a1d64d5f8920a23",
+    "version": "03f325b6490b2a28a4b11146ca805504",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -421,6 +428,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

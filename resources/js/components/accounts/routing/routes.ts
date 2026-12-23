@@ -102,7 +102,8 @@ export function teamRoutesOn(routing: Routing, accountId: number): { repo: strin
 
 export type StopBanner = {
     account: RoutedAccount;
-    kind: 'limit' | 'secret' | 'standIn' | 'reviews';
+    /** The last three are about the fallback account: it runs the work, it is at its limit too, or it needs a new secret. */
+    kind: 'limit' | 'secret' | 'standIn' | 'reviews' | 'fallback' | 'bothLimited' | 'fallbackBroken';
     repos: string[];
     /** True once a new run of the stopped reviews would not stop at once again. */
     canRunReviews: boolean;
@@ -112,10 +113,98 @@ export type StopBanner = {
 export function stopBanners(routing: Routing): StopBanner[] {
     return routing.accounts.filter((account) => account.canManage).flatMap((account) => {
         const routes = teamRoutesOn(routing, account.id);
-        const kind = account.standIn !== null && routes.length > 0 ? 'standIn' : account.stop !== null && routes.length > 0 ? account.stop.reason : account.stoppedReviews.length > 0 ? 'reviews' : null;
+        const kind = routes.length > 0 ? fallbackKind(routing, account) ?? (account.standIn !== null ? 'standIn' : account.stop?.reason) : undefined;
+        const shown = kind ?? (account.stoppedReviews.length > 0 ? 'reviews' : null);
 
-        return kind === null ? [] : [{ account, kind, repos: [...new Set(routes.map((route) => repoLabel(route.repo)))], canRunReviews: kind === 'standIn' || kind === 'reviews' }];
+        return shown === null ? [] : [{ account, kind: shown, repos: [...new Set(routes.map((route) => repoLabel(route.repo)))], canRunReviews: shown === 'standIn' || shown === 'reviews' }];
     });
+}
+
+export function fallbackOf(routing: Pick<Routing, 'accounts' | 'fallbackAccountId'>): RoutedAccount | undefined {
+    return routing.accounts.find((account) => account.id === routing.fallbackAccountId);
+}
+
+/** What the fallback account means for an account that waits for its limit, if anything. */
+function fallbackKind(routing: Routing, account: RoutedAccount): 'fallback' | 'bothLimited' | 'fallbackBroken' | undefined {
+    const fallback = fallbackOf(routing);
+    const isCovered = account.standIn !== null && account.standIn.accountId === fallback?.id;
+    const isWaiting = account.standIn === null && account.stop?.reason === 'limit';
+
+    if (!fallback || fallback.id === account.id || !(isCovered || isWaiting)) {
+        return undefined;
+    }
+
+    if (fallback.stop?.reason === 'limit') {
+        return 'bothLimited';
+    }
+
+    if (!fallback.usable) {
+        return 'fallbackBroken';
+    }
+
+    return isCovered ? 'fallback' : undefined;
+}
+
+/** Whether every piece of team work runs on the account, so as a fallback it would have nothing to take over. */
+export function runsAllTeamWork(routing: Routing, accountId: number): boolean {
+    return rowsOf(routing).every((row) => TEAM_WORK.every((work) => row.cells[work].accountId === accountId));
+}
+
+export type FallbackChoice = { account: RoutedAccount; runsAll: boolean; hasMostRoom: boolean };
+
+/** The shared accounts to pick a fallback from, with the one that has most of its week left marked. */
+export function fallbackChoices(routing: Routing): FallbackChoice[] {
+    const shared = routing.accounts.filter((account) => account.isShared).map((account) => ({ account, runsAll: runsAllTeamWork(routing, account.id) }));
+    const candidates = shared.filter(({ account, runsAll }) => account.usable && account.stop === null && !runsAll && account.weekly !== null);
+    const least = candidates.length > 1 ? Math.min(...candidates.map(({ account }) => account.weekly?.percent ?? 100)) : null;
+
+    return shared.map(({ account, runsAll }) => ({ account, runsAll, hasMostRoom: least !== null && account.weekly?.percent === least && candidates.some((candidate) => candidate.account.id === account.id) }));
+}
+
+export type FallbackStatus = 'off' | 'standingBy' | 'covering' | 'limited' | 'broken' | 'idle';
+
+/** Where the fallback account stands, and which accounts it covers. */
+export function fallbackStatus(routing: Routing): { status: FallbackStatus; covered: RoutedAccount[] } {
+    const fallback = fallbackOf(routing);
+    const covered = fallback ? routing.accounts.filter((account) => account.standIn?.accountId === fallback.id) : [];
+
+    if (!fallback) {
+        return { status: 'off', covered };
+    }
+
+    if (!fallback.usable) {
+        return { status: 'broken', covered };
+    }
+
+    if (fallback.stop !== null) {
+        return { status: 'limited', covered };
+    }
+
+    return { status: covered.length > 0 ? 'covering' : runsAllTeamWork(routing, fallback.id) ? 'idle' : 'standingBy', covered };
+}
+
+/** How long until a moment, in the two largest units: "2 d 4 h", "3 h 10 min", "12 min". */
+export function timeLeft(iso: string, now: number): string {
+    const minutes = Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor((minutes % 1440) / 60);
+
+    if (days > 0) {
+        return hours > 0 ? `${days} d ${hours} h` : `${days} d`;
+    }
+
+    if (hours > 0) {
+        return minutes % 60 > 0 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+    }
+
+    return minutes > 0 ? `${minutes} min` : 'a moment';
+}
+
+/** The share of a limit window that has passed, from 0 to 1. */
+export function windowPassed(window: 'five_hour' | 'seven_day' | null, resetsAt: string, now: number): number {
+    const length = (window === 'five_hour' ? 5 : 7 * 24) * 3_600_000;
+
+    return Math.min(1, Math.max(0, 1 - (new Date(resetsAt).getTime() - now) / length));
 }
 
 export function plural(count: number, noun: string): string {
@@ -124,6 +213,15 @@ export function plural(count: number, noun: string): string {
 
 export function formatMoment(iso: string): string {
     return new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+/** A reset in the little room of a grid cell: the time within a day, else the date. */
+export function formatUntil(iso: string, now: number): string {
+    const moment = new Date(iso);
+
+    return moment.getTime() - now < 86_400_000
+        ? moment.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+        : moment.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
 export function formatCost(usd: number): string {

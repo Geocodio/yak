@@ -10,6 +10,7 @@ use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishResearchFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishResearchTurnJob;
 use App\Jobs\AfterTurn\FinishRetryTurnJob;
+use App\Jobs\OpenWithoutPushCiJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\SendNotificationJob;
 use Illuminate\Support\Facades\Queue;
@@ -30,6 +31,7 @@ it('the follow-up finisher pushes and waits for CI', function () {
     expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi)
         ->and($this->shell->commandsMatching('git push --force-with-lease'))->toHaveCount(1);
     Queue::assertPushed(SendNotificationJob::class, fn ($job) => $job->type === NotificationType::Progress);
+    Queue::assertPushed(OpenWithoutPushCiJob::class);
 });
 
 it('the follow-up finisher resolves without a push when there are no commits', function () {
@@ -104,6 +106,7 @@ it('the retry finisher force-pushes and waits for CI', function () {
     expect($task->refresh()->status)->toBe(TaskStatus::AwaitingCi)
         ->and($task->result_summary)->toBe('Fixed the test')
         ->and($this->shell->commandsMatching('git push --force-with-lease origin yak/test-1'))->toHaveCount(1);
+    Queue::assertPushed(OpenWithoutPushCiJob::class);
 });
 
 it('the retry finisher answers without a push when there are no commits', function () {

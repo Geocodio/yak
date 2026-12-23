@@ -42,11 +42,11 @@ export type PrReviewFilterOptions = {
 };
 
 export type PrReviewFilters = {
-    repo: string;
-    severity: string;
-    category: string;
-    scope: string;
-    reviewer: string;
+    repo: string[];
+    severity: string[];
+    category: string[];
+    scope: string[];
+    reviewer: string[];
     reactions: boolean;
     sort: string;
     dir: 'asc' | 'desc';

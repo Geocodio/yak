@@ -1,11 +1,11 @@
 import { router } from '@inertiajs/react';
-import { Button, Checkbox, ConfirmDialog, Dialog, Field, Menu, TextInput, cn } from '@geocodio/console-ui';
-import type { MenuItemSpec } from '@geocodio/console-ui';
-import { EyeOff, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2, Users } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { isShowing, splitViews, type ListState } from '@/components/shell/savedViews';
+import { Button, Checkbox, ConfirmDialog, Dialog, Field, TextInput } from '@geocodio/console-ui';
+import { useRef, useState, type ReactNode } from 'react';
+import { splitViews, viewFields, type ListState } from '@/components/shell/savedViews';
+import type { MenuAction, MenuSection } from '@/components/viewMenu/menuSpec';
 import { refreshThreadList } from '@/lib/threadStar';
 import { destroy, hidden, store, update } from '@/routes/threads/views';
+import type { SharedProps } from '@/types/shared';
 import type { ThreadListView } from '@/types/shell';
 
 const REQUEST = { preserveScroll: true, preserveState: true, onSuccess: refreshThreadList } as const;
@@ -13,7 +13,7 @@ const REQUEST = { preserveScroll: true, preserveState: true, onSuccess: refreshT
 type Editing = { kind: 'new' } | { kind: 'rename'; view: ThreadListView } | null;
 
 /** Saves a new view of the list, or renames one. A shared view says that the new name is for everyone. */
-function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: Editing; current: ListState; hiddenViews: ThreadListView[]; onClose: () => void }) {
+function ViewNameDialog({ editing, current, hiddenViews, onSaved, onClose }: { editing: Editing; current: ListState; hiddenViews: ThreadListView[]; onSaved: (id: number) => void; onClose: () => void }) {
     const renaming = editing?.kind === 'rename' ? editing.view : null;
     const [name, setName] = useState(renaming?.name ?? '');
     const [isShared, setIsShared] = useState(false);
@@ -44,7 +44,17 @@ function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: E
         if (renaming) {
             router.patch(update.url(renaming.id), { name }, options);
         } else {
-            router.post(store.url(), { name, ...current, is_shared: isShared }, options);
+            router.post(store.url(), { name, ...viewFields(current), is_shared: isShared }, {
+                ...options,
+                onSuccess: (page) => {
+                    // The list shows what was saved, so it goes on under the new name: the newest view of the person's own.
+                    const made = (page.props as unknown as SharedProps).threadList?.views.filter((view) => view.isMine).at(-1);
+                    options.onSuccess();
+                    if (made?.name === name.trim()) {
+                        onSaved(made.id);
+                    }
+                },
+            });
         }
     };
 
@@ -99,100 +109,66 @@ function ViewNameDialog({ editing, current, hiddenViews, onClose }: { editing: E
     );
 }
 
-function menuItems(view: ThreadListView, isCurrent: boolean, current: ListState, onRename: () => void, onDelete: () => void): MenuItemSpec[] {
-    const forEveryone = view.isShared ? ' for everyone' : '';
-    const items: MenuItemSpec[] = [
-        { key: 'update', label: `Update to the current filters${forEveryone}`, icon: <RefreshCw size={13} />, disabled: isCurrent, onSelect: () => router.patch(update.url(view.id), { ...current }, REQUEST), testId: `thread-view-update-${view.id}` },
-        { key: 'rename', label: 'Rename…', icon: <Pencil size={13} />, onSelect: onRename, testId: `thread-view-rename-${view.id}` },
-    ];
-
-    if (view.isMine) {
-        items.push({ key: 'share', label: view.isShared ? 'Stop sharing' : 'Share with the team', icon: <Users size={13} />, onSelect: () => router.patch(update.url(view.id), { is_shared: !view.isShared }, REQUEST), testId: `thread-view-share-${view.id}` });
-    } else {
-        items.push({ key: 'hide', label: 'Hide for me', icon: <EyeOff size={13} />, onSelect: () => router.post(hidden.url(view.id), {}, REQUEST), testId: `thread-view-hide-${view.id}` });
-    }
-
-    items.push({ key: 'delete', label: view.isShared ? 'Delete for everyone…' : 'Delete view…', icon: <Trash2 size={13} />, danger: true, dividerAbove: true, onSelect: onDelete, testId: `thread-view-delete-${view.id}` });
-
-    return items;
-}
-
 /**
- * The saved views under the tabs: a pill per view shows its tab and filters, and a second click on the
- * showing view clears the filters again. A shared view carries a people icon, and its menu says that a
- * change is for everyone.
+ * What a person can do with the saved views, for the bottom of the view menu, and the dialogs those entries open. The
+ * entries about a view are about the one that shows. Shared views say that a change is for everyone.
  */
-export function ThreadViews({ views, current, onApply, onClear, canSave }: { views: ThreadListView[]; current: ListState; onApply: (view: ThreadListView) => void; onClear: () => void; canSave: boolean }) {
+export function useThreadViewActions({ views, active, isEdited, current, onSaved, onLeave }: { views: ThreadListView[]; active: ThreadListView | null; isEdited: boolean; current: ListState; onSaved: (id: number) => void; onLeave: () => void }): { section: MenuSection; dialogs: ReactNode } {
     const [editing, setEditing] = useState<Editing>(null);
     const [deleting, setDeleting] = useState<ThreadListView | null>(null);
-    const { shown, hidden: hiddenViews } = splitViews(views);
+    const forEveryone = active?.isShared ? ' for everyone' : '';
+    const action = (key: string, label: string, onSelect: () => void, isDanger = false): MenuAction => ({ kind: 'action', key, label, onSelect, isDanger, testId: `thread-view-${key}` });
+    const entries: MenuSection['entries'] = [];
 
-    if (views.length === 0 && !canSave) {
-        return null;
+    if (active !== null && isEdited) {
+        entries.push(action('update', `Update “${active.name}”${forEveryone}`, () => router.patch(update.url(active.id), viewFields(current), REQUEST)));
+    }
+    entries.push(action('new', 'Save as new view…', () => setEditing({ kind: 'new' })));
+
+    if (active !== null) {
+        entries.push({
+            kind: 'submenu',
+            key: 'manage',
+            label: `“${active.name}”`,
+            value: active.isShared ? 'Shared' : 'Only you',
+            testId: 'thread-view-manage',
+            sections: [
+                {
+                    key: 'manage',
+                    title: active.isShared ? 'Shared with the team' : 'Only you see this',
+                    entries: [
+                        action('rename', 'Rename…', () => setEditing({ kind: 'rename', view: active })),
+                        active.isMine
+                            ? action('share', active.isShared ? 'Stop sharing' : 'Share with the team', () => router.patch(update.url(active.id), { is_shared: !active.isShared }, REQUEST))
+                            : action('hide', 'Hide for me', () => { router.post(hidden.url(active.id), {}, REQUEST); onLeave(); }),
+                    ],
+                },
+                { key: 'delete', entries: [action('delete', active.isShared ? 'Delete for everyone…' : 'Delete view…', () => setDeleting(active), true)] },
+            ],
+        });
     }
 
-    return (
-        <>
-            <div role="group" aria-label="Saved views" className="flex flex-wrap items-center gap-1" data-testid="thread-views">
-                {shown.map((view) => {
-                    const isCurrent = isShowing(view, current);
-
-                    return (
-                        <span key={view.id} className="group/view relative inline-flex" data-testid={`thread-view-${view.id}`}>
-                            <button
-                                type="button"
-                                aria-pressed={isCurrent}
-                                onClick={() => (isCurrent ? onClear() : onApply(view))}
-                                title={view.isShared ? `Shared by ${view.ownerName}` : undefined}
-                                className={cn(
-                                    'inline-flex h-6 max-w-[160px] items-center gap-1 rounded-pill border pr-6 pl-2 text-[12px]',
-                                    isCurrent ? 'border-accent bg-accent text-accent-ink' : 'border-hair bg-panel text-body hover:bg-panel-2',
-                                )}
-                                data-testid={`thread-view-pick-${view.id}`}
-                            >
-                                {view.isShared ? <Users size={11} className="shrink-0" aria-hidden /> : null}
-                                <span className="truncate">{view.name}</span>
-                                {view.isShared ? <span className="sr-only">, shared with the team</span> : null}
-                            </button>
-                            <Menu
-                                trigger={<MoreHorizontal size={12} />}
-                                aria-label={`More for view ${view.name}`}
-                                align="start"
-                                header={view.isShared ? 'Shared with the team' : 'Only you see this'}
-                                className={cn('absolute top-0.5 right-0.5 h-5 w-5 rounded-pill border-0 bg-transparent px-0', isCurrent ? 'text-accent-ink hover:bg-white/20' : 'text-muted hover:bg-panel')}
-                                items={menuItems(view, isCurrent, current, () => setEditing({ kind: 'rename', view }), () => setDeleting(view))}
-                                data-testid={`thread-view-menu-${view.id}`}
-                            />
-                        </span>
-                    );
-                })}
-                <button
-                    type="button"
-                    aria-label="Save view"
-                    title="Save view"
-                    onClick={() => setEditing({ kind: 'new' })}
-                    className="inline-flex h-6 items-center gap-1 rounded-pill border border-dashed border-hair-strong px-1.5 text-[12px] text-muted hover:text-body"
-                    data-testid="thread-view-new"
-                >
-                    <Plus size={12} aria-hidden />
-                    {shown.length === 0 ? <span>Save view</span> : null}
-                </button>
-            </div>
-            {editing !== null ? <ViewNameDialog key={editing.kind === 'rename' ? editing.view.id : 'new'} editing={editing} current={current} hiddenViews={hiddenViews} onClose={() => setEditing(null)} /> : null}
-            <ConfirmDialog
-                open={deleting !== null}
-                onOpenChange={(open) => !open && setDeleting(null)}
-                title={deleting?.isShared ? `Delete “${deleting.name}” for everyone?` : `Delete “${deleting?.name ?? ''}”?`}
-                body={deleting?.isShared ? 'This view is shared with the team. It goes away for everyone. The threads stay.' : 'The view goes away. The threads stay.'}
-                confirmLabel={deleting?.isShared ? 'Delete for everyone' : 'Delete view'}
-                confirmTestId="thread-view-delete-confirm"
-                onConfirm={() => {
-                    if (deleting) {
-                        router.delete(destroy.url(deleting.id), REQUEST);
-                    }
-                    setDeleting(null);
-                }}
-            />
-        </>
-    );
+    return {
+        section: { key: 'actions', entries },
+        dialogs: (
+            <>
+                {editing !== null ? <ViewNameDialog key={editing.kind === 'rename' ? editing.view.id : 'new'} editing={editing} current={current} hiddenViews={splitViews(views).hidden} onSaved={onSaved} onClose={() => setEditing(null)} /> : null}
+                <ConfirmDialog
+                    open={deleting !== null}
+                    onOpenChange={(open) => !open && setDeleting(null)}
+                    title={deleting?.isShared ? `Delete “${deleting.name}” for everyone?` : `Delete “${deleting?.name ?? ''}”?`}
+                    body={deleting?.isShared ? 'This view is shared with the team. It goes away for everyone. The threads stay.' : 'The view goes away. The threads stay.'}
+                    confirmLabel={deleting?.isShared ? 'Delete for everyone' : 'Delete view'}
+                    confirmTestId="thread-view-delete-confirm"
+                    onConfirm={() => {
+                        if (deleting) {
+                            router.delete(destroy.url(deleting.id), REQUEST);
+                            onLeave();
+                        }
+                        setDeleting(null);
+                    }}
+                />
+            </>
+        ),
+    };
 }

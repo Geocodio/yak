@@ -28,6 +28,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\ReviewCoverage;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\PullRequestFacts;
@@ -54,6 +55,9 @@ use Illuminate\Support\Facades\Cache;
 class ReviewLoop
 {
     public const MAX_ROUNDS = 3;
+
+    /** After this many rounds, only a must-fix, a question or a teammate starts another one. */
+    private const SHOULD_FIX_ROUNDS = 2;
 
     /** `ReviewWaitTip.tsx` tells people this number, so change both together. */
     public const QUIET_MINUTES = 10;
@@ -90,11 +94,12 @@ class ReviewLoop
      * Starts a review of the pull request's head under the loop's lock, so two triggers never queue two reviews.
      *
      * @param  array<string, mixed>  $pullRequest
+     * @param  bool  $isAskedByPerson  a person may have a commit read again; Yak never does that by itself
      */
-    public function startReview(Repository $repository, array $pullRequest): ?YakTask
+    public function startReview(Repository $repository, array $pullRequest, bool $isAskedByPerson = false): ?YakTask
     {
         try {
-            return Cache::lock('review-loop:' . (string) ($pullRequest['html_url'] ?? ''), 120)->block(5, fn (): ?YakTask => $this->enqueueReview($repository, $pullRequest));
+            return Cache::lock('review-loop:' . (string) ($pullRequest['html_url'] ?? ''), 120)->block(5, fn (): ?YakTask => $this->enqueueReview($repository, $pullRequest, $isAskedByPerson));
         } catch (LockTimeoutException) {
             return null;
         }
@@ -265,7 +270,7 @@ class ReviewLoop
                 return $this->hasReviewedBeforeFix($row, $review) ? self::step('review') : self::step('stop', 'returned');
             }
 
-            if (! $pressed && (int) $row->review_rounds >= self::MAX_ROUNDS) {
+            if (! $pressed && (int) $row->review_rounds >= self::roundLimit($items)) {
                 return self::step('stop', 'rounds');
             }
 
@@ -410,6 +415,12 @@ class ReviewLoop
         }
 
         $next = $this->nextStep($row);
+
+        // Commits that only merge the default branch need no review, so the pull request does not wait for one.
+        if (($next['step'] === 'review' || $next['reason'] === 'quiet') && $this->isHeadCovered($row)) {
+            $next = $this->nextStep($row);
+        }
+
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
         // Past a stop, a later one is news again.
@@ -428,7 +439,7 @@ class ReviewLoop
 
         if (in_array($next['step'], ['none', 'stop'], true)) {
             // A clean review ends the count: what a later push brings gets rounds of its own.
-            if ($next === self::step('none') && $row->review_rounds !== null && $this->reviews->openFindings($prUrl)->isEmpty() && $this->lastReview($prUrl)?->commit_sha_reviewed === $row->pull_request_head_sha) {
+            if ($next === self::step('none') && $row->review_rounds !== null && $this->reviews->openFindings($prUrl)->every(fn (PrReviewFinding $finding): bool => $finding->isNit()) && $this->lastReview($prUrl)?->covers($row->pull_request_head_sha)) {
                 $row->forceFill(['review_rounds' => null])->save();
             }
 
@@ -467,7 +478,7 @@ class ReviewLoop
         }
 
         if (in_array($row->review_stopped_for, self::STOPS_THAT_HOLD_REVIEWS, true)) {
-            return ! $this->hasFailedReview($url) && $this->lastReview($url)?->commit_sha_reviewed === $row->pull_request_head_sha;
+            return ! $this->hasFailedReview($url) && $this->lastReview($url)?->covers($row->pull_request_head_sha) === true;
         }
 
         // When only the deep part of a review failed, the fast review was posted and stands.
@@ -481,7 +492,7 @@ class ReviewLoop
     {
         $url = (string) $row->pull_request_url;
 
-        return $review['isBehindHead'] && $row->review_fix_base_sha !== null && $this->lastReview($url)?->commit_sha_reviewed === $row->review_fix_base_sha
+        return $review['isBehindHead'] && $this->lastReview($url)?->covers($row->review_fix_base_sha) === true
             && ! PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->exists();
     }
 
@@ -540,7 +551,7 @@ class ReviewLoop
         $pullRequest = $this->openPullRequest($row);
 
         // The stored head was behind GitHub and the last review covers the real one: nothing is new.
-        if ($pullRequest !== null && $this->lastReview((string) $row->pull_request_url)?->commit_sha_reviewed === $pullRequest['head']['sha'] && ! $this->hasFailedReview((string) $row->pull_request_url)) {
+        if ($pullRequest !== null && $this->lastReview((string) $row->pull_request_url)?->covers($pullRequest['head']['sha']) === true && ! $this->hasFailedReview((string) $row->pull_request_url)) {
             return null;
         }
 
@@ -553,8 +564,12 @@ class ReviewLoop
      *
      * @param  array<string, mixed>  $pullRequest
      */
-    private function enqueueReview(Repository $repository, array $pullRequest): ?YakTask
+    private function enqueueReview(Repository $repository, array $pullRequest, bool $isAskedByPerson = false): ?YakTask
     {
+        if (! $isAskedByPerson && app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
+            return null;
+        }
+
         $enqueue = app(EnqueuePrReview::class);
         $bypass = ReviewSkipCode::tryFrom((string) ThreadRepository::query()->where('pull_request_url', (string) ($pullRequest['html_url'] ?? ''))->whereNotNull('review_bypass')->value('review_bypass'));
         $task = $enqueue->dispatchReReview($repository, $pullRequest, $bypass);
@@ -583,6 +598,14 @@ class ReviewLoop
         app(PullRequestFacts::class)->recordPullRequest($pullRequest, Repository::githubNameFor($row->repo));
 
         return $pullRequest;
+    }
+
+    private function isHeadCovered(ThreadRepository $row): bool
+    {
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+        $pullRequest = $repository === null ? null : $this->openPullRequest($row);
+
+        return $repository !== null && $pullRequest !== null && app(ReviewCoverage::class)->coversHead($repository, $pullRequest);
     }
 
     private function lastReview(string $url): ?PrReview
@@ -686,7 +709,7 @@ class ReviewLoop
             || in_array($item->status, $item->kind === ReviewAddressItem::KIND_FINDING ? self::SETTLED_FINDING : ['skipped', 'held'], true))->keys()->all();
         $lastReview = $this->lastReview($url);
 
-        if ($lastReview !== null && $lastReview->commit_sha_reviewed !== $row->pull_request_head_sha) {
+        if ($lastReview !== null && ! $lastReview->covers($row->pull_request_head_sha)) {
             array_push($left, ...ReviewAddressItem::query()->where('pr_url', $url)->where('kind', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')->where('created_at', '>=', $lastReview->created_at)->pluck('item_key')->all());
         }
 
@@ -694,8 +717,26 @@ class ReviewLoop
         $repeats = $asked === [] ? [] : PrReviewFinding::repeatsOf($url);
 
         // A finding that raises an asked one again waits for the same answer.
-        return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)
+        $open = array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)
             && array_intersect(self::earlierKeys($item['key'], $repeats), $asked) === []));
+
+        // Nits are fixed only beside a must-fix or a should-fix: alone they start nothing and hold nothing back.
+        return array_any($open, fn (array $item): bool => in_array($item['severity'], ['must_fix', 'should_fix'], true))
+            ? $open
+            : array_values(array_filter($open, fn (array $item): bool => ! ReviewAddressItems::isNit($item)));
+    }
+
+    /**
+     * How many rounds Yak spends on these items before it lists them for a person.
+     *
+     * @param  list<ReviewItem>  $items
+     */
+    private static function roundLimit(array $items): int
+    {
+        // A teammate's item has no severity.
+        return array_any($items, fn (array $item): bool => $item['isQuestion'] || in_array($item['severity'], ['must_fix', null], true))
+            ? self::MAX_ROUNDS
+            : self::SHOULD_FIX_ROUNDS;
     }
 
     /**
@@ -724,7 +765,7 @@ class ReviewLoop
         $takenUp = $turn === null ? [] : ReviewAddressItem::query()->where('task_run_id', $turn->id)->where('pr_url', $url)->whereIn('status', ['fixing', 'fixed'])->pluck('item_key')->all();
         $raisedAgain = array_merge(...array_map(fn (array $item): array => self::earlierKeys($item['key'], $repeats), $items));
 
-        return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$takenUp, ...$raisedAgain], true)));
+        return array_values(array_filter($items, fn (array $item): bool => ! ReviewAddressItems::isNit($item) && ! in_array($item['key'], [...$takenUp, ...$raisedAgain], true)));
     }
 
     /**
@@ -754,7 +795,7 @@ class ReviewLoop
      */
     public function returnedItems(array $items): array
     {
-        $ids = array_map(fn (array $item): int => (int) substr($item['key'], 8), array_filter($items, fn (array $item): bool => $item['kind'] === ReviewAddressItem::KIND_FINDING));
+        $ids = array_map(fn (array $item): int => (int) substr($item['key'], 8), array_filter($items, fn (array $item): bool => $item['kind'] === ReviewAddressItem::KIND_FINDING && ! ReviewAddressItems::isNit($item)));
 
         $earlier = $ids === [] ? collect() : PrReviewFinding::query()->whereIn('id', $ids)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id', 'id')->map(fn (int $id): string => "finding:{$id}");
         $fixed = $earlier->isEmpty() ? collect() : ReviewAddressItem::query()->whereIn('item_key', $earlier)->where('status', 'fixed')->pluck('item_key');

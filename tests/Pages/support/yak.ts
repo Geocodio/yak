@@ -212,7 +212,16 @@ export class Yak {
         const except = headers['x-inertia-partial-component'] === saved.component ? headers['x-inertia-partial-except']?.split(',') : undefined;
         const props = Object.fromEntries(Object.entries(saved.props).filter(([key]) => key === 'errors' || ((only?.includes(key) ?? true) && !except?.includes(key))));
 
-        return route.fulfill({ json: { ...saved, props }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } });
+        // As the server does: a poll puts page 1 before the rows on the page, and a list that is reset replaces them.
+        const reset = headers['x-inertia-reset']?.split(',') ?? [];
+        const merged = ((saved.mergeProps ?? []) as string[]).filter((path) => !reset.includes(path.split('.')[0]));
+        const isPrepended = headers['x-inertia-infinite-scroll-merge-intent'] === 'prepend';
+        const scrollProps = Object.fromEntries(Object.entries((saved.scrollProps ?? {}) as Record<string, object>).map(([key, scroll]) => [key, { ...scroll, reset: reset.includes(key) }]));
+
+        return route.fulfill({
+            json: { ...saved, props, ...(saved.mergeProps && { mergeProps: isPrepended ? [] : merged, prependProps: isPrepended ? merged : [] }), ...(saved.scrollProps && { scrollProps }) },
+            headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' },
+        });
     }
 }
 
