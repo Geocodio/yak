@@ -19,6 +19,8 @@ use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Inertia;
 
+require_once __DIR__ . '/../../Support/AppApiHelpers.php';
+
 beforeEach(function () {
     Queue::fake();
     $this->withoutVite();
@@ -97,6 +99,15 @@ it('ends a rest without a day when the person who set it opens the thread, and a
     expect(($this->state)())->toBe(IdeaState::Resting);
 
     $see($this->jane, ['opened' => true]);
+    expect(($this->state)())->toBe(IdeaState::Growing);
+});
+
+it('ends the rest when the person opens the idea in the phone app', function () {
+    ($this->change)(['action' => 'rest']);
+
+    [, $headers] = phoneWithHeaders(['user_id' => $this->jane->id]);
+    $this->postJson(appThreadPath($this->idea, '/seen'), [], $headers)->assertNoContent();
+
     expect(($this->state)())->toBe(IdeaState::Growing);
 });
 
