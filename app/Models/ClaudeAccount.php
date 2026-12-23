@@ -7,6 +7,7 @@ use App\Enums\ClaudeAccountIcon;
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ClaudeAccountStatus;
 use App\Services\ClaudeAccounts\AccountNotifier;
+use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Push\AccountProblemPush;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,7 @@ use Throwable;
  * @property ClaudeAccountColor $color
  * @property string $secret
  * @property bool $is_default
+ * @property bool $is_fallback takes new team work while another account waits for its usage limit
  * @property int $max_concurrent_turns
  * @property int $max_concurrent_deep_reviews
  * @property int|null $owner_user_id
@@ -58,6 +60,7 @@ class ClaudeAccount extends Model
     /** @var array<string, mixed> */
     protected $attributes = [
         'is_default' => false,
+        'is_fallback' => false,
         'status' => 'active',
         'icon' => 'briefcase',
         'color' => 'violet',
@@ -77,6 +80,7 @@ class ClaudeAccount extends Model
             'color' => ClaudeAccountColor::class,
             'secret' => 'encrypted',
             'is_default' => 'boolean',
+            'is_fallback' => 'boolean',
             'max_concurrent_turns' => 'integer',
             'max_concurrent_deep_reviews' => 'integer',
             'validated_at' => 'immutable_datetime',
@@ -230,6 +234,9 @@ class ClaudeAccount extends Model
             $known !== null && $known->isFuture() && $known->lte($latest) => $known,
             default => now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
         }])->save();
+
+        // A fallback that cannot be applied must not fail the turn that reports the limit; the next check tries again.
+        rescue(fn () => app(FallbackAccounts::class)->apply());
     }
 
     public function markUsed(): void
