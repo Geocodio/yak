@@ -173,14 +173,14 @@ class TeleportWorktrees
         $this->commitLooseFiles($thread, $path, $name);
 
         if ($this->git($thread, $path, ['merge-base', '--is-ancestor', $head, 'HEAD'])->successful()
-            || $this->git($thread, $path, [...$identity, 'merge', '--no-edit', $head])->successful()) {
+            || $this->git($thread, $path, [...$identity, 'merge', '--no-verify', '--no-edit', $head])->successful()) {
             return null;
         }
 
         $this->git($thread, $path, ['merge', '--abort']);
         $onYak = trim($this->mustGit($thread, $path, ['rev-parse', 'HEAD'], $name)->output());
 
-        if ($this->git($thread, $path, [...$identity, 'merge', '--no-edit', '-X', 'theirs', $head])->successful()) {
+        if ($this->git($thread, $path, [...$identity, 'merge', '--no-verify', '--no-edit', '-X', 'theirs', $head])->successful()) {
             return $onYak;
         }
 

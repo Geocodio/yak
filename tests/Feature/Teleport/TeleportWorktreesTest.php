@@ -54,6 +54,22 @@ it('saves the work of a moved worktree before the sandbox goes away and brings i
         ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
 });
 
+it('joins the work of both sides in a repository whose commit hooks fail', function () {
+    foreach (['pre-merge-commit', 'commit-msg'] as $hook) {
+        file_put_contents("{$this->git->workspace}/.git/hooks/{$hook}", "#!/bin/sh\nexit 1\n");
+        chmod("{$this->git->workspace}/.git/hooks/{$hook}", 0755);
+    }
+
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    $fromComputer = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'On the computer']);
+    $this->git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $fromComputer]);
+    $this->teleport->forceFill(['payload' => ['worktrees' => [['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $fromComputer]]]])->save();
+    app(TeleportWorktrees::class)->prepare($this->thread, $this->teleport);
+
+    expect(file_exists("{$this->folder}/yak.txt"))->toBeTrue()
+        ->and($this->teleport->payload['worktree_conflicts'])->toBe([]);
+});
+
 it('tells the computer where the work of a moved worktree is', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);
