@@ -262,9 +262,12 @@ it('reads only threads of its own repository in a turn that no person asked for'
     actAs(null);
     $thread = limitedToolsThread();
     $own = Thread::factory()->create(['repo' => 'acme/open', 'result_summary' => 'Fixed the parser.']);
+    $withSubThread = limitedToolsThread(['source' => ThreadSource::Github, 'result_summary' => 'Fixed the lexer.']);
+    Thread::factory()->child($withSubThread)->create(['source' => ThreadSource::Stack]);
     $closed = Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/closed'])->slug]);
 
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $own->public_id])->content)->toContain('Fixed the parser.')
+        ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $withSubThread->public_id])->content)->toContain('Fixed the lexer.')
         ->and(callLimitedToolsTool($thread, 'read_thread', ['thread' => $closed->public_id])->content)->toBe(ThreadTarget::NOT_FOUND);
 });
 
@@ -295,8 +298,8 @@ it('reads no thread that had private access in a turn that no person asked for',
 
 it('reads no thread of its own repository that used a tool which can bring private text, unless a person asked', function (string $tool, bool $isInSubThread): void {
     $thread = limitedToolsThread();
-    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
-    $user = $isInSubThread ? Thread::factory()->child($target)->create() : $target;
+    $target = limitedToolsThread(['source' => ThreadSource::Dashboard, 'result_summary' => 'Fixed the parser.']);
+    $user = $isInSubThread ? Thread::factory()->child($target)->create(['source' => ThreadSource::Stack]) : $target;
     DB::table('thread_tool_calls')->insert(['thread_id' => $user->id, 'call_id' => (string) Str::uuid(), 'generation' => 1, 'tool' => $tool, 'created_at' => now(), 'updated_at' => now()]);
 
     actAs(null);
@@ -307,7 +310,7 @@ it('reads no thread of its own repository that used a tool which can bring priva
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 })->with(['connection_call', 'find_threads', 'read_thread'])->with(['in the thread' => [false], 'in a sub-thread' => [true]]);
 
-it('reads no thread of its own repository that got text from an automation or a computer, unless a person asked', function (Closure $makeTarget): void {
+it('reads no thread of its own repository that can hold private text for another reason, unless a person asked', function (Closure $makeTarget): void {
     $thread = limitedToolsThread();
     $target = $makeTarget();
     $target->forceFill(['result_summary' => 'Fixed the parser.'])->save();
@@ -318,17 +321,23 @@ it('reads no thread of its own repository that got text from an automation or a 
     actAs(User::factory()->create());
     expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
 })->with([
-    'started by a run' => [fn (): Thread => limitedToolsThread(['started_by_run_id' => AutomationRun::factory()->create()->id])],
-    'the thread of a run' => [fn (): Thread => limitedToolsThread(['automation_run_id' => AutomationRun::factory()->create()->id])],
+    'started by a run' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Dashboard, 'started_by_run_id' => AutomationRun::factory()->create()->id])],
+    'the thread of a run' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Dashboard, 'automation_run_id' => AutomationRun::factory()->create()->id])],
     'of an automation whose run is gone' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Automation])],
     'started on a computer' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Teleport])],
+    'started by a session on a computer' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Cli])],
+    'started from Slack' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Slack])],
     'was on a computer for a while' => [function (): Thread {
-        $target = limitedToolsThread();
+        $target = limitedToolsThread(['source' => ThreadSource::Dashboard]);
         Teleport::factory()->create(['thread_id' => $target->id]);
 
         return $target;
     }],
-    'continues a thread that was started on a computer' => [fn (): Thread => limitedToolsThread(['continued_from_thread_id' => limitedToolsThread(['source' => ThreadSource::Teleport])->id])],
+    'continues a thread that was started on a computer' => [fn (): Thread => limitedToolsThread(['source' => ThreadSource::Dashboard, 'continued_from_thread_id' => limitedToolsThread(['source' => ThreadSource::Teleport])->id])],
+    'moved here from a private repo' => [fn (): Thread => limitedToolsThread([
+        'source' => ThreadSource::Dashboard,
+        'continued_from_thread_id' => Thread::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/closed'])->slug])->id,
+    ])],
 ]);
 
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
