@@ -290,6 +290,20 @@ it('reads no thread that had private access in a turn that no person asked for',
     }],
 ]);
 
+it('reads no thread of its own repository that used a tool which can bring private text, unless a person asked', function (string $tool, bool $isInSubThread): void {
+    $thread = limitedToolsThread();
+    $target = limitedToolsThread(['result_summary' => 'Fixed the parser.']);
+    $user = $isInSubThread ? Thread::factory()->child($target)->create() : $target;
+    DB::table('thread_tool_calls')->insert(['thread_id' => $user->id, 'call_id' => (string) Str::uuid(), 'generation' => 1, 'tool' => $tool, 'created_at' => now(), 'updated_at' => now()]);
+
+    actAs(null);
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toBe(ThreadTarget::NOT_FOUND)
+        ->and(callLimitedToolsTool($thread, 'find_threads')->content)->not->toContain($target->public_id);
+
+    actAs(User::factory()->create());
+    expect(callLimitedToolsTool($thread, 'read_thread', ['thread' => $target->public_id])->content)->toContain('Fixed the parser.');
+})->with(['connection_call', 'find_threads', 'read_thread'])->with(['in the thread' => [false], 'in a sub-thread' => [true]]);
+
 it('leaves other repositories and ticket links out of the first message of a limited thread', function (): void {
     Repository::factory()->create(['slug' => 'acme/hidden-repo', 'is_active' => true]);
     $thread = limitedToolsThread();
