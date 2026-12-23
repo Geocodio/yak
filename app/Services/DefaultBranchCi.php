@@ -105,16 +105,18 @@ class DefaultBranchCi
             }
 
             $onDefault = $this->checksOn($repository, $repository->default_branch, isTimeBounded: true);
-            $recorded = CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $repository->default_branch)->get();
+            // The default branch passing a job now wins over an older record of it.
+            $recorded = CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $repository->default_branch)->get()
+                ->reject(fn (CiJobFailure $failure): bool => in_array($failure->job_name, $onDefault['passing'], true));
             $failingTests = $recorded->flatMap(fn (CiJobFailure $failure): array => $failure->test_names ?? [])->all();
 
             foreach ($failed as $check) {
                 // A branch's own failures are not recorded, so its test names come from the log of the job.
                 $tests = $failingTests === [] ? [] : $this->failingTests($repository, $check['id']);
-                // The default branch passing the check now wins over an older record of it.
-                $isShared = ! in_array($check['name'], $onDefault['passing'], true) && ($tests !== []
+                // A test is the same test in whichever job of a split run it lands.
+                $isShared = $tests !== []
                     ? array_diff($tests, $failingTests) === []
-                    : in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']));
+                    : in_array($check['name'], $onDefault['failing'], true) || $recorded->contains('job_name', $check['name']);
 
                 if (! $isShared) {
                     return null;
