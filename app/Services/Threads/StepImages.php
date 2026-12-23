@@ -79,7 +79,7 @@ class StepImages
         $name = hash('sha256', $bytes) . '.' . $extension;
 
         // A step without its picture is better than a thread that stops, so a full disk only leaves a log line.
-        if (! Storage::disk('artifacts')->put(self::path($thread, $name), $bytes)) {
+        if (! rescue(fn () => Storage::disk('artifacts')->put(self::path($thread, $name), $bytes), false)) {
             Log::channel('yak')->warning('An image of a step could not be kept', ['thread_id' => $thread->id]);
 
             return null;

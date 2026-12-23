@@ -91,6 +91,15 @@ it('still publishes the result when the image cannot be stored', function () {
         ->not->toHaveKey('images');
 });
 
+it('still publishes the result when the folder of the thread cannot be created', function () {
+    // A file stands where the folder goes, so creating the folder throws.
+    Storage::disk('artifacts')->put(StepImages::DIRECTORY, 'x');
+
+    expect(resultWith($this->thread, [['type' => 'text', 'text' => 'Done.'], imagePart()]))
+        ->toMatchArray(['text' => 'Done.'])
+        ->not->toHaveKey('images');
+});
+
 it('deletes images by age, also in an open thread', function () {
     $url = resultWith($this->thread, [imagePart()])['images'][0]['url'];
 
