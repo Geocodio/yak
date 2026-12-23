@@ -133,6 +133,36 @@ class CommitChecks
         })->count();
     }
 
+    /**
+     * Answers for a commit that GitHub shows no CI of any kind for. Only GitHub can say that a commit has no checks, and
+     * it starts none on a pull request with conflicts. The CI timeout covers every commit this leaves waiting.
+     */
+    public function settleUnchecked(ThreadRepository $row): void
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+
+        if ($installationId === 0 || $repository?->settings()->ciSystem() !== 'github_actions' || $row->pull_request_mergeable_state === 'dirty') {
+            return;
+        }
+
+        try {
+            $head = $this->github->findBranchHeadSha($installationId, $repository->github_full_name, $this->branchOf($row));
+
+            if ($head === null || $head !== $row->last_pushed_sha || $this->github->commitHasCiActivity($installationId, $repository->github_full_name, $head)) {
+                return;
+            }
+        } catch (\Throwable $exception) {
+            Log::channel('yak')->warning('Could not ask GitHub whether checks started for a commit', ['thread_repository_id' => $row->id, 'error' => $exception->getMessage()]);
+
+            return;
+        }
+
+        Log::channel('yak')->info('No checks started for a commit, so nothing waits for them', ['thread_repository_id' => $row->id, 'commit_sha' => $head]);
+
+        app(RepositoryCiRetry::class)->handleResult($row, true, null, $head);
+    }
+
     /** The primary row of an older thread leaves its branch to the thread. */
     public function branchOf(ThreadRepository $row): string
     {

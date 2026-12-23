@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
+use App\Jobs\Threads\CheckCommitChecksStartedJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
@@ -263,3 +264,59 @@ it('gives up on a slow GitHub before the job that asks reaches its time limit', 
     expect($seconds)->toHaveCount(3)
         ->and(array_sum($seconds))->toBeLessThan((new ProcessWebhookJob(AppService::class, 'any'))->timeout);
 });
+
+/** @param list<array<string, mixed>> $checkRuns */
+function commitOnGitHub(int $workflowRuns = 0, array $checkRuns = [], string $head = 'bbb'): void
+{
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => $head]]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['total_count' => $workflowRuns]),
+        'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => $checkRuns]),
+        'api.github.com/repos/acme/web/commits/bbb/status*' => Http::response(['total_count' => 0]),
+    ]);
+}
+
+it('asks a few minutes after every push whether any check started', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+
+    Queue::assertPushed(CheckCommitChecksStartedJob::class, fn (CheckCommitChecksStartedJob $job): bool => $job->threadRepositoryId === $this->row->id && $job->commitSha === 'bbb' && $job->delay !== null);
+});
+
+it('stops waiting for checks when nothing checks the commit of a later turn', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    commitOnGitHub(checkRuns: [['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 12345, 'slug' => 'yak']]]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh())->ci_status->toBe('passing')->last_commit_sha->toBe('bbb');
+});
+
+it('keeps waiting for checks that can still answer', function (array $commit, array $row, ?TaskStatus $task) {
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->row->forceFill($row)->save();
+    $task === null || YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => $task]);
+    commitOnGitHub(...$commit);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+})->with([
+    'a workflow runs' => [['workflowRuns' => 1], [], null],
+    'another app checks the commit' => [['checkRuns' => [['name' => 'build', 'status' => 'queued']]], [], null],
+    'the branch has another commit on GitHub' => [['head' => 'ccc'], [], null],
+    'a newer push has its own look' => [[], ['last_pushed_sha' => 'ccc'], null],
+    'conflicts hold the checks back' => [[], ['pull_request_mergeable_state' => 'dirty'], null],
+    'the task waits itself' => [[], [], TaskStatus::AwaitingCi],
+]);
+
+it('leaves the commit to the CI timeout when GitHub does not answer or the repository uses Drone', function (string $ciSystem) {
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => $ciSystem]);
+    $this->row->recordPush($this->thread, 'bbb');
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([], 500)]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+})->with(['github_actions', 'drone']);

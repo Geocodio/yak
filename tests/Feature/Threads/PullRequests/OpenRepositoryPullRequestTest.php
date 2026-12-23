@@ -8,6 +8,7 @@ use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\Threads\CheckCommitChecksStartedJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
@@ -109,7 +110,8 @@ it('pushes only changes repos that have commits and assigns a branch', function 
         ->and($commands->first(fn ($command) => str_contains($command, ' push ')))->toContain('-C /workspace/web push origin HEAD:refs/heads/yak/rename')
         ->and($commands->filter(fn ($command) => str_contains($command, '/workspace/docs')))->toBeEmpty()
         ->and($docs->refresh()->branch)->toBeNull();
-    Queue::assertNothingPushed();
+    Queue::assertPushedOnce(CheckCommitChecksStartedJob::class);
+    Queue::assertCount(1);
 });
 
 it('gives a changes repo without commits no push and no state', function () {
