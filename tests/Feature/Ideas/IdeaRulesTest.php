@@ -225,10 +225,10 @@ it('keeps what the idea read in a repository away from teammates who cannot open
     expect($result->isError)->toBeFalse($result->content)->and($build->visibility)->toBe(ThreadVisibility::Team);
 
     // Somebody without a Yak account reads the pull request on GitHub too.
-    RepositoryPerson::query()->create(['repository_id' => $widgets->id, 'github_id' => 555, 'permission' => RepositoryPermission::Read]);
+    RepositoryPerson::factory()->create(['repository_id' => $widgets->id, 'github_id' => 555]);
     [$result] = buildFromIdea(['visibility' => 'team']);
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
-    RepositoryPerson::query()->create(['repository_id' => $secret->id, 'github_id' => 555, 'permission' => RepositoryPermission::Read]);
+    RepositoryPerson::factory()->create(['repository_id' => $secret->id, 'github_id' => 555]);
 
     // Everybody in the enterprise opens an internal repository, and Yak does not know them all.
     $widgets->update(['github_visibility' => GitHubVisibility::Internal]);
