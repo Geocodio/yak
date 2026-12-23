@@ -4,9 +4,11 @@ namespace App\Mcp;
 
 use App\Enums\PublicTextCheckKind;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\PublicTextChecks;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -79,14 +81,32 @@ class ThreadTarget
     }
 
     /**
-     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first.
+     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first. An
+     * idea takes text only from repositories that everybody who sees it can open, as when it reads a thread itself, and
+     * remembers them for its builds.
      *
      * @throws ToolRefused
      */
     public static function carryFromCaller(ToolCaller $caller, Thread $target): void
     {
+        $people = app(RepositoryPeople::class);
+        $isIntoIdea = $caller->thread !== null && $target->rootThread()->is_idea;
+
+        if ($isIntoIdea) {
+            $able = User::query();
+            $people->scopePeopleOfThread($able, $caller->thread);
+
+            if (app(ThreadAccess::class)->peopleWhoCanSee($target)->whereNotIn('users.id', $able->select('users.id'))->exists()) {
+                throw new ToolRefused('Not everybody who sees that idea can open the repositories of this thread on GitHub, so its text may not go there. Ask a person to do this from the thread page.');
+            }
+        }
+
         if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
+        }
+
+        if ($isIntoIdea) {
+            $people->rememberReads($target, $caller->thread);
         }
     }
 

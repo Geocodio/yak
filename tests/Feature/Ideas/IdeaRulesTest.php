@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
+use App\DataTransferObjects\YakToolResult;
 use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
@@ -109,6 +110,16 @@ function buildFromIdea(array $arguments = [], ?User $person = null): array
     $result = app(YakToolRouter::class)->handle($test->idea, new YakToolCall('c1', 'create_thread', ['repo' => 'acme/widgets', 'description' => 'Build the bulk rename', ...$arguments]));
 
     return [$result, Thread::query()->withoutGlobalScopes()->whereKeyNot($test->idea->id)->latest('id')->first()];
+}
+
+/** Jane asks in the thread, and the agent calls the tool there. */
+function callFrom(Thread $thread, string $tool, array $arguments): YakToolResult
+{
+    $jane = test()->jane;
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'turn_state' => 'running', 'driver_user_id' => $jane->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $jane->id, 'source' => 'thread', 'text' => 'Look there']);
+
+    return app(YakToolRouter::class)->handle($thread, new YakToolCall('call-' . $run->id, $tool, $arguments));
 }
 
 it('starts a build that stays private and whose words are never taken for the person', function () {
@@ -306,16 +317,46 @@ it('remembers the repositories of a thread that the idea read', function () {
     $source = Thread::factory()->create(['repo' => 'acme/secret', 'title' => 'Rotate the keys', 'owner_user_id' => $this->jane->id]);
     $other = Thread::factory()->private($this->jane)->create(['repo' => 'acme/widgets']);
     $knows = fn (Thread $thread): array => app(RepositoryPeople::class)->repositoriesOfFamily($thread);
-    $read = function (Thread $thread) use ($source): string {
-        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'turn_state' => 'running', 'driver_user_id' => $this->jane->id]);
-        ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $this->jane->id, 'source' => 'thread', 'text' => 'Look there']);
-
-        return app(YakToolRouter::class)->handle($thread, new YakToolCall('r1', 'read_thread', ['thread' => $source->public_id]))->content;
-    };
+    $read = fn (Thread $thread): string => callFrom($thread, 'read_thread', ['thread' => $source->public_id])->content;
 
     expect($read($this->idea))->toContain('Rotate the keys')->and($knows($this->idea))->toBe(['acme/secret']);
     [$result] = buildFromIdea(['visibility' => 'team']);
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('acme/secret');
 
     expect($read($other))->toContain('Rotate the keys')->and($knows($other))->toBe(['acme/widgets']);
+});
+
+it('remembers the repositories of a thread that sends text into the idea, and takes it only when everybody there can open them', function () {
+    askGitHubWhoOpensRepositories();
+    $secret = Repository::factory()->create(['slug' => 'acme/secret']);
+    $this->idea->update(['claude_account_id' => ClaudeAccount::factory()->system()->create(['validated_at' => now()])->id]);
+    fakeTurnCollaborators()['commands']->shouldIgnoreMissing();
+    $priya = User::factory()->withGitHub(4_321)->create();
+    letOpen($secret, RepositoryPermission::Write, $this->jane);
+    $source = Thread::factory()->create(['repo' => 'acme/secret', 'owner_user_id' => $this->jane->id]);
+    $send = fn (): YakToolResult => callFrom($source, 'send_message', ['to' => $this->idea->public_id, 'text' => 'The keys rotate weekly']);
+    $knows = fn (): array => app(RepositoryPeople::class)->repositoriesOfFamily($this->idea);
+
+    ThreadShare::query()->create(['thread_id' => $this->idea->id, 'user_id' => $priya->id]);
+    $result = $send();
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('Not everybody who sees that idea can open')->and($knows())->toBe([])
+        ->and(app(ThreadAccess::class)->canSee($priya, $this->idea))->toBeTrue();
+
+    letOpen($secret, RepositoryPermission::Read, $priya);
+    $result = $send();
+    expect($result->isError)->toBeFalse($result->content)->and($knows())->toBe(['acme/secret']);
+});
+
+it('shows an idea no title from a repository that it has not read', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::factory()->create(['slug' => 'acme/secret']), RepositoryPermission::Write, $this->jane);
+    $source = Thread::factory()->create(['repo' => 'acme/secret', 'title' => 'Rotate the keys', 'owner_user_id' => $this->jane->id]);
+    $find = fn (Thread $thread): string => callFrom($thread, 'find_threads', ['query' => 'rotate'])->content;
+
+    expect($find($this->idea))->toContain($source->public_id, '(read_thread shows the title)')->not->toContain('Rotate the keys')
+        ->and(app(RepositoryPeople::class)->repositoriesOfFamily($this->idea))->toBe([])
+        ->and($find(Thread::factory()->private($this->jane)->create(['repo' => 'acme/secret'])))->toContain('Rotate the keys');
+
+    callFrom($this->idea, 'read_thread', ['thread' => $source->public_id]);
+    expect($find($this->idea))->toContain('Rotate the keys');
 });
