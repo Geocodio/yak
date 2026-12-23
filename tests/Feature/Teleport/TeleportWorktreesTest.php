@@ -81,6 +81,43 @@ it('pushes the thread branch once Claude merged the saved work into it', functio
     expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace));
 });
 
+it('pushes nothing for a checkout on another branch that GitHub has', function () {
+    $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
+    $before = $this->git->git(['rev-parse', $this->git->branch]);
+    $other = $this->git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', 'main^{tree}', '-p', 'main', '-m', 'Other']);
+    $this->git->git(['update-ref', 'refs/heads/other', $other]);
+    $this->git->git(['fetch', '-q', 'origin'], $this->git->workspace);
+    $this->git->git(['checkout', '-q', '-b', 'other', 'origin/other'], $this->git->workspace);
+
+    app(WipPreserver::class)->preserve($this->thread);
+
+    expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($before);
+});
+
+it('rescues conflicting work once and does not bring a dismissed notice back', function () {
+    $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);
+    $this->git->pushFromElsewhere('README.md', 'theirs');
+    file_put_contents("{$this->git->workspace}/README.md", 'ours');
+    app(WipPreserver::class)->preserve($this->thread);
+    expect($this->thread->wip_rescue)->not->toBeNull();
+
+    $this->thread->forceFill(['wip_rescue' => null])->save();
+    app(WipPreserver::class)->preserve($this->thread);
+
+    expect($this->thread->wip_rescue)->toBeNull();
+});
+
+it('does not recreate a thread branch that was deleted on GitHub', function () {
+    $this->git->git(['-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', 'commit', '--allow-empty', '-m', 'Work'], $this->git->workspace);
+    $this->git->git(['push', 'origin', $this->git->branch, "{$this->git->branch}:refs/heads/merged"], $this->git->workspace);
+    $this->git->git(['update-ref', "refs/remotes/origin/{$this->git->branch}", 'origin/main'], $this->git->workspace);
+    $this->git->git(['branch', '-D', $this->git->branch]);
+
+    app(WipPreserver::class)->preserve($this->thread);
+
+    expect($this->git->git(['branch', '--list', $this->git->branch]))->toBe('');
+});
+
 it('keeps the saved branch of a worktree that a new sandbox could not get back', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     app(TeleportWorktrees::class)->save($this->thread);
