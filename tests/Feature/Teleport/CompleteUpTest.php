@@ -6,12 +6,15 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnState;
 use App\Jobs\PrepareTeleportUpJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Teleport\BranchHeadVerifier;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -293,6 +296,19 @@ it('starts a turn that continues the subagents that moved, also without a messag
     'no message' => [null, 'Continue the subagents that moved here with the session.'],
     'a message' => ['Then open a PR', 'Then open a PR'],
 ]);
+
+it('queues nothing twice when the turn exists and only its start failed', function () {
+    $begin = beginAndUpload($this);
+    $this->turns->shouldNotReceive('steer');
+    $this->turns->shouldReceive('start')->once()->andReturnUsing(function (YakTask $task) {
+        TaskRun::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Pending]);
+
+        throw new RuntimeException('The runner did not answer.');
+    });
+
+    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", [...completeBody(message: 'go'), 'agents' => [['id' => 'a1']]], cliHeaders($this->token))
+        ->assertOk()->assertJsonPath('turn_started', true);
+});
 
 it('has Claude start a subagent again when its worktree is gone', function () {
     $begin = beginAndUpload($this);

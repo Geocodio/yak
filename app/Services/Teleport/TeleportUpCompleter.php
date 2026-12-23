@@ -9,6 +9,7 @@ use App\Jobs\PrepareTeleportUpJob;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\SessionFile;
+use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -268,6 +269,8 @@ class TeleportUpCompleter
 
     private function startTurn(Thread $thread, Teleport $teleport, string $prompt, ?string $shownText): bool
     {
+        $lastRunId = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
+
         try {
             $task = YakTask::query()->where('thread_id', $thread->id)->orderBy('id')->firstOrFail();
             app(ThreadTurns::class)->start($task, $prompt, $teleport->user, null, shownText: $shownText);
@@ -276,7 +279,8 @@ class TeleportUpCompleter
         } catch (Throwable $exception) {
             Log::warning('The first turn after teleport up did not start', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
 
-            return false;
+            // A turn that exists has the prompt already, and the sweep of waiting turns starts it later.
+            return TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $lastRunId)->exists();
         }
     }
 
