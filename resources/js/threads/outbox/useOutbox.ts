@@ -82,12 +82,11 @@ function onDelivered(threadId: string, outcome: { redirect?: string }): Promise<
     }
 
     return new Promise((resolve) => {
-        const options = { showProgress: false, onNetworkError: (): false => false, onHttpException: (): false => false, onFinish: () => resolve() };
-
         if (outcome.redirect) {
-            router.visit(outcome.redirect, options);
+            // The work goes on in another thread. That page says so itself when it does not load.
+            router.visit(outcome.redirect, { showProgress: false, onFinish: () => resolve() });
         } else {
-            router.reload(options);
+            router.reload({ showProgress: false, onNetworkError: (): false => false, onHttpException: (): false => false, onFinish: () => resolve() });
         }
     });
 }

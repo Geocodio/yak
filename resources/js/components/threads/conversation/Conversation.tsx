@@ -1,6 +1,7 @@
 import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
-import { cn, Skeleton } from '@geocodio/console-ui';
+import { cn } from '@geocodio/console-ui';
+import { ConversationSkeleton } from '@/components/threads/conversation/ConversationSkeleton';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
@@ -213,26 +214,6 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
 /** Items Claude writes: the first of them ends a thread's setup. */
 const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tools', 'edits', 'agent', 'steps']);
-
-/**
- * Stands in for the conversation while its history loads. It fades in only after a moment, so a thread that loads fast never flashes it.
- */
-export function ConversationSkeleton() {
-    return (
-        <div aria-hidden className="relative z-[1] mx-auto flex max-w-[760px] flex-col gap-7 pt-2 dock-view-enter [animation-delay:150ms]" data-testid="thread-conversation-loading">
-            {['w-3/5', 'w-4/5', 'w-2/3'].map((width) => (
-                <div key={width} className="flex gap-3">
-                    <Skeleton className="size-6 shrink-0 rounded-full" />
-                    <div className="flex flex-1 flex-col gap-2 pt-1">
-                        <Skeleton className="h-3 w-24" />
-                        <Skeleton className={cn('h-3', width)} />
-                        <Skeleton className="h-3 w-2/5" />
-                    </div>
-                </div>
-            ))}
-        </div>
-    );
-}
 
 /** A review event, or the plan or a round of addressing the feedback, placed in the conversation by its time. */
 type ConversationReviewEntry = ReviewEvent | { kind: 'address_plan'; key: string; at: string; plan: AddressPlan } | { kind: 'address_round'; key: string; at: string; round: AddressRound };

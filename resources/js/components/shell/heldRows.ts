@@ -11,6 +11,13 @@ function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     return into;
 }
 
+/** The row of a thread or sub-thread, wherever the list has it. */
+export function findRow(data: ThreadListData | null, threadId: string | null): ThreadListRow | null {
+    const rows = data === null ? [] : [...LISTS, 'merged' as const].flatMap((list) => data[list] ?? []).flatMap((row) => [row, ...(row.children ?? [])]);
+
+    return rows.find((row) => row.id === threadId) ?? null;
+}
+
 function keepInList(previous: ThreadListRow[], next: ThreadListRow[], held: ReadonlySet<string>, inNext: ReadonlySet<string>): ThreadListRow[] {
     const previousById = new Map(previous.map((row) => [row.id, row]));
     const merged = next.map((row) => {
