@@ -100,6 +100,19 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
 ]);
 
+it('recognises a private key in JSON as the lines of its file', function (int $flags) {
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $pem);
+    $json = json_encode(['type' => 'service_account', 'project_id' => 'example-project', 'private_key' => $pem, 'client_email' => 'app@example.com'], $flags);
+
+    $script = SandboxSecrets::script([], [$json], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    $patterns = array_filter(explode("\n", ($this->file)($script, 'patterns')));
+    $lines = array_slice(explode("\n", trim($pem)), 1, -2);
+
+    expect(array_diff($lines, $patterns))->toBe([])
+        ->and(array_diff($lines, json_decode(($this->file)($script, 'values.json'))))->toBe([])
+        ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '-----BEGIN') && strlen($pattern) < 100))->toBe([], 'every private key starts like that');
+})->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
+
 it('finds the login in an address', function (string $value, array $secrets, bool $hasLogin = true) {
     expect(SecretValue::secretsInAddresses($value))->toBe($secrets)
         ->and(SecretValue::hasLogin($value))->toBe($hasLogin);

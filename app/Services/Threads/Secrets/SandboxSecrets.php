@@ -320,12 +320,14 @@ class SandboxSecrets
     private static function parts(#[\SensitiveParameter] string $value): array
     {
         $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses($value), self::isRecognisable(...)));
+        // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
+        $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
 
-        if (! str_contains(trim($value), "\n")) {
+        if (! str_contains(trim($unescaped), "\n")) {
             return [...(self::isRecognisable(trim($value)) ? [trim($value)] : []), ...$inAddresses];
         }
 
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $long);
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $unescaped, $long);
         // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
         // up to a separator, because a comment or another name can follow.
         preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))([^\s"\',;{}]*))/i', $value, $named);
