@@ -5,6 +5,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -16,6 +17,7 @@ use App\Services\Stacks\FinishedWithoutPullRequest;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 /**
  * A main thread whose work ended, with one sub-thread.
@@ -102,6 +104,8 @@ it('a family with nothing left to do closes after a merge', function () {
 });
 
 it('the last merged pull request closes the family', function () {
+    // The text about related pull requests goes to GitHub, and has its own tests.
+    Queue::fake([RefreshSiblingBlocksJob::class]);
     $root = Thread::factory()->create();
     $child = Thread::factory()->child($root)->create();
     $rootRow = ThreadRepository::factory()->withPullRequest(1)->create(['thread_id' => $root->id, 'repo' => 'acme/widgets', 'role' => RepositoryRole::Primary]);
