@@ -95,7 +95,12 @@ class ThreadSecrets
      */
     public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] ?string $username): ?ThreadSecret
     {
-        return DB::transaction(function () use ($card, $value, $username): ?ThreadSecret {
+        $rootId = self::rootId(Thread::query()->withoutGlobalScopes()->findOrFail($card->thread_id));
+
+        return DB::transaction(function () use ($card, $value, $username, $rootId): ?ThreadSecret {
+            // Two people can approve at the same moment: the second one waits here and then sees the key of the first. It
+            // comes before every plain read, because MariaDB answers those from the state at the first of them.
+            Thread::query()->withoutGlobalScopes()->whereKey($rootId)->lockForUpdate()->first(['id']);
             $stored = ThreadSecretRequest::query()->lockForUpdate()->find($card->id);
             $approval = $stored?->approval;
             $thread = $stored === null ? null : Thread::query()->withoutGlobalScopes()->find($stored->thread_id);
@@ -103,10 +108,6 @@ class ThreadSecrets
             if ($stored === null || $approval === null || $stored->state !== 'open' || $thread === null || ! $thread->isOpen()) {
                 return null;
             }
-
-            $rootId = self::rootId($thread);
-            // Two people can approve at the same moment: the second one waits here and then sees the key of the first.
-            Thread::query()->withoutGlobalScopes()->whereKey($rootId)->lockForUpdate()->first(['id']);
 
             if ($this->isSharedBySomebodyElse($rootId, $stored->variable, $stored->user_id)) {
                 throw ThreadActionRefused::because('secret_name_taken', "Somebody else shared a key as {$stored->variable} in this thread meanwhile. Decline this card, and Claude can ask you again with another name.");

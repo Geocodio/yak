@@ -101,6 +101,7 @@ it('refuses a request that cannot work', function (array $arguments, string $why
 })->with([
     'a variable of the shell' => [['variable' => 'PATH'], 'variable'],
     'a variable of Claude' => [['variable' => 'ANTHROPIC_API_KEY'], 'variable'],
+    'the username of another key' => [['variable' => 'POSTMARK_TEST_KEY_USERNAME'], 'with_username'],
     'a variable that is code' => [['variable' => 'A;id'], 'variable'],
     'plain http' => [['hosts' => ['http://api.example.com']], 'over https'],
     'an address' => [['hosts' => ['10.0.0.1']], 'website name'],
@@ -152,6 +153,21 @@ it('does not take the name of a key that somebody else shared', function () {
     expect(ThreadSecret::query()->active()->sole()->id)->toBe($key->id)
         ->and($card->refresh()->state)->toBe('open')
         ->and(ThreadSecretsData::requests($this->thread, $this->jonas)[0]['run']['message'])->toContain('Somebody else shared a key as POSTMARK_TEST_KEY');
+});
+
+it('locks the thread family before it reads whether somebody else shared the key', function () {
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'approval' => ['source' => 'paste', 'hosts' => ['api.postmarkapp.com'], 'audience' => 'person', 'value' => 'real-key-123456']]);
+    $inTransaction = [];
+    DB::listen(function ($query) use (&$inTransaction): void {
+        if (DB::transactionLevel() > 1) {
+            $inTransaction[] = $query->sql;
+        }
+    });
+
+    app(ThreadSecrets::class)->grant($card, 'real-key-123456', null);
+
+    // SQLite has no row locks, so the test can only see that nothing is read before the family's main thread.
+    expect($inTransaction[0])->toStartWith('select "id" from "threads"');
 });
 
 it('does not ask two people for a key with the same name, also not in a sub-thread', function (Closure $threadOfCard) {

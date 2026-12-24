@@ -28,8 +28,8 @@ class RequestSecret extends YakTool
 
     private const int MAX_REASON = 200;
 
-    /** Variables that change how a shell, a program or Yak itself works. */
-    private const string RESERVED = '/^(?:PATH|HOME|SHELL|USER|LOGNAME|ENV|IFS|TERM|TMPDIR|PS\d|LANG|EDITOR|VISUAL|PAGER|SSL_.*|REQUESTS_CA_BUNDLE|CURL_.*|GH_TOKEN|(?:ANTHROPIC|CLAUDE|YAK|LD|DYLD|BASH|LC|GIT|NODE|NPM_CONFIG|PYTHON|PERL|RUBY|PHP|JAVA)_.*|.*_PROXY)$/';
+    /** Variables that change how a shell, a program or Yak itself works, and the ones that hold the username of another key. */
+    private const string RESERVED = '/^(?:PATH|HOME|SHELL|USER|LOGNAME|ENV|IFS|TERM|TMPDIR|PS\d|LANG|EDITOR|VISUAL|PAGER|SSL_.*|REQUESTS_CA_BUNDLE|CURL_.*|GH_TOKEN|(?:ANTHROPIC|CLAUDE|YAK|LD|DYLD|BASH|LC|GIT|NODE|NPM_CONFIG|PYTHON|PERL|RUBY|PHP|JAVA)_.*|.*_PROXY|.*_USERNAME)$/';
 
     /**
      * @return array<string, Type>
@@ -58,7 +58,7 @@ class RequestSecret extends YakTool
         $variable = strtoupper(trim((string) $request->get('variable')));
 
         if (preg_match('/^[A-Z][A-Z0-9_]{1,54}$/', $variable) !== 1 || preg_match(self::RESERVED, $variable) === 1) {
-            throw new ToolRefused('Give `variable` as a name of capital letters, digits and underscores that no program uses for itself, such as POSTMARK_TEST_KEY.');
+            throw new ToolRefused('Give `variable` as a name of capital letters, digits and underscores that no program uses for itself, such as POSTMARK_TEST_KEY. A username comes with its key: set `with_username`.');
         }
 
         $label = $this->phrase($request, 'label', self::MAX_LABEL);
