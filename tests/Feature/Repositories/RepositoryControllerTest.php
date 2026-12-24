@@ -443,10 +443,10 @@ test('github search reports an unconfigured installation instead of an empty lis
 });
 
 test('github search reports an unreachable GitHub instead of an empty list', function () {
-    RemoteRead::forget("github-person-repositories:42:{$this->user->id}:{$this->user->github_id}");
+    RemoteRead::forget("github-person-accounts:42:{$this->user->id}:{$this->user->github_id}");
 
     $this->mock(GitHubAsPerson::class)
-        ->shouldReceive('installationRepositories')
+        ->shouldReceive('installations')
         ->andThrow(new RuntimeException('502 Bad Gateway'));
 
     // An outage must not look identical to "nothing matched" -- that sends

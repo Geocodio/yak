@@ -62,7 +62,7 @@ beforeEach(function () {
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult(true);
         }
@@ -360,7 +360,7 @@ it('checks the repo that arranging made the primary like any repo a person picks
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             $isUsable = Repository::selectable()->where('slug', $slug)->where('is_active', true)->exists();
 
@@ -377,7 +377,7 @@ it('checks the repo that arranging made the primary like any repo a person picks
         ->and(Thread::query()->count())->toBe(0);
 });
 
-it('looks up the visibility of all repos with one query', function () {
+it('looks up the account and the visibility of all repos with one query each', function () {
     $queries = 0;
     DB::listen(function () use (&$queries): void {
         $queries++;
@@ -385,7 +385,7 @@ it('looks up the visibility of all repos with one query', function () {
 
     app(RepositoryMix::class)->arrange('acme/inner', [mixExtra('acme/vault'), mixExtra('acme/open', 'context'), mixExtra('acme/ledger')]);
 
-    expect($queries)->toBe(1);
+    expect($queries)->toBe(2);
 });
 
 function mixThreadWithPublicChangesExtra(): Thread

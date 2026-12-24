@@ -283,11 +283,25 @@
             ],
             "error": null,
             "onYakCount": 1,
-            "connect": null
+            "connect": null,
+            "accounts": [
+                {
+                    "login": "acme",
+                    "isPersonal": false,
+                    "state": "connected",
+                    "url": null
+                },
+                {
+                    "login": "jane-cooper",
+                    "isPersonal": true,
+                    "state": "none",
+                    "url": "https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101"
+                }
+            ]
         }
     },
     "url": "/repos/create",
-    "version": "6a9f09b9871aa1794065a5d485de46bb",
+    "version": "04aa9afe6c1b9d710ecec058d8ee8254",
     "sharedProps": [
         "errors",
         "userActionRuns",

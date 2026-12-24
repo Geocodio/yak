@@ -72,7 +72,7 @@ beforeEach(function () {
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult(true);
         }

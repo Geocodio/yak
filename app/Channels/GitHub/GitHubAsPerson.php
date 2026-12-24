@@ -77,6 +77,43 @@ GRAPHQL;
     public function __construct(private readonly GitHubUserTokens $tokens) {}
 
     /**
+     * The accounts that installed the app and that this person can see, by installation.
+     *
+     * @return array<int, array{accountId: int, login: string, isPersonal: bool}>
+     *
+     * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
+     */
+    public function installations(User $user): array
+    {
+        $installations = [];
+        $page = 0;
+
+        do {
+            $page++;
+            $response = $this->send($user, fn (PendingRequest $client): Response => $client->get('https://api.github.com/user/installations', ['per_page' => 100, 'page' => $page]));
+
+            if (! $response->successful()) {
+                throw new GitHubRequestFailed('GitHub did not answer (HTTP ' . $response->status() . ').');
+            }
+
+            $answer = (array) $response->json('installations', []);
+
+            foreach ($answer as $installation) {
+                if (($installation['suspended_at'] ?? null) === null) {
+                    $installations[(int) $installation['id']] = [
+                        'accountId' => (int) ($installation['account']['id'] ?? 0),
+                        'login' => (string) ($installation['account']['login'] ?? ''),
+                        'isPersonal' => ($installation['account']['type'] ?? null) === 'User',
+                    ];
+                }
+            }
+        } while (count($answer) === 100);
+
+        return $installations;
+    }
+
+    /**
      * The repositories of one installation of the app that this person can open, with what they may do in each.
      *
      * @return list<array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string, archived: bool, permission: string}>
