@@ -100,6 +100,17 @@ test.describe('the panel of a pull request on a phone', () => {
         await expect(sheet.getByTestId('record-walkthrough')).toHaveCount(0);
     });
 
+    test('goes by the page again once the panel is closed, as the details of the panel are no longer fresh', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        const state = page.getByTestId('phone-pull-request-state');
+        await page.getByTestId('phone-pull-request').click();
+        await expect(state).toHaveText('Ready to merge');
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
+        await expect(state).toHaveText('Checks failed');
+    });
+
     test('says what a review of one of several waits for', async ({ yak, page }) => {
         const { reviews } = savedPage('thread/reviews/state-questions').props;
         await yak.open('thread/reviews/several', (props) => {

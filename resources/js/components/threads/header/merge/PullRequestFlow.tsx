@@ -39,6 +39,8 @@ export type PullRequestTarget = Pick<PullRequestRow, 'rowId' | 'number' | 'headS
 export type PullRequestFlow = {
     thread: ThreadData;
     data: ThreadPullRequestsData | null;
+    /** The data is read again and again, while something on screen or a run needs it; otherwise it is as old as the last look. */
+    isLive: boolean;
     isLoading: boolean;
     error: string | null;
     reload: () => void;
@@ -439,6 +441,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         () => ({
             thread,
             data,
+            isLive: isEnabled,
             isLoading,
             error,
             reload,
@@ -463,7 +466,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             armMerge: arm,
             isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
+        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
     );
 
     return (

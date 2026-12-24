@@ -47,8 +47,8 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
     const codeActions = useReviewCodeActions();
     const { openMenu, setOpenMenu } = flow;
     const isOpen = openMenu === PHONE_PULL_REQUEST_MENU;
-    const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest?.number) ?? null;
-    const rows = flow.data?.pullRequests ?? [];
+    const rows = (flow.isLive ? flow.data?.pullRequests : null) ?? [];
+    const row = rows.find((candidate) => candidate.number === pullRequest?.number) ?? null;
 
     // The row goes away when the phone unfolds to the desktop layout; its open sheet goes with it for good.
     useEffect(() => () => setOpenMenu(null), [setOpenMenu]);
@@ -58,7 +58,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
     }
 
     const words = family !== null
-        ? pullRequestsWords(family.pullRequests, { isMerging: flow.isMergingAll || rows.some(flow.isMerging), isMoreComing: family.withoutPullRequest.length > 0, review: family.review })
+        ? pullRequestsWords(family.pullRequests, { isMerging: (flow.isLive && flow.isMergingAll) || rows.some(flow.isMerging), isMoreComing: family.withoutPullRequest.length > 0, review: family.review })
         : pullRequestWords(link ?? { state: pullRequest!.state, ciStatus: 'none' }, { review: review?.status ?? null, isMerging: row !== null && flow.isMerging(row), isMergeable: row?.merge.isMergeable === true });
     const count = family?.pullRequests.length ?? 0;
     const name = family === null ? `#${pullRequest!.number}` : `${count} ${count === 1 ? 'pull request' : 'pull requests'}`;
