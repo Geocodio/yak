@@ -249,12 +249,17 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
         await expect(page.getByTestId('mobile-tab-tasks')).toHaveAttribute('aria-current', 'page');
         await expect(page.getByTestId('mobile-tab-reviews')).toBeVisible();
-        await expect(page.getByTestId('mobile-tab-repos')).toBeVisible();
+        await expect(page.getByTestId('tab-new-task')).toBeVisible();
+        // Every other page has the bar, so only a thread has the button in its header.
+        await expect(page.getByTestId('mobile-nav-toggle')).toHaveCount(0);
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
 
         await page.getByTestId('mobile-nav-trigger').click();
         const drawer = page.getByTestId('mobile-nav');
         await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
+        // The threads have their own tab in the bar, so More starts at the next section.
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await page.getByTestId('mobile-section-threads').click();
         await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
         await expect(drawer.getByTestId('sidebar-version')).toBeInViewport({ ratio: 1 });
@@ -265,7 +270,7 @@ test.describe('on a phone', () => {
         await drawer.locator('a[href="/repos"]').click();
 
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
-        await expect(page.getByTestId('mobile-tab-repos')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('mobile-tab-tasks')).not.toHaveAttribute('aria-current', 'page');
         expect(new URL(page.url()).pathname).toBe('/repos');
     });
 
@@ -281,7 +286,7 @@ test.describe('on a phone', () => {
         });
     }
 
-    test('the round button opens the new thread dialog from any page', async ({ yak, page }) => {
+    test('New thread in the bar opens the new thread sheet from any page', async ({ yak, page }) => {
         await yak.open('shell/repositories', dialogData);
 
         await page.getByTestId('tab-new-task').click();

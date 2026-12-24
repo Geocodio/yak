@@ -1,5 +1,6 @@
-import { Dialog, Sheet, cn } from '@geocodio/console-ui';
+import { Dialog, Sheet, Skeleton, cn } from '@geocodio/console-ui';
 import { X } from 'lucide-react';
+import { JobFailure } from '@/components/async/JobFailure';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import type { NewThreadPageData } from '@/types/threads';
@@ -8,25 +9,48 @@ import { StartThreadPanel } from './StartThreadPanel';
 /** Room the sheet leaves at the top, under the status bar, so it reads as a sheet over the page. */
 const TOP_GAP = 'env(safe-area-inset-top) + 0.5rem';
 
-/** New thread: a dialog on desktop, and below `lg` a bottom sheet that rides above the on-screen keyboard. */
+/** The shape of the form while its data loads. It fades in after a moment, so a fast answer never flashes it. */
+function FormSkeleton() {
+    return (
+        <div role="status" className="dock-view-enter flex flex-1 flex-col gap-3 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] [animation-delay:150ms]" data-testid="new-thread-loading">
+            <span className="sr-only">Loading the form…</span>
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-4 w-3/5" />
+            <div className="mt-auto flex gap-2">
+                <Skeleton className="h-9 w-40" />
+                <Skeleton className="h-9 w-32" />
+            </div>
+            <Skeleton className="h-11 w-full" />
+        </div>
+    );
+}
+
+/**
+ * New thread: a dialog on desktop, and below `lg` a bottom sheet that rides above the on-screen keyboard. The sheet answers
+ * the tap at once and fills when the data is there; the dialog waits for it, so it does not change its size.
+ */
 export function NewThreadDialog({
     open,
     onOpenChange,
     initialPrompt,
     initialRepository,
     initialPullRequest,
-    ...data
-}: Omit<NewThreadPageData, 'emailToYakAddress'> & { open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
+    data,
+    loading,
+    onRetry,
+}: { data: Omit<NewThreadPageData, 'emailToYakAddress'> | undefined; loading: 'loading' | 'failed' | null; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
-    const panel = (isSheet: boolean) => (
+    const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
+    const isReady = data !== undefined && loading === null;
+    const panel = (isSheet: boolean) => isReady && (
         <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {
         return (
-            <Dialog open={open} onOpenChange={onOpenChange} title="New thread" hideTitle width="w-[min(660px,100vw)]" className="overflow-hidden rounded-xl p-0" data-testid="new-thread-dialog">
-                {panel(false)}
+            <Dialog open={open && (isReady || loading === 'failed')} onOpenChange={onOpenChange} title="New thread" hideTitle width="w-[min(660px,100vw)]" className="overflow-hidden rounded-xl p-0" data-testid="new-thread-dialog">
+                {loading === 'failed' ? <div className="p-4">{failure}</div> : panel(false)}
             </Dialog>
         );
     }
@@ -55,7 +79,11 @@ export function NewThreadDialog({
                     <X size={18} aria-hidden="true" />
                 </button>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">{panel(true)}</div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+                {loading === 'failed' ? (
+                    <div className="px-4 pt-2">{failure}</div>
+                ) : isReady ? panel(true) : <FormSkeleton />}
+            </div>
         </Sheet>
     );
 }

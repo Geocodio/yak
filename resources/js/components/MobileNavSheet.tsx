@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
 import { SectionPanel } from '@/components/shell/SectionPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
+import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
 import { isChangelogUnread } from '@/lib/changelogSeen';
@@ -20,7 +21,7 @@ import type { SharedProps } from '@/types/shared';
  *
  * It enters from the left (console-ui's Sheet only knows right and bottom, so
  * the right variant is anchored left with `mr-auto` and its slide is mirrored;
- * swipe-to-dismiss still tracks the right edge). The header panel toggle and the tab bar's More slot
+ * swipe-to-dismiss still tracks the right edge). The button in a thread's header and the tab bar's More slot
  * open it. The top padding clears the status bar when Yak runs from the home
  * screen under `viewport-fit=cover`. The sheet holds the same section panels as
  * the desktop sidebar in touch sizing, behind a four-icon switcher; the thread
@@ -40,10 +41,14 @@ export function MobileNavSheet() {
     }, [url]);
 
     useEffect(() => {
-        const onOpen = () => setOpen(true);
+        const onOpen = () => {
+            // From the tab bar this is "More": the threads have their own tab there.
+            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'operations' : null);
+            setOpen(true);
+        };
         window.addEventListener('yak:open-nav', onOpen);
         return () => window.removeEventListener('yak:open-nav', onOpen);
-    }, []);
+    }, [url]);
 
     return (
         <Sheet

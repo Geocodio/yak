@@ -184,7 +184,7 @@ test.describe("What's new on a phone", () => {
             props.changelogUnread = true;
         });
 
-        await page.getByTestId('mobile-nav-toggle').click();
+        await page.getByTestId('mobile-nav-trigger').click();
         await expect(page.getByTestId('mobile-nav-changelog-dot')).toBeVisible();
         await page.getByTestId('mobile-nav-changelog').click();
         await expect(page).toHaveURL(/\/changelog$/);

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AccountDialog, type AccountDialogMode } from '@/components/accounts/AccountDialog';
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
 import { connect as githubConnect } from '@/routes/settings/github';
+import { useIsThreadListPage } from '@/components/shell/useIsThreadListPage';
 import type { SharedProps } from '@/types/shared';
 import { PAGES_WITH_ACCESS_CARD } from './accessCardPages';
 import { isDismissible, resolveSetupBar, type SetupBarState } from './setupBarState';
@@ -36,7 +37,7 @@ function writeDismissed(userId: number, dismissed: string[]): void {
 /** Pages that carry their own setup checklist; the neutral bar would repeat it. */
 const PAGES_WITH_OWN_SETUP = ['Home/Welcome'];
 
-const BAR = '@container flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-hair px-3.5 py-2 text-[13px] max-lg:pl-12';
+const BAR = '@container flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-hair px-3.5 py-2 text-[13px]';
 /** Where the bar is narrow, a tip shows its title and buttons only; a problem keeps its sentence. On a phone the buttons take the second line. */
 const TIP_TITLE = 'font-semibold @max-[46rem]:grow';
 const TIP_TEXT = 'min-w-[200px] flex-1 text-muted @max-[46rem]:hidden';
@@ -52,7 +53,8 @@ export function SetupBar() {
     const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(userId));
     const [dialog, setDialog] = useState<OpenDialog>(null);
     const resolved = resolveSetupBar(setup, dismissed, isDesktopSession ?? false);
-    const isSaidByPage = resolved !== null && ((PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved)) || (resolved === 'github-connect' && PAGES_WITH_ACCESS_CARD.includes(component)));
+    const isThreadList = useIsThreadListPage();
+    const isSaidByPage = resolved !== null && !isThreadList && ((PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved)) || (resolved === 'github-connect' && PAGES_WITH_ACCESS_CARD.includes(component)));
     const state = isSaidByPage ? null : resolved;
 
     const dismiss = (current: SetupBarState) => {
@@ -63,7 +65,7 @@ export function SetupBar() {
     const startGitHub = () => window.location.assign(githubConnect.url({ query: { return: window.location.pathname + window.location.search } }));
     const openTeleport = () => setDialog({ kind: 'teleport' });
     const dismissButton = state !== null && isDismissible(state) && (
-        <IconButton label="Dismiss" onClick={() => dismiss(state)} className="@max-[30rem]:order-1" data-testid="setup-bar-dismiss"><X size={14} aria-hidden="true" /></IconButton>
+        <IconButton label="Dismiss" onClick={() => dismiss(state)} className={state === 'github-reconnect' ? '@max-[46rem]:order-1' : '@max-[30rem]:order-1'} data-testid="setup-bar-dismiss"><X size={14} aria-hidden="true" /></IconButton>
     );
 
     return (
@@ -89,9 +91,9 @@ export function SetupBar() {
                     {state === 'github-reconnect' && (
                         <>
                             <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
-                            <span className="font-semibold">Your pull requests open as Yak</span>
-                            <span className="min-w-[200px] flex-1 text-muted">Reconnect GitHub once and they open under your name.</span>
-                            <Button variant="primary" onClick={startGitHub} data-testid="setup-bar-reconnect-github">Reconnect GitHub</Button>
+                            <span className="font-semibold @max-[46rem]:min-w-0 @max-[46rem]:grow @max-[46rem]:basis-[calc(100%-5rem)]">Your pull requests open as Yak</span>
+                            <span className="min-w-[200px] flex-1 text-muted @max-[46rem]:order-2">Reconnect GitHub once and they open under your name.</span>
+                            <Button className="@max-[46rem]:order-2" variant="primary" onClick={startGitHub} data-testid="setup-bar-reconnect-github">Reconnect GitHub</Button>
                         </>
                     )}
                     {state === 'github-connect' && (
