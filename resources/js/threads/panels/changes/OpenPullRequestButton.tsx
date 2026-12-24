@@ -1,5 +1,5 @@
 import { Popover } from '@base-ui/react/popover';
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Button, Menu, Skeleton, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/acti
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
 import { ActionButton, Spinner } from '@/components/threads/header/merge/ui';
+import { show as showThread } from '@/routes/threads';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
 import { show as showPullRequests } from '@/routes/threads/pull-requests';
@@ -161,7 +162,7 @@ export function PullRequestPill({ pullRequest, review, className }: { pullReques
  * Everything about the thread's one pull request, for the header's menu and the phone's sheet: its facts, the merge and the
  * small actions. While the facts load, what needs none of them is there already.
  */
-export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord = true, children }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording: boolean; canRecord?: boolean; /** More lines, before the small actions. */ children?: ReactNode }) {
+export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord = true, subThreadId, children }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording: boolean; canRecord?: boolean; /** The sub-thread that has the pull request, when it is not this thread's own; null when nobody knows which. */ subThreadId?: string | null; /** More lines, before the small actions. */ children?: ReactNode }) {
     const flow = usePullRequestFlow();
     const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
     const recordWalkthrough = () => {
@@ -173,8 +174,18 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
         return <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu>;
     }
 
+    // The server knows the pull requests that this thread can merge. One of a sub-thread in the same repository merges there.
+    const isApart = subThreadId !== undefined && flow.data !== null;
+
     return (
         <>
+            {isApart ? (
+                <div className="flex flex-col gap-3 px-3.5 pt-3.5 pb-3 text-[12.5px] max-lg:px-5 max-lg:text-[14.5px]" data-testid="pull-request-apart">
+                    <div className="tnum font-mono font-medium text-body max-lg:text-[16px]">#{pullRequest.number}</div>
+                    <p className="m-0 text-muted">{subThreadId === null ? 'This pull request belongs to a sub-thread. Merge it on GitHub.' : 'This pull request belongs to a sub-thread. Its checks and its merge are there.'}</p>
+                    {subThreadId !== null && <Link href={showThread.url(subThreadId)} className="inline-flex h-[30px] items-center justify-center rounded-[6px] border border-hair-strong bg-panel px-3 font-medium text-body no-underline hover:bg-panel-2 max-lg:h-11 max-lg:rounded-[9px] max-lg:text-[15px]" data-testid="open-sub-thread">Open the sub-thread</Link>}
+                </div>
+            ) : (
             <div className="flex min-h-11 items-center gap-2 px-3.5 py-2 text-[12.5px] text-muted max-lg:px-5 max-lg:text-[14.5px]" role="status" data-testid="pull-request-menu-loading">
                 {flow.error !== null ? (
                     <>
@@ -191,8 +202,9 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
                     </>
                 )}
             </div>
+            )}
             {/* The phone's sheet stands on the bottom edge, so it keeps the height it will have. */}
-            {flow.error === null && (
+            {flow.error === null && !isApart && (
                 <div aria-hidden className="hidden flex-col gap-4 px-5 pt-2 pb-4 max-lg:flex">
                     {['w-2/5', 'w-1/2', 'w-1/3'].map((width) => <Skeleton key={width} className={`h-4 ${width}`} />)}
                     <Skeleton className="h-11 w-full" />

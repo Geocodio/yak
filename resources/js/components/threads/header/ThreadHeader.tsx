@@ -412,6 +412,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     isRecording={isRecording}
                     pullRequest={onlyPullRequest}
                     review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
+                    subThreadId={pullRequest === null && onlyPullRequest !== null ? threadIdOf(onlyPullRequest.url) : undefined}
                     link={familyPullRequests.find((link) => link.url === onlyPullRequest?.url) ?? null}
                     family={hasPullRequestFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
                 />

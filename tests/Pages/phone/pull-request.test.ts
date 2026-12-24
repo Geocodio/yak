@@ -121,18 +121,39 @@ test.describe('the panel of a pull request on a phone', () => {
         await expect(page.getByTestId('phone-pull-request-state')).toHaveText(/questions? for you$/);
     });
 
-    test('merges the pull request of a sub-thread, also from the Review tab', async ({ yak, page }) => {
+    /** The thread has no pull request of its own; the one of its sub-thread is the only one. */
+    async function openOnlyInSubThread(yak: Yak, rows: (row: Record<string, unknown>) => unknown[]): Promise<void> {
+        const [reviewed] = savedPage('thread/reviews/state-ready').props.familyPullRequests;
+        const { board } = savedPage('thread/families/pull-requests').props;
+        const menu = savedPage('thread/pull-request-menu/one-clean').answers![MENU];
         await yak.open('thread/reviews/state-ready', (props) => {
             props.pullRequest = null;
+            props.board = { ...board!, rows: [{ ...board!.rows[0], pullRequest: reviewed }] };
         });
-        yak.answer('GET', MENU, { json: savedPage('thread/pull-request-menu/one-clean').answers![MENU] });
+        yak.answer('GET', MENU, { json: { ...menu, pullRequests: rows({ ...menu.pullRequests[0], number: 214, url: reviewed.url }) } });
+    }
+
+    test('merges the only pull request, one of a sub-thread in another repository, from the Review tab', async ({ yak, page }) => {
+        await openOnlyInSubThread(yak, (row) => [row]);
+        yak.answer('POST', `${MENU}/*/merge`, { status: 202, json: { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } });
         await expect(page.getByTestId('phone-pull-request')).toContainText('#214');
 
         await page.getByTestId('thread-phone-tab-review').click();
         await page.getByTestId('review-tab').getByRole('button', { name: 'Merge', exact: true }).first().click();
         const sheet = page.getByTestId('phone-pull-request-sheet');
-        await expect(sheet).toBeVisible();
         await expect(sheet.getByTestId('record-walkthrough')).toHaveCount(0);
+        await sheet.getByTestId('merge-button').click();
+        await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/);
+    });
+
+    test('leads to the sub-thread when its pull request merges only there', async ({ yak, page }) => {
+        await openOnlyInSubThread(yak, () => []);
+        await page.getByTestId('phone-pull-request').click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+
+        await expect(sheet).toContainText('This pull request belongs to a sub-thread.');
+        await expect(sheet.getByTestId('pull-request-menu-loading')).toHaveCount(0);
+        await expect(sheet.getByTestId('open-sub-thread')).toHaveAttribute('href', '/threads/cd000001');
     });
 
     test('has a Merge button in a list of one, while other work has no pull request yet', async ({ yak, page }) => {

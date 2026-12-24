@@ -27,6 +27,8 @@ type Props = {
     isRecording: boolean;
     pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
     review: PullRequestReview | null;
+    /** The sub-thread that has the pull request, when it is not this thread's own; null when nobody knows which. */
+    subThreadId?: string | null;
     /** Every pull request of the family, when the header speaks for more than one piece of work. */
     family: { pullRequests: PullRequestLink[]; threadIdOf: (url: string) => string | null; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; address?: ReviewAddress; /** The review that needs the person most. */ review: ReviewStatus | null } | null;
     /** The link of the one pull request, which knows its checks. */
@@ -42,7 +44,7 @@ function Heading({ className, ...rest }: ComponentProps<'h2'>) {
  * Below `lg`: how the pull request is doing, in one line under the title, and a sheet with its facts, its merge and its
  * actions after a tap. The desktop header has the same content in a popover.
  */
-export function PhonePullRequestRow({ thread, canRecord, isRecording, pullRequest, review, family, link }: Props) {
+export function PhonePullRequestRow({ thread, canRecord, isRecording, pullRequest, review, subThreadId, family, link }: Props) {
     const flow = usePullRequestFlow();
     const codeActions = useReviewCodeActions();
     const { openMenu, setOpenMenu } = flow;
@@ -99,7 +101,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
                     {family !== null ? (
                         <PullRequestsDetails pullRequests={family.pullRequests} threadIdOf={family.threadIdOf} withoutPullRequest={family.withoutPullRequest} address={family.address} Title={Heading} />
                     ) : (
-                        <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canRecord}>
+                        <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canRecord} subThreadId={subThreadId}>
                             {review !== null && codeActions !== null && (
                                 <MenuLine
                                     icon={<ScanSearch size={14} aria-hidden />}
