@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadVisibility;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -8,6 +9,7 @@ use App\Models\User;
 use App\Services\Threads\PullRequests\SiblingBlock;
 use App\Services\Threads\PullRequests\SiblingBlockPublisher;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 function siblingThread(): array
 {
@@ -84,7 +86,7 @@ it('updates every open pull request body and appends once when markers are missi
     [$thread] = siblingThread();
     fakeBodies(['acme/api#4' => "Intro\n\n<!-- yak:siblings -->\n\n<!-- /yak:siblings -->", 'acme/web#9' => 'Old body without markers']);
 
-    app(SiblingBlockPublisher::class)->publish($thread);
+    RefreshSiblingBlocksJob::dispatchSync($thread->id);
 
     $patches = Http::recorded(fn ($request) => $request->method() === 'PATCH');
     expect($patches)->toHaveCount(2);
@@ -106,7 +108,7 @@ it('updates the pull requests of the whole family when one in the repository of 
     ThreadRepository::factory()->for($sameRepository)->withPullRequest(5)->create(['repo' => 'acme/api']);
     fakeBodies([]);
 
-    app(SiblingBlockPublisher::class)->publish($sameRepository);
+    RefreshSiblingBlocksJob::dispatchSync($sameRepository->id);
 
     $bodies = Http::recorded(fn ($request) => $request->method() === 'PATCH')
         ->mapWithKeys(fn ($pair): array => [basename($pair[0]->url()) => $pair[0]->data()['body']]);
@@ -123,7 +125,51 @@ it('does not rewrite a merged pull request', function () {
     $api->forceFill(['pull_request_state' => 'merged'])->save();
     fakeBodies([]);
 
-    app(SiblingBlockPublisher::class)->publish($thread);
+    RefreshSiblingBlocksJob::dispatchSync($thread->id);
 
     expect(Http::recorded(fn ($request) => $request->method() === 'PATCH'))->toHaveCount(1);
+});
+
+it('gives each open pull request a job of its own, so one that GitHub refuses does not stop the others', function () {
+    config()->set('yak.channels.github.installation_id', 1);
+    Queue::fake();
+    [$thread, $api, $web] = siblingThread();
+
+    (new RefreshSiblingBlocksJob($thread->id))->handle(app(SiblingBlockPublisher::class));
+
+    $jobs = Queue::pushed(RefreshSiblingBlocksJob::class);
+    expect($jobs->pluck('rowId')->all())->toBe([$api->id, $web->id])
+        ->and($jobs->map->uniqueId()->all())->toBe(["row:{$api->id}", "row:{$web->id}"]);
+
+    fakeBodies([]);
+    $jobs[1]->handle(app(SiblingBlockPublisher::class));
+
+    $patches = Http::recorded(fn ($request) => $request->method() === 'PATCH');
+    expect($patches)->toHaveCount(1)->and($patches->first()[0]->url())->toContain('acme/web/pulls/9');
+});
+
+it('writes nothing to a pull request that ended while its job waited', function () {
+    [$thread, $api] = siblingThread();
+    $api->forceFill(['pull_request_state' => 'closed'])->save();
+    fakeBodies([]);
+
+    RefreshSiblingBlocksJob::dispatchSync($thread->id, $api->id);
+
+    Http::assertNothingSent();
+});
+
+it('runs a job that the previous release queued, which knows no pull request', function () {
+    config()->set('yak.channels.github.installation_id', 1);
+    [$thread] = siblingThread();
+    fakeBodies([]);
+    $job = new RefreshSiblingBlocksJob($thread->id);
+    $payload = $job->__serialize();
+    unset($payload['rowId']);
+    $queued = (new ReflectionClass(RefreshSiblingBlocksJob::class))->newInstanceWithoutConstructor();
+    $queued->__unserialize($payload);
+
+    expect($queued->uniqueId())->toBe((string) $thread->id);
+    app()->call([$queued, 'handle']);
+
+    expect(Http::recorded(fn ($request) => $request->method() === 'PATCH'))->toHaveCount(2);
 });

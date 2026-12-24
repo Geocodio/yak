@@ -7,10 +7,11 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\PullRequestBodySections;
 use App\Services\PullRequestBodyUpdater;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
- * Writes the sibling block into the body of every open pull request of a
- * thread and its whole family, which is what the block lists. Ended pull requests keep the body they had.
+ * Writes the sibling block into the body of an open pull request. Ended pull
+ * requests keep the body they had.
  */
 class SiblingBlockPublisher
 {
@@ -20,32 +21,39 @@ class SiblingBlockPublisher
         private readonly PullRequestBodyUpdater $updater,
     ) {}
 
-    public function publish(Thread $thread): void
+    /**
+     * The open pull requests that carry the block: those of the whole family, which is what the block lists.
+     *
+     * @return Collection<int, ThreadRepository>
+     */
+    public function openRows(Thread $thread): Collection
     {
-        $rows = $this->mergeOrder->forStack($thread)
+        return $this->mergeOrder->forStack($thread)
             ->filter(fn (ThreadRepository $row): bool => $row->pull_request_state === 'open' && $row->pull_request_number !== null)
-            ->load(['thread' => fn ($query) => $query->withoutGlobalScopes()]);
+            ->values();
+    }
 
-        foreach ($rows as $row) {
-            $text = $this->block->render($row->thread ?? $thread, $row);
+    public function publish(ThreadRepository $row): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->findOrFail($row->thread_id);
+        $text = $this->block->render($thread, $row);
 
-            if ($text === null) {
-                // A public pull request keeps no block that lists pull requests it may no longer show.
-                if (Repository::isPublicByName($row->repo)) {
-                    $this->updater->setSections(Repository::githubNameFor($row->repo), (int) $row->pull_request_number, [
-                        PullRequestBodySections::SIBLINGS => PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, ''),
-                    ]);
-                }
-
-                continue;
+        if ($text === null) {
+            // A public pull request keeps no block that lists pull requests it may no longer show.
+            if (Repository::isPublicByName($row->repo)) {
+                $this->updater->setSections(Repository::githubNameFor($row->repo), (int) $row->pull_request_number, [
+                    PullRequestBodySections::SIBLINGS => PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, ''),
+                ]);
             }
 
-            $this->updater->setOrAppendSection(
-                Repository::githubNameFor($row->repo),
-                (int) $row->pull_request_number,
-                PullRequestBodySections::SIBLINGS,
-                PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $text),
-            );
+            return;
         }
+
+        $this->updater->setOrAppendSection(
+            Repository::githubNameFor($row->repo),
+            (int) $row->pull_request_number,
+            PullRequestBodySections::SIBLINGS,
+            PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $text),
+        );
     }
 }
