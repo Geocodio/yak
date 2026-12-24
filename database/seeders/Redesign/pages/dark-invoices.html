@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dark invoices</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px clamp(16px, 5vw, 48px) 48px; background: #f4f3ef; color: #23222a; font: 15px/1.5 system-ui, sans-serif; }
+    header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; max-width: 720px; margin: 0 auto 20px; }
+    h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+    header p { margin: 4px 0 0; color: #66636f; }
+    .switch { display: inline-flex; padding: 3px; border-radius: 10px; background: #e4e1d8; }
+    .switch button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+    .switch button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
+    .invoice { --paper: #fff; --ink: #23222a; --soft: #66636f; --line: #e6e3db; --mark: #1f7a5c; max-width: 720px; margin: 0 auto; padding: clamp(20px, 5vw, 40px); border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 12px 40px -18px rgb(0 0 0 / .35); transition: background .25s, color .25s; }
+    .invoice.dark { --paper: #17181c; --ink: #f0eff4; --soft: #a5a3b0; --line: #2e2f37; --mark: #6fd3ae; }
+    .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+    .brand { font-size: 19px; font-weight: 700; color: var(--mark); }
+    .soft { color: var(--soft); font-size: 13.5px; }
+    table { width: 100%; margin: 28px 0 0; border-collapse: collapse; }
+    th { padding: 8px 0; color: var(--soft); font-size: 12.5px; font-weight: 600; text-align: left; }
+    td { padding: 12px 0; border-top: 1px solid var(--line); }
+    td + td, th + th { text-align: right; font-variant-numeric: tabular-nums; }
+    tfoot td { font-size: 18px; font-weight: 700; }
+    input { width: 58px; height: 34px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: right; }
+    :focus-visible { outline: 2px solid var(--mark, #1f7a5c); outline-offset: 2px; }
+    footer { max-width: 720px; margin: 16px auto 0; color: #66636f; font-size: 13px; }
+    @media (prefers-reduced-motion: reduce) { .invoice { transition: none; } }
+</style>
+</head>
+<body data-yak-id="page">
+<header data-yak-id="head">
+    <div>
+        <h1 data-yak-id="title">One invoice, two themes</h1>
+        <p data-yak-id="lead">It follows the theme of the reader. Try both.</p>
+    </div>
+    <div class="switch" role="group" aria-label="Theme" data-yak-id="switch">
+        <button type="button" data-theme="light" data-yak-id="light">Light</button>
+        <button type="button" data-theme="dark" data-yak-id="dark">Dark</button>
+    </div>
+</header>
+<main class="invoice" id="invoice" data-yak-id="invoice">
+    <div class="top" data-yak-id="invoice-head">
+        <div><div class="brand">Acme</div><div class="soft">Invoice 2041</div></div>
+        <div class="soft">Jane Cooper<br>Due in 14 days</div>
+    </div>
+    <table data-yak-id="lines">
+        <thead><tr><th>What</th><th>Count</th><th>Total</th></tr></thead>
+        <tbody>
+            <tr data-price="49" data-yak-id="line-seats"><td>Seats</td><td><input type="number" min="0" max="999" value="3" aria-label="Seats"></td><td></td></tr>
+            <tr data-price="12" data-yak-id="line-storage"><td>Storage, per 100 GB</td><td><input type="number" min="0" max="999" value="5" aria-label="Storage"></td><td></td></tr>
+        </tbody>
+        <tfoot><tr data-yak-id="total"><td colspan="2" style="text-align:left">To pay</td><td id="total"></td></tr></tfoot>
+    </table>
+</main>
+<footer data-yak-id="note">Made-up customer and prices.</footer>
+<script>
+    var invoice = document.getElementById('invoice');
+    var buttons = document.querySelectorAll('[data-theme]');
+    function show(theme) {
+        invoice.classList.toggle('dark', theme === 'dark');
+        buttons.forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.theme === theme)); });
+    }
+    function count() {
+        var sum = 0;
+        document.querySelectorAll('[data-price]').forEach(function (row) {
+            var total = row.dataset.price * (Number(row.querySelector('input').value) || 0);
+            row.lastElementChild.textContent = '$' + total;
+            sum += total;
+        });
+        document.getElementById('total').textContent = '$' + sum;
+    }
+    buttons.forEach(function (button) { button.addEventListener('click', function () { show(button.dataset.theme); }); });
+    document.addEventListener('input', count);
+    show(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    count();
+</script>
+</body>
+</html>

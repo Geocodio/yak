@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActionRunData;
+use App\Http\Resources\IdeaData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Http\Resources\Redesign\ThreadBoardData;
@@ -125,6 +126,7 @@ class ThreadController extends Controller
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
+            ...($thread->is_idea ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer)]] : []),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

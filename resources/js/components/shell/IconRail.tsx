@@ -1,12 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Eye, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, Layers, Lightbulb, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Smartphone, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { RailPage, RailSection } from '@/components/shell/sections';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
 import { phoneApp } from '@/lib/phoneApp';
-import { changelog, home, observations } from '@/routes';
+import { changelog, home, ideas, observations } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
@@ -51,17 +51,19 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
     );
 }
 
-function RailLink({ href, label, icon: Icon, active, testId }: { href: string; label: string; icon: ComponentType<{ size?: number }>; active: boolean; testId: string }) {
+/** The small dot says that something new waits on the page. */
+function RailLink({ href, label, icon: Icon, active, dotLabel, testId }: { href: string; label: string; icon: ComponentType<{ size?: number }>; active: boolean; dotLabel?: string; testId: string }) {
     return (
         <Tooltip label={label} side="right">
-            <Link href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
+            <Link href={href} aria-label={dotLabel === undefined ? label : `${label}. ${dotLabel}`} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
                 <Icon size={18} />
+                {dotLabel === undefined ? null : <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-2 ring-sidebar" data-testid={`${testId}-dot`} />}
             </Link>
         </Tooltip>
     );
 }
 
-/** `active` is null on a page that has no section panel, such as Automations or Observations; `railPage` names that page. */
+/** `active` is null on a page that has no section panel, such as Ideas, Automations or Observations; `railPage` names that page. */
 export function IconRail({ active, railPage = null, onSelect, onShowThreads }: { active: RailSection | null; railPage?: RailPage | null; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
@@ -88,6 +90,7 @@ export function IconRail({ active, railPage = null, onSelect, onShowThreads }: {
                 </Tooltip>
             ) : null}
             <RailButton section="threads" active={active === 'threads'} badge={badge} onSelect={onSelect} />
+            <RailLink href={ideas.url()} label="Ideas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
             <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
             <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
             <RailButton section="insights" active={active === 'insights'} onSelect={onSelect} />

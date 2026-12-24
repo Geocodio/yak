@@ -100,7 +100,7 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 5)).toEqual(['rail-threads', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
 
         await page.getByTestId('rail-operations').click();
         await expect(page.getByTestId('section-panel-operations')).toBeVisible();

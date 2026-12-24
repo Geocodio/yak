@@ -13,6 +13,7 @@ import (
 	"github.com/geocodio/yak/cli/internal/fakeyak"
 	"github.com/geocodio/yak/cli/internal/keychain"
 	"github.com/geocodio/yak/cli/internal/ui"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 type harness struct {
@@ -232,7 +233,7 @@ func TestProtocolTooOldPrintsServerMessageOnly(t *testing.T) {
 	s := fakeyak.New(t)
 	h := newHarness(t, s)
 	signedIn(t, s, h)
-	s.MinProtocol = 2
+	s.MinProtocol = version.ProtocolVersion + 1
 	if code := Run(h.ctx, []string{"whoami"}); code != 1 || !strings.Contains(h.errb.String(), "too old") {
 		t.Fatalf("exit %d %s", code, h.errb)
 	}

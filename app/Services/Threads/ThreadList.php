@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\IdeaState;
 use App\Enums\NeedsYouReason;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
@@ -123,7 +124,10 @@ class ThreadList
             default => 'open',
         };
         $searchText = trim($search ?? '');
+        $quietIdeaIds = self::quietIdeaIds($user);
+        // A search finds an idea wherever it is, also one that rests or was let go.
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
+            ->when($status === 'open' && $searchText === '', fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
             // Only the web sidebar drops a closing thread; the apps show it as `closing`.
             ->when($withSidebarExtras && $status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
@@ -137,13 +141,13 @@ class ThreadList
             ->get();
 
         $isOtherTab = $filter !== ThreadListFilter::Mine || $searchText !== '';
-        $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
+        $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user, $quietIdeaIds) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
         $hasOwnerGroup = $withSidebarExtras && ! $isOtherTab;
 
         if ($hasOwnerGroup) {
-            $extraRoots = self::rootsWithoutOwner($user, $roots);
+            $extraRoots = self::rootsWithoutOwner($user, $roots, $quietIdeaIds);
         }
 
         $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
@@ -156,7 +160,7 @@ class ThreadList
         $attentionCount = match (true) {
             ! $isOtherTab => self::attentionCountOf($rows),
             $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots))),
-            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user), $user))),
+            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user))),
         };
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
@@ -244,9 +248,10 @@ class ThreadList
      * nobody closes these threads. One that may ask a question, itself or in a sub-thread, stays: its row decides.
      *
      * @param  Collection<int, Thread>  $listed
+     * @param  list<int>  $quietIdeaIds
      * @return Collection<int, Thread>
      */
-    private static function rootsWithoutOwner(User $user, Collection $listed): Collection
+    private static function rootsWithoutOwner(User $user, Collection $listed, array $quietIdeaIds): Collection
     {
         $dustAfterDays = (int) ($user->dust_after_days ?? 7);
         $quietSince = now()->subDays($dustAfterDays);
@@ -268,6 +273,7 @@ class ThreadList
             ->where('visibility', ThreadVisibility::Team)
             // A review ends on its pull request, and that has an author.
             ->whereDoesntHave('tasks', fn (Builder $tasks) => $tasks->where('mode', TaskMode::Review))
+            ->where(fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
             ->whereKeyNot($listed->pluck('id')->all())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -316,11 +322,12 @@ class ThreadList
     /**
      * The viewer's open Mine roots, review requests included.
      *
+     * @param  list<int>  $quietIdeaIds
      * @return Collection<int, Thread>
      */
-    private static function mineRoots(User $user): Collection
+    private static function mineRoots(User $user, array $quietIdeaIds): Collection
     {
-        return self::rootsQuery($user, 'open')->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
+        return self::withoutQuietIdeas(self::rootsQuery($user, 'open'), $quietIdeaIds)->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
     }
 
     /**
@@ -960,6 +967,33 @@ class ThreadList
             ->listed()
             ->whereNull('parent_thread_id')
             ->exists();
+    }
+
+    /**
+     * Leaves out the ideas that were let go and those that rest quietly, {@see quietIdeaIds()}.
+     *
+     * @param  Builder<Thread>  $query
+     * @param  list<int>  $quietIdeaIds
+     * @return Builder<Thread>
+     */
+    private static function withoutQuietIdeas(Builder $query, array $quietIdeaIds): Builder
+    {
+        return $query->whereNull('threads.idea_let_go_at')->whereNotIn('threads.id', $quietIdeaIds);
+    }
+
+    /**
+     * The open ideas that rest and ask nothing of the viewer.
+     *
+     * @return list<int>
+     */
+    private static function quietIdeaIds(User $user): array
+    {
+        $resting = app(ThreadIdeas::class)->visibleTo($user)->ideaIn(IdeaState::Resting)->where('threads.status', 'open')->with('children')->get();
+        $family = $resting->concat($resting->flatMap(fn (Thread $idea) => $idea->children));
+        $waits = $family->isEmpty() ? [] : ThreadWaits::for($family, $user);
+        $askingIds = $family->filter(fn (Thread $thread): bool => ($waits[$thread->id]['isForViewer'] ?? false) === true)->map(fn (Thread $thread): int => $thread->parent_thread_id ?? $thread->id)->all();
+
+        return array_values(array_diff($resting->pluck('id')->all(), $askingIds));
     }
 
     /**

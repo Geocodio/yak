@@ -34,6 +34,8 @@ type Prepared struct {
 	Detached        bool
 	PickedUntracked []string
 	LeftUntracked   []string
+	// Checkouts are git checkouts inside this one. They never go into its commit.
+	Checkouts []string
 }
 
 // Refusal is a reason the teleport stops before anything is sent. Nothing changed locally unless the kind says
@@ -126,6 +128,7 @@ func PrepareUp(p ui.Prompter, repo gitx.Repo, opts PrepareOptions) (Prepared, er
 			prepared.LeftUntracked = append(prepared.LeftUntracked, c.Path)
 		}
 	}
+	prepared.Checkouts = after.Checkouts
 	prepared.Branch, prepared.Head = after.Branch, after.Head
 	if prepared.Detached {
 		prepared.Head = prepared.WIPCommit

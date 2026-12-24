@@ -1,7 +1,7 @@
-import { BarChart3, Code2, DollarSign, Eye, Gauge, Heart, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
+import { BarChart3, Code2, DollarSign, Eye, Gauge, Heart, Lightbulb, ListChecks, MessageSquare, Rocket, Zap } from 'lucide-react';
 import type { NavItem } from '@/components/Sidebar';
 import { SETTINGS_SECTIONS } from '@/components/shell/settingsSections';
-import { analytics, costs, deployments, health, observations, prReviews, repos, usage } from '@/routes';
+import { analytics, costs, deployments, health, ideas, observations, prReviews, repos, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { log as threadLog } from '@/routes/threads';
 
@@ -11,6 +11,7 @@ export const RAIL_SECTIONS: RailSection[] = ['threads', 'operations', 'insights'
 
 export const OPERATIONS_ITEMS: NavItem[] = [
     { label: 'Thread log', icon: ListChecks, url: threadLog.url() },
+    { label: 'Ideas', icon: Lightbulb, url: ideas.url() },
     { label: 'Repositories', icon: Code2, url: repos.url() },
     { label: 'Deployments', icon: Rocket, url: deployments.url() },
     { label: 'PR reviews', icon: MessageSquare, url: prReviews.url() },
@@ -32,11 +33,14 @@ function startsWithPath(path: string, prefix: string): boolean {
 }
 
 /** Pages with their own rail entry and no section panel; the phone's drawer still lists them under Operations. */
-export type RailPage = 'automations' | 'observations';
+export type RailPage = 'ideas' | 'automations' | 'observations';
 
 export function railPageForUrl(url: string): RailPage | null {
     const path = url.split(/[?#]/)[0];
 
+    if (startsWithPath(path, ideas.url())) {
+        return 'ideas';
+    }
     if (startsWithPath(path, automationsIndex.url())) {
         return 'automations';
     }

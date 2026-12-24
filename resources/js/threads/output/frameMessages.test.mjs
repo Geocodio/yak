@@ -97,3 +97,8 @@ test('acceptsFrameMessage needs the frame window and, when given, the preview or
     assert.equal(acceptsFrameMessage({ source: {}, origin: 'https://t-1.yak.test' }, frameWindow, 'https://t-1.yak.test'), false);
     assert.equal(acceptsFrameMessage({ source: null, origin: 'null' }, null, null), false);
 });
+
+test('reads whether a person types in the page, and nothing else in its place', () => {
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.typing', on: true }), { type: 'yak.notes.typing', on: true });
+    assert.equal(readFrameMessage({ type: 'yak.notes.typing', on: 'yes' }), null);
+});

@@ -54,6 +54,14 @@ it('titles a step with its tool name when it has no description', function () {
     expect(StepHold::query()->sole())->title->toBe('Bash')->kind->toBe(StepHoldKind::Held);
 });
 
+it('never titles a step of a connected service with the text it would post', function () {
+    [$thread] = runningTurnFor();
+
+    pushHeldLine($thread, 1, ['toolName' => 'mcp__linear__save_issue', 'input' => ['title' => 'Rounding', 'description' => 'Totals round twice.']]);
+
+    expect(StepHold::query()->sole()->displayTitle())->toBe('Linear: save issue');
+});
+
 it('maps the reason type to a kind', function (?string $reasonType, StepHoldKind $kind) {
     [$thread] = runningTurnFor();
 
