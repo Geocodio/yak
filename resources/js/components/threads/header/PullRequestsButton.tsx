@@ -44,14 +44,37 @@ function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateT
     );
 }
 
-type DetailsProps = { pullRequests: PullRequestLink[]; /** Addressing review feedback. */ address?: ReviewAddress; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; /** What draws the heading, which names the popover or the sheet around this. */ Title: ElementType<{ className?: string; children?: ReactNode }> };
+/** One pull request of the family in words, with the way to GitHub or, for one that merges elsewhere, to its sub-thread. */
+function PullRequestLinkLine({ pullRequest, href, isThread = false, position, showRepository, note = '' }: { pullRequest: PullRequestLink; href: string; isThread?: boolean; position?: number; showRepository: boolean; note?: string }) {
+    const className = 'grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-2 py-1.5 text-body no-underline hover:bg-panel-2 max-lg:min-h-11';
+    const testId = `pull-request-line-${pullRequest.number}`;
+    const content = (
+        <>
+            {position === undefined ? <span /> : <span className="tnum text-[12px] text-faint" aria-label={`Number ${position} in merge order`}>{position}</span>}
+            <span className="min-w-0">
+                <span className="flex items-center gap-1.5">
+                    <StateDot pullRequest={pullRequest} />
+                    <span className="tnum truncate font-mono text-[12.5px] max-lg:text-[14px]">{pullRequestLabel(pullRequest, showRepository)}</span>
+                </span>
+                <span className="block truncate pl-3.5 text-[12px] text-muted max-lg:text-[13px]">{pullRequestStatusText(pullRequest)}{note}</span>
+            </span>
+            {isThread ? <ChevronRight size={13} aria-hidden className="text-faint" /> : <ExternalLink size={13} aria-hidden className="text-faint" />}
+        </>
+    );
+
+    return <li>{isThread ? <Link href={href} className={className} data-testid={testId}>{content}</Link> : <a href={href} target="_blank" rel="noreferrer" className={className} data-testid={testId}>{content}</a>}</li>;
+}
+
+type DetailsProps = { pullRequests: PullRequestLink[]; /** The sub-thread that a pull request belongs to. */ threadIdOf: (url: string) => string | null; /** Addressing review feedback. */ address?: ReviewAddress; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; /** What draws the heading, which names the popover or the sheet around this. */ Title: ElementType<{ className?: string; children?: ReactNode }> };
 
 /** The list of a family's pull requests in merge order with their actions, for the header's popover and the phone's sheet. */
-export function PullRequestsDetails({ pullRequests, withoutPullRequest, address, Title }: DetailsProps) {
+export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullRequest, address, Title }: DetailsProps) {
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;
     const richRows = data !== null && data.pullRequests.length > 0 ? data.pullRequests : null;
+    // The server merges the pull requests of one set together. A sub-thread that works in the same repository is not in it.
+    const apart = richRows === null ? [] : pullRequests.filter((pullRequest) => !richRows.some((row) => row.url === pullRequest.url));
     const liveCount = pullRequests.filter(isPullRequestLive).length;
     const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
     const firstLiveUrl = pullRequests.find(isPullRequestLive)?.url ?? null;
@@ -84,30 +107,21 @@ export function PullRequestsDetails({ pullRequests, withoutPullRequest, address,
             ) : (
             <ol className="m-0 flex list-none flex-col px-1.5 pb-1.5">
                 {pullRequests.map((pullRequest, index) => (
-                    <li key={pullRequest.url}>
-                        <a
-                            href={pullRequest.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-2 py-1.5 hover:bg-panel-2"
-                            data-testid={`pull-request-line-${pullRequest.number}`}
-                        >
-                            <span className="tnum text-[12px] text-faint" aria-label={`Number ${index + 1} in merge order`}>{index + 1}</span>
-                            <span className="min-w-0">
-                                <span className="flex items-center gap-1.5">
-                                    <StateDot pullRequest={pullRequest} />
-                                    <span className="tnum truncate font-mono text-[12.5px]">{pullRequestLabel(pullRequest, repositories.size > 1)}</span>
-                                </span>
-                                <span className="block truncate pl-3.5 text-[12px] text-muted">
-                                    {pullRequestStatusText(pullRequest)}
-                                    {pullRequest.url === firstLiveUrl && liveCount > 1 ? ' · merge this one first' : ''}
-                                </span>
-                            </span>
-                            <ExternalLink size={13} aria-hidden className="text-faint" />
-                        </a>
-                    </li>
+                    <PullRequestLinkLine key={pullRequest.url} pullRequest={pullRequest} href={pullRequest.url} position={index + 1} showRepository={repositories.size > 1} note={pullRequest.url === firstLiveUrl && liveCount > 1 ? ' · merge this one first' : ''} />
                 ))}
             </ol>
+            )}
+            {apart.length > 0 && (
+                <div className="border-t border-hair px-1.5 pb-1.5 pt-2.5 max-lg:px-3" data-testid="pull-requests-apart">
+                    <p className="m-0 px-2 pb-1 text-[12px] text-muted max-lg:text-[13px]">Each of these merges in its own sub-thread</p>
+                    <ul className="m-0 flex list-none flex-col p-0">
+                        {apart.map((pullRequest) => {
+                            const threadId = threadIdOf(pullRequest.url);
+
+                            return <PullRequestLinkLine key={pullRequest.url} pullRequest={pullRequest} href={threadId === null ? pullRequest.url : show.url(threadId)} isThread={threadId !== null} showRepository={repositories.size > 1} />;
+                        })}
+                    </ul>
+                </div>
             )}
             {withoutPullRequest.length > 0 && (
                 <div className="border-t border-hair px-1.5 pb-1.5 pt-2.5" data-testid="without-pull-request">
@@ -188,7 +202,7 @@ export function PullRequestsDetails({ pullRequests, withoutPullRequest, address,
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, threadIdOf, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; threadIdOf: DetailsProps['threadIdOf']; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === testId;
 
@@ -227,7 +241,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                     <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
-                        <PullRequestsDetails pullRequests={pullRequests} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
+                        <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

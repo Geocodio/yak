@@ -28,7 +28,7 @@ type Props = {
     pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
     review: PullRequestReview | null;
     /** Every pull request of the family, when the header speaks for more than one piece of work. */
-    family: { pullRequests: PullRequestLink[]; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; address?: ReviewAddress; /** The review that needs the person most. */ review: ReviewStatus | null } | null;
+    family: { pullRequests: PullRequestLink[]; threadIdOf: (url: string) => string | null; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; address?: ReviewAddress; /** The review that needs the person most. */ review: ReviewStatus | null } | null;
     /** The link of the one pull request, which knows its checks. */
     link: PullRequestLink | null;
 };
@@ -97,7 +97,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
             >
                 <div className="min-h-0 overflow-y-auto overscroll-contain pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                     {family !== null ? (
-                        <PullRequestsDetails pullRequests={family.pullRequests} withoutPullRequest={family.withoutPullRequest} address={family.address} Title={Heading} />
+                        <PullRequestsDetails pullRequests={family.pullRequests} threadIdOf={family.threadIdOf} withoutPullRequest={family.withoutPullRequest} address={family.address} Title={Heading} />
                     ) : (
                         <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canRecord}>
                             {review !== null && codeActions !== null && (

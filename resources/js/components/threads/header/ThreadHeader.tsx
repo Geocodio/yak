@@ -93,7 +93,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
-    const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
+    const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest, threadIdOf } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
     const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
     const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
@@ -363,7 +363,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
                 {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
-                {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
+                {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
                     canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
@@ -413,7 +413,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     pullRequest={onlyPullRequest}
                     review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
                     link={familyPullRequests.find((link) => link.url === onlyPullRequest?.url) ?? null}
-                    family={hasPullRequestFamily ? { pullRequests: familyPullRequests, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
+                    family={hasPullRequestFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
                 />
             )}
             {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
