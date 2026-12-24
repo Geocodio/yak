@@ -96,6 +96,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest, threadIdOf } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
     const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
     const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
+    const review = pullRequest === null ? null : reviewOf(pullRequest.url);
+    const hasReviewWords = review !== null && review.status.tone !== 'idle';
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
     const [isLinkingTicket, setIsLinkingTicket] = useState(false);
@@ -361,7 +363,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
                     </span>
 
-                    <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
+                    <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} isTight={hasPullRequestFamily || hasReviewWords} onSelect={onSelectDock} />
 
                     {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
                     {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
