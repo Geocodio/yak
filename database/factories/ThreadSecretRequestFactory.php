@@ -21,9 +21,10 @@ class ThreadSecretRequestFactory extends Factory
             'thread_id' => Thread::factory(),
             'user_id' => User::factory(),
             'variable' => 'POSTMARK_TEST_KEY',
-            'label' => 'Postmark test key',
+            'label' => 'Postmark',
             'reason' => 'send one test email and check the bounce webhook',
             'hosts' => ['api.postmarkapp.com'],
+            'also' => [],
             'state' => 'open',
         ];
     }

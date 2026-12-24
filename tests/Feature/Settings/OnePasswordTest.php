@@ -124,9 +124,11 @@ it('removes only the token of the person', function () {
     expect(OnePasswordVault::query()->pluck('id')->all())->toBe([$other->id]);
 });
 
-it('offers the fields that hold a key, the most likely first, and never a one-time code', function () {
+it('offers the fields that hold a key, the most likely first, then the plain ones, and never a one-time code or a note', function () {
     Process::fake(['*' => Process::result((string) json_encode(['fields' => [
-        ['id' => 'username', 'type' => 'STRING', 'label' => 'username'],
+        ['id' => 'username', 'type' => 'STRING', 'label' => 'username', 'value' => 'sam'],
+        ['id' => 'notesPlain', 'type' => 'STRING', 'purpose' => 'NOTES', 'value' => 'old key: abc'],
+        ['id' => 'x4', 'type' => 'STRING', 'label' => 'empty'],
         ['id' => 'x1', 'type' => 'CONCEALED', 'label' => 'recovery'],
         ['id' => 'x2', 'type' => 'CONCEALED', 'label' => 'API token'],
         ['id' => 'x3', 'type' => 'OTP', 'label' => 'one-time password'],
@@ -134,9 +136,23 @@ it('offers the fields that hold a key, the most likely first, and never a one-ti
     ]]))]);
     $vault = OnePasswordVault::factory()->create();
 
-    expect(array_column(app(OnePassword::class)->fields($vault, 'a'), 'id'))->toBe(['password', 'x2', 'x1'])
+    expect(array_column(app(OnePassword::class)->fields($vault, 'a'), 'id'))->toBe(['password', 'x2', 'x1', 'username'])
         ->and(fn () => app(OnePassword::class)->read($vault, 'a', 'x3'))->toThrow(OnePasswordFailed::class);
 });
+
+it('picks the fields for the variables of common tools', function (array $labels, string $variable, array $also, bool $isHidden, ?string $key, array $picked) {
+    $fields = array_map(fn (string $label): array => ['id' => ltrim($label, '*'), 'label' => ltrim($label, '*'), 'isSecret' => str_starts_with($label, '*')], $labels);
+
+    $match = ItemMatch::fields($fields, $variable, $also, $isHidden);
+
+    expect($match['fieldId'])->toBe($key)->and(array_column($match['also'], 'fieldId', 'variable'))->toBe($picked);
+})->with([
+    'AWS, both concealed' => [['*access key id', '*secret access key', 'region'], 'AWS_SECRET_ACCESS_KEY', ['AWS_ACCESS_KEY_ID', 'AWS_REGION'], false, 'secret access key', ['AWS_ACCESS_KEY_ID' => 'access key id', 'AWS_REGION' => 'region']],
+    'Cloudflare' => [['*credential', 'zone id', 'Account ID'], 'CLOUDFLARE_API_TOKEN', ['CLOUDFLARE_ACCOUNT_ID'], true, 'credential', ['CLOUDFLARE_ACCOUNT_ID' => 'Account ID']],
+    'MySQL' => [['*password', 'server', 'username', 'database'], 'MYSQL_PWD', ['MYSQL_HOST', 'MYSQL_USER', 'MYSQL_DB'], false, 'password', ['MYSQL_HOST' => 'server', 'MYSQL_USER' => 'username', 'MYSQL_DB' => 'database']],
+    'a secret beside a hidden key' => [['*credential', '*account id'], 'CLOUDFLARE_API_TOKEN', ['CLOUDFLARE_ACCOUNT_ID'], true, 'credential', ['CLOUDFLARE_ACCOUNT_ID' => null]],
+    'no key' => [['username'], 'THE_KEY', ['THE_USER'], true, null, ['THE_USER' => 'username']],
+]);
 
 it('picks the item that the request means, or none', function (string $label, array $hosts, ?string $picked) {
     $items = [

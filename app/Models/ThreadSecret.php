@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $label
  * @property 'paste'|'1password' $source
  * @property string|null $value
- * @property string|null $username
+ * @property list<array{variable: string, value: string, isSecret: bool}>|null $also what came along from the same item; Claude sees it
  * @property list<string> $hosts
  * @property 'person'|'thread' $audience whose turns may use a hidden key
  * @property bool $is_for_public_repos whether the person saw the warning of a public repository
@@ -41,7 +41,7 @@ class ThreadSecret extends Model
     protected $guarded = [];
 
     /** @var list<string> */
-    protected $hidden = ['value', 'username'];
+    protected $hidden = ['value', 'also'];
 
     /**
      * @return BelongsTo<User, $this>
@@ -54,6 +54,16 @@ class ThreadSecret extends Model
     public function isHidden(): bool
     {
         return $this->hosts !== [];
+    }
+
+    /**
+     * Every variable the key fills.
+     *
+     * @return list<string>
+     */
+    public function variables(): array
+    {
+        return [$this->variable, ...array_column($this->also ?? [], 'variable')];
     }
 
     /**
@@ -72,6 +82,6 @@ class ThreadSecret extends Model
      */
     protected function casts(): array
     {
-        return ['value' => 'encrypted', 'username' => 'encrypted', 'hosts' => 'array', 'is_for_public_repos' => 'boolean', 'ended_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
+        return ['value' => 'encrypted', 'also' => 'encrypted:array', 'hosts' => 'array', 'is_for_public_repos' => 'boolean', 'ended_at' => 'immutable_datetime', 'created_at' => 'immutable_datetime'];
     }
 }

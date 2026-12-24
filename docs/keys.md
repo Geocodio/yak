@@ -6,19 +6,34 @@ Never paste a key in the chat. Everyone who sees the thread can read it there, a
 
 ## Share a key
 
-When Claude needs a key, the thread shows a card that says what the key is and what Claude wants to do with it. The thread also shows under "Needs you", and you get a push notification if those are on.
+When Claude needs a key, the thread asks one question, such as "Let this thread use Cloudflare?", and says what for. The thread also shows under "Needs you", and you get a push notification if those are on.
 
-- **From 1Password.** Yak suggests the item that fits. Pick another item or field if it is the wrong one, then press **Approve for this thread**.
-- **Paste a key.** Press **Paste a key instead**, or use the box right away when you have no vault connected. It goes to Yak's encrypted store, not to the conversation.
+- **From 1Password.** Yak names the item that fits, and whether Claude can see the key. Press **Approve**.
+- **Another item, field or website.** Open **Details**.
+- **Paste a key.** Press **Paste a key instead** under Details, or use the box right away when you have no vault connected. It goes to Yak's encrypted store, not to the conversation.
 - **Decline.** Claude goes on without the key and tells you what it could not do.
 
 Only the person who asked for the work can answer. Your teammates see that the thread waits for you, but not the names in your vault. An automation, or other work that nobody asked for, cannot ask for a key.
+
+### Several values from one item
+
+One approval can bring everything that a tool needs. Give the fields of the item names that are close to the variables, and Yak finds them:
+
+| Tool | Fields in the item | Can Claude see the key? |
+| --- | --- | --- |
+| Cloudflare CLI | the API token, `account id` | No |
+| Laravel Cloud CLI | the API token | No |
+| ElevenLabs API | the API key | No |
+| AWS CLI | `secret access key`, `access key id` | Yes, it signs each request with the key |
+| MySQL CLI | `password`, `server`, `username` | Yes, it does not use web requests |
+
+Claude sees the values that come along, such as the account id. Beside a hidden key, Yak never takes them from a password field. When Yak finds no value for one of them, the card says so, and you choose a field or approve without it.
 
 ## Hidden and visible keys
 
 **A hidden key** is one that Claude never sees. Claude gets a stand-in that starts with `yaksec-`. Yak puts the real key in when a request leaves for one of the websites on the card, and takes it out of the answer. The stand-in is worth nothing anywhere else.
 
-Check two things on the card before you approve:
+The card always shows the websites. Check them before you approve. Under Details you can change two things:
 
 - **Only send it to.** The exact websites. Yak refuses the key for every other one. Choose only websites you trust with this key: what Claude sends there, the website gets.
 - **Use it for.** With "Only my messages" the key pauses while Yak works for somebody else in the thread. If a teammate wrote after Claude asked for the key, write a message yourself once you shared it. A program that a teammate's request left running in the same sandbox can still use the key while Yak works for you, so do not choose a powerful key for a thread with people you do not trust. With "Everyone who writes here" the key works for all messages.

@@ -51,7 +51,7 @@ class ThreadSecrets
     {
         return array_values(ThreadSecret::query()->where('root_thread_id', self::rootId($thread))->whereNotNull('value')->orderBy('id')->get()
             ->reject(fn (ThreadSecret $secret): bool => $secret->isHidden() || ($thread->hasPublicRepoLimits() && ! $secret->is_for_public_repos))
-            ->map(fn (ThreadSecret $secret): string => (string) $secret->value)
+            ->flatMap(fn (ThreadSecret $secret): array => [(string) $secret->value, ...array_column(array_filter($secret->also ?? [], fn (array $also): bool => $also['isSecret']), 'value')])
             ->all());
     }
 
@@ -61,22 +61,28 @@ class ThreadSecrets
     }
 
     /**
-     * Whether another person shared a key with this name in the thread family, or has a card open for one. A command has
+     * Whether another person filled one of these variables in the thread family, or has a card open for one. A command has
      * one value for a variable, so the key of the second person would take the place of the first.
+     *
+     * @param  list<string>  $variables
      */
-    public function isNameOfSomebodyElse(Thread $thread, string $variable, int $userId): bool
+    public function isNameOfSomebodyElse(Thread $thread, array $variables, int $userId): bool
     {
         $rootId = self::rootId($thread);
 
-        return $this->isSharedBySomebodyElse($rootId, $variable, $userId) || ThreadSecretRequest::query()
-            ->where('state', 'open')->where('variable', $variable)->where('user_id', '!=', $userId)
+        return $this->isSharedBySomebodyElse($rootId, $variables, $userId) || ThreadSecretRequest::query()
+            ->where('state', 'open')->where('user_id', '!=', $userId)
             ->whereHas('thread', fn ($query) => $query->withoutGlobalScopes()->where(fn ($family) => $family->whereKey($rootId)->orWhere('root_thread_id', $rootId)))
-            ->exists();
+            ->get()->contains(fn (ThreadSecretRequest $card): bool => array_intersect($card->variables(), $variables) !== []);
     }
 
-    private function isSharedBySomebodyElse(int $rootId, string $variable, int $userId): bool
+    /**
+     * @param  list<string>  $variables
+     */
+    private function isSharedBySomebodyElse(int $rootId, array $variables, int $userId): bool
     {
-        return ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $variable)->where('user_id', '!=', $userId)->exists();
+        return ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('user_id', '!=', $userId)->get()
+            ->contains(fn (ThreadSecret $secret): bool => array_intersect($secret->variables(), $variables) !== []);
     }
 
     /**
@@ -94,13 +100,15 @@ class ThreadSecrets
      * Grants what the person chose on an open card, and ends their earlier key with the same name. Null when somebody
      * declined the card, or the thread closed, while the key was on its way.
      *
+     * @param  list<array{variable: string, value: string, isSecret: bool}>  $also
+     *
      * @throws ThreadActionRefused when another person shared a key with this name meanwhile
      */
-    public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] ?string $username): ?ThreadSecret
+    public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] array $also = []): ?ThreadSecret
     {
         $rootId = self::rootId(Thread::query()->withoutGlobalScopes()->findOrFail($card->thread_id));
 
-        return DB::transaction(function () use ($card, $value, $username, $rootId): ?ThreadSecret {
+        return DB::transaction(function () use ($card, $value, $also, $rootId): ?ThreadSecret {
             // Two people can approve at the same moment: the second one waits here and then sees the key of the first. It
             // comes before every plain read, because MariaDB answers those from the state at the first of them.
             Thread::query()->withoutGlobalScopes()->whereKey($rootId)->lockForUpdate()->first(['id']);
@@ -112,7 +120,7 @@ class ThreadSecrets
                 return null;
             }
 
-            if ($this->isSharedBySomebodyElse($rootId, $stored->variable, $stored->user_id)) {
+            if ($this->isSharedBySomebodyElse($rootId, $stored->variables(), $stored->user_id)) {
                 throw ThreadActionRefused::because('secret_name_taken', "Somebody else shared a key as {$stored->variable} in this thread meanwhile. Decline this card, and Claude can ask you again with another name.");
             }
 
@@ -126,7 +134,7 @@ class ThreadSecrets
                 'label' => $stored->label,
                 'source' => $approval['source'],
                 'value' => $value,
-                'username' => $stored->wants_username ? $username : null,
+                'also' => $also === [] ? null : $also,
                 'hosts' => $approval['hosts'],
                 // Claude may already have read a visible key, so it cannot count for one person's messages only.
                 'audience' => $approval['hosts'] === [] ? 'thread' : $approval['audience'],
@@ -143,7 +151,7 @@ class ThreadSecrets
         $secret->forceFill([
             'ended_at' => $secret->ended_at ?? now(),
             'ended_by_user_id' => $secret->ended_by_user_id ?? $by?->id,
-            ...($secret->isHidden() ? ['value' => null, 'username' => null] : []),
+            ...($secret->isHidden() ? ['value' => null, 'also' => null] : []),
         ])->save();
     }
 
@@ -182,6 +190,6 @@ class ThreadSecrets
             ->whereNotIn('id', $withSandbox->clone()->select('id'))
             ->whereNotIn('id', $withSandbox->clone()->whereNotNull('root_thread_id')->select('root_thread_id'));
 
-        ThreadSecret::query()->whereNotNull('value')->whereIn('root_thread_id', $closed->select('id'))->update(['value' => null, 'username' => null]);
+        ThreadSecret::query()->whereNotNull('value')->whereIn('root_thread_id', $closed->select('id'))->update(['value' => null, 'also' => null]);
     }
 }

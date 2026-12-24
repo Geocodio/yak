@@ -45,9 +45,12 @@ final class StackText
         return self::GITHUB_LINKED;
     }
 
-    public static function secretReady(string $variable): string
+    /**
+     * @param  list<string>  $missing
+     */
+    public static function secretReady(string $variable, array $missing = []): string
     {
-        return self::SECRET_READY . $variable . ' is ready: every new command has it as an environment variable. Go on with the work.';
+        return self::SECRET_READY . $variable . ' is ready: every new command has it as an environment variable.' . ($missing === [] ? '' : ' There was no value for ' . implode(', ', $missing) . '.') . ' Go on with the work.';
     }
 
     public static function secretDeclined(string $variable): string

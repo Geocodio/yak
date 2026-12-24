@@ -210,11 +210,11 @@ it('saves the cards that ask for a key, and the keys a thread has', function ():
     $vault = OnePasswordVault::factory()->create(['user_id' => test()->jane->id]);
     $key = VaultReads::itemsKey($vault->refresh());
     RemoteRead::put($key, ['data' => [['id' => 'item1', 'title' => 'Postmark, test server', 'category' => 'API_CREDENTIAL', 'hosts' => []], ['id' => 'item2', 'title' => 'Reports database', 'category' => 'DATABASE', 'hosts' => []]], 'error' => null]);
-    RemoteRead::put("{$key}:item1", ['data' => [['id' => 'credential', 'label' => 'credential']], 'error' => null]);
-    RemoteRead::put("{$key}:item2", ['data' => [['id' => 'password', 'label' => 'password'], ['id' => 'x1', 'label' => 'read-only password']], 'error' => null]);
+    RemoteRead::put("{$key}:item1", ['data' => [['id' => 'credential', 'label' => 'credential', 'isSecret' => true], ['id' => 'x2', 'label' => 'account id', 'isSecret' => false]], 'error' => null]);
+    RemoteRead::put("{$key}:item2", ['data' => [['id' => 'password', 'label' => 'password', 'isSecret' => true], ['id' => 'x1', 'label' => 'read-only password', 'isSecret' => true], ['id' => 'hostname', 'label' => 'server', 'isSecret' => false], ['id' => 'username', 'label' => 'username', 'isSecret' => false]], 'error' => null]);
     ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id]);
-    ThreadSecretRequest::factory()->visible()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'variable' => 'REPORTS_DB_PASSWORD', 'label' => 'Password of the reports database', 'reason' => 'check the new query on real tables']);
-    ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Stripe test key', 'variable' => 'STRIPE_KEY', 'hosts' => ['api.stripe.com'], 'reason' => 'pay with a test card']);
+    ThreadSecretRequest::factory()->visible()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'variable' => 'MYSQL_PWD', 'also' => ['MYSQL_HOST', 'MYSQL_USER'], 'label' => 'the reports database', 'reason' => 'check the new query on real tables']);
+    ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Stripe', 'variable' => 'STRIPE_KEY', 'hosts' => ['api.stripe.com'], 'reason' => 'pay with a test card']);
     ThreadSecret::factory()->create(['root_thread_id' => $thread->id, 'user_id' => test()->jane->id, 'label' => 'Sendgrid test key', 'variable' => 'SENDGRID_KEY', 'hosts' => ['api.sendgrid.com']]);
     ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Deploy key of the demo server', 'variable' => 'DEMO_KEY']);
 

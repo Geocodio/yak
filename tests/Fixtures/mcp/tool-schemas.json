@@ -1376,7 +1376,7 @@
     "alwaysLoad": false
   },
   "request_secret": {
-    "description": "Ask the person of this turn for an API key, token, password or other key that the work needs and that you do not have. Never ask for one in the chat. The thread shows them a card: they pick an item of their 1Password vault or paste the key. `variable` is the environment variable that your commands get, such as POSTMARK_TEST_KEY. `label` says what it is (\"Postmark test key\") and `reason` completes \"Yak needs it to ...\" (\"send one test email\"). `hosts` are the exact websites that the key goes to over https, such as api.postmarkapp.com, at most 5. You then get a stand-in that starts with yaksec-, and Yak puts the real key in on requests to those websites: in a header, Basic auth, the path or the query, never in a request body, on a WebSocket or in a Docker container. When that cannot work (a database, SSH, a signed request, a login form in a browser), leave `hosts` out and say why in `visible_because`: you then get the real key. Prefer hosts. Set `with_username` when you need the username too; it arrives as VARIABLE_USERNAME. Never print, log or commit a key. End your reply after the call; the thread goes on when they have answered.",
+    "description": "Ask the person of this turn for an API key, token, password or other key that the work needs and that you do not have. Never ask for one in the chat. The thread shows them one question, and they approve an item of their 1Password vault or paste the key. `label` names the account or service, because the card asks \"Let this thread use <label>?\" (\"Cloudflare\", \"the reports database\"). `reason` completes \"To ...\" (\"list the DNS records\"). `variable` is the environment variable for the key, with the name that your tool reads itself, such as CLOUDFLARE_API_TOKEN. `also` names up to 5 more variables from the same item, such as an account id, a username or a server; ask once for all that a tool needs. `hosts` are the exact websites that the key goes to over https, at most 5. You then get a stand-in that starts with yaksec-, and Yak puts the real key in on requests to those websites, for curl and every other program: in a header, Basic auth, the path or the query, never in a request body, on a WebSocket or in a Docker container. When that cannot work (a signed request, a database, SSH, a login form in a browser), leave `hosts` out and say why in `visible_because`, which completes \"Claude can see it, because ...\" (\"AWS signs each request with the key\"): you then get the real key. Prefer hosts. You see the values of `also` in both cases. Examples: Cloudflare CLI: CLOUDFLARE_API_TOKEN, also CLOUDFLARE_ACCOUNT_ID, hosts api.cloudflare.com. Laravel Cloud CLI: LARAVEL_CLOUD_TOKEN, hosts cloud.laravel.com. ElevenLabs: ELEVENLABS_API_KEY, hosts api.elevenlabs.io. AWS CLI: AWS_SECRET_ACCESS_KEY, also AWS_ACCESS_KEY_ID, visible. MySQL: MYSQL_PWD, also MYSQL_HOST and MYSQL_USER, visible. Never print, log or commit a key. End your reply after the call; the thread goes on when they have answered.",
     "inputSchema": {
       "properties": {
         "variable": {
@@ -1397,8 +1397,11 @@
         "visible_because": {
           "type": "string"
         },
-        "with_username": {
-          "type": "boolean"
+        "also": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object",
@@ -1858,7 +1861,7 @@
     "alwaysLoad": false,
     "inputSchema": {
       "type": "object",
-      "properties": {}
+      "properties": []
     }
   },
   "create_thread": {

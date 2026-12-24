@@ -19,7 +19,8 @@ class ApproveThreadSecretRequest extends FormRequest
         return [
             'source' => ['required', 'in:paste,1password'],
             'value' => ['nullable', 'required_if:source,paste', 'string', 'max:' . SecretValue::MAX_LENGTH],
-            'username' => ['nullable', 'string', 'max:255'],
+            'also' => ['array'],
+            'also.*' => ['nullable', 'string', 'max:4096'],
             'item_id' => ['nullable', 'required_if:source,1password', 'string', 'regex:/^[a-z0-9]{1,64}$/i'],
             'field_id' => ['nullable', 'required_if:source,1password', 'string', 'max:128'],
             'hosts' => ['present', 'array', 'max:' . SecretHosts::MAX, function (string $attribute, mixed $value, Closure $fail): void {

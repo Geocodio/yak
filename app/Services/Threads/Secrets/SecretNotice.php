@@ -20,7 +20,7 @@ class SecretNotice
     {
         DB::afterCommit(function () use ($thread, $card): void {
             try {
-                $this->push->send(PushEvent::NeedsYou, $thread, $card->user === null ? [] : [$card->user], "Yak asks for a key: {$card->label}", "thread-{$thread->id}-secret-{$card->id}", 'card-secret');
+                $this->push->send(PushEvent::NeedsYou, $thread, $card->user === null ? [] : [$card->user], "Let this thread use {$card->label}?", "thread-{$thread->id}-secret-{$card->id}", 'card-secret');
             } catch (Throwable $exception) {
                 report($exception);
             }

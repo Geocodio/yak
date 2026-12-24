@@ -62,11 +62,11 @@ it('writes a stand-in for a hidden key and the way to the proxy, once', function
 
 it('writes a visible key, and the hooks that check a push for it', function () {
     ($this->sandbox)();
-    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'username' => "o'brien"]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'also' => [['variable' => 'POSTMARK_USER', 'value' => "o'brien", 'isSecret' => false]]]);
 
     app(SandboxSecrets::class)->sync($this->thread);
 
-    expect(($this->file)($this->scripts[0], 'env'))->toContain("export POSTMARK_TEST_KEY='real-key-123456'")->toContain("export POSTMARK_TEST_KEY_USERNAME='o'\\''brien'")->toContain('core.hooksPath')->not->toContain('CA_CERTS')
+    expect(($this->file)($this->scripts[0], 'env'))->toContain("export POSTMARK_TEST_KEY='real-key-123456'")->toContain("export POSTMARK_USER='o'\\''brien'")->toContain('core.hooksPath')->not->toContain('CA_CERTS')
         ->and($this->scripts[0])->not->toContain('iptables')->not->toContain('/workspace');
 });
 
@@ -157,7 +157,7 @@ it('brings an approved key into the sandboxes that run', function () {
     ($this->sandbox)();
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
     $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id]);
-    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'value' => 'real-key-123456']])->save();
+    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'also' => [], 'value' => 'real-key-123456']])->save();
     $run = ActionRun::factory()->create(['subject_type' => $child->getMorphClass(), 'subject_id' => $child->id, 'kind' => $card->runKind(), 'status' => 'pending']);
 
     (new GrantThreadSecretJob($run->id, $card->id))->handle();

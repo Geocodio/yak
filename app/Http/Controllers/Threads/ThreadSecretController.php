@@ -42,7 +42,8 @@ class ThreadSecretController extends Controller
             throw ValidationException::withMessages(['hosts' => 'Name at least one website that the key may go to.']);
         }
 
-        $approval = ['source' => $input['source'], 'hosts' => $hosts, 'audience' => $input['audience']];
+        $also = array_filter(array_map(trim(...), array_map(strval(...), array_intersect_key($input['also'] ?? [], array_flip($secretRequest->also)))), fn (string $text): bool => $text !== '');
+        $approval = ['source' => $input['source'], 'hosts' => $hosts, 'audience' => $input['audience'], 'also' => $also];
 
         if ($input['source'] === 'paste') {
             $value = SecretValue::clean((string) $input['value']);
@@ -52,7 +53,7 @@ class ThreadSecretController extends Controller
                 throw ValidationException::withMessages(['value' => $problem]);
             }
 
-            $approval += ['value' => $value, 'username' => $input['username'] ?? null];
+            $approval += ['value' => $value];
         } else {
             $approval += ['item_id' => $input['item_id'], 'field_id' => $input['field_id']];
         }

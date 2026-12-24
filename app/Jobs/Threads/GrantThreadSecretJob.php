@@ -62,14 +62,15 @@ class GrantThreadSecretJob extends ThreadActionJob
             throw ThreadActionRefused::because('secret_proxy_missing', 'Yak cannot hide keys on this server yet, so nothing was shared. Somebody who runs this Yak must update its broker.');
         }
 
-        $read = ['value' => $approval['value'] ?? '', 'username' => $approval['username'] ?? null];
+        $also = $approval['also'];
+        $read = ['value' => $approval['value'] ?? '', 'also' => array_map(fn (string $variable, string $text): array => ['variable' => $variable, 'value' => $text, 'isSecret' => false], array_keys($also), array_values($also))];
 
         if ($approval['source'] === '1password') {
             $run->heartbeat('Getting the key from 1Password');
             $vault = OnePasswordVault::query()->where('user_id', $card->user_id)->first();
 
             try {
-                $read = app(OnePassword::class)->read($vault ?? throw OnePasswordFailed::because('token'), (string) ($approval['item_id'] ?? ''), (string) ($approval['field_id'] ?? ''));
+                $read = app(OnePassword::class)->read($vault ?? throw OnePasswordFailed::because('token'), (string) ($approval['item_id'] ?? ''), (string) ($approval['field_id'] ?? ''), $also);
             } catch (OnePasswordFailed $failure) {
                 throw ThreadActionRefused::because('one_password_' . $failure->reason, $failure->getMessage());
             }
@@ -82,7 +83,7 @@ class GrantThreadSecretJob extends ThreadActionJob
             throw ThreadActionRefused::because('secret_unusable', $problem);
         }
 
-        $secret = app(ThreadSecrets::class)->grant($card, $value, $read['username']);
+        $secret = app(ThreadSecrets::class)->grant($card, $value, $this->comingAlong($read['also'], $value, $approval['hosts'] !== []));
         $run->succeed();
 
         if ($secret === null) {
@@ -91,7 +92,36 @@ class GrantThreadSecretJob extends ThreadActionJob
 
         app(SandboxSecrets::class)->ensureFamily($secret->root_thread_id);
         ThreadPageRevision::bump($card->thread_id);
-        app(ConnectionReadyTurn::class)->startAfterSecret($card->refresh());
+        app(ConnectionReadyTurn::class)->startAfterSecret($card->refresh(), array_values(array_diff($card->also, $secret->variables())));
+    }
+
+    /**
+     * What goes with the key into the environment, where Claude sees it.
+     *
+     * @param  list<array{variable: string, value: string, isSecret: bool}>  $read
+     * @return list<array{variable: string, value: string, isSecret: bool}>
+     */
+    private function comingAlong(#[\SensitiveParameter] array $read, #[\SensitiveParameter] string $key, bool $isHidden): array
+    {
+        $also = [];
+
+        foreach ($read as ['variable' => $variable, 'value' => $text, 'isSecret' => $isSecret]) {
+            $text = SecretValue::clean($text);
+
+            if ($isHidden && ($isSecret || str_contains($text, $key))) {
+                throw ThreadActionRefused::because('secret_also_visible', "Claude would see {$variable}, and that field holds a key. Choose another field under Details.");
+            }
+
+            if ($text !== '' && SecretValue::problem($text, false) !== null) {
+                throw ThreadActionRefused::because('secret_unusable', "The value of {$variable} is too long or not text. Choose another field under Details.");
+            }
+
+            if ($text !== '') {
+                $also[] = ['variable' => $variable, 'value' => $text, 'isSecret' => $isSecret || SecretValue::isSecretName($variable)];
+            }
+        }
+
+        return $also;
     }
 
     protected function failureMessage(): string

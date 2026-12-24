@@ -9,22 +9,27 @@ export type SecretVault = {
     /** The item Yak suggests or the person picked. */
     item: { id: string; title: string } | null;
     fieldsState: 'loading' | 'ready' | 'failed';
-    fields: { id: string; label: string }[];
+    /** The ones that hold a secret come first. */
+    fields: { id: string; label: string; isSecret: boolean }[];
+    /** The field Yak suggests for the key, and for each variable that comes along. */
+    fieldId: string | null;
+    also: { variable: string; fieldId: string | null }[];
 };
 
 /** A card that asks one person for a key. */
 export type SecretRequest = {
     id: number;
     label: string;
-    /** Completes "Yak needs it to …". */
+    /** Completes "To …". */
     reason: string;
     personName: string | null;
     isForViewer: boolean;
     variable: string;
+    /** More variables from the same item, such as an account id. Claude sees their values. */
+    also: string[];
     /** The websites the key may go to; empty when Claude must see it. */
     hosts: string[];
     visibleBecause: string | null;
-    wantsUsername: boolean;
     isPublicRepo: boolean;
     hasBrokenVault: boolean;
     /** Null for everybody but the asked person, and without a working vault. */

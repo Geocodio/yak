@@ -18,6 +18,12 @@ final class SecretValue
         return str_contains(trim($value), "\n") ? trim($value) . "\n" : trim($value);
     }
 
+    /** Whether a variable holds a secret by its name, such as AWS_SESSION_TOKEN but not AWS_ACCESS_KEY_ID. */
+    public static function isSecretName(string $variable): bool
+    {
+        return preg_match('/(?:TOKEN|SECRET|PASS(?:WORD|WD|PHRASE)?|PWD|KEY|CREDENTIALS?)$/', $variable) === 1;
+    }
+
     /** Why the value cannot be used, as a sentence for the person, or null. */
     public static function problem(#[\SensitiveParameter] string $value, bool $isHidden): ?string
     {

@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
  * library for PHP. The token travels in the environment of the process, never on its command line. Only jobs call this.
  *
  * @phpstan-type VaultItem array{id: string, title: string, category: string, hosts: list<string>}
- * @phpstan-type ItemField array{id: string, label: string}
+ * @phpstan-type ItemField array{id: string, label: string, isSecret: bool}
  */
 class OnePassword
 {
@@ -53,7 +53,7 @@ class OnePassword
     }
 
     /**
-     * The fields of an item that can be a key, the most likely one first.
+     * The fields of an item: the ones that can be a key first, by how likely they are, then the plain ones that have a value.
      *
      * @return list<ItemField>
      *
@@ -63,26 +63,34 @@ class OnePassword
     {
         $item = $this->ask($vault, ['item', 'get', $itemId, '--vault', (string) $vault->vault_id]);
 
-        return array_map(fn (array $field): array => ['id' => (string) $field['id'], 'label' => Str::limit((string) ($field['label'] ?? $field['id']), 80)], self::secretFields($item['fields'] ?? []));
+        return array_map(fn (array $field): array => ['id' => (string) $field['id'], 'label' => Str::limit((string) ($field['label'] ?? $field['id']), 80), 'isSecret' => self::isSecret($field)], [...self::secretFields($item['fields'] ?? []), ...self::plainFields($item['fields'] ?? [])]);
     }
 
     /**
-     * @return array{value: string, username: ?string}
+     * @param  array<string, string>  $also  the id of a field for each variable
+     * @return array{value: string, also: list<array{variable: string, value: string, isSecret: bool}>}
      *
      * @throws OnePasswordFailed
      */
-    public function read(OnePasswordVault $vault, string $itemId, string $fieldId): array
+    public function read(OnePasswordVault $vault, string $itemId, string $fieldId, array $also = []): array
     {
         $item = $this->ask($vault, ['item', 'get', $itemId, '--vault', (string) $vault->vault_id, '--reveal']);
-        $field = array_find(self::secretFields($item['fields'] ?? []), fn (array $field): bool => $field['id'] === $fieldId);
-        $username = array_find($item['fields'] ?? [], fn (array $field): bool => ($field['purpose'] ?? $field['id'] ?? '') === 'USERNAME' || ($field['id'] ?? '') === 'username');
-        $value = (string) ($field['value'] ?? '');
+        $secret = self::secretFields($item['fields'] ?? []);
+        $all = [...$secret, ...self::plainFields($item['fields'] ?? [])];
+        $value = (string) (array_find($secret, fn (array $field): bool => $field['id'] === $fieldId)['value'] ?? '');
 
         if ($value === '') {
             throw OnePasswordFailed::because('missing');
         }
 
-        return ['value' => $value, 'username' => isset($username['value']) ? (string) $username['value'] : null];
+        $read = [];
+
+        foreach ($also as $variable => $alsoFieldId) {
+            $field = array_find($all, fn (array $field): bool => $field['id'] === $alsoFieldId) ?? throw OnePasswordFailed::because('missing');
+            $read[] = ['variable' => $variable, 'value' => (string) ($field['value'] ?? ''), 'isSecret' => self::isSecret($field)];
+        }
+
+        return ['value' => $value, 'also' => $read];
     }
 
     /**
@@ -91,7 +99,7 @@ class OnePassword
      */
     private static function secretFields(array $fields): array
     {
-        $secret = array_values(array_filter($fields, fn (array $field): bool => isset($field['id']) && in_array($field['type'] ?? '', self::SECRET_TYPES, true)));
+        $secret = array_values(array_filter($fields, fn (array $field): bool => isset($field['id']) && self::isSecret($field)));
         $rank = fn (array $field): int => match (true) {
             ($field['purpose'] ?? '') === 'PASSWORD' || in_array($field['id'], ['credential', 'password', 'private_key'], true) => 0,
             preg_match('/key|token|secret/i', (string) ($field['label'] ?? '')) === 1 => 1,
@@ -100,6 +108,25 @@ class OnePassword
         usort($secret, fn (array $first, array $second): int => $rank($first) <=> $rank($second));
 
         return $secret;
+    }
+
+    /**
+     * Notes are left out: people write keys in them.
+     *
+     * @param  list<array<string, mixed>>  $fields
+     * @return list<array<string, mixed>>
+     */
+    private static function plainFields(array $fields): array
+    {
+        return array_values(array_filter($fields, fn (array $field): bool => isset($field['id']) && ! self::isSecret($field) && ($field['type'] ?? '') !== 'OTP' && ($field['purpose'] ?? '') !== 'NOTES' && (string) ($field['value'] ?? '') !== ''));
+    }
+
+    /**
+     * @param  array<string, mixed>  $field
+     */
+    private static function isSecret(array $field): bool
+    {
+        return in_array($field['type'] ?? '', self::SECRET_TYPES, true);
     }
 
     /**

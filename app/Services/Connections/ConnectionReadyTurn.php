@@ -69,8 +69,10 @@ class ConnectionReadyTurn
 
     /**
      * Goes on after a person shared a key or declined, in their name only while the last word in the thread is theirs.
+     *
+     * @param  list<string>  $missing  variables that the person had no value for
      */
-    public function startAfterSecret(ThreadSecretRequest $card): void
+    public function startAfterSecret(ThreadSecretRequest $card, array $missing = []): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($card->thread_id);
 
@@ -78,7 +80,7 @@ class ConnectionReadyTurn
             return;
         }
 
-        $text = $card->state === 'done' ? StackText::secretReady($card->variable) : StackText::secretDeclined($card->variable);
+        $text = $card->state === 'done' ? StackText::secretReady($card->variable, $missing) : StackText::secretDeclined($card->variable);
         $this->continueFor($thread, $this->personOfSecret($card, $thread), $text, self::SECRET_SEND_KEY . $card->id);
     }
 

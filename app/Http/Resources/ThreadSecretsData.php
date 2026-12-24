@@ -19,8 +19,8 @@ use App\Services\Threads\ThreadAccess;
  *
  * @phpstan-import-type VaultItem from \App\Services\OnePassword\OnePassword
  *
- * @phpstan-type SecretVault array{state: 'loading'|'ready'|'failed', name: string, error: ?string, items: list<array{id: string, title: string}>, item: array{id: string, title: string}|null, fieldsState: 'loading'|'ready'|'failed', fields: list<array{id: string, label: string}>}
- * @phpstan-type SecretRequestCard array{id: int, label: string, reason: string, personName: ?string, isForViewer: bool, variable: string, hosts: list<string>, visibleBecause: ?string, wantsUsername: bool, isPublicRepo: bool, hasBrokenVault: bool, vault: SecretVault|null, run: array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}|null}
+ * @phpstan-type SecretVault array{state: 'loading'|'ready'|'failed', name: string, error: ?string, items: list<array{id: string, title: string}>, item: array{id: string, title: string}|null, fieldsState: 'loading'|'ready'|'failed', fields: list<array{id: string, label: string, isSecret: bool}>, fieldId: ?string, also: list<array{variable: string, fieldId: ?string}>}
+ * @phpstan-type SecretRequestCard array{id: int, label: string, reason: string, personName: ?string, isForViewer: bool, variable: string, hosts: list<string>, visibleBecause: ?string, also: list<string>, isPublicRepo: bool, hasBrokenVault: bool, vault: SecretVault|null, run: array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}|null}
  * @phpstan-type SharedSecret array{id: int, label: string, variable: string, isHidden: bool, hosts: list<string>, isForPersonOnly: bool, personName: ?string, at: string, canRemove: bool}
  */
 final class ThreadSecretsData
@@ -64,7 +64,7 @@ final class ThreadSecretsData
             'variable' => $card->variable,
             'hosts' => $card->hosts,
             'visibleBecause' => $card->visible_because,
-            'wantsUsername' => $card->wants_username,
+            'also' => $card->also,
             'isPublicRepo' => $thread->hasPublicRepoLimits(),
             'hasBrokenVault' => $isForViewer && $vault?->broken_at !== null,
             'vault' => $isForViewer && $vault !== null && $vault->isUsable() ? self::vault($vault, $card) : null,
@@ -90,6 +90,7 @@ final class ThreadSecretsData
             'item' => $item === null ? null : ['id' => $item['id'], 'title' => $item['title']],
             'fieldsState' => $fields['state'] ?? 'ready',
             'fields' => $fields['data'] ?? [],
+            ...ItemMatch::fields($fields['data'] ?? [], $card->variable, $card->also, $card->hosts !== []),
         ];
     }
 

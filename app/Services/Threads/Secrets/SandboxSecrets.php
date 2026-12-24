@@ -143,8 +143,8 @@ class SandboxSecrets
         foreach ($secrets as $secret) {
             $environment[] = "export {$secret->variable}=" . self::quote($secret->isHidden() ? ThreadSecrets::placeholder($secret, $container) : (string) $secret->value);
 
-            if ($secret->username !== null) {
-                $environment[] = "export {$secret->variable}_USERNAME=" . self::quote($secret->username);
+            foreach ($secret->also ?? [] as $also) {
+                $environment[] = "export {$also['variable']}=" . self::quote($also['value']);
             }
 
             array_push($hosts, ...$secret->hosts);

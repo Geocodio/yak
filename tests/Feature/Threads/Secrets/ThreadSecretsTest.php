@@ -97,7 +97,7 @@ it('opens one card for the person of the turn, and never changes a card they may
     expect($isError)->toBeFalse($text)
         ->and($text)->toContain('asks Priya Nair')
         ->and($card->only('user_id', 'variable', 'hosts', 'reason', 'state'))->toBe(['user_id' => $this->priya->id, 'variable' => 'POSTMARK_TEST_KEY', 'hosts' => ['api.postmarkapp.com'], 'reason' => 'check the bounces', 'state' => 'open'])
-        ->and(json_encode(ThreadWaits::for(collect([$this->thread->refresh()]), $this->priya)))->toContain('hare a key: Postmark test key');
+        ->and(json_encode(ThreadWaits::for(collect([$this->thread->refresh()]), $this->priya)))->toContain('hare a key: Postmark');
 });
 
 it('refuses a request that cannot work', function (array $arguments, string $why) {
@@ -109,7 +109,10 @@ it('refuses a request that cannot work', function (array $arguments, string $why
 })->with([
     'a variable of the shell' => [['variable' => 'PATH'], 'variable'],
     'a variable of Claude' => [['variable' => 'ANTHROPIC_API_KEY'], 'variable'],
-    'the username of another key' => [['variable' => 'POSTMARK_TEST_KEY_USERNAME'], 'with_username'],
+    'a variable of the shell that comes along' => [['also' => ['PATH']], '`also`'],
+    'the key a second time' => [['also' => ['POSTMARK_TEST_KEY']], 'not the one of the key'],
+    'too many variables' => [['also' => ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']], 'at most 5'],
+    'a second secret beside a hidden key' => [['also' => ['POSTMARK_ACCOUNT_TOKEN']], 'POSTMARK_ACCOUNT_TOKEN holds a secret'],
     'a variable that is code' => [['variable' => 'A;id'], 'variable'],
     'plain http' => [['hosts' => ['http://api.example.com']], 'over https'],
     'an address' => [['hosts' => ['10.0.0.1']], 'website name'],
@@ -130,7 +133,7 @@ it('does not ask for a key the thread has', function () {
     ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
-        ->and(requestSecret($this->priya, $this->thread, ['with_username' => true])[0])->toBeFalse('the key came without its username')
+        ->and(requestSecret($this->priya, $this->thread, ['also' => ['POSTMARK_ACCOUNT_ID']])[0])->toBeFalse('the key came without the account id')
         ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
 });
 
@@ -181,7 +184,7 @@ it('does not take the name of a key that somebody else shared', function () {
 });
 
 it('locks the thread family before it reads whether somebody else shared the key', function () {
-    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'approval' => ['source' => 'paste', 'hosts' => ['api.postmarkapp.com'], 'audience' => 'person', 'value' => 'real-key-123456']]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'approval' => ['source' => 'paste', 'hosts' => ['api.postmarkapp.com'], 'audience' => 'person', 'also' => [], 'value' => 'real-key-123456']]);
     $inTransaction = [];
     DB::listen(function ($query) use (&$inTransaction): void {
         if (DB::transactionLevel() > 1) {
@@ -189,7 +192,7 @@ it('locks the thread family before it reads whether somebody else shared the key
         }
     });
 
-    app(ThreadSecrets::class)->grant($card, 'real-key-123456', null);
+    app(ThreadSecrets::class)->grant($card, 'real-key-123456');
 
     // Only MariaDB shows the lock in the SQL. SQLite has no row locks, so there it only shows that nothing is read earlier.
     expect($inTransaction[0])->toBe(Thread::query()->select('id')->whereKey($this->thread->id)->lockForUpdate()->limit(1)->toSql());
@@ -208,6 +211,16 @@ it('does not ask two people for a key with the same name, also not in a sub-thre
     'the same thread' => [fn (Thread $thread) => $thread],
     'a sub-thread' => [fn (Thread $thread) => Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id])],
 ]);
+
+it('counts a variable that came along with the key of somebody else as taken', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Check the query'));
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'variable' => 'MYSQL_PWD', 'also' => [['variable' => 'MYSQL_HOST', 'value' => 'db.example.com', 'isSecret' => false]]]);
+    $visible = ['hosts' => [], 'visible_because' => 'it is a database password'];
+
+    expect(requestSecret($this->jonas, $this->thread, ['variable' => 'MYSQL_HOST', ...$visible])[1])->toContain('Somebody else shared a key as MYSQL_HOST')
+        ->and(requestSecret($this->jonas, $this->thread, ['variable' => 'REPORTS_PWD', 'also' => ['MYSQL_HOST'], ...$visible])[1])->toContain('Somebody else shared a key as REPORTS_PWD or MYSQL_HOST')
+        ->and(requestSecret($this->jonas, $this->thread, ['variable' => 'REPORTS_PWD', ...$visible])[0])->toBeFalse();
+});
 
 it('grants a pasted key and goes on in the name of the person', function () {
     finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
@@ -315,20 +328,46 @@ it('keeps the card open and says why when the key could not be hidden', function
 it('reads the chosen item from 1Password with the token out of the command', function () {
     OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
     Process::fake(['*' => Process::result(json_encode(['fields' => [
-        ['id' => 'username', 'type' => 'STRING', 'purpose' => 'USERNAME', 'value' => 'sam'],
+        ['id' => 'x1', 'type' => 'STRING', 'label' => 'account id', 'value' => 'acc-1'],
         ['id' => 'otp', 'type' => 'OTP', 'value' => 'otpauth://x'],
         ['id' => 'credential', 'type' => 'CONCEALED', 'label' => 'credential', 'value' => 'vault-key-123456'],
     ]]))]);
-    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'wants_username' => true]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'also' => ['POSTMARK_ACCOUNT_ID', 'POSTMARK_SERVER']]);
 
-    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential'])->assertSessionHasNoErrors();
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential', 'also' => ['POSTMARK_ACCOUNT_ID' => 'x1', 'POSTMARK_SERVER' => '', 'PATH' => 'x1']])->assertSessionHasNoErrors();
 
     Process::assertRan(fn ($process): bool => $process->command === ['op', 'item', 'get', 'item1', '--vault', 'vault1', '--reveal', '--format', 'json', '--cache=false'] && $process->environment['OP_SERVICE_ACCOUNT_TOKEN'] === 'ops_test-token');
-    expect(ThreadSecret::query()->sole()->only('value', 'username', 'source'))->toBe(['value' => 'vault-key-123456', 'username' => 'sam', 'source' => '1password']);
+    expect(ThreadSecret::query()->sole()->only('value', 'also', 'source'))->toBe(['value' => 'vault-key-123456', 'also' => [['variable' => 'POSTMARK_ACCOUNT_ID', 'value' => 'acc-1', 'isSecret' => false]], 'source' => '1password']);
 });
 
+it('gives one approval of an AWS item both variables, and says what the item did not have', function () {
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'List the buckets'), 'I need a key.');
+    $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'variable' => 'AWS_SECRET_ACCESS_KEY', 'also' => ['AWS_ACCESS_KEY_ID', 'AWS_SESSION_TOKEN', 'AWS_REGION']]);
+
+    ($this->approve)($this->priya, $card, ['also' => ['AWS_ACCESS_KEY_ID' => ' AKIAEXAMPLE1 ', 'AWS_SESSION_TOKEN' => 'session-token-1', 'AWS_REGION' => null]])->assertSessionHasNoErrors();
+
+    expect(ThreadSecret::query()->sole()->variables())->toBe(['AWS_SECRET_ACCESS_KEY', 'AWS_ACCESS_KEY_ID', 'AWS_SESSION_TOKEN'])
+        ->and(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456', 'session-token-1'])
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first()->prompt)->toContain('There was no value for AWS_REGION.')
+        ->and(json_encode(DB::table('thread_secrets')->get()))->not->toContain('AKIAEXAMPLE1');
+});
+
+it('never shows Claude a secret beside a hidden key', function (array $field) {
+    OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    Process::fake(['*' => Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'value' => 'vault-key-123456'], ['id' => 'x1', ...$field]]]))]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'also' => ['POSTMARK_ACCOUNT_ID']]);
+
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential', 'also' => ['POSTMARK_ACCOUNT_ID' => 'x1']]);
+
+    expect(ThreadSecret::query()->count())->toBe(0)
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain('Claude would see POSTMARK_ACCOUNT_ID');
+})->with([
+    'another secret field' => [['type' => 'CONCEALED', 'value' => 'other-key-123456']],
+    'the key in a plain field' => [['type' => 'STRING', 'value' => 'Bearer vault-key-123456']],
+]);
+
 it('forgets a pasted key when the job died', function () {
-    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'value' => 'waiting-key']]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'also' => [], 'value' => 'waiting-key']]);
 
     (new GrantThreadSecretJob(1, $card->id))->failed(null);
 
@@ -400,7 +439,8 @@ it('shows the names of a vault to its owner alone, and reads them in a job', fun
 
     $vault = ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault'];
     expect($vault['item'])->toBe(['id' => 'item1', 'title' => 'Postmark, test server'])
-        ->and($vault['fields'])->toBe([['id' => 'credential', 'label' => 'credential']])
+        ->and($vault['fields'])->toBe([['id' => 'credential', 'label' => 'credential', 'isSecret' => true]])
+        ->and($vault['fieldId'])->toBe('credential')
         ->and(json_encode($vault))->not->toContain('must-not-leak')
         ->and(ThreadSecretsData::requests($this->thread, $this->jonas)[0])->toMatchArray(['vault' => null, 'run' => null, 'isForViewer' => false]);
 
@@ -527,7 +567,7 @@ it('ends every key when the main thread closes, and still recognises a visible o
     config(['yak.threads.session_retention_days' => 30]);
     $visible = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
     $hidden = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'variable' => 'HIDDEN']);
-    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'value' => 'waiting-key']]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'also' => [], 'value' => 'waiting-key']]);
 
     app(ThreadCloser::class)->close($this->thread, 'manual');
 
@@ -557,8 +597,8 @@ it('ends every key when the main thread closes, and still recognises a visible o
 it('keeps the key of the family when the sub-thread that asked for it is deleted', function () {
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
     $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id, 'user_id' => $this->priya->id]);
-    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'value' => 'real-key-123456']])->save();
-    app(ThreadSecrets::class)->grant($card, 'real-key-123456', null);
+    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'also' => [], 'value' => 'real-key-123456']])->save();
+    app(ThreadSecrets::class)->grant($card, 'real-key-123456');
 
     app(ThreadDeleter::class)->delete($child);
 

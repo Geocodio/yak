@@ -10,9 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A card in a thread: Claude asks one person for a key. `approval` holds the person's choice, and a pasted key,
- * encrypted until the job that grants the key has run.
+ * encrypted until the job that grants the key has run. Its `also` holds a value for each variable, or the id of a field.
  *
- * @phpstan-type Approval array{source: 'paste'|'1password', hosts: list<string>, audience: 'person'|'thread', value?: string, username?: ?string, item_id?: string, field_id?: string}
+ * @phpstan-type Approval array{source: 'paste'|'1password', hosts: list<string>, audience: 'person'|'thread', also: array<string, string>, value?: string, item_id?: string, field_id?: string}
  *
  * @property int $id
  * @property int $thread_id
@@ -23,7 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $reason
  * @property list<string> $hosts the websites Claude wants to send the key to; empty when Claude must see it
  * @property string|null $visible_because
- * @property bool $wants_username
+ * @property list<string> $also variables that come from the same item, such as an account id; Claude sees their values
  * @property string|null $chosen_item_id the 1Password item the person picked instead of Yak's match
  * @property Approval|null $approval
  * @property 'open'|'done'|'declined'|'ended' $state
@@ -55,6 +55,16 @@ class ThreadSecretRequest extends Model
         return $this->belongsTo(Thread::class);
     }
 
+    /**
+     * Every variable the card asks for.
+     *
+     * @return list<string>
+     */
+    public function variables(): array
+    {
+        return [$this->variable, ...$this->also];
+    }
+
     /** The kind of the action run that grants the key. */
     public function runKind(): string
     {
@@ -66,6 +76,6 @@ class ThreadSecretRequest extends Model
      */
     protected function casts(): array
     {
-        return ['hosts' => 'array', 'wants_username' => 'boolean', 'approval' => 'encrypted:array', 'created_at' => 'immutable_datetime'];
+        return ['hosts' => 'array', 'also' => 'array', 'approval' => 'encrypted:array', 'created_at' => 'immutable_datetime'];
     }
 }
