@@ -46,7 +46,8 @@ class RepositoryReach
     /**
      * The private repositories of the installation. The list from GitHub is cached, so what Yak stores as public or
      * unknown is left out after the cache: a repository that turned public a minute ago is not named. Without a list
-     * from GitHub, or with more names than a token takes, the private repositories registered in Yak stand in.
+     * from GitHub, or with more names than a token takes, the private repositories registered in Yak stand in. They also do
+     * for a personal account: what its owner never added to Yak stays out of every sandbox.
      *
      * @return list<string> short names, without the owner
      */
@@ -60,7 +61,8 @@ class RepositoryReach
             ->map(fn (Repository $repository): string => $repository->github_full_name ?: $repository->slug)
             ->all();
 
-        $listed = $this->listedPrivateNames($this->installationId) ?? $registeredPrivate;
+        $isCompany = $this->installationId === (int) config('yak.channels.github.installation_id');
+        $listed = ($isCompany ? $this->listedPrivateNames($this->installationId) : null) ?? $registeredPrivate;
 
         $names = $this->ownNames(array_filter($listed, fn (string $fullName): bool => ! in_array(strtolower($fullName), $knownPublic, true)));
 

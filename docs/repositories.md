@@ -49,6 +49,7 @@ An owner of the organization has to make the GitHub App public once, see [Person
 - **Only your own account counts.** Yak ignores every other account that installed the App.
 - **GitHub still decides who sees the repository**, as for every other one.
 - **A thread works in one GitHub account.** It cannot hold a company repository and a personal one, because the git token of a sandbox reaches one account. Start a thread for each.
+- **Sandboxes reach only what is on Yak.** A sandbox of a private personal repository can read your other private repositories that are on Yak too, and none that you only chose on GitHub.
 - **`gh` works as you.** During your turns, `gh` in the sandbox uses your own GitHub access, which reaches every repository that both you and the App can open. With the App on your account, that includes the personal repositories you chose, also in a company thread that teammates can read. Choose only what Yak needs.
 - **To take the access back**, open **Choose repositories** again and remove the repository or the App there.
 

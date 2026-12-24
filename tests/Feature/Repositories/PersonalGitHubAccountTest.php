@@ -204,7 +204,7 @@ it('gives the sandbox of a personal repository a token that names no company rep
     Http::fake([
         ...gitHubTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
-        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => '']]]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...repositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
     ]);
 
     app(IncusSandboxManager::class)->injectGitCredentials('box', $repository);
@@ -314,7 +314,7 @@ it('gives a thread with a personal repository tokens of that account only', func
     Http::fake([
         ...gitHubTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
-        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => '']]]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...repositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
     ]);
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
