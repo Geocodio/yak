@@ -57,7 +57,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
     }
 
     const words = family !== null
-        ? pullRequestsWords(family.pullRequests, { isMerging: flow.isMergingAll || rows.some(flow.isMerging) })
+        ? pullRequestsWords(family.pullRequests, { isMerging: flow.isMergingAll || rows.some(flow.isMerging), isMoreComing: family.withoutPullRequest.length > 0 })
         : pullRequestWords(link ?? { state: pullRequest!.state, ciStatus: 'none' }, { review: review?.status ?? null, isMerging: row !== null && flow.isMerging(row), isMergeable: row?.merge.isMergeable === true });
     const count = family?.pullRequests.length ?? 0;
     const name = family === null ? `#${pullRequest!.number}` : `${count} ${count === 1 ? 'pull request' : 'pull requests'}`;

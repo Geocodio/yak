@@ -32,6 +32,7 @@ test('without a review that says something, the checks speak', () => {
 
 test('several pull requests say the worst of the open ones', () => {
     assert.deepEqual(pullRequestsWords([link('merged'), link('merged')]), { text: 'All merged', tone: 'merged' });
+    assert.deepEqual(pullRequestsWords([link('merged')], { isMoreComing: true }), { text: '1 merged', tone: 'merged' });
     assert.equal(pullRequestsWords([link('open', 'failing'), link('open')]).text, 'Checks failed on 1');
     assert.equal(pullRequestsWords([link('open', 'failing'), link('merged', 'failing')]).text, 'Checks failed');
     assert.equal(pullRequestsWords([link('open', 'pending'), link('open')]).text, 'Checks running');

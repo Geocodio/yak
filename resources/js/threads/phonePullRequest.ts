@@ -52,9 +52,9 @@ export function pullRequestWords(link: Link, { review = null, isMerging = false,
 }
 
 /** The same for several: the worst check of the ones that are still open, else how many are open and merged. */
-export function pullRequestsWords(links: Link[], { isMerging = false }: { isMerging?: boolean } = {}): PullRequestWords {
+export function pullRequestsWords(links: Link[], { isMerging = false, isMoreComing = false }: { isMerging?: boolean; /** Other work of the family has no pull request yet. */ isMoreComing?: boolean } = {}): PullRequestWords {
     if (links.every(({ state }) => state === 'merged')) {
-        return { text: 'All merged', tone: 'merged' };
+        return { text: isMoreComing ? pullRequestSummary(links) : 'All merged', tone: 'merged' };
     }
     if (isMerging) {
         return { text: 'Merging', tone: 'info', isWorking: true };
