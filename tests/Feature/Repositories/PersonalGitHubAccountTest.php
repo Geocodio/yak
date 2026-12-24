@@ -152,6 +152,34 @@ it('stores the installation of a personal repository that is added, whatever the
     expect($stored['jane-cooper/trail-maps'])->toBe(7)->and($stored['acme/widgets'])->toBeNull();
 });
 
+it('stores the installation of a personal repository that is added by itself', function (): void {
+    Queue::fake();
+    offerRepositories($this->jane, ['full_name' => 'jane-cooper/trail-maps', 'installation_id' => 7]);
+
+    $this->actingAs($this->jane)->post(route('repos.store'), [
+        'selected_github_repo' => 'jane-cooper/trail-maps', 'name' => 'trail-maps', 'git_url' => 'https://github.com/jane-cooper/trail-maps.git', 'default_branch' => 'main', 'ci_system' => 'none',
+    ])->assertSessionHasNoErrors();
+
+    expect(Repository::query()->withoutGlobalScopes()->where('slug', 'jane-cooper/trail-maps')->value('github_installation_id'))->toBe(7);
+});
+
+it('detects the CI system of a personal repository with the token of its account', function (): void {
+    Queue::fake();
+    offerRepositories($this->jane, ['full_name' => 'jane-cooper/trail-maps', 'installation_id' => 7]);
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/jane-cooper/trail-maps/contents/*' => fn (Request $request) => $request->hasHeader('Authorization', 'Bearer token-of-7') && str_ends_with($request->url(), 'workflows')
+            ? Http::response([['name' => 'ci.yml']])
+            : Http::response([], 404),
+    ]);
+    $detect = fn () => $this->actingAs($this->jane)->getJson(route('repos.github-detect', ['full_name' => 'jane-cooper/trail-maps']));
+
+    $detect()->assertJsonPath('state', 'loading');
+    Queue::pushed(RefreshRemoteReadJob::class)->each->handle();
+
+    $detect()->assertJson(['ciSystem' => 'github_actions', 'state' => 'ready']);
+});
+
 it('asks GitHub again in the background when the person comes back from choosing', function (): void {
     Queue::fake();
     offerRepositories($this->jane, 'acme/widgets');
