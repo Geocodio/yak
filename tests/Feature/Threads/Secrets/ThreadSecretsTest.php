@@ -376,6 +376,25 @@ it('forgets a pasted key when the job died', function () {
     expect($card->refresh()->approval)->toBeNull();
 });
 
+it('leaves the approval of a newer try alone when a job comes late', function (Closure $endLate) {
+    Queue::fake();
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    ($this->approve)($this->priya, $card, ['value' => 'first-key-123456']);
+    $this->travel(ActionRun::staleAfterSeconds($card->runKind()) + 1)->seconds();
+    ($this->approve)($this->priya, $card, ['value' => 'second-key-123456']);
+    [$late, $newer] = Queue::pushed(GrantThreadSecretJob::class)->all();
+
+    $endLate($late);
+    expect(ThreadSecret::query()->count())->toBe(0);
+    $newer->handle();
+
+    expect(ThreadSecret::query()->sole()->value)->toBe('second-key-123456')
+        ->and($card->refresh()->only('state', 'approval'))->toBe(['state' => 'done', 'approval' => null]);
+})->with([
+    'it starts late' => [fn (GrantThreadSecretJob $job) => $job->handle()],
+    'it died' => [fn (GrantThreadSecretJob $job) => $job->failed(null)],
+]);
+
 it('refuses an unusable value from 1Password', function (string $value, string $why) {
     OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
     Process::fake(['*' => Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'value' => $value]]]))]);

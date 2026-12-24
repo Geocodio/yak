@@ -41,10 +41,19 @@ class GrantThreadSecretJob extends ThreadActionJob
         $this->forgetPasted();
     }
 
-    /** A card that stays open asks again, so it keeps nothing of a key that was not shared. */
+    /**
+     * A card that stays open asks again, so it keeps nothing of a key that was not shared. After a newer run started, the
+     * approval on the card is the one of that run, and a late job leaves it alone.
+     */
     private function forgetPasted(): void
     {
-        ThreadSecretRequest::query()->whereKey($this->requestId)->where('state', 'open')->update(['approval' => null]);
+        $card = ThreadSecretRequest::query()->find($this->requestId);
+
+        if ($card !== null) {
+            ThreadSecretRequest::query()->whereKey($card->id)->where('state', 'open')
+                ->whereNotExists(ActionRun::query()->where('kind', $card->runKind())->where('id', '>', $this->actionRunId))
+                ->update(['approval' => null]);
+        }
     }
 
     protected function perform(ActionRun $run): void
