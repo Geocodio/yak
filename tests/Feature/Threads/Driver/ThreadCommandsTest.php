@@ -295,6 +295,7 @@ it('tells the runner that the settings changed once, so a restored file does not
 
 it('starts the runner of a thread on a runner server with the joined name for the sandbox and the plain name for the broker', function () {
     $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_state' => 'running']);
+    reachableServer('runner-1');
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
     $delivery = Mockery::mock(RunnerDelivery::class);
     $delivery->shouldReceive('ensure')->once()->with('runner-1:yak-thread-5')->andReturnTrue();
@@ -312,4 +313,16 @@ it('starts the runner of a thread on a runner server with the joined name for th
     expect($command['type'])->toBe('start_runner')
         ->and($command['container'])->toBe('yak-thread-5')
         ->and(app(BrokerStreams::class)->commands("threads:{$thread->id}"))->toBe([]);
+});
+
+it('leaves the thread without a runner and sends nothing when its server does not answer', function () {
+    Process::fake();
+    $thread = Thread::factory()->create(['sandbox_container' => 'yak-thread-1', 'sandbox_host' => 'runner-1', 'sandbox_state' => 'running']);
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    Process::assertNothingRan();
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id . '@runner-1'))->toBe([])
+        ->and($thread->fresh()->runner_state)->toBe(RunnerState::None)
+        ->and($thread->fresh()->runner_restart_at)->not->toBeNull();
 });

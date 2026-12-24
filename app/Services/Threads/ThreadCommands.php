@@ -12,6 +12,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Settings\WritingStyles;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -66,14 +67,14 @@ class ThreadCommands
     }
 
     /**
-     * Starts the thread's runner. A sandbox whose runner bundle is broken gets no start: the thread is
-     * left without a runner and due for RunnerRecovery, whose next start delivers the bundle again.
+     * Starts the thread's runner. A sandbox whose runner bundle is broken, or whose server does not answer, gets
+     * no start: the thread is left without a runner and due for RunnerRecovery, whose next start tries again.
      */
     public function startRunner(Thread $thread, ClaudeAccount $account, ?string $resumeSessionId, string $appendSystemPrompt, ?string $workingDirectory = null): void
     {
         $workingDirectory ??= self::WORKING_DIRECTORY;
 
-        if ($thread->sandbox_container !== null && ! $this->runnerDelivery->ensure((string) SandboxReference::of($thread))) {
+        if ($thread->sandbox_container !== null && (! app(SandboxServers::class)->isReachable($thread->sandboxServer()) || ! $this->runnerDelivery->ensure((string) SandboxReference::of($thread)))) {
             $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => now()])->save();
 
             return;
