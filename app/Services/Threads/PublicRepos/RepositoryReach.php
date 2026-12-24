@@ -21,7 +21,13 @@ class RepositoryReach
 
     private const CACHE_SECONDS = 600;
 
-    public function __construct(private AppService $github) {}
+    private readonly int $installationId;
+
+    /** @param int|null $installationId the installation the token is for; null for the one in the config */
+    public function __construct(private AppService $github, ?int $installationId = null)
+    {
+        $this->installationId = $installationId ?? (int) config('yak.channels.github.installation_id');
+    }
 
     /**
      * A public repository gives its own name; any other repository gives every non-public repository of the installation.
@@ -40,13 +46,14 @@ class RepositoryReach
     /**
      * The private repositories of the installation. The list from GitHub is cached, so what Yak stores as public or
      * unknown is left out after the cache: a repository that turned public a minute ago is not named. Without a list
-     * from GitHub, or with more names than a token takes, the private repositories registered in Yak stand in.
+     * from GitHub, or with more names than a token takes, the private repositories registered in Yak stand in. A personal
+     * account gives only what is on both lists: what its owner never added to Yak stays out of every sandbox, and GitHub
+     * refuses a token that names a repository the app was taken off.
      *
      * @return list<string> short names, without the owner
      */
     public function nonPublicNames(): array
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
         $registered = Repository::query()->where('is_workspace', false)->get();
         $knownPublic = $registered->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
             ->map(fn (Repository $repository): string => strtolower($repository->github_full_name ?: $repository->slug))
@@ -55,7 +62,12 @@ class RepositoryReach
             ->map(fn (Repository $repository): string => $repository->github_full_name ?: $repository->slug)
             ->all();
 
-        $listed = $this->listedPrivateNames($installationId) ?? $registeredPrivate;
+        $isPersonal = $this->installationId !== (int) config('yak.channels.github.installation_id');
+        $listed = $this->listedPrivateNames($this->installationId, isCached: ! $isPersonal) ?? $registeredPrivate;
+
+        if ($isPersonal) {
+            $listed = array_uintersect($listed, $registeredPrivate, strcasecmp(...));
+        }
 
         $names = $this->ownNames(array_filter($listed, fn (string $fullName): bool => ! in_array(strtolower($fullName), $knownPublic, true)));
 
@@ -68,14 +80,16 @@ class RepositoryReach
 
     /**
      * Full names of the private repositories GitHub lists, cached; null when GitHub gave no list. An answer with no
-     * repository at all counts as no list, because a failed request reads the same way, and is not cached.
+     * repository at all counts as no list, because a failed request reads the same way, and is not cached. A personal
+     * account is always asked: its owner adds a repository to Yak right after choosing it on GitHub, or takes one away, and
+     * an old list would leave the new one out of its own token or name the one that is gone.
      *
      * @return list<string>|null
      */
-    private function listedPrivateNames(int $installationId): ?array
+    private function listedPrivateNames(int $installationId, bool $isCached): ?array
     {
         $key = "repository-reach:private:{$installationId}";
-        $cached = Cache::get($key);
+        $cached = $isCached ? Cache::get($key) : null;
 
         if (is_array($cached)) {
             return array_values($cached);
@@ -97,7 +111,10 @@ class RepositoryReach
             fn (array $repository): string => $repository['full_name'],
             array_filter($repositories, fn (array $repository): bool => $repository['private']),
         ));
-        Cache::put($key, $names, self::CACHE_SECONDS);
+
+        if ($isCached) {
+            Cache::put($key, $names, self::CACHE_SECONDS);
+        }
 
         return $names;
     }
@@ -126,7 +143,7 @@ class RepositoryReach
 
     private function accountLogin(): string
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = $this->installationId;
         $key = "repository-reach:account:{$installationId}";
         $login = Cache::get($key);
 

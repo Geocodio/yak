@@ -51,7 +51,7 @@ class NotificationDriver implements NotificationDriverContract
         }
 
         $response = $this->gitHubAppService
-            ->installationClient($installationId)
+            ->installationClient(Repository::installationIdFor($repo, $installationId))
             ->post('https://api.github.com/repos/' . Repository::githubNameFor($repo) . "/issues/{$number}/comments", [
                 'body' => $body,
             ]);

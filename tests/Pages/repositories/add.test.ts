@@ -7,7 +7,7 @@ test.describe('adding several repositories', () => {
         let catalog: unknown;
         await yak.open('repositories/create', (props) => {
             catalog = props.catalog;
-            props.catalog = { state: 'loading', repositories: [], error: null, onYakCount: 0 };
+            props.catalog = { state: 'loading', repositories: [], error: null, onYakCount: 0, connect: null, accounts: [] };
         });
         // The page asks again while it waits; the second answer carries the list.
         yak.answer('GET', '/repos/create', () => {
@@ -109,6 +109,81 @@ test.describe('adding several repositories', () => {
         await expect(page.getByTestId('catalog-error')).toContainText('The GitHub App is not connected yet.');
         await expect(page.getByTestId('catalog-error').getByRole('link', { name: 'Open the health page' })).toHaveAttribute('href', '/health');
         await expect(page.getByTestId('save-repository')).toBeDisabled();
+    });
+});
+
+test.describe('the GitHub accounts beside the list', () => {
+    test('opens GitHub on the own account, and asks again when the person comes back', async ({ yak, page }) => {
+        await yak.open('repositories/create');
+        yak.answer('POST', '/repos/github-accounts/check', () => {
+            yak.props.catalog.accounts[1] = { login: 'jane-cooper', isPersonal: true, state: 'connected', url: 'https://github.com/settings/installations/7' };
+            yak.props.catalog.repositories.push({ ...yak.props.catalog.repositories[0], id: 99, fullName: 'jane-cooper/trail-maps', name: 'trail-maps' });
+        });
+
+        await expect(page.getByTestId('github-account-acme')).toContainText('Connected');
+        await expect(page.getByTestId('github-account-jane-cooper')).toContainText('No repositories chosen');
+        const choose = page.getByTestId('choose-personal-repositories');
+        await expect(choose).toHaveAttribute('href', 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101');
+
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        expect(yak.sentTo('POST', '/repos/github-accounts/check')).toHaveLength(0);
+
+        await choose.evaluate((link) => link.addEventListener('click', (event) => event.preventDefault()));
+        await choose.click();
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+        await yak.waitForSent('POST', '/repos/github-accounts/check');
+        await expect(page.getByTestId('github-account-jane-cooper')).toContainText('Connected');
+        await expect(page.getByTestId('add-row-jane-cooper/trail-maps')).toContainText('jane-cooper/trail-maps');
+    });
+
+    test('says that the app must be public first, without a button that leads nowhere', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.accounts[1] = { ...props.catalog.accounts[1], state: 'private', url: null };
+        });
+
+        await expect(page.getByTestId('github-app-private')).toContainText('An owner has to make it public');
+        await expect(page.getByTestId('choose-personal-repositories')).toHaveCount(0);
+        await expect(page.getByTestId('github-accounts-check')).toBeEnabled();
+    });
+
+    test('offers the own account when the main installation is on the account of another person', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.accounts[0].isPersonal = true;
+        });
+
+        await expect(page.getByTestId('choose-personal-repositories')).toBeVisible();
+    });
+
+    test('ends the wait by itself, also without a live connection', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.state = 'refreshing';
+        });
+        yak.answer('GET', '/repos/create', () => {
+            yak.props.catalog.state = 'ready';
+        });
+
+        await expect(page.getByTestId('github-accounts-check')).toBeDisabled();
+        await page.clock.fastForward(16_000);
+        await expect(page.getByTestId('github-accounts-check')).toBeEnabled();
+    });
+
+    test('shows the waiting and the failed read', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.state = 'refreshing';
+        });
+        await expect(page.getByTestId('github-accounts-check')).toBeDisabled();
+
+        await yak.open('repositories/create', (props) => {
+            props.catalog.state = 'unreachable';
+        });
+        await expect(page.getByTestId('github-accounts-error')).toContainText('GitHub did not answer');
+        await expect(page.getByTestId('catalog-rows')).toBeVisible();
+
+        await yak.open('repositories/create', (props) => {
+            props.catalog = { state: 'loading', repositories: [], error: null, onYakCount: 0, connect: null, accounts: [] };
+        });
+        await expect(page.getByTestId('github-accounts-loading')).toBeVisible();
     });
 });
 

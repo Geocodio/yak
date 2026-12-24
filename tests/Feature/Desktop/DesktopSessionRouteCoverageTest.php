@@ -256,6 +256,7 @@ function desktopCoverageAllowed(): array
             'repos.dataset.enable',
             'repos.dataset.retry',
             'repos.destroy',
+            'repos.github-accounts.check',
             'repos.manifest.update',
             'repos.rebuild-deployments',
             'repos.rerun-setup',

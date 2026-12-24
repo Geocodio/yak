@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
+import githubAccounts from './github-accounts'
 import dataset from './dataset'
 import sentryAlerts from './sentry-alerts'
 import riskProfile from './risk-profile'
@@ -13,7 +14,7 @@ import automationBudget from './automation-budget'
 import claudeAccount from './claude-account'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
-* @see app/Http/Controllers/Repositories/RepositoryController.php:39
+* @see app/Http/Controllers/Repositories/RepositoryController.php:43
 * @route '/repos/create'
 */
 export const create = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -28,7 +29,7 @@ create.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
-* @see app/Http/Controllers/Repositories/RepositoryController.php:39
+* @see app/Http/Controllers/Repositories/RepositoryController.php:43
 * @route '/repos/create'
 */
 create.url = (options?: RouteQueryOptions) => {
@@ -37,7 +38,7 @@ create.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
-* @see app/Http/Controllers/Repositories/RepositoryController.php:39
+* @see app/Http/Controllers/Repositories/RepositoryController.php:43
 * @route '/repos/create'
 */
 create.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -47,7 +48,7 @@ create.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
-* @see app/Http/Controllers/Repositories/RepositoryController.php:39
+* @see app/Http/Controllers/Repositories/RepositoryController.php:43
 * @route '/repos/create'
 */
 create.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -57,7 +58,7 @@ create.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::store
-* @see app/Http/Controllers/Repositories/RepositoryController.php:56
+* @see app/Http/Controllers/Repositories/RepositoryController.php:61
 * @route '/repos'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -72,7 +73,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::store
-* @see app/Http/Controllers/Repositories/RepositoryController.php:56
+* @see app/Http/Controllers/Repositories/RepositoryController.php:61
 * @route '/repos'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -81,7 +82,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::store
-* @see app/Http/Controllers/Repositories/RepositoryController.php:56
+* @see app/Http/Controllers/Repositories/RepositoryController.php:61
 * @route '/repos'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -91,7 +92,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::bulkStore
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:33
 * @route '/repos/bulk'
 */
 export const bulkStore = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -106,7 +107,7 @@ bulkStore.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::bulkStore
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:33
 * @route '/repos/bulk'
 */
 bulkStore.url = (options?: RouteQueryOptions) => {
@@ -115,7 +116,7 @@ bulkStore.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::bulkStore
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:27
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:33
 * @route '/repos/bulk'
 */
 bulkStore.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -125,7 +126,7 @@ bulkStore.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 export const adding = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -140,7 +141,7 @@ adding.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.url = (options?: RouteQueryOptions) => {
@@ -149,7 +150,7 @@ adding.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -159,7 +160,7 @@ adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:60
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -169,7 +170,7 @@ adding.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:18
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
 * @route '/repos/github-search'
 */
 export const githubSearch = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -184,7 +185,7 @@ githubSearch.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:18
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
 * @route '/repos/github-search'
 */
 githubSearch.url = (options?: RouteQueryOptions) => {
@@ -193,7 +194,7 @@ githubSearch.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:18
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
 * @route '/repos/github-search'
 */
 githubSearch.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -203,7 +204,7 @@ githubSearch.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubRepoSearchController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:18
+* @see app/Http/Controllers/Repositories/GitHubRepoSearchController.php:15
 * @route '/repos/github-search'
 */
 githubSearch.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -213,7 +214,7 @@ githubSearch.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubCiDetectController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:19
+* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:20
 * @route '/repos/github-detect'
 */
 export const githubDetect = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -228,7 +229,7 @@ githubDetect.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubCiDetectController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:19
+* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:20
 * @route '/repos/github-detect'
 */
 githubDetect.url = (options?: RouteQueryOptions) => {
@@ -237,7 +238,7 @@ githubDetect.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubCiDetectController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:19
+* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:20
 * @route '/repos/github-detect'
 */
 githubDetect.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -247,7 +248,7 @@ githubDetect.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\GitHubCiDetectController::__invoke
-* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:19
+* @see app/Http/Controllers/Repositories/GitHubCiDetectController.php:20
 * @route '/repos/github-detect'
 */
 githubDetect.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -257,7 +258,7 @@ githubDetect.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:93
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 export const edit = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -272,7 +273,7 @@ edit.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:93
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -305,7 +306,7 @@ edit.url = (args: { repository: string | { slug: string } } | [repository: strin
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:93
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.get = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -315,7 +316,7 @@ edit.get = (args: { repository: string | { slug: string } } | [repository: strin
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:93
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.head = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -325,7 +326,7 @@ edit.head = (args: { repository: string | { slug: string } } | [repository: stri
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:98
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 export const update = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -340,7 +341,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:98
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 update.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -373,7 +374,7 @@ update.url = (args: { repository: string | { slug: string } } | [repository: str
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:98
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 update.patch = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -383,7 +384,7 @@ update.patch = (args: { repository: string | { slug: string } } | [repository: s
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:137
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 export const destroy = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -398,7 +399,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:137
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 destroy.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
@@ -431,7 +432,7 @@ destroy.url = (args: { repository: string | { slug: string } } | [repository: st
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:137
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 destroy.delete = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -677,6 +678,7 @@ const repos = {
     bulkStore: Object.assign(bulkStore, bulkStore),
     adding: Object.assign(adding, adding),
     githubSearch: Object.assign(githubSearch, githubSearch),
+    githubAccounts: Object.assign(githubAccounts, githubAccounts),
     githubDetect: Object.assign(githubDetect, githubDetect),
     dataset: Object.assign(dataset, dataset),
     sentryAlerts: Object.assign(sentryAlerts, sentryAlerts),

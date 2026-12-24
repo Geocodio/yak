@@ -304,14 +304,14 @@ class IncusSandboxManager implements SandboxShell
      */
     public function injectGitCredentials(string $containerName, Repository $repository, bool $needsWrite = true): void
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = Repository::installationIdFor($repository->slug);
 
         if ($installationId === 0) {
             return;
         }
 
         $github = app(GitHubAppService::class);
-        $reach = new RepositoryReach($github);
+        $reach = new RepositoryReach($github, $installationId);
         $names = $reach->namesFor($repository);
 
         if ($names === []) {

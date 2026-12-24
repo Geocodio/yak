@@ -85,7 +85,7 @@ final class RepositoryMergeSettings
      */
     public function fetch(string $repoSlug): array
     {
-        $response = app(AppService::class)->installationClient((int) config('yak.channels.github.installation_id'))
+        $response = app(AppService::class)->installationClient(Repository::installationIdFor($repoSlug))
             ->get('https://api.github.com/repos/' . Repository::githubNameFor($repoSlug))
             ->throw();
 

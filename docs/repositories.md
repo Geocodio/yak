@@ -36,6 +36,23 @@ You can add a repository that you administer on GitHub. A Yak admin can add ever
 
 The repository must be reachable by the GitHub App installation. Yak clones over HTTPS with the App's token.
 
+### Personal Repositories
+
+You can add repositories of your own GitHub account too. You do not connect GitHub a second time.
+
+1. On the add page, find your account under **GitHub accounts** and choose **Choose repositories**. GitHub opens on your account.
+2. Pick the repositories Yak may use, and install the App.
+3. Go back to the add page. It asks GitHub again and lists your repositories with the others. **Check again** does the same by hand.
+
+An owner of the organization has to make the GitHub App public once, see [Personal GitHub accounts](channels.md#personal-github-accounts). Until then the card says so.
+
+- **Only your own account counts.** Yak ignores every other account that installed the App.
+- **GitHub still decides who sees the repository**, as for every other one.
+- **A thread works in one GitHub account.** It cannot hold a company repository and a personal one, because the git token of a sandbox reaches one account. Start a thread for each.
+- **Sandboxes reach only what is on Yak.** A sandbox of a private personal repository can read your other private repositories that are on Yak too, and none that you only chose on GitHub.
+- **`gh` works as you.** During your turns, `gh` in the sandbox uses your own GitHub access, which reaches every repository that both you and the App can open. With the App on your account, that includes the personal repositories you chose, also in a company thread that teammates can read. Choose only what Yak needs.
+- **To take the access back**, open **Choose repositories** again and remove the repository or the App there.
+
 At most one repository is the default, and a Yak admin picks it. Only a Yak admin links Sentry projects, because both reach past the one repository.
 
 The default starts work that names no repository, for people who can open it. Marking a repository as default clears the flag on the others. The slug is generated from the repository name, is unique, and never changes, even if the repository is renamed on GitHub.
