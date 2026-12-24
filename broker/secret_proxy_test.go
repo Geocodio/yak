@@ -198,6 +198,7 @@ func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 		"beside another token in the query":         {"/comments?access_token=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
 		"beside an account of another name":         {"/comments?user_session=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
 		"as text beside an encoded stand-in":        {"/comments?key=yaksec%2Dx&text=" + testStandIn, "X-Any", "1"},
+		"as a key beside a token of letters":        {"/bot123456:AAEabcdefghijklmnopqrst/set?key=" + testStandIn, "X-Any", "1"},
 		"as a key beside a short bot token":         {"/Bot-1:AAEabcdefghijkl-9/set?key=" + testStandIn, "X-Any", "1"},
 		"as the name of a parameter":                {"/comments?" + testStandIn + "=1", "X-Any", "1"},
 		"as a key beside a token in the path":       {"/v2/0a1b2c3d4e5f6a7b8c9d/note?key=" + testStandIn, "X-Any", "1"},

@@ -62,7 +62,7 @@ var (
 	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)?(?:page|sync|continuation)token|nexttoken|(?:sort|order|start|end)key|keywords?|authors?(?:id)?)$`)
 	// botToken matches a token such as in /bot123456:abc/send. modelCall matches what looks alike, such as model-2.0:streamAnswer.
 	botToken  = regexp.MustCompile(`^[^:]*\d:[\w-]{16,}$`)
-	modelCall = regexp.MustCompile(`:[A-Za-z]+$`)
+	modelCall = regexp.MustCompile(`^[A-Za-z]+[-.][\w.-]*:[a-z][A-Za-z]{1,39}$`)
 	// longID matches a part of a path that could be a token: long, and with letters and digits.
 	longID = regexp.MustCompile(`^[\w.~-]{16,}$`)
 )
