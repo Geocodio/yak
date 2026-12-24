@@ -14,6 +14,7 @@ use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Models\User;
 use App\Services\OnePassword\VaultReads;
+use App\Services\Push\Widgets\WidgetReloads;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Secrets\SecretHosts;
@@ -70,6 +71,8 @@ class ThreadSecretController extends Controller
 
         if (ThreadSecretRequest::query()->whereKey($secretRequest->id)->where('state', 'open')->update(['state' => 'declined', 'approval' => null]) === 1) {
             RemoteAudience::forThread($thread)->notify();
+            // The update above fires no model event.
+            app(WidgetReloads::class)->somethingChanged();
             ContinueAfterDeclinedSecretJob::dispatch($secretRequest->id);
         }
 
