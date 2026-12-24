@@ -38,6 +38,9 @@ it('moves a run through done and failed and bumps the thread revision', function
 });
 
 it('reports a pending run silent for two and a half minutes as failed, and starts a fresh one', function (): void {
+    // The heartbeat is stored in whole seconds, so a second that passes during the test would use up the one-second margin.
+    $this->freezeSecond();
+
     $repository = Repository::factory()->create();
     $run = ActionRuns::start($repository, 'migrate');
 
