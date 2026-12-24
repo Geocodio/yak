@@ -14,6 +14,7 @@ use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretValue;
 use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadPageRevision;
+use Throwable;
 
 /**
  * Gets the key a person approved, gives it to the thread and its sub-threads, and lets the thread go on. A pasted key
@@ -24,6 +25,26 @@ class GrantThreadSecretJob extends ThreadActionJob
     public function __construct(int $actionRunId, public readonly int $requestId)
     {
         parent::__construct($actionRunId);
+    }
+
+    public function handle(): void
+    {
+        try {
+            parent::handle();
+        } finally {
+            $this->forgetPasted();
+        }
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        $this->forgetPasted();
+    }
+
+    /** A card that stays open asks again, so it keeps nothing of a key that was not shared. */
+    private function forgetPasted(): void
+    {
+        ThreadSecretRequest::query()->whereKey($this->requestId)->where('state', 'open')->update(['approval' => null]);
     }
 
     protected function perform(ActionRun $run): void

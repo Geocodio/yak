@@ -1,7 +1,9 @@
 <?php
 
+use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ToolSource;
+use App\Enums\TurnState;
 use App\Http\Resources\ThreadSecretsData;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Threads\ContinueAfterDeclinedSecretJob;
@@ -19,6 +21,7 @@ use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSecretSandbox;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Secrets\SecretAuthority;
@@ -305,7 +308,8 @@ it('keeps the card open and says why when the key could not be hidden', function
 
     expect(ThreadSecret::query()->count())->toBe(0)
         ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run'])->toMatchArray(['status' => 'failed'])
-        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain('cannot hide keys');
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain('cannot hide keys')
+        ->and($card->refresh()->only('state', 'approval'))->toBe(['state' => 'open', 'approval' => null]);
 });
 
 it('reads the chosen item from 1Password with the token out of the command', function () {
@@ -322,6 +326,47 @@ it('reads the chosen item from 1Password with the token out of the command', fun
     Process::assertRan(fn ($process): bool => $process->command === ['op', 'item', 'get', 'item1', '--vault', 'vault1', '--reveal', '--format', 'json', '--cache=false'] && $process->environment['OP_SERVICE_ACCOUNT_TOKEN'] === 'ops_test-token');
     expect(ThreadSecret::query()->sole()->only('value', 'username', 'source'))->toBe(['value' => 'vault-key-123456', 'username' => 'sam', 'source' => '1password']);
 });
+
+it('forgets a pasted key when the job died', function () {
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'value' => 'waiting-key']]);
+
+    (new GrantThreadSecretJob(1, $card->id))->failed(null);
+
+    expect($card->refresh()->approval)->toBeNull();
+});
+
+it('refuses an unusable value from 1Password', function (string $value, string $why) {
+    OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    Process::fake(['*' => Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'value' => $value]]]))]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential']);
+
+    expect(ThreadSecret::query()->count())->toBe(0)
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run'])->toMatchArray(['status' => 'failed'])
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain($why);
+})->with([
+    'too short to hide' => ['abc', 'at least 8 characters'],
+    'several lines' => ["real-key-1\nreal-key-2", 'one line'],
+]);
+
+it('grants nothing when the card or the thread ends while 1Password is read', function (Closure $meanwhile) {
+    OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $turns = TaskRun::query()->count();
+    Process::fake(['*' => function () use ($meanwhile, $card) {
+        $meanwhile($card, $this->thread);
+
+        return Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'value' => 'vault-key-123456']]]));
+    }]);
+
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential']);
+
+    expect(ThreadSecret::query()->count())->toBe(0)->and(TaskRun::query()->count())->toBe($turns);
+})->with([
+    'declined' => [fn (ThreadSecretRequest $card) => $card->fresh()->update(['state' => 'declined'])],
+    'thread closed' => [fn (ThreadSecretRequest $card, Thread $thread) => Thread::query()->whereKey($thread->id)->update(['status' => 'closed'])],
+]);
 
 it('says that 1Password refused the token and offers to fix it', function () {
     $vault = OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
@@ -400,6 +445,21 @@ it('gives the proxy the key only for the approved website, sandbox and person', 
 
     $secret->update(['audience' => 'thread']);
     expect(lookUp())->toBe($approved);
+});
+
+it('pauses a key for one person while a teammate works in the same sandbox', function () {
+    ($this->inSandbox)($this->thread);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'kind' => ThreadKind::Research, 'sandbox_container' => $this->thread->refresh()->sandbox_container, 'brief_by_user_id' => $this->jonas->id]);
+    expect(lookUp())->toHaveCount(1, 'the sub-thread is idle');
+
+    $task = YakTask::factory()->create(['thread_id' => $child->id, 'started_by_user_id' => $this->jonas->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $task->id, 'driver_user_id' => $this->jonas->id, 'turn_state' => TurnState::Running]);
+    expect(lookUp())->toBe([]);
+
+    $run->update(['turn_state' => TurnState::Completed]);
+    expect(lookUp())->toHaveCount(1);
 });
 
 it('gives the proxy nothing for a sandbox that is not the one the keys were written to', function (Closure $change) {
