@@ -120,6 +120,13 @@ it('recognises a private key in JSON as the lines of its file', function (int $f
         ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '-----BEGIN') && strlen($pattern) < 100))->toBe([], 'every private key starts like that');
 })->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
 
+it('knows by its name whether a variable can hold a secret', function (bool $isSecret, array $variables) {
+    expect(array_filter($variables, fn (string $variable): bool => SecretValue::isSecretName($variable) !== $isSecret))->toBe([]);
+})->with([
+    'no secret' => [false, ['AWS_ACCESS_KEY_ID', 'CLOUDFLARE_ACCOUNT_ID', 'AWS_BUCKET', 'AWS_PROFILE', 'AWS_DEFAULT_REGION', 'MAIL_FROM_ADDRESS', 'MYSQL_HOST', 'MYSQL_USER', 'DB_DATABASE', 'SERVICE_ACCOUNT_EMAIL']],
+    'a secret' => [true, ['VAULT_SECRET_ID', 'FIREBASE_SERVICE_ACCOUNT', 'AWS_SESSION_TOKEN', 'SESSION_ID', 'DATABASE_URL', 'SENTRY_DSN', 'STRIPE_KEY', 'MYSQL_PWD', 'SOMETHING']],
+]);
+
 it('finds the login in an address', function (string $value, array $secrets, bool $hasLogin = true) {
     expect(SecretValue::secretsInAddresses($value))->toBe($secrets)
         ->and(SecretValue::hasLogin($value))->toBe($hasLogin);

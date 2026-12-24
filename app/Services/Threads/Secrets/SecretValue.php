@@ -20,11 +20,12 @@ final class SecretValue
 
     /**
      * Whether a variable can hold a secret. Only names that say otherwise do not, such as AWS_ACCESS_KEY_ID: a
-     * DATABASE_URL or a DSN often has a password in it.
+     * DATABASE_URL or a DSN often has a password in it, a VAULT_SECRET_ID is one, and a service account is often a file with a key.
      */
     public static function isSecretName(string $variable): bool
     {
-        return preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|REGION|ZONE|DB|DATABASE|NAME|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
+        return preg_match('/SECRET|TOKEN|PASS|PWD|CREDENTIAL|PRIVATE|SESSION|SERVICE_?ACCOUNT$/', $variable) === 1
+            || preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|ADDRESS|DOMAIN|REGION|ZONE|LOCATION|DB|DATABASE|BUCKET|CLUSTER|NAMESPACE|WORKSPACE|NAME|PROFILE|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
     }
 
     /** Whether a value can have a login in an address. When in doubt it does: https://example.com/@sam counts too. */
