@@ -16,7 +16,8 @@ export function GitHubAccountsCard({ catalog }: { catalog: AddableCatalog }) {
     const [isSending, setIsSending] = useState(false);
     const isChoosing = useRef(false);
     const isChecking = isSending || catalog.state === 'refreshing';
-    const personal = catalog.accounts.find((account) => account.isPersonal);
+    // The main installation comes first and can be on a user account too; the person's own account is always the last.
+    const personal = catalog.accounts.filter((account) => account.isPersonal).at(-1);
 
     const checkAgain = () =>
         router.post(check.url(), {}, { preserveScroll: true, preserveState: true, onStart: () => setIsSending(true), onFinish: () => setIsSending(false) });

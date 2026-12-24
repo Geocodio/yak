@@ -147,6 +147,14 @@ test.describe('the GitHub accounts beside the list', () => {
         await expect(page.getByTestId('github-accounts-check')).toBeEnabled();
     });
 
+    test('offers the own account when the main installation is on the account of another person', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.accounts[0].isPersonal = true;
+        });
+
+        await expect(page.getByTestId('choose-personal-repositories')).toBeVisible();
+    });
+
     test('ends the wait by itself, also without a live connection', async ({ yak, page }) => {
         await yak.open('repositories/create', (props) => {
             props.catalog.state = 'refreshing';
