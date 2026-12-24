@@ -308,9 +308,14 @@ type slowSecrets struct {
 	answer chan error
 }
 
-func (s *slowSecrets) Secrets(context.Context, string, string) ([]HostSecret, error) {
+func (s *slowSecrets) Secrets(ctx context.Context, _, _ string) ([]HostSecret, error) {
 	s.asked.Add(1)
-	return []HostSecret{{Placeholder: testStandIn, Value: "real-key-123456"}}, <-s.answer
+	answer := <-s.answer
+	// Like the socket, it gives no keys to a request that went away.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return []HostSecret{{Placeholder: testStandIn, Value: "real-key-123456"}}, answer
 }
 
 func TestSecretProxyAsksOnceForABurst(t *testing.T) {
