@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::destroy
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:98
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:99
 * @route '/threads/{thread}/secrets/{secret}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, secret: number | { id: number } } | [thread: string | { public_id: string }, secret: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -16,7 +16,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::destroy
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:98
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:99
 * @route '/threads/{thread}/secrets/{secret}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, secret: number | { id: number } } | [thread: string | { public_id: string }, secret: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ destroy.url = (args: { thread: string | { public_id: string }, secret: number | 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::destroy
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:98
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:99
 * @route '/threads/{thread}/secrets/{secret}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, secret: number | { id: number } } | [thread: string | { public_id: string }, secret: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

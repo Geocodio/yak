@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::approve
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:32
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:33
 * @route '/threads/{thread}/secret-requests/{secretRequest}/approval'
 */
 export const approve = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ approve.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::approve
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:32
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:33
 * @route '/threads/{thread}/secret-requests/{secretRequest}/approval'
 */
 approve.url = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ approve.url = (args: { thread: string | { public_id: string }, secretRequest: nu
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::approve
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:32
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:33
 * @route '/threads/{thread}/secret-requests/{secretRequest}/approval'
 */
 approve.post = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -56,7 +56,7 @@ approve.post = (args: { thread: string | { public_id: string }, secretRequest: n
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::look
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:81
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:82
 * @route '/threads/{thread}/secret-requests/{secretRequest}/item'
 */
 export const look = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -71,7 +71,7 @@ look.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::look
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:81
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:82
 * @route '/threads/{thread}/secret-requests/{secretRequest}/item'
 */
 look.url = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -101,7 +101,7 @@ look.url = (args: { thread: string | { public_id: string }, secretRequest: numbe
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::look
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:81
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:82
 * @route '/threads/{thread}/secret-requests/{secretRequest}/item'
 */
 look.post = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -111,7 +111,7 @@ look.post = (args: { thread: string | { public_id: string }, secretRequest: numb
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::decline
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:66
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:67
 * @route '/threads/{thread}/secret-requests/{secretRequest}'
 */
 export const decline = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -126,7 +126,7 @@ decline.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::decline
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:66
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:67
 * @route '/threads/{thread}/secret-requests/{secretRequest}'
 */
 decline.url = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -156,7 +156,7 @@ decline.url = (args: { thread: string | { public_id: string }, secretRequest: nu
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadSecretController::decline
-* @see app/Http/Controllers/Threads/ThreadSecretController.php:66
+* @see app/Http/Controllers/Threads/ThreadSecretController.php:67
 * @route '/threads/{thread}/secret-requests/{secretRequest}'
 */
 decline.delete = (args: { thread: string | { public_id: string }, secretRequest: number | { id: number } } | [thread: string | { public_id: string }, secretRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

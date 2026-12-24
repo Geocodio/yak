@@ -376,7 +376,7 @@ A private thread (**Only me** or **People I pick**) is hidden from everyone else
 
 A signed-in teammate who opens the link of a private thread sees that it exists and who owns it, but not its title, repository or content. They can select **Request access**. The owner gets an email, the thread moves to **Needs you** in the owner's list, and a card at the top of the thread offers **Give access** and **Decline**. Access covers the thread and its sub-threads and is the same as **People I pick**. After a decline, the person can ask again the next day. Someone who is not signed in only sees the sign-in page.
 
-The dialog says so when the thread has API responses: sharing shares their bodies and headers. It also warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
+The dialog says so when the thread has API responses: sharing shares their bodies and headers. It also warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, except the keys that people shared through a card ([Keys and logins](keys.md)), so everyone you share with can read what Claude saw.
 
 **Open PR** works the same in a private thread as in any other: one click pushes the branch and opens the pull request, with a description of the change. The conversation itself stays private.
 

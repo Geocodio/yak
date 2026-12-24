@@ -29,7 +29,7 @@ class OnePasswordController extends Controller
                 'checkedAt' => $vault->checked_at?->toIso8601String(),
                 'isBroken' => $vault->broken_at !== null,
             ],
-            'docsUrl' => config('docs.base_url') . 'keys/',
+            'docsUrl' => config('docs.base_url') . config('docs.anchors.keys'),
         ]);
     }
 

@@ -22,6 +22,7 @@ use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class ThreadSecretController extends Controller
@@ -98,7 +99,7 @@ class ThreadSecretController extends Controller
     public function destroy(Request $request, Thread $thread, ThreadSecret $secret, ThreadSecrets $secrets, ThreadAccess $access): RedirectResponse
     {
         $user = $request->user() ?? abort(401);
-        abort_unless($secret->root_thread_id === ThreadSecrets::rootId($thread), 404);
+        abort_unless($secret->root_thread_id === ThreadSecrets::rootId($thread) && Gate::allows('view', $thread), 404);
         abort_unless($secret->user_id === $user->id || $access->isOwner($user, $thread->rootThread()), 403);
 
         if ($secret->ended_at === null) {
@@ -113,7 +114,7 @@ class ThreadSecretController extends Controller
     private function answerer(Request $request, Thread $thread, ThreadSecretRequest $card): User
     {
         $user = $request->user() ?? abort(401);
-        abort_unless($card->thread_id === $thread->id, 404);
+        abort_unless($card->thread_id === $thread->id && Gate::allows('view', $thread), 404);
         abort_unless($card->user_id === $user->id && app(ThreadAccess::class)->canDrive($user, $thread), 403);
         abort_unless($card->state === 'open' && $thread->isOpen(), 409, 'This request is answered already.');
 

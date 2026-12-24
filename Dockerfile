@@ -48,6 +48,22 @@ RUN npm install -g npm@11.21.3
 #    are mounted from the host and pushed into each sandbox at create time.
 RUN npm install -g @anthropic-ai/claude-code
 
+# 1Password's command line tool reads the one key that a person approved for a thread, from their vault.
+ARG ONE_PASSWORD_VERSION=2.44.0
+RUN set -eu; \
+    architecture="$(dpkg --print-architecture)"; \
+    case "$architecture" in \
+        amd64) checksum=1a4ee124f17d306bb280916be7cb51b0ff897944f776f2110d2d19b05b54824c ;; \
+        arm64) checksum=8f16080e2a947bdc41b50c1169eb02c1b8a2aacda5a326ffbc67cc3833182c4a ;; \
+        *) echo "No 1Password tool for $architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://cache.agilebits.com/dist/1P/op2/pkg/v${ONE_PASSWORD_VERSION}/op_linux_${architecture}_v${ONE_PASSWORD_VERSION}.zip" -o /tmp/op.zip; \
+    echo "$checksum  /tmp/op.zip" | sha256sum -c -; \
+    python3 -m zipfile -e /tmp/op.zip /tmp/op; \
+    install -m 0755 /tmp/op/op /usr/local/bin/op; \
+    rm -r /tmp/op /tmp/op.zip; \
+    op --version
+
 ENV HOME=/var/www
 ENV CLAUDE_CONFIG_DIR=/home/yak/.claude
 

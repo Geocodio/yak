@@ -1,0 +1,79 @@
+# Keys and logins
+
+Sometimes Claude needs a key to finish its work: an API key to try a call, a database password to check a query, a login for a tool. Claude can ask you for it, and you decide. A key you share works in that one thread and its sub-threads, and ends when the thread closes.
+
+Never paste a key in the chat. Everyone who sees the thread can read it there, and it stays in the conversation.
+
+## Share a key
+
+When Claude needs a key, the thread shows a card that says what the key is and what Claude wants to do with it. The thread also shows under "Needs you", and you get a push notification if those are on.
+
+- **From 1Password.** Yak suggests the item that fits. Pick another item or field if it is the wrong one, then press **Approve for this thread**.
+- **Paste a key.** Press **Paste a key instead**, or use the box right away when you have no vault connected. It goes to Yak's encrypted store, not to the conversation.
+- **Decline.** Claude goes on without the key and tells you what it could not do.
+
+Only the person who asked for the work can answer. Your teammates see that the thread waits for you, but not the names in your vault. An automation, or other work that nobody asked for, cannot ask for a key.
+
+## Hidden and visible keys
+
+**A hidden key** is one that Claude never sees. Claude gets a stand-in that starts with `yaksec-`. Yak puts the real key in when a request leaves for one of the websites on the card, and takes it out of the answer. The stand-in is worth nothing anywhere else.
+
+Check two things on the card before you approve:
+
+- **Only send it to.** The exact websites. Yak refuses the key for every other one. Choose only websites you trust with this key: what Claude sends there, the website gets.
+- **Use it for.** With "Only my messages" the key pauses while Yak works for somebody else in the thread. A program that a teammate's request left running in the same sandbox can still use the key while Yak works for you, so do not choose a powerful key for a thread with people you do not trust. With "Everyone who writes here" the key works for all messages.
+
+**A visible key** is one that Claude gets as it is, because hiding it cannot work: a database password, an SSH key, a login form. The card says so, and why. A sandbox can reach the whole internet, so a text that tricks Claude could make it send a visible key somewhere. Share a key that you can replace, with as few rights as possible.
+
+For a visible key, Yak:
+
+- takes it out of what the thread shows. A key that is shorter than 8 characters, or a plain word, stays, because it would also match normal text. The stored Claude session still has what Claude saw, and [teleport](teleport.md) takes that along
+- stops a push when a commit holds it. Yak checks each push it makes itself, and adds a Git hook for pushes that Claude makes where the repository has no pre-push hook of its own
+
+It does not check files that Claude shares in the thread.
+
+### What a hidden key cannot do
+
+Yak puts a hidden key in headers, in Basic auth, and in the address of a request over https. It does not work:
+
+- in the body of a request, on a WebSocket, or in a signed request such as those of AWS
+- in a Docker container inside the sandbox, or in Claude's browser
+- with a tool that brings its own list of trusted certificates and ignores the usual settings (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`)
+- with a key that is shorter than 8 characters or has several lines
+
+Yak recognises the key in an answer as it is, in an address, in JSON and in base64. A website that changes the key in another way and sends it back would show it.
+
+Claude asks for a visible key when one of these gets in its way.
+
+## Take a key back
+
+The Overview panel lists the keys of a thread under "Allowed in this thread", with who shared each one. On a phone the list is in the menu of the thread. Press the cross to remove a key. You can remove your own keys, and the owner of the thread can remove all of them.
+
+A hidden key stops within a few seconds. A visible key is gone from Claude's next command, but Claude may have seen it. Replace the key at its service if you are not sure.
+
+When the thread closes, Yak deletes the keys. If the thread opens again, Claude asks again.
+
+## Connect 1Password
+
+Yak reads your vault with a 1Password service account. 1Password does not let a service account into your Private, Personal or Employee vault, so you use a separate one.
+
+1. In 1Password, make a vault, for example "Yak". Put only items there that Yak may ask you for.
+2. In 1Password, open Developer, then Service Accounts. Make one that can only read that vault.
+3. In Yak, open Settings, "1Password", and paste the token.
+
+Yak accepts a token that reaches exactly one vault. It cannot see whether the token may also change items, so choose reading only when you make it. If 1Password does not offer you service accounts, ask your 1Password admin to allow them, or paste keys in the thread.
+
+Yak stores the token encrypted and gives it to nobody, also not to Claude. It uses it to list the names of the items and fields, and to get the one field you approve. When the token expires or is removed, the card and the settings page say so.
+
+A team can share one vault: each person makes a token for it and connects it for themselves.
+
+## Public repos
+
+Keys work in [public repos](public-repos.md) too. Strangers can write issues and comments there that Claude reads, so the card warns you more strongly before you share a visible key. A visible key that you share in a private thread does not reach a sub-thread in a public repo.
+
+## For operators
+
+- Hidden keys need a broker with this feature. Run the playbook with `--tags yak-broker` after you update Yak. Until then a card that hides a key says that the server cannot do it, and shares nothing.
+- The broker makes a certificate on its first start, `secret-proxy-ca.pem` in the home folder of the `yak-broker` user (`YAK_BROKER_SECRET_CA_DIR` sets another folder). Only sandboxes trust it. Keep the file private: it holds the key too. If you delete it and restart the broker, sandboxes get the new one with their next turn.
+- The image holds the `op` command line tool of 1Password. The Yak container must reach `*.1password.com`.
+- [Architecture](architecture.md#credentials) describes how a key travels.
