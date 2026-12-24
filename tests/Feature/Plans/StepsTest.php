@@ -6,6 +6,8 @@ use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
 
@@ -53,5 +55,8 @@ it('a new request starts without the steps of the last one, and a retry keeps th
 })->with([
     'an answer' => [['prompt' => 'The new one.', 'answersQuestion' => true], true],
     'messages from the queue' => [['prompt' => '', 'shownText' => ''], true],
+    'an event on the pull request' => [['prompt' => 'This pull request has merge conflicts.', 'kind' => TaskRunKind::RepositoryEvent], true],
+    'review feedback' => [['prompt' => 'Fix the feedback.', 'intent' => ReviewAddressFlow::INTENT_ADDRESS], true],
+    'an answer to a held step' => [['prompt' => 'Allowed.', 'intent' => StepHolds::ANSWER_INTENT], false],
     'a retry' => [['prompt' => 'Try again.', 'kind' => TaskRunKind::Retry], false],
 ]);
