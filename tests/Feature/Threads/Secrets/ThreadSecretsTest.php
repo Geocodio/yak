@@ -692,6 +692,13 @@ it('ends the keys of a person who deletes their account, and still recognises th
     Queue::assertPushedTimes(RemoveThreadSecretJob::class, 1);
 });
 
+it('does not use a key that was granted while its person deleted their account', function () {
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => null]);
+
+    expect(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(0)
+        ->and(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456']);
+});
+
 it('replaces the key of the same name', function () {
     $earlier = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
