@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Repositories\RepositoryPeople;
 use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +37,9 @@ class OpenWorkList
     private const BY_NUMBER_FRESH_SECONDS = 300;
 
     private const TIMEOUT_SECONDS = 8;
+
+    /** The queued jobs that ask have 60 seconds: no other personal account is asked after this many. */
+    private const PERSONAL_ACCOUNTS_SECONDS = 30;
 
     private const PULL_REQUEST_FIELDS = 'number title url state isDraft isCrossRepository headRefName author { login }';
 
@@ -123,18 +127,22 @@ class OpenWorkList
     public function fetchMine(User $viewer): array
     {
         $login = (string) $viewer->github_login;
-        $repositories = $this->repositories();
+        // A teammate's personal account that the person cannot open holds nothing of theirs, so it is not asked.
+        $repositories = $this->repositories()->filter(fn (Repository $repository): bool => $repository->github_installation_id === null || app(RepositoryPeople::class)->canSeeSlug($viewer, $repository->slug));
 
         if (! $this->canHavePullRequests($viewer, $repositories)) {
             return [];
         }
 
-        return array_slice($this->perInstallation($repositories, fn (Collection $group, int $installationId): array => $this->mineIn($group, $installationId, $viewer, $login)), 0, self::MY_PULL_REQUESTS);
+        $mine = $this->perInstallation($repositories, fn (Collection $group, int $installationId): array => $this->mineIn($group, $installationId, $viewer, $login));
+        usort($mine, fn (array $first, array $second): int => strcmp($second['updatedAt'], $first['updatedAt']));
+
+        return array_column(array_slice($mine, 0, self::MY_PULL_REQUESTS), 'pullRequest');
     }
 
     /**
      * @param  Collection<string, Repository>  $repositories  all in one installation
-     * @return list<OpenPullRequest>
+     * @return list<array{updatedAt: string, pullRequest: OpenPullRequest}>
      */
     private function mineIn(Collection $repositories, int $installationId, User $viewer, string $login): array
     {
@@ -145,6 +153,7 @@ class OpenWorkList
               search(type: ISSUE, first: 30, query: $search) {
                 nodes { ... on PullRequest {
                   ' . self::PULL_REQUEST_FIELDS . '
+                  updatedAt
                   repository { nameWithOwner }
                   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
                     __typename ... on CheckRun { conclusion } ... on StatusContext { state }
@@ -165,7 +174,7 @@ class OpenWorkList
                 continue;
             }
 
-            $mine[] = $this->pullRequest($viewer, $repository->slug, $node, ['pullRequests' => [], 'branches' => []]);
+            $mine[] = ['updatedAt' => (string) ($node['updatedAt'] ?? ''), 'pullRequest' => $this->pullRequest($viewer, $repository->slug, $node, ['pullRequests' => [], 'branches' => []])];
 
             if (count($mine) === self::MY_PULL_REQUESTS) {
                 break;
@@ -211,17 +220,28 @@ class OpenWorkList
 
     /**
      * Asks once for each installation, because its token sees nothing of another account and GitHub refuses a search that
-     * names an account the token cannot see. A personal account that no longer answers does not hide the company's.
+     * names an account the token cannot see. The company comes first, and a personal account that is slow or no longer
+     * answers does not hide it.
+     *
+     * @template TFound
      *
      * @param  Collection<string, Repository>  $repositories
-     * @param  Closure(Collection<string, Repository>, int): list<OpenPullRequest>  $ask
-     * @return list<OpenPullRequest>
+     * @param  Closure(Collection<string, Repository>, int): list<TFound>  $ask
+     * @return list<TFound>
      */
     private function perInstallation(Collection $repositories, Closure $ask): array
     {
         $found = [];
+        $startedAt = now();
+        $groups = $repositories->groupBy(fn (Repository $repository): string => (string) $repository->github_installation_id, preserveKeys: true)->sortKeys();
 
-        foreach ($repositories->groupBy(fn (Repository $repository): string => (string) $repository->github_installation_id, preserveKeys: true) as $personalId => $group) {
+        foreach ($groups as $personalId => $group) {
+            if ($personalId && $startedAt->diffInSeconds(now()) >= self::PERSONAL_ACCOUNTS_SECONDS) {
+                Log::warning('Personal GitHub accounts answer too slowly to list all open pull requests', ['installation' => $personalId]);
+
+                break;
+            }
+
             try {
                 $found = [...$found, ...$ask($group, (int) ($personalId ?: config('yak.channels.github.installation_id')))];
             } catch (Throwable $exception) {

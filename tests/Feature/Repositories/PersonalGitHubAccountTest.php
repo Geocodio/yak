@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadKind;
@@ -369,3 +370,49 @@ it('gives a thread with a personal repository tokens of that account only', func
     expect($tokens)->not->toBeEmpty();
     $tokens->each(fn (array $pair) => expect($pair[0]->url())->toContain('/installations/7/')->and($pair[0]['repositories'])->toBe(['trail-maps']));
 })->with(['as the primary' => 'jane-cooper/trail-maps', 'in a thread that started without a repository' => Repository::WORKSPACE_SLUG]);
+
+/** @return array<string, mixed> a pull request as the GraphQL search answers it */
+function foundPullRequest(string $fullName, int $number, string $updatedAt): array
+{
+    return ['number' => $number, 'title' => 'Fix', 'url' => "https://github.com/{$fullName}/pull/{$number}", 'state' => 'OPEN', 'isDraft' => false, 'isCrossRepository' => false, 'headRefName' => 'fix', 'author' => ['login' => 'jane-cooper'], 'updatedAt' => $updatedAt, 'repository' => ['nameWithOwner' => $fullName]];
+}
+
+it('lists the personal and the company pull requests of a person, the newest first', function (): void {
+    askGitHubWhoOpensRepositories();
+    letOpen(personalRepository(), RepositoryPermission::Admin, $this->jane);
+    personalRepository('priya/notes', ['github_installation_id' => 9, 'people_read_at' => now()]);
+    Repository::factory()->create(['slug' => 'acme/site']);
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/graphql' => fn (Request $request) => Http::response(['data' => ['search' => ['nodes' => $request->hasHeader('Authorization', 'Bearer token-of-7')
+            ? [foundPullRequest('jane-cooper/trail-maps', 1, '2026-01-03T00:00:00Z'), foundPullRequest('jane-cooper/trail-maps', 2, '2026-01-01T00:00:00Z')]
+            : [foundPullRequest('acme/site', 5, '2026-01-02T00:00:00Z')]]]]),
+    ]);
+
+    $mine = app(OpenWorkList::class)->fetchMine($this->jane);
+
+    expect(array_column($mine, 'number'))->toBe([1, 5, 2])->and($mine[0]['repo'])->toBe('jane-cooper/trail-maps')->and($mine[0])->not->toHaveKey('updatedAt');
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'installations/9/'));
+});
+
+it('stops asking personal accounts before the job runs out of time', function (): void {
+    foreach (range(11, 20) as $installationId) {
+        personalRepository("person-{$installationId}/notes", ['github_installation_id' => $installationId]);
+    }
+
+    Repository::factory()->create(['slug' => 'acme/site']);
+    $asked = [];
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/graphql' => function (Request $request) use (&$asked) {
+            $asked[] = $request->header('Authorization')[0];
+            $this->travel(8)->seconds();
+
+            return Http::response(['data' => ['r0' => ['pullRequest' => ['state' => 'OPEN', ...array_diff_key(foundPullRequest('acme/site', 5, ''), ['repository' => true])]]]]);
+        },
+    ]);
+
+    app(OpenWorkList::class)->fetchByNumber(5);
+
+    expect($asked)->toHaveCount(4)->and($asked[0])->toBe('Bearer token-of-99999');
+});
