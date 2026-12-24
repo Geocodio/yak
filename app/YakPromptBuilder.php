@@ -16,6 +16,7 @@ use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
 use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
+use App\Prompts\IdeaRules;
 use App\Prompts\PlanningRules;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Automations\BuiltInRuns;
@@ -158,6 +159,10 @@ class YakPromptBuilder
         $agentsMd = AgentsMdRules::text($thread);
         $prompt .= $agentsMd === null ? '' : "\n\n" . $agentsMd;
 
+        // After the general rules and the AGENTS.md files, because an idea works in another way than a change.
+        $ideaRules = IdeaRules::text($thread);
+        $prompt .= $ideaRules === null ? '' : "\n\n" . $ideaRules;
+
         if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
         }
@@ -247,6 +252,11 @@ class YakPromptBuilder
 
         // An automation's own text says what its run may do, so no other prompt is put around it.
         if ($task->source === ThreadSource::Automation->value) {
+            return (string) $task->description . $answeredRounds;
+        }
+
+        // The rules of an idea say how to answer; the frame of a change request would ask for the opposite.
+        if ($task->thread?->is_idea === true) {
             return (string) $task->description . $answeredRounds;
         }
 

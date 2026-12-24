@@ -14,6 +14,7 @@ import (
 	"github.com/geocodio/yak/cli/internal/config"
 	"github.com/geocodio/yak/cli/internal/fakeyak"
 	"github.com/geocodio/yak/cli/internal/link"
+	"github.com/geocodio/yak/cli/internal/session"
 )
 
 const sid = "4f1c0c9e-7b53-4a52-9f7d-1c2b3a4d5e6f"
@@ -280,5 +281,42 @@ func TestSlashTeleportFromAYakOwnedSessionIsBlockedWithTheMarkerText(t *testing.
 	out := UserPromptSubmit(r.deps, Input{SessionID: sid, Prompt: "/yak teleport"})
 	if !strings.Contains(out, "This session is on Yak") || len(calls) != 0 {
 		t.Fatal(out, calls)
+	}
+}
+
+func TestAPausedSessionStopsItsSubagentsAndTakesNoPrompt(t *testing.T) {
+	r := newRig(t)
+	in := Input{SessionID: sid, AgentID: "a1"}
+	if PreToolUse(r.deps, in) != "" {
+		t.Fatal("stopped a subagent without a pause")
+	}
+	if err := config.Pause(r.dir, sid, 4242); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Continue           *bool
+		HookSpecificOutput struct{ PermissionDecision, PermissionDecisionReason string }
+	}
+	if err := json.Unmarshal([]byte(PreToolUse(r.deps, in)), &out); err != nil {
+		t.Fatal(err)
+	}
+	// Both are needed: continue alone lets the call run, and deny alone lets the subagent try something else.
+	if out.Continue == nil || *out.Continue || out.HookSpecificOutput.PermissionDecision != "deny" || !strings.Contains(out.HookSpecificOutput.PermissionDecisionReason, session.PauseReason) {
+		t.Fatalf("got %+v", out)
+	}
+	if PreToolUse(r.deps, Input{SessionID: sid}) != "" {
+		t.Fatal("stopped the main session's own tool call")
+	}
+	if !strings.Contains(UserPromptSubmit(r.deps, Input{SessionID: sid}), "moving to Yak") {
+		t.Fatal("a prompt went through during the pause")
+	}
+
+	r.deps.ProcessAlive = func(int) bool { return false }
+	if PreToolUse(r.deps, in) != "" || UserPromptSubmit(r.deps, Input{SessionID: sid}) != "" {
+		t.Fatal("a teleport that died still pauses the session")
+	}
+	config.Unpause(r.dir, sid)
+	if _, err := os.Stat(filepath.Join(r.dir, "paused")); !os.IsNotExist(err) {
+		t.Fatal("the folder that turns the hook on is still there")
 	}
 }

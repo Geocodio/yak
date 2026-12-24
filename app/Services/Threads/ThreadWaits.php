@@ -171,7 +171,7 @@ final class ThreadWaits
     {
         $isForViewer = HoldAnswerers::openHoldsWaitFor($thread, $viewer, $openHolds, $repository);
         $latest = $openHolds->last();
-        $subject = (string) ($latest->title ?? $latest?->tool_name);
+        $subject = (string) $latest?->displayTitle();
         $ownerId = $thread->effectiveOwnerUserId();
 
         return ['reason' => NeedsYouReason::HeldStep, 'userIds' => $ownerId === null ? [] : [$ownerId], 'isForViewer' => $isForViewer, 'subject' => $subject, 'question' => null];

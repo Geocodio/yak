@@ -84,6 +84,7 @@ it('every git push of Yak goes through the private publish gate', function () {
         'Jobs/Concerns/FinishesAgentRuns.php' => ['pushes' => 1, 'gates' => 1],
         'Jobs/Concerns/ResumesAgentOnExistingBranch.php' => ['pushes' => 2, 'gates' => 2],
         'Services/Teleport/EnsurePushedBranch.php' => ['pushes' => 1, 'gates' => 1],
+        'Services/Teleport/TeleportWorktrees.php' => ['pushes' => 2, 'gates' => 1],
         'Services/Threads/PullRequests/ThreadRepositoryPullRequests.php' => ['pushes' => 1, 'gates' => 1],
         'Services/Threads/WipPush.php' => ['pushes' => 3, 'gates' => 1],
     ]);

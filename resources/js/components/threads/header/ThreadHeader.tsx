@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, Copy, Hand, Link2, SquareCheck, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { Ban, Copy, Hand, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -27,6 +27,8 @@ import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } 
 import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
+import { RestDialog } from '@/components/ideas/RestDialog';
+import type { IdeaRest } from '@/types/ideas';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
@@ -235,7 +237,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         return () => window.clearTimeout(timer);
     }, [isRenaming]);
 
-    const { openPullRequestCount = 0, closedInfo = null } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null }>().props;
+    const { openPullRequestCount = 0, closedInfo = null, idea } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
+    const [isPickingRest, setIsPickingRest] = useState(false);
     const closeConfirm = closeThreadConfirm(subThreadCount, openPullRequestCount);
     // The count is not part of the page load; it comes when the person asks to close.
     const askToClose = () => {
@@ -253,6 +256,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(!isDesktop && hasLinearTickets && !hasLinearIssues ? [{ key: 'linear', label: 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
         ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
+        ...(idea !== undefined && canDrive ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
         ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
@@ -455,6 +459,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             />
             {!isDesktop && allowed.isShown && <AllowedSheet open={isAllowedOpen} onOpenChange={setIsAllowedOpen} />}
             {!isDesktop && hasLinearTickets && <LinearTicketsSheet open={isLinkingTicket} onOpenChange={setIsLinkingTicket} data={familyLinearIssues} threadId={thread.id} />}
+            {isPickingRest && idea !== undefined && <RestDialog idea={{ id: thread.id, title: thread.title, rest: idea.rest }} onClose={() => setIsPickingRest(false)} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

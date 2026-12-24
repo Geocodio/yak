@@ -168,6 +168,11 @@ class ThreadFactory
 
         app(ConnectionSensitivity::class)->copyUses($from, $to);
 
+        // The files go on in the new thread, so the Ideas page does not list the old one too.
+        if ($from->is_idea) {
+            $from->forceFill(['is_idea' => false])->save();
+        }
+
         // Another repository does not have that branch.
         if ($from->builds_on_existing_branch && $from->repo === $to->repo) {
             $to->forceFill(['builds_on_existing_branch' => true, 'started_from_pull_request' => $from->started_from_pull_request])->save();
@@ -266,6 +271,8 @@ class ThreadFactory
             'model' => $resolved->model,
             'effort' => $resolved->effort,
             'branch' => $branch,
+            // An idea that moves to a repository becomes a change of that repository.
+            'is_idea' => $earlier !== null && $earlier->is_idea && $earlier->repo === $repo,
             ...$settings,
             ...$this->origin->forRequest($root),
         ]);

@@ -36,6 +36,7 @@ Yak can also read the repo, push branches, change files in `.github/workflows` w
 - A card when Yak needs something that is off. "Add details" puts the cursor in the message box, so you can give Yak the text it needs.
 - In Slack and Linear, one sentence in the first reply that says the repo is public.
 - On the Changes panel, the button reads "Open public pull request".
+- The pull request starts with what changed. Its last line names the GitHub login of the person who started the work and links to the Yak project, with no link to the thread.
 
 ## A job with a private and a public repo
 

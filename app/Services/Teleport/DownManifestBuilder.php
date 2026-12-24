@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadSession;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\RefreshTriggers;
+use Illuminate\Support\Arr;
 
 /**
  * The teleport-down manifest of contract section 8.
@@ -42,6 +43,7 @@ class DownManifestBuilder
             ],
             'repos' => $this->repos($thread, $teleport, $lastUp),
             'context_repos' => $thread->repositories->where('role', RepositoryRole::Context)->pluck('repo')->values()->all(),
+            'worktrees' => array_map(fn (array $worktree): array => Arr::only($worktree, ['path', 'branch', 'head_sha', 'saved_branch']), $thread->moved_worktrees ?? []),
             'last_up' => $lastUp,
             'session' => $this->session($thread),
             'memory' => $this->memory($thread, $teleport),

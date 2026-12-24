@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/geocodio/yak/cli/internal/api"
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 func client(s *Server, token string) *api.Client {
@@ -134,7 +135,7 @@ func TestThreadLookupAndBySession(t *testing.T) {
 
 func TestProtocolTooOldIs426BeforeAuth(t *testing.T) {
 	s := New(t)
-	s.MinProtocol = 2
+	s.MinProtocol = version.ProtocolVersion + 1
 	err := client(s, "").Do(context.Background(), "POST", "/device/code", api.DeviceCodeRequest{}, nil)
 	if !api.IsCode(err, "protocol_too_old") {
 		t.Fatal(err)

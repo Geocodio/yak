@@ -276,7 +276,9 @@ it('collapses the change list and holds nothing else', function (): void {
 });
 
 it('writes the closing line', function (): void {
-    expect(DescriptionSections::closing())->toBe(wrapped('closing', 'Start a comment with `/yak` to ask for a change.'));
+    Repository::factory()->create(['slug' => 'acme/web']);
+
+    expect(DescriptionSections::closing('acme/web'))->toBe(wrapped('closing', 'Start a comment with `/yak` to ask for a change.'));
 });
 
 it('renders a tile with and without a dark variant', function (): void {

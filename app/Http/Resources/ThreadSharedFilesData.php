@@ -25,6 +25,8 @@ final class ThreadSharedFilesData
         $files = Artifact::query()
             ->shared()
             ->whereIn('yak_task_id', $thread->tasks()->select('id'))
+            // The cover is for the Ideas page and is no work to look at here.
+            ->when($thread->is_idea, fn ($files) => $files->where('filename', '!=', IdeaData::COVER))
             ->with('versions')
             ->orderBy('id')
             ->get();

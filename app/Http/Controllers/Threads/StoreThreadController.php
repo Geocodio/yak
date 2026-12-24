@@ -33,13 +33,13 @@ class StoreThreadController extends Controller
 
         $follows = $this->follows($request);
         $starter = $request->user() ?? abort(403);
-        $visibility = $this->visibility($validated['visibility'] ?? null, $follows, $starter);
+        $visibility = $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
 
         try {
             $thread = $threads->start(
                 $starter,
                 $validated['repo'],
-                TaskMode::from($validated['mode']),
+                $request->isIdea() ? TaskMode::Fix : TaskMode::from($validated['mode']),
                 $validated['description'],
                 isset($validated['claude_account_id']) ? (int) $validated['claude_account_id'] : null,
                 $validated['model'] ?? null,
@@ -50,6 +50,7 @@ class StoreThreadController extends Controller
                 pendingExistingWork: $continues,
                 visibility: $visibility,
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && ($follows === null || ! ThreadPublishGuard::waitsForOwner($follows)),
+                isIdea: $request->isIdea(),
             );
         } catch (Throwable $exception) {
             TaskAttachment::discard($attachments);
@@ -59,7 +60,10 @@ class StoreThreadController extends Controller
                 : $exception;
         }
 
-        $this->rememberPicks($starter, $validated, $follows);
+        // An idea picks its own workspace and visibility, which say nothing about the next change.
+        if (! $request->isIdea()) {
+            $this->rememberPicks($starter, $validated, $follows);
+        }
 
         if ($continues !== null) {
             ResolveExistingWork::start($thread, $continues, $request->user());

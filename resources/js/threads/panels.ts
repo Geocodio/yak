@@ -96,8 +96,8 @@ export type PanelProps = {
     follow?: { person: PersonRef; scrollY: number | null; onStop: () => void } | null;
     /** What notes on the running app need; absent while the install setting is off, which keeps the Preview tab as it was. */
     appNotes?: ThreadAppNotes | null;
-    /** The person moved to another output by hand, which ends following. */
-    onPersonNavigate?: () => void;
+    /** The person moved to another output by hand, which ends following. `target` says which one when they picked it from the list. */
+    onPersonNavigate?: (target?: string) => void;
 };
 
 /** What the page knows beyond the thread that a dock panel's visibility may read. */

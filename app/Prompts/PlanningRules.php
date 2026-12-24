@@ -14,8 +14,9 @@ final class PlanningRules
     public static function text(Thread $thread): string
     {
         return implode("\n", array_filter([
-            $thread->isChild() ? 'STEPS AND QUESTIONS:' : 'PLANS, STEPS AND QUESTIONS:',
-            $thread->isChild() ? null : self::forMainThread($thread->hasPublicRepoLimits()),
+            $thread->isChild() || $thread->is_idea ? 'STEPS AND QUESTIONS:' : 'PLANS, STEPS AND QUESTIONS:',
+            // An idea has no repository to change, so the rules about pull requests and plans would only mislead.
+            $thread->isChild() || $thread->is_idea ? null : self::forMainThread($thread->hasPublicRepoLimits()),
             '- When the work has more than three steps, keep a list with update_steps (pending, active, done). Send each update in the same message as your other tool calls. Before a group of steps, write one sentence of text that says what the group is for.',
             config('yak.threads.ask_user_question') ? '- Use the question tool (AskUserQuestion) for every question to a person. Do not end a reply with a question in plain text: people skim long replies and miss it.' : null,
             config('yak.threads.ask_user_question') ? '- Before you call the question tool, write in your reply what the question is about. The person does not see your thinking, and the report of an agent is not shown in the conversation. When you ask which findings, fixes or ideas to take, list every one of them first, numbered, one line each, in plain words. A count or a summary inside the question is not enough.' : null,

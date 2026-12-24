@@ -6,9 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/geocodio/yak/cli/internal/version"
 )
 
 func newTestClient(t *testing.T, h http.HandlerFunc) *Client {
@@ -27,7 +30,7 @@ func TestAuthHeaderAndUserAgent(t *testing.T) {
 		}
 		if r.Header.Get("Authorization") != "Bearer yakdev_tok" ||
 			r.Header.Get("User-Agent") != "yak-cli/0.1.0 (darwin; arm64)" ||
-			r.Header.Get("X-Yak-Protocol") != "1" ||
+			r.Header.Get("X-Yak-Protocol") != strconv.Itoa(version.ProtocolVersion) ||
 			r.Header.Get("Accept") != "application/json" {
 			t.Errorf("headers %v", r.Header)
 		}

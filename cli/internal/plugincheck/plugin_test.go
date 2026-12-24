@@ -41,19 +41,24 @@ func TestPluginFilesAreValidAndConsistent(t *testing.T) {
 		}
 	}
 	readJSON(t, "hooks/hooks.json", &hooks)
-	want := map[string]string{"SessionStart": "hook session-start", "UserPromptSubmit": "hook user-prompt-submit"}
+	const yak = `"${CLAUDE_PLUGIN_ROOT}/bin/yak" hook `
+	want := map[string]string{
+		"SessionStart": yak + "session-start", "UserPromptSubmit": yak + "user-prompt-submit",
+		// This hook runs for every tool call, so it starts yak only while a teleport pauses a session.
+		"PreToolUse": `[ ! -d "${YAK_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yak}/paused" ] || ` + yak + "pre-tool-use",
+	}
 	// Teleport runs inside the UserPromptSubmit hook, so it gets the long timeout.
-	timeouts := map[string]int{"SessionStart": 5, "UserPromptSubmit": 900}
+	timeouts := map[string]int{"SessionStart": 5, "UserPromptSubmit": 900, "PreToolUse": 5}
 	if len(hooks.Hooks) != len(want) {
 		t.Fatalf("hook events %v", hooks.Hooks)
 	}
-	for event, suffix := range want {
+	for event, command := range want {
 		groups := hooks.Hooks[event]
 		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
 			t.Fatalf("%s: %+v", event, groups)
 		}
 		h := groups[0].Hooks[0]
-		if h.Command != `"${CLAUDE_PLUGIN_ROOT}/bin/yak" `+suffix || h.Timeout != timeouts[event] {
+		if h.Command != command || h.Timeout != timeouts[event] {
 			t.Errorf("%s: %+v", event, h)
 		}
 	}

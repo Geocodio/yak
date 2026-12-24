@@ -6,10 +6,10 @@ import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
 import { needsCount, viewsOf } from '@/threads/panels/review/reviewTab';
 import { phoneTabs, type PhoneTabId } from './dockState';
 
-type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; onSelect: (id: PhoneTabId) => void };
+type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; hasNewPage?: boolean; onSelect: (id: PhoneTabId) => void };
 
 /** Chat, Overview and the registered views as one tab row under `lg`; desktop shows the views side by side instead. */
-export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, onSelect }: Props) {
+export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, hasNewPage = false, onSelect }: Props) {
     const agents = useAgents();
     const agentsCount = agents === null ? 0 : agentsTabCount(agents.rows);
     const decisions = needsCount(viewsOf(useThreadReviews()));
@@ -57,6 +57,7 @@ export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesC
                     >
                         {tab.label}
                         {tab.id === 'chat' && isWorking && <span className="size-1.5 animate-pulse rounded-pill bg-info motion-reduce:animate-none" data-testid="thread-phone-tab-chat-dot" aria-label="Yak is working" />}
+                        {tab.id === 'preview' && hasNewPage && <span className="size-1.5 rounded-pill bg-accent" role="img" aria-label="New page" data-testid="thread-phone-tab-preview-dot" />}
                         {tab.id === 'agents' && agentsCount > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-panel-2 px-1 text-[10.5px] font-medium tabular-nums text-muted" data-testid="thread-phone-tab-agents-count">{agentsCount}</span>}
                         {tab.id === 'review' && decisions > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-accent-soft px-1 text-[10.5px] font-medium tabular-nums text-accent-text" data-testid="thread-phone-tab-review-count">{decisions}</span>}
                         {tab.id === 'files' && changesCount > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-panel-2 px-1 text-[10.5px] font-medium tabular-nums text-muted">{changesCount}</span>}

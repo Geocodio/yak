@@ -4,6 +4,7 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import type { NewThreadPageData } from '@/types/threads';
+import type { StartMode } from './startDraft';
 import { StartThreadPanel } from './StartThreadPanel';
 
 /** Room the sheet leaves at the top, under the status bar, so it reads as a sheet over the page. */
@@ -33,18 +34,19 @@ export function NewThreadDialog({
     open,
     onOpenChange,
     initialPrompt,
+    initialMode,
     initialRepository,
     initialPullRequest,
     data,
     loading,
     onRetry,
-}: { data: Omit<NewThreadPageData, 'emailToYakAddress'> | undefined; loading: 'loading' | 'failed' | null; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
+}: { data: Omit<NewThreadPageData, 'emailToYakAddress'> | undefined; loading: 'loading' | 'failed' | null; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
     const isReady = data !== undefined && loading === null;
     const panel = (isSheet: boolean) => isReady && (
-        <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
+        <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {
