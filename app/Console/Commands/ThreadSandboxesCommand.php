@@ -61,7 +61,7 @@ class ThreadSandboxesCommand extends Command
 
         $this->withState([ThreadSandboxState::Running, ThreadSandboxState::Paused])->get()
             ->unique('sandbox_container')
-            ->each(function (Thread $thread) use ($manager): void {
+            ->each(fn (Thread $thread) => $this->isolated(function () use ($manager, $thread): void {
                 $actual = $manager->reconcile($thread);
 
                 if ($actual !== ThreadSandboxState::Destroyed && $actual !== $thread->sandbox_state) {
@@ -76,7 +76,7 @@ class ThreadSandboxesCommand extends Command
                     Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
                         ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
                 }
-            });
+            }));
     }
 
     /**
@@ -155,14 +155,18 @@ class ThreadSandboxesCommand extends Command
         }
 
         foreach ($this->otherReachableServers() as $server) {
-            // The reading is some seconds old, so one sandbox per run: a loop would empty the server before the number moves.
-            $this->isolated(function () use ($sandboxes, $capacity, $server): void {
-                $candidate = $capacity->poolOverWatermark($server) ? $capacity->destroyCandidates($server)->first() : null;
+            if (! $capacity->poolOverWatermark($server)) {
+                continue;
+            }
 
-                if ($candidate !== null) {
-                    $sandboxes->destroy($candidate);
+            // The reading is some seconds old, so one sandbox per run. A sandbox that destroy() refuses does not block the step.
+            foreach ($capacity->destroyCandidates($server) as $candidate) {
+                $this->isolated(fn () => $sandboxes->destroy($candidate));
+
+                if ($candidate->fresh()?->sandbox_state === ThreadSandboxState::Destroyed) {
+                    break;
                 }
-            });
+            }
         }
     }
 

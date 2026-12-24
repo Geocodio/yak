@@ -20,6 +20,8 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
@@ -368,4 +370,39 @@ test('the disk step destroys one stopped sandbox on a runner whose pool is over 
 
     expect($first->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the disk step of a runner goes past a sandbox that is refused and destroys the next one only', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    $oldest = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(3)]);
+    $second = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $third = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')
+        ->andReturnUsing(fn (Thread $thread): bool => $thread->is($oldest) ? throw new RuntimeException('push rejected') : false);
+
+    sweep();
+
+    expect($oldest->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($third->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a server whose lookup times out does not end the reconcile of the others', function () {
+    Exceptions::fake();
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 0]);
+    reachableServer('runner-1');
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    Process::fake(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1')
+        ? throw new ProcessTimedOutException(
+            new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+            new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+        )
+        : Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+
+    sweep();
+
+    expect($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
