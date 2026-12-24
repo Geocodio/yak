@@ -147,6 +147,19 @@ test.describe('the GitHub accounts beside the list', () => {
         await expect(page.getByTestId('github-accounts-check')).toBeEnabled();
     });
 
+    test('ends the wait by itself, also without a live connection', async ({ yak, page }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog.state = 'refreshing';
+        });
+        yak.answer('GET', '/repos/create', () => {
+            yak.props.catalog.state = 'ready';
+        });
+
+        await expect(page.getByTestId('github-accounts-check')).toBeDisabled();
+        await page.clock.fastForward(16_000);
+        await expect(page.getByTestId('github-accounts-check')).toBeEnabled();
+    });
+
     test('shows the waiting and the failed read', async ({ yak, page }) => {
         await yak.open('repositories/create', (props) => {
             props.catalog.state = 'refreshing';
