@@ -33,19 +33,24 @@ class PullRequestBodyBuilder
             ? CiFailureOutcome::withoutLine(WorkReport::forTask($task))
             : WorkReport::forTask($task));
 
-        if (Repository::isPublicByName((string) $task->repo)) {
+        $isPublic = Repository::isPublicByName((string) $task->repo);
+
+        if ($isPublic) {
             $coOwnerName = null;
         }
 
+        $header = DescriptionSections::header($task);
+        $summary = DescriptionSections::summary($parts);
+
         $blocks = [
-            DescriptionSections::header($task),
-            DescriptionSections::summary($parts),
+            // A public pull request opens with what changed; its header block only says which issue it closes.
+            ...($isPublic ? [$summary, $header] : [$header, $summary]),
             ...array_values($this->mediaBlocks($task)),
             $coOwnerName !== null ? DescriptionSections::coOwnerApproval($coOwnerName) : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''),
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, ''),
             $task->thread_id !== null ? PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, '') : '',
-            DescriptionSections::closing(),
+            DescriptionSections::closing((string) $task->repo, $task),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));
@@ -67,7 +72,7 @@ class PullRequestBodyBuilder
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts),
             PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $siblings),
-            DescriptionSections::closing(),
+            DescriptionSections::closing($row->repo, $newestTask),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));

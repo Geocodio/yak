@@ -150,7 +150,7 @@ it('names a sub-thread branch without the parent branch or name in a public repo
         ->and($child->repositories()->value('branch'))->toBe($child->branch);
 })->with([['public', true], ['unknownVisibility', true], ['private', false]]);
 
-it('writes the plain header into a public pull request that still has a private one', function () {
+it('replaces the private header and signs at the end in a public pull request that still has a private one', function () {
     $task = publicTextsTask('public', ['author_user_id' => User::factory()->withGitHub(88, 'jcooper')->create()->id]);
     $job = new SyncPullRequestDescriptionJob($task->repo, 1);
     $owned = new OwnedPullRequest($task, $task);
@@ -159,7 +159,8 @@ it('writes the plain header into a public pull request that still has a private 
 
     $sections = (fn () => $this->sections($owned, ['header' => null, 'changes' => null, 'poster' => null], $context, $old))->call($job);
 
-    expect($sections['header'])->toBe("<!-- yak:header -->\nOpened by Yak for @jcooper.\n<!-- /yak:header -->");
+    expect($sections['header'])->toBe("<!-- yak:header -->\n\n<!-- /yak:header -->")
+        ->and($sections['closing'])->toContain('**@jcooper** made this with [Yak](');
 });
 
 it('removes the old sibling block from a public pull request that has nothing to list', function () {
@@ -240,7 +241,7 @@ it('names no private repository in the reroute notice on GitHub', function () {
     expect($named('acme/secret'))->toBe('acme/secret');
 });
 
-it('writes Opened by Yak for a public pull request without a header task', function () {
+it('signs a public pull request without a task with Yak alone', function () {
     $task = publicTextsTask('public');
     $job = new SyncPullRequestDescriptionJob($task->repo, 1);
     $owned = new OwnedPullRequest(null, null);
@@ -248,7 +249,8 @@ it('writes Opened by Yak for a public pull request without a header task', funct
 
     $sections = (fn () => $this->sections($owned, ['header' => null, 'changes' => null, 'poster' => null], $context, ''))->call($job);
 
-    expect($sections['header'])->toBe("<!-- yak:header -->\nOpened by Yak.\n<!-- /yak:header -->");
+    expect($sections['header'])->toBe("<!-- yak:header -->\n\n<!-- /yak:header -->")
+        ->and($sections['closing'])->toContain('Made with [Yak](');
 });
 
 it('creates a sub-thread of a public repo without the old branch name ever stored', function () {
