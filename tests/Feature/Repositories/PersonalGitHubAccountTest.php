@@ -380,6 +380,18 @@ it('still lists the company pull requests when a personal account no longer answ
     expect(array_column(app(OpenWorkList::class)->fetchMine($this->jane), 'number'))->toBe([5]);
 });
 
+it('names no repository in a personal sandbox token that its owner took the app off', function (): void {
+    $repository = personalRepository();
+    personalRepository('jane-cooper/dotfiles');
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper']]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => '']]]),
+    ]);
+
+    expect((new RepositoryReach(app(AppService::class), 7))->namesFor($repository))->toBe(['trail-maps']);
+});
+
 it('gives a thread with a personal repository tokens of that account only', function (string $primary): void {
     Repository::workspace();
     personalRepository();
