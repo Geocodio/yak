@@ -44,8 +44,23 @@ func startProxy(ctx context.Context, socketPath string, logger *slog.Logger) (pr
 	}
 	proxy := NewAuthProxy(SocketCredentialSource{Path: socketPath}, upstream, logger)
 	filtered := newPeerFilterListener(listener, hostNets, interfaceSubnets(listener.Addr()))
+	plain, encrypted := splitListener(filtered)
+	authority, err := loadSecretAuthority(secretAuthorityDirectory())
+	if err != nil {
+		// Without it no key can be hidden, but Claude must keep running.
+		logger.Error("secret proxy not started", "error", err)
+		_ = encrypted.Close()
+	} else {
+		proxy.authority = authority
+		secrets := NewSecretProxy(SocketCredentialSource{Path: socketPath}, authority, logger)
+		go func() {
+			if err := secrets.Serve(ctx, encrypted); err != nil {
+				logger.Error("secret proxy stopped", "error", err)
+			}
+		}()
+	}
 	go func() {
-		if err := proxy.Serve(ctx, filtered); err != nil {
+		if err := proxy.Serve(ctx, plain); err != nil {
 			logger.Error("auth proxy stopped", "error", err)
 		}
 	}()

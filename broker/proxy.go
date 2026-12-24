@@ -42,6 +42,8 @@ type AuthProxy struct {
 	logger   *slog.Logger
 	now      func() time.Time
 	reverse  *httputil.ReverseProxy
+	// authority signs the certificates of the secret proxy; nil when that proxy is off.
+	authority *secretAuthority
 
 	mu    sync.Mutex
 	cache map[cacheKey]cacheEntry
@@ -87,6 +89,11 @@ func matchRoute(r *http.Request) (string, bool) {
 }
 
 func (p *AuthProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if p.authority != nil && r.Method == http.MethodGet && r.URL.Path == secretAuthorityPath {
+		w.Header().Set("Content-Type", "application/x-pem-file")
+		_, _ = w.Write(p.authority.publicPEM)
+		return
+	}
 	route, allowed := matchRoute(r)
 	if !allowed {
 		deny(w, http.StatusNotFound, "path not allowed")

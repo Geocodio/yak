@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -26,6 +28,12 @@ func TestStartProxyListens(t *testing.T) {
 	})
 	t.Setenv("YAK_BROKER_PROXY_ADDR", "127.0.0.1:0")
 	t.Setenv("YAK_BROKER_PROXY_UPSTREAM", upstream.URL)
+	// A certificate it cannot read turns off the secret proxy only: Claude keeps running.
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, secretAuthorityFile), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YAK_BROKER_SECRET_CA_DIR", directory)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	handle, err := startProxy(ctx, socketPath, discardLogger)

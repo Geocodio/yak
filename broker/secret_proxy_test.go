@@ -1,0 +1,356 @@
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/iotest"
+	"time"
+)
+
+const (
+	testStandIn = "yaksec-abcDEF_123-x"
+	testKey     = "real/key+with \"odd\" & chars"
+)
+
+type fakeSecrets struct {
+	hosts map[string][]HostSecret
+	err   error
+	asked []string
+}
+
+func (f *fakeSecrets) Secrets(_ context.Context, host, ip string) ([]HostSecret, error) {
+	f.asked = append(f.asked, host+" "+ip)
+	if f.err != nil {
+		return nil, f.err
+	}
+	secrets, found := f.hosts[host]
+	if !found {
+		return nil, ErrHostNotApproved
+	}
+	return secrets, nil
+}
+
+// secretWorld starts both proxies on one port in front of a website, and returns a
+// client that reaches every name through them, as a sandbox does.
+func secretWorld(t *testing.T, source SecretSource, website http.HandlerFunc) (*http.Client, string) {
+	t.Helper()
+	upstream := httptest.NewUnstartedServer(website)
+	upstream.EnableHTTP2 = true
+	upstream.StartTLS()
+	t.Cleanup(upstream.Close)
+	toWebsite := &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, upstream.Listener.Addr().String())
+		},
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // the test website has its own certificate
+		ForceAttemptHTTP2: true,
+	}
+
+	authority, err := loadSecretAuthority(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	plain, encrypted := splitListener(listener)
+	auth := NewAuthProxy(SocketCredentialSource{}, &url.URL{Scheme: "http", Host: "127.0.0.1:1"}, logger)
+	auth.authority = authority
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() { _ = auth.Serve(ctx, plain) }()
+	go func() { _ = newSecretProxy(source, authority, logger, toWebsite).Serve(ctx, encrypted) }()
+
+	address := listener.Addr().String()
+	response, err := http.Get("http://" + address + secretAuthorityPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	certificate, _ := io.ReadAll(response.Body)
+	if strings.Contains(string(certificate), "PRIVATE") {
+		t.Fatal("the public certificate carries the key")
+	}
+	trusted := x509.NewCertPool()
+	if !trusted.AppendCertsFromPEM(certificate) {
+		t.Fatalf("no certificate from the plain side of the port: %q", certificate)
+	}
+	return &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+		TLSClientConfig:   &tls.Config{RootCAs: trusted},
+		ForceAttemptHTTP2: true,
+	}, Timeout: 10 * time.Second}, address
+}
+
+func approvedSecrets() *fakeSecrets {
+	return &fakeSecrets{hosts: map[string][]HostSecret{"api.example.com": {{Placeholder: testStandIn, Value: "real-key-123456"}}, "paused.example.com": {}}}
+}
+
+func sendSecretRequest(t *testing.T, client *http.Client, request *http.Request) (int, string, http.Header) {
+	t.Helper()
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode, string(body), response.Header
+}
+
+func TestSecretProxySwapsTheKeyWhereAWebsiteReadsIt(t *testing.T) {
+	seen := map[string]string{}
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, r *http.Request) {
+		_, password, _ := r.BasicAuth()
+		body, _ := io.ReadAll(r.Body)
+		seen = map[string]string{"host": r.Host, "header": r.Header.Get("X-Api-Key"), "basic": password, "query": r.URL.Query().Get("key"), "path": r.URL.Path, "body": string(body), "forwarded": r.Header.Get("X-Forwarded-For")}
+	})
+	request, _ := http.NewRequest(http.MethodPost, "https://api.example.com/bot"+testStandIn+"/send?key="+testStandIn, strings.NewReader("text="+testStandIn))
+	request.Header.Set("X-Api-Key", testStandIn)
+	request.SetBasicAuth("user", testStandIn)
+
+	if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusOK {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	want := map[string]string{"host": "api.example.com", "header": "real-key-123456", "basic": "real-key-123456", "query": "real-key-123456", "path": "/botreal-key-123456/send", "body": "text=" + testStandIn, "forwarded": ""}
+	for name, value := range want {
+		if seen[name] != value {
+			t.Errorf("%s: got %q, want %q", name, seen[name], value)
+		}
+	}
+}
+
+func TestSecretProxyRefusesWithAReason(t *testing.T) {
+	reached := false
+	client, _ := secretWorld(t, approvedSecrets(), func(http.ResponseWriter, *http.Request) { reached = true })
+	for name, test := range map[string]struct {
+		address, host, header string
+		status                int
+		says                  string
+	}{
+		"website nobody approved": {"https://evil.example.com/", "", testStandIn, http.StatusForbidden, "approved for evil.example.com"},
+		"paused or removed key":   {"https://paused.example.com/", "", testStandIn, http.StatusForbidden, "does not use this key here now"},
+		"unknown stand-in":        {"https://api.example.com/", "", "yaksec-other", http.StatusForbidden, "does not use this key here now"},
+		"another host header":     {"https://api.example.com/", "evil.example.com", testStandIn, http.StatusMisdirectedRequest, "another website"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request, _ := http.NewRequest(http.MethodGet, test.address, nil)
+			request.Host = test.host
+			request.Header.Set("Authorization", "Bearer "+test.header)
+			status, body, _ := sendSecretRequest(t, client, request)
+			if status != test.status || !strings.Contains(body, test.says) {
+				t.Fatalf("got %d %s", status, body)
+			}
+		})
+	}
+	if reached {
+		t.Fatal("a refused request reached the website")
+	}
+}
+
+func TestSecretProxyLetsRequestsWithoutAKeyThroughWhilePaused(t *testing.T) {
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "docs") })
+	request, _ := http.NewRequest(http.MethodGet, "https://paused.example.com/docs", nil)
+	if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusOK || body != "docs" {
+		t.Fatalf("got %d %s", status, body)
+	}
+}
+
+func TestSecretProxyReportsAFailedLookup(t *testing.T) {
+	client, _ := secretWorld(t, &fakeSecrets{err: errors.New("down")}, func(http.ResponseWriter, *http.Request) {})
+	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+	if status, _, _ := sendSecretRequest(t, client, request); status != http.StatusServiceUnavailable {
+		t.Fatalf("got %d", status)
+	}
+}
+
+func TestSecretProxyCleansTheAnswer(t *testing.T) {
+	source := &fakeSecrets{hosts: map[string][]HostSecret{"api.example.com": {{Placeholder: testStandIn, Value: testKey}}}}
+	client, _ := secretWorld(t, source, func(w http.ResponseWriter, r *http.Request) {
+		got := r.URL.Query().Get("key")
+		encoded, _ := json.Marshal(map[string]string{"key": got, "basic": base64.StdEncoding.EncodeToString([]byte(got))})
+		w.Header().Set("X-Echo", got)
+		w.Header().Set("Location", "https://api.example.com/?"+r.URL.RawQuery)
+		_, _ = w.Write(encoded)
+		_, _ = io.WriteString(w, got)
+	})
+	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/?key="+testStandIn, nil)
+	_, body, headers := sendSecretRequest(t, client, request)
+
+	if want := `{"basic":"` + testStandIn + `","key":"` + testStandIn + `"}` + testStandIn; body != want {
+		t.Errorf("body: got %s, want %s", body, want)
+	}
+	if headers.Get("X-Echo") != testStandIn || headers.Get("Location") != "https://api.example.com/?key="+testStandIn {
+		t.Errorf("headers: %v", headers)
+	}
+}
+
+func TestSecretProxyRefusesAnAnswerItCannotCheck(t *testing.T) {
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "br")
+		_, _ = io.WriteString(w, "packed")
+	})
+	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+	if status, _, _ := sendSecretRequest(t, client, request); status != http.StatusBadGateway {
+		t.Fatalf("got %d", status)
+	}
+}
+
+func TestSecretProxyStreamsEventsAtOnce(t *testing.T) {
+	goOn := make(chan struct{})
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "data: first\n\n")
+		w.(http.Flusher).Flush()
+		<-goOn
+		_, _ = io.WriteString(w, "data: second\n\n")
+	})
+	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	first := make([]byte, 13)
+	if _, err := io.ReadFull(response.Body, first); err != nil || string(first) != "data: first\n\n" {
+		t.Fatalf("got %q, %v", first, err)
+	}
+	close(goOn)
+}
+
+func TestSecretProxyAsksAgainAfterTheCacheTime(t *testing.T) {
+	source := approvedSecrets()
+	proxy := newSecretProxy(source, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	for range 2 {
+		if _, err := proxy.secretsFor(context.Background(), "api.example.com", "10.0.0.2"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := proxy.secretsFor(context.Background(), "api.example.com", "10.0.0.3"); err != nil {
+		t.Fatal(err)
+	}
+	if len(source.asked) != 2 {
+		t.Fatalf("each sandbox has its own answer, asked %v", source.asked)
+	}
+	key := [2]string{"api.example.com", "10.0.0.2"}
+	proxy.cache[key] = secretCacheEntry{proxy.cache[key].secrets, time.Now().Add(-time.Second)}
+	_, _ = proxy.secretsFor(context.Background(), "api.example.com", "10.0.0.2")
+	if len(source.asked) != 3 {
+		t.Fatalf("asked %v", source.asked)
+	}
+}
+
+func TestSecretBodyIsCleanedAcrossChunks(t *testing.T) {
+	text := "start real-key-123456 middle real-key-real-key-123456 end real-key-1234"
+	body := &cleanBody{source: io.NopCloser(iotest.OneByteReader(strings.NewReader(text))), list: replacementsFor([]HostSecret{{Placeholder: "yaksec-1", Value: "real-key-123456"}})}
+	got, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.ReplaceAll(text, "real-key-123456", "yaksec-1"); string(got) != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestSecretProxyDialsPublicAddressesOnly(t *testing.T) {
+	for address, public := range map[string]bool{
+		"93.184.216.34": true, "2606:2800:220:1::1": true,
+		"127.0.0.1": false, "10.100.0.1": false, "192.168.1.1": false, "172.17.0.1": false, "169.254.169.254": false, "100.64.0.1": false, "0.0.0.0": false, "::1": false, "fd00::1": false, "fe80::1": false, "224.0.0.1": false, "64:ff9b::a00:1": false,
+	} {
+		if isPublicAddress(netip.MustParseAddr(address)) != public {
+			t.Errorf("%s: want public %v", address, public)
+		}
+	}
+	if refusePrivateAddress("tcp", "[::ffff:127.0.0.1]:443", nil) == nil {
+		t.Error("a mapped loopback address was allowed")
+	}
+}
+
+func TestSecretAuthorityIsKeptAcrossRestarts(t *testing.T) {
+	directory := t.TempDir()
+	first, err := loadSecretAuthority(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := loadSecretAuthority(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(first.publicPEM) != string(second.publicPEM) {
+		t.Fatal("the certificate changed")
+	}
+	stat, err := os.Stat(filepath.Join(directory, secretAuthorityFile))
+	if err != nil || stat.Mode().Perm() != 0o600 {
+		t.Fatalf("mode %v, %v", stat.Mode(), err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, secretAuthorityFile), []byte("broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSecretAuthority(directory); err == nil {
+		t.Fatal("a broken file was accepted")
+	}
+}
+
+func TestSecretLookupOverTheCredentialSocket(t *testing.T) {
+	for name, test := range map[string]struct {
+		reply   string
+		secrets int
+		unknown bool
+		fails   bool
+	}{
+		"keys":        {`{"secrets":[{"placeholder":"yaksec-1","value":"key"}]}`, 1, false, false},
+		"paused":      {`{"secrets":[]}`, 0, false, false},
+		"unknown":     {`{"error":"unknown"}`, 0, true, true},
+		"forbidden":   {`{"error":"forbidden"}`, 0, false, true},
+		"no value":    {`{"secrets":[{"placeholder":"yaksec-1","value":""}]}`, 0, false, true},
+		"not a stand": {`{"secrets":[{"placeholder":"a","value":"key"}]}`, 0, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "s.sock")
+			listener, err := net.Listen("unix", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			request := make(chan string, 1)
+			go func() {
+				connection, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				defer connection.Close()
+				buffer := make([]byte, 4096)
+				count, _ := connection.Read(buffer)
+				request <- string(buffer[:count])
+				_, _ = io.WriteString(connection, test.reply+"\n")
+			}()
+			secrets, err := SocketCredentialSource{Path: path}.Secrets(context.Background(), "api.example.com", "10.0.0.2")
+			if got := <-request; got != `{"secret_host":"api.example.com","container_ip":"10.0.0.2"}`+"\n" {
+				t.Errorf("request %q", got)
+			}
+			if len(secrets) != test.secrets || errors.Is(err, ErrHostNotApproved) != test.unknown || (err != nil) != test.fails {
+				t.Fatalf("got %v, %v", len(secrets), err)
+			}
+		})
+	}
+}

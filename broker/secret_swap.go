@@ -1,0 +1,153 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// swapRequest puts the real keys in the places a website reads a key from: the
+// headers, Basic auth, the path and the query. The body is left alone on purpose:
+// a key in a body could be published, for example in a comment on that website.
+func swapRequest(request *http.Request, secrets []HostSecret) {
+	for name, values := range request.Header {
+		for index, value := range values {
+			values[index] = swapHeader(name, value, secrets)
+		}
+	}
+	path, query := request.URL.EscapedPath(), request.URL.RawQuery
+	for _, secret := range secrets {
+		path = strings.ReplaceAll(path, secret.Placeholder, url.PathEscape(secret.Value))
+		query = strings.ReplaceAll(query, secret.Placeholder, url.QueryEscape(secret.Value))
+	}
+	request.URL.RawQuery = query
+	if decoded, err := url.PathUnescape(path); err == nil {
+		request.URL.Path, request.URL.RawPath = decoded, path
+	}
+}
+
+func swapHeader(name, value string, secrets []HostSecret) string {
+	if name == "Authorization" && len(value) > 6 && strings.EqualFold(value[:6], "basic ") {
+		if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(value[6:])); err == nil {
+			return value[:6] + base64.StdEncoding.EncodeToString([]byte(swapText(string(decoded), secrets)))
+		}
+	}
+	return swapText(value, secrets)
+}
+
+func swapText(text string, secrets []HostSecret) string {
+	for _, secret := range secrets {
+		text = strings.ReplaceAll(text, secret.Placeholder, secret.Value)
+	}
+	return text
+}
+
+// presentsPlaceholder reports whether a request still carries a stand-in.
+func presentsPlaceholder(request *http.Request) bool {
+	if strings.Contains(request.URL.RawQuery, secretPlaceholderPrefix) || strings.Contains(request.URL.Path, secretPlaceholderPrefix) {
+		return true
+	}
+	for _, values := range request.Header {
+		for _, value := range values {
+			if strings.Contains(value, secretPlaceholderPrefix) {
+				return true
+			}
+		}
+	}
+	_, password, _ := request.BasicAuth()
+	user, _, _ := request.BasicAuth()
+	return strings.Contains(password, secretPlaceholderPrefix) || strings.Contains(user, secretPlaceholderPrefix)
+}
+
+// replacement is one written form of a key and the stand-in that goes in its place.
+type replacement struct{ find, put []byte }
+
+// replacementsFor lists the forms in which a website may repeat a key: as it is,
+// in an address, in JSON and in base64. A key that a website transforms in another
+// way is not recognised.
+func replacementsFor(secrets []HostSecret) []replacement {
+	var list []replacement
+	for _, secret := range secrets {
+		seen := map[string]bool{}
+		escaped, _ := json.Marshal(secret.Value)
+		var plainJSON bytes.Buffer
+		encoder := json.NewEncoder(&plainJSON)
+		encoder.SetEscapeHTML(false)
+		_ = encoder.Encode(secret.Value)
+		for _, form := range []string{
+			secret.Value,
+			url.QueryEscape(secret.Value),
+			url.PathEscape(secret.Value),
+			strings.Trim(string(escaped), `"`),
+			strings.Trim(strings.TrimSpace(plainJSON.String()), `"`),
+			strings.ReplaceAll(strings.Trim(string(escaped), `"`), "/", `\/`),
+			base64.StdEncoding.EncodeToString([]byte(secret.Value)),
+		} {
+			if form != "" && !seen[form] {
+				seen[form] = true
+				list = append(list, replacement{[]byte(form), []byte(secret.Placeholder)})
+			}
+		}
+	}
+	return list
+}
+
+func cleanText(text string, list []replacement) string {
+	for _, item := range list {
+		text = strings.ReplaceAll(text, string(item.find), string(item.put))
+	}
+	return text
+}
+
+// cleanBody replaces keys in a response while it streams. It holds back only the
+// end of a chunk that could be the start of a key, so events arrive at once.
+type cleanBody struct {
+	source io.ReadCloser
+	list   []replacement
+	held   []byte
+	ready  []byte
+	err    error
+}
+
+func (b *cleanBody) Read(into []byte) (int, error) {
+	for len(b.ready) == 0 && b.err == nil {
+		chunk := make([]byte, 32<<10)
+		count, err := b.source.Read(chunk)
+		b.held = append(b.held, chunk[:count]...)
+		b.err = err
+		for _, item := range b.list {
+			b.held = bytes.ReplaceAll(b.held, item.find, item.put)
+		}
+		keep := 0
+		if err == nil {
+			keep = b.possibleStart()
+		}
+		cut := len(b.held) - keep
+		b.ready, b.held = b.held[:cut:cut], append([]byte(nil), b.held[cut:]...)
+	}
+	if len(b.ready) > 0 {
+		count := copy(into, b.ready)
+		b.ready = b.ready[count:]
+		return count, nil
+	}
+	return 0, b.err
+}
+
+// possibleStart is the length of the longest tail that is the start of a key.
+func (b *cleanBody) possibleStart() int {
+	longest := 0
+	for _, item := range b.list {
+		for length := min(len(item.find)-1, len(b.held)); length > longest; length-- {
+			if bytes.HasPrefix(item.find, b.held[len(b.held)-length:]) {
+				longest = length
+			}
+		}
+	}
+	return longest
+}
+
+func (b *cleanBody) Close() error { return b.source.Close() }
