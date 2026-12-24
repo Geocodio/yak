@@ -10,7 +10,7 @@ use App\Services\PullRequestBodyUpdater;
 
 /**
  * Writes the sibling block into the body of every open pull request of a
- * thread. Ended pull requests keep the body they had.
+ * thread and its whole family, which is what the block lists. Ended pull requests keep the body they had.
  */
 class SiblingBlockPublisher
 {
@@ -22,14 +22,12 @@ class SiblingBlockPublisher
 
     public function publish(Thread $thread): void
     {
-        $rows = ThreadRepository::query()
-            ->whereIn('thread_id', $this->mergeOrder->stackThreadIds($thread))
-            ->where('pull_request_state', 'open')
-            ->whereNotNull('pull_request_number')
-            ->get();
+        $rows = $this->mergeOrder->forStack($thread)
+            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_state === 'open' && $row->pull_request_number !== null)
+            ->load(['thread' => fn ($query) => $query->withoutGlobalScopes()]);
 
         foreach ($rows as $row) {
-            $text = $this->block->render($thread, $row);
+            $text = $this->block->render($row->thread ?? $thread, $row);
 
             if ($text === null) {
                 // A public pull request keeps no block that lists pull requests it may no longer show.

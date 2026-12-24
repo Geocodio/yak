@@ -24,7 +24,7 @@ class MergeOrder
      *
      * @return list<int>
      */
-    public function stackThreadIds(Thread $thread): array
+    private function stackThreadIds(Thread $thread): array
     {
         $root = $thread->rootThread();
         $repoChildIds = Thread::query()->withoutGlobalScopes()

@@ -74,6 +74,7 @@ function fakeBodies(array $bodies): void
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()]),
         'api.github.com/repos/acme/api/pulls/4' => Http::response(['body' => $bodies['acme/api#4'] ?? '']),
+        'api.github.com/repos/acme/api/pulls/5' => Http::response(['body' => $bodies['acme/api#5'] ?? '']),
         'api.github.com/repos/acme/web/pulls/9' => Http::response(['body' => $bodies['acme/web#9'] ?? '']),
     ]);
 }
@@ -91,6 +92,29 @@ it('updates every open pull request body and appends once when markers are missi
     expect($web)->toStartWith('Old body without markers')->and(substr_count($web, '<!-- yak:siblings -->'))->toBe(1)->and($web)->toContain('(this pull request)');
     $api = $patches->first(fn ($pair) => str_contains($pair[0]->url(), 'acme/api'))[0]->data()['body'];
     expect($api)->toStartWith('Intro')->toContain('1. acme/api#4 Rename widget (this pull request)');
+});
+
+it('updates the pull requests of the whole family when one in the repository of the main thread changes', function () {
+    config()->set('yak.channels.github.installation_id', 1);
+    Repository::factory()->create(['slug' => 'acme/api']);
+    Repository::factory()->create(['slug' => 'acme/web']);
+    $root = Thread::factory()->create(['repo' => 'acme/api']);
+    ThreadRepository::factory()->for($root)->withPullRequest(4)->create(['repo' => 'acme/api']);
+    $web = Thread::factory()->child($root)->create(['repo' => 'acme/web']);
+    ThreadRepository::factory()->for($web)->withPullRequest(9)->create(['repo' => 'acme/web']);
+    $sameRepository = Thread::factory()->child($root)->create(['repo' => 'acme/api']);
+    ThreadRepository::factory()->for($sameRepository)->withPullRequest(5)->create(['repo' => 'acme/api']);
+    fakeBodies([]);
+
+    app(SiblingBlockPublisher::class)->publish($sameRepository);
+
+    $bodies = Http::recorded(fn ($request) => $request->method() === 'PATCH')
+        ->mapWithKeys(fn ($pair): array => [basename($pair[0]->url()) => $pair[0]->data()['body']]);
+    expect($bodies->keys()->sort()->values()->all())->toBe([4, 5, 9])
+        ->and($bodies[9])->toContain('acme/api#5')
+        // Only the pull request of a sub-thread is a part of something larger.
+        ->and($bodies[9])->toContain('a larger change in Yak')
+        ->and($bodies[4])->not->toContain('a larger change in Yak');
 });
 
 it('does not rewrite a merged pull request', function () {
