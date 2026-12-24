@@ -3,7 +3,7 @@
 namespace App\Enums;
 
 /**
- * What a single-use session code buys: the phone's restricted embed session or a Mac's full web session.
+ * What a single-use session code buys: the phone's restricted embed session or the full web session of a Mac or a phone.
  */
 enum SessionCodePurpose: string
 {
@@ -19,21 +19,23 @@ enum SessionCodePurpose: string
     }
 
     /**
-     * The token the web view's user agent must carry.
+     * The tokens of which the web view's user agent must carry one.
+     *
+     * @return list<string>
      */
-    public function userAgentMark(): string
+    public function userAgentMarks(): array
     {
         return match ($this) {
-            self::Embed => ' YakApp/',
-            self::Desktop => ' YakDesktop/',
+            self::Embed => [' YakApp/'],
+            self::Desktop => [' YakDesktop/', ' YakApp/'],
         };
     }
 
-    public function kind(): DeviceKind
+    public function admits(DeviceKind $kind): bool
     {
         return match ($this) {
-            self::Embed => DeviceKind::Phone,
-            self::Desktop => DeviceKind::Mac,
+            self::Embed => $kind === DeviceKind::Phone,
+            self::Desktop => $kind->usesApp(),
         };
     }
 

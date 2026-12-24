@@ -344,7 +344,8 @@ test.describe('on a phone', () => {
 
     test('a tap in the drawer shows the opening page, clear of the menu button', async ({ yak, page }) => {
         const { title, release } = await openList(yak, page);
-        await page.getByTestId('mobile-nav-toggle').click();
+        await page.getByTestId('mobile-nav-trigger').click();
+        await page.getByTestId('mobile-section-threads').click();
         await page.getByTestId('mobile-nav').getByTestId('thread-title-unread01').first().tap();
 
         const heading = page.getByTestId('thread-opening').getByRole('heading');

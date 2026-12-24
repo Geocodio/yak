@@ -13,6 +13,7 @@ use App\Enums\ThreadKind;
 use App\Jobs\PostScopeWideningCommentJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
 use App\Models\CoOwnerRequest;
 use App\Models\GitHubInstallationToken;
@@ -31,7 +32,6 @@ use App\Services\Tasks\StopMessage;
 use App\Services\Tasks\TaskActions;
 use App\Services\Teleport\Teleports;
 use App\Services\Threads\GuardStopNotifier;
-use App\Services\Threads\PullRequests\SiblingBlockPublisher;
 use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -180,7 +180,7 @@ it('removes the old sibling block from a public pull request that has nothing to
         'api.github.com/repos/acme/secret/pulls/6' => Http::response(['body' => '']),
     ]);
 
-    app(SiblingBlockPublisher::class)->publish($thread);
+    RefreshSiblingBlocksJob::dispatchSync($thread->id);
 
     $patch = Http::recorded(fn ($request): bool => $request->method() === 'PATCH' && str_contains($request->url(), 'acme/open'))->first()[0]->data()['body'];
     expect($patch)->not->toContain('Secret title')->toContain('<!-- yak:siblings -->')->toContain('Intro');

@@ -1,4 +1,5 @@
-import { expect, test } from '../support/yak.ts';
+import { as, expect, jane, priya, test } from '../support/yak.ts';
+import { keptIn } from './helpers.ts';
 
 const messages = '/threads/thread01/messages';
 const drafts = '/threads/thread01/draft';
@@ -86,6 +87,163 @@ test.describe('sending', () => {
 
         await expect(page.getByTestId('thread-message-unsent')).toBeHidden();
         await expect(page.getByTestId('thread-composer-input')).toHaveValue('Hello');
+    });
+
+    test('sends a message again, once and with the same key, when the page closed before the server had it', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, () => new Promise(() => {}));
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        const first = await yak.waitForSent('POST', messages);
+
+        yak.answer('POST', messages, { json: { status: 'sent' } });
+        await yak.open('home/start');
+        const second = await yak.waitForSent('POST', messages, 2);
+        expect(second.body).toEqual(first.body);
+        expect(second.body.message).toBe('Hello');
+        await expect.poll(() => keptIn(page)).toEqual([]);
+
+        await yak.open('thread/composer/waiting');
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+        await expect(page.getByTestId('thread-message-unsent')).toBeHidden();
+        expect(yak.sentTo('POST', messages)).toHaveLength(2);
+    });
+
+    test('sends the file of a kept message again with it', async ({ yak, page }) => {
+        const parts = (body: string) => body.replaceAll(body.slice(0, body.indexOf('\r\n')), '--boundary');
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, () => new Promise(() => {}));
+        await page.getByTestId('attachment-input').setInputFiles({ name: 'trace.log', mimeType: 'text/plain', buffer: Buffer.from('Stack trace') });
+        await page.getByTestId('thread-composer-input').pressSequentially('Look at this');
+        await page.getByTestId('thread-send').click();
+        const first = parts((await yak.waitForSent('POST', messages)).body);
+        expect(first).toContain('filename="trace.log"');
+        expect(first).toContain('Stack trace');
+
+        yak.answer('POST', messages, { json: { status: 'sent' } });
+        await yak.open('home/start');
+        expect(parts((await yak.waitForSent('POST', messages, 2)).body)).toBe(first);
+    });
+
+    for (const status of [401, 419]) {
+        test(`sends a message that met an ended session (${status}) from the next page, where the person is signed in again`, async ({ yak, page }) => {
+            await yak.open('thread/composer/waiting');
+            yak.answer('POST', messages, { status, json: { message: 'Unauthenticated.' } });
+            await page.getByTestId('thread-composer-input').fill('Hello');
+            await page.getByTestId('thread-send').click();
+            await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Your session expired.');
+            const first = await yak.waitForSent('POST', messages);
+
+            yak.answer('POST', messages, { json: { status: 'sent' } });
+            await yak.open('home/start');
+            expect((await yak.waitForSent('POST', messages, 2)).body).toEqual(first.body);
+        });
+    }
+
+    test('opens on plain http, where the browser has no random ids to keep a message under', async ({ yak, page }) => {
+        await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }));
+        await yak.open('thread/composer/waiting');
+
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+    });
+
+    test('shows a refused message again after a reload, and does not send it by itself', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+
+        await yak.open('thread/composer/waiting');
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        expect(yak.sentTo('POST', messages)).toHaveLength(1);
+    });
+
+    // The server remembers a send key for 8 days (RESULT_DAYS in SendKeys.php), so a message must be gone before that.
+    test('keeps an unsent message for 7 days and no longer', async ({ yak, page }) => {
+        const openAfter = (days: number) => yak.open('thread/composer/waiting', undefined, undefined, (saved) => {
+            saved.savedAt = new Date(Date.parse(saved.savedAt) + days * 24 * 60 * 60 * 1000).toISOString();
+        });
+        await openAfter(0);
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+
+        await openAfter(6.9);
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        expect(await keptIn(page)).toEqual(['Hello']);
+
+        await openAfter(7.1);
+        await expect.poll(() => keptIn(page)).toEqual([]);
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+    });
+
+    test('forgets unsent messages when the person logs out, and never sends them for somebody else', async ({ yak, page }) => {
+        const leaveUnsent = async () => {
+            await yak.open('thread/composer/waiting', as(jane));
+            yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+            await page.getByTestId('thread-composer-input').fill('Hello');
+            await page.getByTestId('thread-send').click();
+            await expect(page.getByTestId('thread-message-unsent')).toBeVisible();
+        };
+
+        await leaveUnsent();
+        yak.serve('home/start');
+        yak.answer('POST', '/logout', { status: 204 });
+        await page.getByTestId('rail-user').click();
+        await page.getByRole('menuitem', { name: 'Log out' }).click();
+        await page.waitForURL('/');
+        await yak.open('thread/composer/waiting', as(jane));
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+
+        await leaveUnsent();
+        await yak.open('thread/composer/waiting', as(priya));
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+        await yak.open('thread/composer/waiting', as(jane));
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+        await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+    });
+
+    test('forgets unsent messages when the person logs out from the menu of a phone', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent')).toBeVisible();
+        await expect.poll(() => keptIn(page)).toEqual(['Hello']);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await yak.open('shell/repositories');
+        expect(await keptIn(page)).toEqual(['Hello']);
+        yak.serve('home/start');
+        yak.answer('POST', '/logout', { status: 204 });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await page.getByTestId('mobile-nav-user').getByRole('button', { name: 'Log out' }).click();
+        await page.waitForURL('/');
+        expect(await keptIn(page)).toEqual([]);
+    });
+
+    test('never sends a waiting message as somebody else who signed in meanwhile', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting', as(jane));
+        yak.answer('POST', messages, { status: 503 });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Waiting for a connection.');
+
+        // Priya signed in from another tab, so the next visit of this page brings her data.
+        const reloaded = page.waitForEvent('load');
+        as(priya)(yak.serve('home/start').props as Parameters<ReturnType<typeof as>>[0]);
+        as(priya)(yak.serve('thread/composer/waiting').props as Parameters<ReturnType<typeof as>>[0]);
+        await page.getByTestId('app-brand').click();
+        await reloaded;
+        await expect.poll(() => keptIn(page)).toEqual([]);
+
+        const sentBefore = yak.sentTo('POST', messages).length;
+        await page.clock.runFor(30_000);
+        expect(yak.sentTo('POST', messages)).toHaveLength(sentBefore);
     });
 
     test('keeps the composer open on a thread that waits, and a sent message waits in the queued list', async ({ yak, page }) => {

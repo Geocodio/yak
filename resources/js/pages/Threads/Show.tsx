@@ -69,6 +69,7 @@ import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/p
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
 import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
+import { mergeMenuOf, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -99,7 +100,7 @@ import type { ThreadDecision } from '@/types/thread-decisions';
 type Props = PageProps<ThreadPageData>;
 
 /** From this width the page shows the views side by side; below it the phone tabs take over. */
-const DESKTOP_QUERY = '(min-width: 1024px)';
+const DESKTOP_QUERY = '(min-width: 900px)';
 
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
@@ -254,7 +255,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const activeDock = dockPanels.find((panel) => panel.id === dock.activeId) ?? subThreadPanel;
     // Below desktop width, and in the web view at any width, the card scrolls with the conversation and only the composer stays pinned. The placement
     // follows the viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
-    const isPhone = useMediaQuery('(max-width: 1023px)') || isEmbed;
+    const isPhone = useMediaQuery('(max-width: 899px)') || isEmbed;
     // The tab row gives its height to the conversation while the keyboard is up.
     const [isComposerFocused, setIsComposerFocused] = useState(false);
     // A composer that unmounts while focused sends no blur, so the tabs would stay hidden.
@@ -431,8 +432,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         selectDock('review');
         setPhoneTab('review');
     };
-    // The header's own pull request menu merges; a phone and a viewer have none.
-    const mergeMenuId = !isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request';
+    const headerPullRequests = pullRequestFamily({ isSubThread: breadcrumbParent(thread, stackParent) !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
+    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest }) : null;
     const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(ideaOpening.target === null ? null : { target: ideaOpening.target, noteNumber: null, id: 0 });
@@ -544,7 +545,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const openAgentLog = (agent: ThreadAgent) => setLogTarget({ kind: 'url', id: agentLog.url({ thread: thread.id, agent: agent.id }), entryId: null, headline: agentTitle(agent) });
     const changesCount = diff?.filesCount ?? 0;
     useBoardRefresh(thread.id, loadedBoard, liveChildren);
-    /** A sub-thread opens beside its parent from 1024 px and as a page below; inside the frame and the phone's web view it is the page. */
+    /** A sub-thread opens beside its parent from 900 px and as a page below; inside the frame and the phone's web view it is the page. */
     const openSubThread = (threadId: string) => {
         if (!showsChrome || !canOpenBesideParent()) {
             router.visit(showThread.url(threadId));

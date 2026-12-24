@@ -258,12 +258,13 @@ test('a person who cannot act in the thread sees the open gate without Merge', a
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
-    test('Merge fits behind the gate and leads to GitHub', async ({ yak, page }) => {
+    test('Merge fits behind the gate and opens the panel of the pull request', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready');
-        const merge = page.getByRole('link', { name: 'Merge on GitHub' }).and(parts(page).merge);
+        const { merge } = parts(page);
 
         await expect(merge).toHaveText('Merge');
-        await expect(merge).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
+        await merge.click();
+        await expect(page.getByTestId('phone-pull-request-sheet')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     });
 });

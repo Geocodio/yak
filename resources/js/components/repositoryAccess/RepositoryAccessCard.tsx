@@ -6,7 +6,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { useDocsUrl } from '@/lib/docsUrl';
 import type { AccessView } from '@/repositoryAccess/accessView';
-import { CHECK_RUN } from '@/repositoryAccess/accessView';
+import { CHECK_RUN, viewInApp } from '@/repositoryAccess/accessView';
 import { create as addRepository } from '@/routes/repos';
 import { check as checkAccess } from '@/routes/repository-access';
 import { connect } from '@/routes/settings/github';
@@ -46,9 +46,10 @@ function StateIcon({ children, tone = 'neutral' }: { children: ReactNode; tone?:
  * first thing Yak says, so it explains why Yak asks and what GitHub will say. It replaces the content it blocks, and the
  * page behind it changes by itself once the reason is gone.
  */
-export function RepositoryAccessCard({ view, onStartWithoutRepository, onDismiss, className }: Props) {
+export function RepositoryAccessCard({ view: reason, onStartWithoutRepository, onDismiss, className }: Props) {
     const titleId = useId();
-    const { userActionRuns } = usePage<SharedProps>().props;
+    const { userActionRuns, isDesktopSession } = usePage<SharedProps>().props;
+    const view = isDesktopSession ? viewInApp(reason) : reason;
     const [isLeaving, setIsLeaving] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const installDocs = useDocsUrl('channels/#user-sign-in-with-github');
@@ -141,7 +142,7 @@ export function RepositoryAccessCard({ view, onStartWithoutRepository, onDismiss
                 return {
                     mark: <StateIcon><Laptop size={20} /></StateIcon>,
                     title: 'Connect GitHub in your browser',
-                    text: 'The Mac app cannot connect accounts. Open Yak in your browser, connect GitHub there, and come back. Your repositories then show up here.',
+                    text: 'The Yak app cannot connect accounts. Open Yak in your browser, connect GitHub there, and come back. Your repositories then show up here.',
                 };
             case 'reading':
                 return {

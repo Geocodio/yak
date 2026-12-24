@@ -29,6 +29,22 @@ it('defaults to open order and skips rows without a pull request', function () {
         ->and($a->refresh()->merge_position)->toBe(1)->and($b->refresh()->merge_position)->toBe(2);
 });
 
+it('leaves a sub-thread of the same repository out of the set, and gives it a set of its own', function (bool $hasOtherRepository) {
+    $root = Thread::factory()->create(['repo' => 'acme/a']);
+    $inRoot = ThreadRepository::factory()->for($root)->withPullRequest(1)->create(['repo' => 'acme/a']);
+    $same = Thread::factory()->create(['repo' => 'acme/a', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+    $inSame = ThreadRepository::factory()->for($same)->withPullRequest(2)->create(['repo' => 'acme/a']);
+    $set = [$inRoot->id];
+
+    if ($hasOtherRepository) {
+        $other = Thread::factory()->create(['repo' => 'acme/b', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
+        $set[] = ThreadRepository::factory()->for($other)->withPullRequest(3)->create(['repo' => 'acme/b'])->id;
+    }
+
+    expect(app(MergeOrder::class)->forThread($root)->pluck('id')->all())->toBe($set)
+        ->and(app(MergeOrder::class)->forThread($same)->pluck('id')->all())->toBe([$inSame->id]);
+})->with(['alone' => false, 'beside another repository' => true]);
+
 it('rejects missing, duplicate or foreign ids without writing', function (array $ids) {
     Queue::fake();
     [$thread, $a, $b] = orderedThread();

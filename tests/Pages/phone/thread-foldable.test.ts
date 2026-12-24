@@ -1,0 +1,120 @@
+import { expect, test } from '../support/yak.ts';
+import { boxOf } from './helpers.ts';
+
+/* The iPhone Duo: 466 px wide folded, 669 px unfolded and upright, 951 px unfolded on its side. */
+const folded = { width: 466, height: 678 };
+const upright = { width: 669, height: 902 };
+const sideways = { width: 951, height: 620 };
+
+test.describe('a thread on a phone that folds', () => {
+    test.use({ viewport: sideways, isMobile: true, hasTouch: true });
+
+    test('shows the conversation beside the files when it is unfolded on its side', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
+        await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
+        const composer = page.getByTestId('thread-composer');
+        const files = page.getByTestId('files-view');
+        // The panel slides in; its last place is what counts.
+        await expect.poll(async () => (await boxOf(files)).x - (await boxOf(composer)).x - (await boxOf(composer)).width).toBeGreaterThanOrEqual(-0.5);
+        expect((await boxOf(composer)).width).toBeGreaterThan(300);
+        expect((await boxOf(files)).width).toBeGreaterThan(400);
+        await expect(page.getByTestId('thread-title-edit')).toBeVisible();
+    });
+
+    test('keeps the whole title beside the thread list', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes');
+        const title = page.getByTestId('thread-title-edit');
+        await expect(title).toBeVisible();
+        expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    });
+
+    test('offers Claim and Share in the menu, where the header has no room for their buttons', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', (props) => {
+            props.thread.canShare = true;
+            props.thread.canClaim = true;
+        });
+        await expect(page.getByTestId('share-button')).toHaveCount(0);
+        await expect(page.getByTestId('thread-claim')).toHaveCount(0);
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-claim')).toBeVisible();
+        await page.getByTestId('thread-menu-share').click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await expect(page.getByTestId('share-button')).toBeVisible();
+        await expect(page.getByTestId('thread-claim')).toBeVisible();
+    });
+
+    test('keeps the typed text, and turns to tabs, when it is folded or held upright', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes');
+        const input = page.getByTestId('thread-composer-input');
+        await input.fill('Half a thought');
+
+        for (const size of [upright, folded, sideways]) {
+            await page.setViewportSize(size);
+            await expect(input).toHaveValue('Half a thought');
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        }
+
+        await page.setViewportSize(folded);
+        await input.blur();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
+    });
+});
+
+test('the navigation button of an upright fold stays below the status bar, which keeps every tap for itself', async ({ yak, page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
+    await page.setViewportSize({ width: 669, height: 951 });
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 84, bottom: 21 } });
+    await yak.open('thread/phone/finished');
+
+    const button = page.getByTestId('mobile-nav-toggle');
+    expect((await boxOf(button)).y).toBeGreaterThanOrEqual(84);
+    await button.click();
+    await expect(page.getByTestId('mobile-section-threads')).toBeVisible();
+});
+
+test.describe('a large phone on its side', () => {
+    test.use({ viewport: { width: 956, height: 440 }, isMobile: true, hasTouch: true });
+
+    test('keeps the wide layout clear of the camera and the home indicator', async ({ yak, page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
+        const devtools = await page.context().newCDPSession(page);
+        await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 62, right: 62, bottom: 20 } });
+        await yak.open('thread/phone/changes', (props) => {
+            props.changelogPopout = { title: 'Example feature gamma', lineHtml: '<p>One point.</p>', imageUrl: null, link: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
+        });
+
+        expect((await boxOf(page.getByTestId('icon-rail'))).x).toBe(62);
+        const [rail, person, menu, composer] = await Promise.all(['icon-rail', 'rail-user', 'thread-rail-toggle', 'thread-composer'].map((id) => boxOf(page.getByTestId(id))));
+        expect(person.x).toBeGreaterThanOrEqual(rail.x);
+        expect(person.y + person.height).toBeLessThanOrEqual(420);
+        expect(menu.x + menu.width).toBeLessThanOrEqual(956 - 62);
+        expect(composer.y + composer.height).toBeLessThanOrEqual(420.5);
+
+        // The What's new card comes after a moment, beside the rail and not over its buttons.
+        await page.clock.fastForward(2100);
+        const card = page.getByTestId('whats-new');
+        await expect.poll(async () => (await boxOf(card)).x).toBeGreaterThanOrEqual(rail.x + rail.width);
+        await expect.poll(async () => (await boxOf(card)).y + (await boxOf(card)).height).toBeLessThanOrEqual(420.5);
+    });
+
+    test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
+        await yak.open('thread/questions/clarification');
+        const cards = page.getByTestId('thread-cards');
+
+        for (const button of ['questions-cancel', 'questions-next']) {
+            await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
+        }
+
+        await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await expect(page.getByTestId('questions-note')).toBeInViewport({ ratio: 1 });
+        const [note, next] = [await boxOf(page.getByTestId('questions-note')), await boxOf(page.getByTestId('questions-next'))];
+        expect(note.y + note.height).toBeLessThanOrEqual(next.y);
+        // The card reaches around everything in it.
+        const card = await boxOf(page.getByTestId('questions-form'));
+        expect(card.y + card.height).toBeGreaterThanOrEqual(next.y + next.height);
+    });
+});

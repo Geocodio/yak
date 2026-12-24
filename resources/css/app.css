@@ -59,6 +59,14 @@
     --brand-github-ink: light-dark(#ffffff, #181717);
 }
 
+/*
+ * Where the desktop layout starts: 900 px, so an unfolded iPhone Duo on its side (951 px) shows two panes. The same
+ * number stands in `DESKTOP_MIN` and in the media queries of the components.
+ */
+@theme {
+    --breakpoint-lg: 56.25rem;
+}
+
 /* The warm ground the herd stands on: the paper of the brand kit, and a step deeper at the feet. */
 :root {
     --paper: light-dark(#f6f2ea, #1f1d1a);
@@ -495,6 +503,14 @@
 @media (prefers-reduced-motion: no-preference) {
     [data-fragment-target] {
         animation: fragment-target-fade 1600ms ease-out forwards;
+    }
+}
+
+/* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
+@media (width < 900px) and (pointer: coarse) {
+    .ui-floating[role='menu'] > [role^='menuitem'] {
+        min-height: 44px;
+        font-size: 15px;
     }
 }
 

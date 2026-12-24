@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accessView } from './accessView.ts';
+import { accessView, viewInApp } from './accessView.ts';
 
 const access = (state, over = {}) => ({ state, login: state === 'not_connected' ? null : 'jane-cooper', readAt: null, canConnect: true, ...over });
 const run = (status, over = {}) => ({ id: 1, kind: 'github.connect', status, message: null, result: null, startedAt: new Date().toISOString(), finishedAt: status === 'pending' ? null : new Date().toISOString(), ...over });
@@ -16,8 +16,16 @@ test('nothing stands in the way of a person with repositories, and guests see no
 test('without a GitHub account the card always asks for one', () => {
     assert.deepEqual(view({ access: access('not_connected') }), { kind: 'connect' });
     assert.deepEqual(view({ access: access('not_connected'), hasRepositories: true }), { kind: 'connect' });
-    assert.deepEqual(view({ access: access('not_connected'), isDesktopSession: true }), { kind: 'use_browser' });
     assert.deepEqual(view({ access: access('not_connected', { canConnect: false }) }), { kind: 'sign_in_missing' });
+});
+
+test('an app sends the person to the browser in place of every button that connects', () => {
+    for (const kind of ['connect', 'reconnect', 'cancelled', 'failed', 'taken']) {
+        assert.deepEqual(viewInApp({ kind }), { kind: 'use_browser' });
+    }
+    for (const kind of ['connecting', 'sign_in_missing', 'reading', 'unreachable', 'empty']) {
+        assert.deepEqual(viewInApp({ kind }), { kind });
+    }
 });
 
 test('coming back from GitHub shows how it went', () => {
