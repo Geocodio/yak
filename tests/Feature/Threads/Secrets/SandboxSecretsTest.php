@@ -98,6 +98,8 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a password in a query' => ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', 'hunter22!&ssl=true', 'hunter22!']],
     'JSON on one line' => ['{"user":"app","password":"hunter22!","port":5432}', ['{"user":"app","password":"hunter22!","port":5432}', 'hunter22!']],
     'a token of three parts' => ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
+    'an encoded password in an address' => ['mysql://app:hunter%4022%21@db', ['mysql://app:hunter%4022%21@db', 'hunter%4022%21', 'mysql://app:hunter@22!@db', 'hunter@22!']],
+    'an encoded line break' => ['mysql://app:hunter22%0A%0A@db', ['mysql://app:hunter22%0A%0A@db', 'hunter22%0A%0A']],
     'an address without a login' => ["url: https://db.example.com:8443/users/@me\ntoken: second-half-2", ['second-half-2']],
     'a name whose value is too short' => ["token: abc\nsecond-half-2", ['token: abc', 'second-half-2']],
     'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],

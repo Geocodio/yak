@@ -334,7 +334,12 @@ class SandboxSecrets
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        return [...$lines, ...$parts, ...$inAddresses];
+        $found = [...$lines, ...$parts, ...$inAddresses];
+        // An address holds a password with signs in another form than the program that signs in with it. A line break
+        // would make two patterns of one, and an empty pattern matches every commit.
+        $decoded = array_filter(array_map(rawurldecode(...), $found), fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
+
+        return [...$found, ...array_values($decoded)];
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
