@@ -10,6 +10,7 @@ use App\Services\Threads\Secrets\SandboxSecrets;
 use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\Secrets\ThreadSecrets;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
@@ -125,6 +126,43 @@ it('does not record keys that did not arrive, and keeps them out of the error', 
 
     expect(fn () => app(SandboxSecrets::class)->sync($this->thread))->toThrow(fn (RuntimeException $failure) => expect($failure->getMessage())->toContain('cannot write')->not->toContain('real-key'))
         ->and(ThreadSecretSandbox::query()->count())->toBe(0);
+});
+
+it('checks the commits that a push of Claude names, whatever is checked out', function () {
+    $root = sys_get_temp_dir() . '/yak-hook-' . uniqid();
+    $script = SandboxSecrets::script([], ['real-key-123456'], 'yak-thread-1', null, 'http://10.100.0.1:8787', ['/workspace']);
+    preg_match("#printf %s '([^']*)' \\| base64 -d > '/workspace'/\\.git/hooks/pre-push#", $script, $hook);
+    $git = fn (string ...$arguments) => Process::path("{$root}/work")->run(['git', '-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', ...$arguments]);
+
+    try {
+        File::makeDirectory("{$root}/work", recursive: true);
+        Process::run(['git', 'init', '-q', '--bare', "{$root}/remote.git"])->throw();
+        $git('init', '-q', '-b', 'main')->throw();
+        $git('remote', 'add', 'origin', "{$root}/remote.git")->throw();
+        $git('commit', '-q', '--allow-empty', '-m', 'clean')->throw();
+        $git('switch', '-q', '-c', 'feature')->throw();
+        file_put_contents("{$root}/work/notes.txt", 'key: real-key-123456');
+        $git('add', '-A')->throw();
+        $git('commit', '-q', '-m', 'notes')->throw();
+        file_put_contents("{$root}/patterns", ($this->file)($script, 'patterns'));
+        file_put_contents("{$root}/check-commits", str_replace('/run/yak-secrets', $root, ($this->file)($script, 'check-commits')));
+        file_put_contents("{$root}/work/.git/hooks/pre-push", str_replace('/run/yak-secrets', $root, (string) base64_decode($hook[1] ?? '')));
+        chmod("{$root}/work/.git/hooks/pre-push", 0755);
+
+        expect($git('push', 'origin', 'main')->successful())->toBeTrue('the key is only on the branch that is checked out')
+            ->and($git('push', 'origin', 'feature')->errorOutput())->toContain('A commit holds a key');
+
+        $git('switch', '-q', 'main')->throw();
+        $push = $git('push', 'origin', 'feature');
+        expect($push->successful())->toBeFalse()
+            ->and($push->errorOutput())->toContain('A commit holds a key')
+            ->and($git('push', 'origin', 'main:copy', 'feature:feature')->successful())->toBeFalse()
+            ->and($git('push', 'origin', 'main:copy')->successful())->toBeTrue()
+            ->and($git('push', 'origin', '--delete', 'copy')->successful())->toBeTrue()
+            ->and($git('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
+    } finally {
+        File::deleteDirectory($root);
+    }
 });
 
 it('stops a push that the check refuses or that cannot be checked', function (int $exitCode, bool $isRefused) {

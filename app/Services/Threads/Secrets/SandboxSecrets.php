@@ -179,7 +179,16 @@ class SandboxSecrets
         }
 
         if ($patterns !== []) {
-            $hook = "#!/bin/sh\n# Yak: stops a push of a commit that holds a key a person shared with this thread.\n[ -r {$directory}/check-commits ] || exit 0\nexec bash {$directory}/check-commits\n";
+            // Git names each pushed commit on a line of its own, and gives only zeros for a branch that the push deletes.
+            $hook = <<<SH
+                #!/bin/sh
+                # Yak: stops a push of a commit that holds a key a person shared with this thread.
+                [ -r {$directory}/check-commits ] || exit 0
+                commits=\$(while read -r localRef commit remote; do case "\$commit" in *[!0]*) echo "\$commit" ;; esac; done)
+                [ -n "\$commits" ] || exit 0
+                exec bash {$directory}/check-commits \$commits
+
+                SH;
 
             foreach ($checkouts as $checkout) {
                 $path = self::quote($checkout);
@@ -191,7 +200,7 @@ class SandboxSecrets
     }
 
     /**
-     * Looks for a key in everything a push would add: each new file as it is stored and each commit message. A diff would
+     * Looks for a key in everything a push of the given commits, or of HEAD without any, would add: each new file as it is stored and each commit message. A diff would
      * leave out what a repository marks as binary. A check that breaks off stops the push as well.
      */
     private static function commitCheck(): string
@@ -201,7 +210,7 @@ class SandboxSecrets
 
         return <<<BASH
             [ -s {$patterns} ] || exit 0
-            result=\$(git rev-list --objects HEAD --not --remotes=origin | cut -d' ' -f1 | git cat-file --batch | grep -acFf {$patterns}; echo "\${PIPESTATUS[*]}")
+            result=\$(git rev-list --objects "\${@:-HEAD}" --not --remotes=origin | cut -d' ' -f1 | git cat-file --batch | grep -acFf {$patterns}; echo "\${PIPESTATUS[*]}")
             case "\${result##*\$'\\n'}" in
                 '0 0 0 1') exit 0 ;;
                 '0 0 0 0') echo 'A commit holds a key that a person shared with this thread, so Yak does not push it. Take the key out of every commit first.' >&2; exit {$found} ;;
