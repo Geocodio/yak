@@ -12,6 +12,7 @@ use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
@@ -92,6 +93,7 @@ class IncusThreadSandboxManager implements SandboxManager
             $this->taskSandboxes->removePrivateAccess($container);
         }
 
+        SandboxSecrets::forget($thread);
         $this->mustRun('start', ['incus', 'start', $container]);
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);

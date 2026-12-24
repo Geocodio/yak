@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Services\Threads\Secrets;
+
+/**
+ * What Yak accepts as a key.
+ */
+final class SecretValue
+{
+    public const int MAX_LENGTH = 16_384;
+
+    /** A shorter value stands in ordinary answers of a website, where the proxy would replace it. */
+    private const int MIN_HIDDEN_LENGTH = 8;
+
+    /** A copied key often brings an empty line along. */
+    public static function clean(#[\SensitiveParameter] string $value): string
+    {
+        return str_contains(trim($value), "\n") ? trim($value) . "\n" : trim($value);
+    }
+
+    /** Why the value cannot be used, as a sentence for the person, or null. */
+    public static function problem(#[\SensitiveParameter] string $value, bool $isHidden): ?string
+    {
+        return match (true) {
+            trim($value) === '' => 'The key is empty.',
+            strlen($value) > self::MAX_LENGTH || str_contains($value, "\0") => 'This does not look like a key: it is too long or not text.',
+            $isHidden && preg_match('/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/', $value) !== 1 => 'Yak can only hide a key of one line of plain letters, digits and signs.',
+            $isHidden && strlen($value) < self::MIN_HIDDEN_LENGTH => 'Yak can only hide a key of at least ' . self::MIN_HIDDEN_LENGTH . ' characters.',
+            default => null,
+        };
+    }
+}

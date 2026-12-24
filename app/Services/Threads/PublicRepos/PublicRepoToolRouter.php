@@ -19,7 +19,7 @@ class PublicRepoToolRouter implements YakToolRouter
     /** @var list<string> */
     public const array ALLOWED_TOOLS = [
         'ask_review_questions', 'describe_held_step', 'find_threads', 'finish_run', 'list_threads', 'mark_review_item', 'merge_pull_request', 'offer_choice', 'propose_plan', 'queue_review_reply', 'raise_decision', 'read_thread', 'record_reading', 'report_joint_test', 'report_note_outcome', 'schedule_follow_up', 'start_thread', 'suggest_change',
-        'request_details', 'request_follow_up_review', 'request_github_link', 'request_refresh', 'request_walkthrough', 'review_items', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_review_questions', 'update_steps',
+        'request_details', 'request_follow_up_review', 'request_github_link', 'request_refresh', 'request_secret', 'request_walkthrough', 'review_items', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_review_questions', 'update_steps',
     ];
 
     /** The tools the runner of a limited thread does not offer, because the router refuses them. */

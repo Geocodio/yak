@@ -24,6 +24,11 @@ final class StackText
     /** The text that goes on with a thread after a person linked their GitHub account. */
     private const string GITHUB_LINKED = 'The person linked their GitHub account, so `gh` now acts as them. Go on with the work.';
 
+    /** How the text that goes on with a thread after a person shared a key, or did not, starts. */
+    private const string SECRET_READY = 'The key ';
+
+    private const string SECRET_DECLINED = 'The person did not share the key ';
+
     /** How the text that goes on with a thread after a repository it needed was connected starts and ends. */
     private const string REPOSITORY_CONNECTED_END = ' is now connected to Yak. Continue the request that needed it.';
 
@@ -38,6 +43,16 @@ final class StackText
     public static function gitHubLinked(): string
     {
         return self::GITHUB_LINKED;
+    }
+
+    public static function secretReady(string $variable): string
+    {
+        return self::SECRET_READY . $variable . ' is ready: every new command has it as an environment variable. Go on with the work.';
+    }
+
+    public static function secretDeclined(string $variable): string
+    {
+        return self::SECRET_DECLINED . $variable . '. Go on without it, and say what you could not do.';
     }
 
     public static function repositoryConnected(string $repository): string
@@ -56,6 +71,8 @@ final class StackText
             str_starts_with($text, self::RERUN) => 'New try of this sub-thread',
             str_starts_with($text, self::JOINT_TEST) => 'Test of all parts together',
             str_starts_with($text, self::CONNECTION_READY) && str_ends_with($text, ' is ready. Go on with the work.') => 'A connection is ready',
+            str_starts_with($text, self::SECRET_READY) && str_contains($text, ' is ready: every new command') => 'A key is ready',
+            str_starts_with($text, self::SECRET_DECLINED) => 'A key was declined',
             $text === self::GITHUB_LINKED => 'GitHub is linked',
             str_ends_with($text, self::REPOSITORY_CONNECTED_END) => 'A repository is connected',
             str_starts_with($text, '[Note from ') => 'Note about a sub-thread',

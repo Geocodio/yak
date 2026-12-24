@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Services\Threads\Secrets;
+
+use App\Models\Thread;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The keys people approved for a thread and its sub-threads: granting, ending, and the stand-in a sandbox holds.
+ */
+class ThreadSecrets
+{
+    public const string PLACEHOLDER_PREFIX = 'yaksec-';
+
+    public static function rootId(Thread $thread): int
+    {
+        return $thread->root_thread_id ?? $thread->id;
+    }
+
+    /**
+     * The keys a thread has now. A key that Claude can see reaches a thread of a public repository only when the person
+     * approved it there and read its warning.
+     *
+     * @return Collection<int, ThreadSecret>
+     */
+    public function activeFor(Thread $thread): Collection
+    {
+        $isPublic = $thread->hasPublicRepoLimits();
+
+        return ThreadSecret::query()->active()->where('root_thread_id', self::rootId($thread))->orderBy('id')->get()
+            ->filter(fn (ThreadSecret $secret): bool => $secret->isHidden() || ! $isPublic || $secret->is_for_public_repos)
+            ->values();
+    }
+
+    /**
+     * The values Claude has seen in this thread family, also of keys a person removed since.
+     *
+     * @return list<string>
+     */
+    public function seenValues(Thread $thread): array
+    {
+        return array_values(ThreadSecret::query()->where('root_thread_id', self::rootId($thread))->whereNotNull('value')->orderBy('id')->get()
+            ->reject(fn (ThreadSecret $secret): bool => $secret->isHidden())
+            ->map(fn (ThreadSecret $secret): string => (string) $secret->value)
+            ->all());
+    }
+
+    public function hadAny(Thread $thread): bool
+    {
+        return ThreadSecret::query()->where('root_thread_id', self::rootId($thread))->exists();
+    }
+
+    /**
+     * What the sandbox gets instead of a hidden key. It is worth nothing outside this container: the broker only swaps it
+     * for the address of the container it was made for. The same key gives the same stand-in, so a program that still runs keeps working.
+     */
+    public static function placeholder(ThreadSecret $secret, string $container): string
+    {
+        $mac = hash_hmac('sha256', "thread-secret|{$secret->id}|{$container}", (string) config('app.key'), true);
+
+        return self::PLACEHOLDER_PREFIX . rtrim(strtr(base64_encode($mac), '+/', '-_'), '=');
+    }
+
+    /**
+     * Grants what the person chose on an open card, and ends an earlier key with the same name. Null when somebody
+     * declined the card, or the thread closed, while the key was on its way.
+     */
+    public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] ?string $username): ?ThreadSecret
+    {
+        return DB::transaction(function () use ($card, $value, $username): ?ThreadSecret {
+            $stored = ThreadSecretRequest::query()->lockForUpdate()->find($card->id);
+            $approval = $stored?->approval;
+            $thread = $stored === null ? null : Thread::query()->withoutGlobalScopes()->find($stored->thread_id);
+
+            if ($stored === null || $approval === null || $stored->state !== 'open' || $thread === null || ! $thread->isOpen()) {
+                return null;
+            }
+
+            $rootId = self::rootId($thread);
+            ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $stored->variable)->get()
+                ->each(fn (ThreadSecret $earlier) => $this->end($earlier, null));
+
+            $secret = ThreadSecret::query()->create([
+                'root_thread_id' => $rootId,
+                'thread_id' => $thread->id,
+                'user_id' => $stored->user_id,
+                'variable' => $stored->variable,
+                'label' => $stored->label,
+                'source' => $approval['source'],
+                'value' => $value,
+                'username' => $stored->wants_username ? $username : null,
+                'hosts' => $approval['hosts'],
+                // Claude may already have read a visible key, so it cannot count for one person's messages only.
+                'audience' => $approval['hosts'] === [] ? 'thread' : $approval['audience'],
+                'is_for_public_repos' => $thread->hasPublicRepoLimits(),
+            ]);
+            $stored->forceFill(['state' => 'done', 'approval' => null])->save();
+
+            return $secret;
+        });
+    }
+
+    public function end(ThreadSecret $secret, ?User $by): void
+    {
+        $secret->forceFill([
+            'ended_at' => $secret->ended_at ?? now(),
+            'ended_by_user_id' => $secret->ended_by_user_id ?? $by?->id,
+            ...($secret->isHidden() ? ['value' => null, 'username' => null] : []),
+        ])->save();
+    }
+
+    /**
+     * A closed thread asks for nothing, and the last main thread to close takes the keys of its family along.
+     */
+    public function threadCloses(Thread $thread): void
+    {
+        ThreadSecretRequest::query()->where('thread_id', $thread->id)->where('state', 'open')->update(['state' => 'ended', 'approval' => null]);
+
+        if ($thread->isRoot()) {
+            ThreadSecret::query()->where('root_thread_id', $thread->id)->whereNull('ended_at')->update(['ended_at' => now()]);
+            ThreadSecret::query()->where('root_thread_id', $thread->id)->update(['value' => null, 'username' => null]);
+        }
+    }
+}

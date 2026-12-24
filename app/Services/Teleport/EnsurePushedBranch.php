@@ -12,6 +12,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\ExistingPullRequest;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
@@ -286,7 +287,8 @@ class EnsurePushedBranch
 
     private function pushNow(Thread $thread, string $path, string $branch): void
     {
-        $push = $this->sandboxes->exec($thread, ['git', '-C', $path, 'push', 'origin', "HEAD:refs/heads/{$branch}"]);
+        $git = fn (array $arguments): ProcessResult => $this->sandboxes->exec($thread, array_values(['git', '-C', $path, ...$arguments]));
+        $push = app(SecretPushGuard::class)->refusal($thread, $git) ?? $git(['push', 'origin', "HEAD:refs/heads/{$branch}"]);
 
         if ($push->failed()) {
             app(ThreadGitHubCredentials::class)->expire($thread);

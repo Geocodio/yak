@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\RepositoryRole;
 use App\Models\Thread;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +41,12 @@ class WipPush
     private function pushOrRescue(Thread $thread, string $repo, string $branch, Closure $git, Closure $failure, array $identity): void
     {
         $target = "HEAD:refs/heads/{$branch}";
+        $refusal = app(SecretPushGuard::class)->refusal($thread, $git);
+
+        if ($refusal !== null) {
+            throw $failure('push', $refusal);
+        }
+
         $first = $git(['push', 'origin', $target]);
 
         if ($first->successful()) {

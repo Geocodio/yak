@@ -15,6 +15,7 @@ use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Secrets\ThreadSecrets;
 
 /**
  * Closes a thread: its sandbox is destroyed and its channel is forgotten.
@@ -51,6 +52,7 @@ class ThreadCloser
         }
 
         app(ThreadTurns::class)->endForRemoval($thread);
+        app(ThreadSecrets::class)->threadCloses($thread);
         $this->sandbox->destroy($thread);
         app(AutomationOutcomes::class)->threadGoesAway($thread);
 

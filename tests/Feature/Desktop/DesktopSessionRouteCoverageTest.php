@@ -294,6 +294,13 @@ function desktopCoverageAllowed(): array
         ],
         'Credentials that Yak stores to reach other services; none lets someone in to Yak' => [
             'connections.check',
+            'settings.one-password.check',
+            'settings.one-password.destroy',
+            'settings.one-password.store',
+            'threads.secret-requests.approve',
+            'threads.secret-requests.decline',
+            'threads.secret-requests.look',
+            'threads.secrets.destroy',
             'connections.store',
             'connections.update',
             'marketplaces.refresh',

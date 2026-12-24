@@ -1,0 +1,376 @@
+<?php
+
+use App\Enums\ThreadSandboxState;
+use App\Enums\ToolSource;
+use App\Http\Resources\ThreadSecretsData;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\ContinueAfterDeclinedSecretJob;
+use App\Jobs\Threads\GrantThreadSecretJob;
+use App\Jobs\Threads\RemoveThreadSecretJob;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\RequestSecret;
+use App\Models\ActionRun;
+use App\Models\OnePasswordVault;
+use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
+use App\Models\ThreadSecretSandbox;
+use App\Models\User;
+use App\Services\Threads\Secrets\SecretAuthority;
+use App\Services\Threads\Secrets\SecretLookup;
+use App\Services\Threads\Secrets\ThreadSecrets;
+use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadWaits;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Laravel\Mcp\Request;
+
+require_once __DIR__ . '/../../../Support/RecapHelpers.php';
+
+/**
+ * @param  array<string, mixed>  $arguments
+ * @return array{0: bool, 1: string}
+ */
+function requestSecret(User $person, Thread $thread, array $arguments = []): array
+{
+    $response = app(RequestSecret::class)->handle(new Request([
+        'variable' => 'POSTMARK_TEST_KEY',
+        'label' => 'Postmark test key',
+        'reason' => 'send one test email.',
+        'hosts' => ['https://api.postmarkapp.com/email'],
+        ...$arguments,
+    ]), new ToolCaller($person, $thread, ToolSource::Thread));
+
+    return [$response->isError(), (string) $response->content()];
+}
+
+function trustProxy(?string $certificate = 'certificate'): void
+{
+    app()->instance(SecretAuthority::class, Mockery::mock(SecretAuthority::class, ['certificate' => $certificate]));
+}
+
+/** The keys of a thread as its sandbox at 10.100.0.9 gets them for a website. */
+function lookUp(string $host = 'api.postmarkapp.com', string $address = '10.100.0.9'): ?array
+{
+    return app(SecretLookup::class)->for($host, $address);
+}
+
+beforeEach(function () {
+    Http::preventStrayRequests();
+    Process::preventStrayProcesses();
+    [$this->thread, $this->priya, $this->jonas] = recapWorld();
+    app(ThreadParticipants::class)->record($this->thread, $this->jonas);
+    trustProxy();
+    app(ThreadSandbox::class)->shouldReceive('destroy');
+    $this->inSandbox = function (Thread $thread, string $address = '10.100.0.9'): void {
+        $thread->forceFill(['sandbox_container' => "yak-thread-{$thread->id}", 'sandbox_state' => ThreadSandboxState::Running])->save();
+        ThreadSecretSandbox::query()->create(['thread_id' => $thread->id, 'container' => $thread->sandbox_container, 'container_ip' => $address, 'fingerprint' => 'x']);
+    };
+    $this->approve = fn (User $person, ThreadSecretRequest $card, array $data = []) => $this->actingAs($person)->post(route('threads.secret-requests.approve', [$this->thread, $card]), ['source' => 'paste', 'value' => "real-key-123456\n", 'hosts' => $card->hosts, 'audience' => 'person', ...$data]);
+});
+
+it('opens one card for the person of the turn, and asks again on the same card', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
+
+    [$isError, $text] = requestSecret($this->priya, $this->thread);
+    requestSecret($this->priya, $this->thread, ['reason' => 'check the bounces']);
+
+    $card = ThreadSecretRequest::query()->sole();
+    expect($isError)->toBeFalse($text)
+        ->and($text)->toContain('asks Priya Nair')
+        ->and($card->only('user_id', 'variable', 'hosts', 'reason', 'state'))->toBe(['user_id' => $this->priya->id, 'variable' => 'POSTMARK_TEST_KEY', 'hosts' => ['api.postmarkapp.com'], 'reason' => 'check the bounces', 'state' => 'open'])
+        ->and(json_encode(ThreadWaits::for(collect([$this->thread->refresh()]), $this->priya)))->toContain('hare a key: Postmark test key');
+});
+
+it('refuses a request that cannot work', function (array $arguments, string $why) {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
+
+    [$isError, $text] = requestSecret($this->priya, $this->thread, $arguments);
+
+    expect($isError)->toBeTrue()->and($text)->toContain($why)->and(ThreadSecretRequest::query()->count())->toBe(0);
+})->with([
+    'a variable of the shell' => [['variable' => 'PATH'], 'variable'],
+    'a variable of Claude' => [['variable' => 'ANTHROPIC_API_KEY'], 'variable'],
+    'a variable that is code' => [['variable' => 'A;id'], 'variable'],
+    'plain http' => [['hosts' => ['http://api.example.com']], 'over https'],
+    'an address' => [['hosts' => ['10.0.0.1']], 'website name'],
+    'a wildcard' => [['hosts' => ['*.example.com']], 'website name'],
+    'too many websites' => [['hosts' => ['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com', 'e.example.com', 'f.example.com']], 'at most 5'],
+    'no website and no reason' => [['hosts' => []], 'visible_because'],
+    'no label' => [['label' => ' '], 'label'],
+]);
+
+it('asks nobody when nobody asked for the turn', function () {
+    [$isError, $text] = requestSecret($this->priya, $this->thread);
+
+    expect($isError)->toBeTrue()->and($text)->toContain('Nobody asked for this turn');
+});
+
+it('does not ask for a key the thread has', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
+    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
+        ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
+});
+
+it('grants a pasted key and goes on in the name of the person', function () {
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card)->assertSessionHasNoErrors();
+
+    $secret = ThreadSecret::query()->sole();
+    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
+    expect($secret->value)->toBe('real-key-123456')
+        ->and($secret->audience)->toBe('person')
+        ->and($card->refresh()->state)->toBe('done')
+        ->and($card->approval)->toBeNull()
+        ->and($turn->driver_user_id)->toBe($this->priya->id)
+        ->and($turn->prompt)->toContain('The key POSTMARK_TEST_KEY is ready')->not->toContain('real-key')
+        ->and(json_encode(DB::table('thread_secrets')->get()))->not->toContain('real-key');
+});
+
+it('never puts a key in the queue, an action run or a page', function () {
+    Queue::fake();
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card);
+
+    Queue::assertPushed(GrantThreadSecretJob::class, fn ($job): bool => ! str_contains(serialize($job), 'real-key'));
+    expect(json_encode(DB::table('action_runs')->get()) . json_encode(DB::table('thread_secret_requests')->get()))->not->toContain('real-key')
+        ->and(json_encode(ThreadSecretsData::requests($this->thread, $this->priya)))->not->toContain('real-key');
+});
+
+it('refuses an answer that cannot work', function (array $data, string $field) {
+    Queue::fake();
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card, $data)->assertSessionHasErrors($field);
+
+    Queue::assertNotPushed(GrantThreadSecretJob::class);
+    expect(session()->getOldInput('value'))->toBeNull();
+})->with([
+    'nothing pasted' => [['value' => ''], 'value'],
+    'too short to hide' => [['value' => 'abc'], 'value'],
+    'several lines cannot be hidden' => [['value' => "real-key-1\nreal-key-2"], 'value'],
+    'no website' => [['hosts' => []], 'hosts'],
+    'a private website' => [['hosts' => ['localhost']], 'hosts'],
+    'no item' => [['source' => '1password'], 'item_id'],
+]);
+
+it('lets only the asked person answer', function () {
+    Queue::fake();
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $other = ThreadSecretRequest::factory()->create();
+
+    ($this->approve)($this->jonas, $card)->assertForbidden();
+    $this->delete(route('threads.secret-requests.decline', [$this->thread, $card]))->assertForbidden();
+    $this->post(route('threads.secret-requests.look', [$this->thread, $card]))->assertForbidden();
+    ($this->approve)($this->priya, $other)->assertNotFound();
+
+    $card->update(['state' => 'done']);
+    ($this->approve)($this->priya, $card)->assertStatus(409);
+    Queue::assertNothingPushed();
+});
+
+it('keeps the card open and says why when the key could not be hidden', function () {
+    trustProxy(null);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card);
+
+    expect(ThreadSecret::query()->count())->toBe(0)
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run'])->toMatchArray(['status' => 'failed'])
+        ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain('cannot hide keys');
+});
+
+it('reads the chosen item from 1Password with the token out of the command', function () {
+    OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    Process::fake(['*' => Process::result(json_encode(['fields' => [
+        ['id' => 'username', 'type' => 'STRING', 'purpose' => 'USERNAME', 'value' => 'sam'],
+        ['id' => 'otp', 'type' => 'OTP', 'value' => 'otpauth://x'],
+        ['id' => 'credential', 'type' => 'CONCEALED', 'label' => 'credential', 'value' => 'vault-key-123456'],
+    ]]))]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'wants_username' => true]);
+
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'value' => null, 'item_id' => 'item1', 'field_id' => 'credential'])->assertSessionHasNoErrors();
+
+    Process::assertRan(fn ($process): bool => $process->command === ['op', 'item', 'get', 'item1', '--vault', 'vault1', '--reveal', '--format', 'json', '--cache=false'] && $process->environment['OP_SERVICE_ACCOUNT_TOKEN'] === 'ops_test-token');
+    expect(ThreadSecret::query()->sole()->only('value', 'username', 'source'))->toBe(['value' => 'vault-key-123456', 'username' => 'sam', 'source' => '1password']);
+});
+
+it('says that 1Password refused the token and offers to fix it', function () {
+    $vault = OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    Process::fake(['*' => Process::result(errorOutput: '[ERROR] 2026/12/24 00:07:33 failed to DecodeSACredentials: invalid credentials provided', exitCode: 8)]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card, ['source' => '1password', 'item_id' => 'item1', 'field_id' => 'credential']);
+
+    $page = ThreadSecretsData::requests($this->thread, $this->priya)[0];
+    expect($vault->refresh()->broken_at)->not->toBeNull()
+        ->and($page['hasBrokenVault'])->toBeTrue()
+        ->and($page['vault'])->toBeNull()
+        ->and($page['run']['message'])->toContain('refused Yak’s token');
+});
+
+it('shows the names of a vault to its owner alone, and reads them in a job', function () {
+    Queue::fake();
+    OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault'])->toMatchArray(['state' => 'loading', 'item' => null]);
+
+    Process::fake([
+        '*list*' => Process::result(json_encode([['id' => 'item2', 'title' => 'Stripe'], ['id' => 'item1', 'title' => 'Postmark, test server', 'urls' => [['href' => 'https://account.postmarkapp.com/login']]]])),
+        '*get*' => Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'label' => 'credential', 'value' => 'must-not-leak']]])),
+    ]);
+    $runReads = fn () => Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+    $runReads();
+    ThreadSecretsData::requests($this->thread, $this->priya);
+    $runReads();
+
+    $vault = ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault'];
+    expect($vault['item'])->toBe(['id' => 'item1', 'title' => 'Postmark, test server'])
+        ->and($vault['fields'])->toBe([['id' => 'credential', 'label' => 'credential']])
+        ->and(json_encode($vault))->not->toContain('must-not-leak')
+        ->and(ThreadSecretsData::requests($this->thread, $this->jonas)[0])->toMatchArray(['vault' => null, 'run' => null, 'isForViewer' => false]);
+
+    $this->actingAs($this->priya)->post(route('threads.secret-requests.look', [$this->thread, $card]), ['item_id' => 'item2']);
+    expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault']['item']['id'])->toBe('item2');
+});
+
+it('goes on without the key after a decline', function () {
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    $this->actingAs($this->priya)->delete(route('threads.secret-requests.decline', [$this->thread, $card]));
+
+    expect($card->refresh()->state)->toBe('declined')
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first()->prompt)->toContain('did not share the key POSTMARK_TEST_KEY');
+});
+
+it('grants nothing when the card was declined while the key was on its way', function () {
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'state' => 'declined', 'approval' => null]);
+    $run = ActionRun::factory()->create(['subject_type' => $this->thread->getMorphClass(), 'subject_id' => $this->thread->id, 'kind' => $card->runKind(), 'status' => 'pending']);
+
+    (new GrantThreadSecretJob($run->id, $card->id))->handle();
+
+    expect(ThreadSecret::query()->count())->toBe(0)->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('gives the proxy the key only for the approved website, sandbox and person', function () {
+    ($this->inSandbox)($this->thread);
+    $secret = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $approved = [['placeholder' => ThreadSecrets::placeholder($secret, $this->thread->sandbox_container), 'value' => 'real-key-123456']];
+
+    expect(lookUp())->toBe([], 'no work runs, so a key for one person pauses');
+
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
+    expect(lookUp())->toBe($approved)
+        ->and(lookUp('api.other.com'))->toBeNull()
+        ->and(lookUp(address: '10.100.0.10'))->toBeNull();
+
+    finishRecapTurn($this->thread, TaskRun::query()->latest('id')->first(), 'Done.');
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Send another'));
+    expect(lookUp())->toBe([], 'a teammate wrote the work that runs now');
+
+    $secret->update(['audience' => 'thread']);
+    expect(lookUp())->toBe($approved);
+});
+
+it('gives the proxy nothing for a sandbox that is not the one the keys were written to', function (Closure $change) {
+    ($this->inSandbox)($this->thread);
+    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'audience' => 'thread']);
+    expect(lookUp())->toHaveCount(1);
+
+    $change($this->thread);
+
+    expect(lookUp())->toBeNull();
+})->with([
+    'another container' => [fn (Thread $thread) => $thread->update(['sandbox_container' => 'yak-thread-other'])],
+    'stopped' => [fn (Thread $thread) => $thread->update(['sandbox_state' => ThreadSandboxState::Stopped])],
+    'closed' => [fn (Thread $thread) => app(ThreadCloser::class)->close($thread, 'manual')],
+    'removed key' => [fn (Thread $thread) => app(ThreadSecrets::class)->end(ThreadSecret::query()->sole(), null)],
+]);
+
+it('shares one approval with the sub-threads, each with a stand-in of its own', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    ($this->inSandbox)($this->thread);
+    ($this->inSandbox)($child, '10.100.0.12');
+    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'audience' => 'thread']);
+
+    [$forRoot, $forChild] = [lookUp(), lookUp(address: '10.100.0.12')];
+
+    expect($forChild[0]['value'])->toBe('real-key-123456')->and($forChild[0]['placeholder'])->not->toBe($forRoot[0]['placeholder']);
+});
+
+it('keeps a visible key from a sub-thread in a public repository unless it was approved there', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
+    $visible = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+
+    expect(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(1)
+        ->and(app(ThreadSecrets::class)->activeFor($child->refresh()))->toHaveCount(0);
+
+    $visible->update(['is_for_public_repos' => true]);
+    expect(app(ThreadSecrets::class)->activeFor($child))->toHaveCount(1);
+});
+
+it('lets the person or the owner take a key back, and nobody else', function () {
+    Queue::fake();
+    $secret = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $route = route('threads.secrets.destroy', [$this->thread, $secret]);
+
+    $this->actingAs($this->jonas)->delete($route)->assertForbidden();
+    $this->actingAs($this->priya)->delete(route('threads.secrets.destroy', [Thread::factory()->create(['created_by_user_id' => $this->priya->id]), $secret]))->assertNotFound();
+    expect($secret->refresh()->ended_at)->toBeNull();
+
+    $this->delete($route)->assertRedirect();
+    expect($secret->refresh()->ended_at)->not->toBeNull()->and($secret->value)->toBeNull();
+    Queue::assertPushed(RemoveThreadSecretJob::class);
+});
+
+it('forgets every key when the main thread closes', function () {
+    $hidden = ThreadSecret::factory()->create(['thread_id' => $this->thread->id]);
+    $removed = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'variable' => 'OLD', 'ended_at' => now()]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'value' => 'waiting-key']]);
+    expect(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456'], 'a removed visible key is still recognised while the thread is open');
+
+    app(ThreadCloser::class)->close($this->thread, 'manual');
+
+    expect($hidden->refresh()->value)->toBeNull()->and($hidden->ended_at)->not->toBeNull()
+        ->and($removed->refresh()->value)->toBeNull()
+        ->and($card->refresh()->only('state', 'approval'))->toBe(['state' => 'ended', 'approval' => null]);
+});
+
+it('replaces the key of the same name', function () {
+    $earlier = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card, ['value' => 'x']);
+
+    $new = ThreadSecret::query()->active()->sole();
+    expect($earlier->refresh()->ended_at)->not->toBeNull()
+        ->and($new->value)->toBe('x')
+        ->and($new->audience)->toBe('thread', 'Claude may have seen it, so it cannot count for one person only');
+});
+
+it('tells the queue nothing twice when the person presses twice', function () {
+    Queue::fake();
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    ($this->approve)($this->priya, $card);
+    ($this->approve)($this->priya, $card);
+    $this->delete(route('threads.secret-requests.decline', [$this->thread, $card]));
+    $this->delete(route('threads.secret-requests.decline', [$this->thread, $card]));
+
+    Queue::assertPushedTimes(GrantThreadSecretJob::class, 1);
+    Queue::assertPushedTimes(ContinueAfterDeclinedSecretJob::class, 1);
+});

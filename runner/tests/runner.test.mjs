@@ -547,3 +547,22 @@ test('it starts a thread in auto mode from start_auto and says that it holds ste
   bypass.send({ type: 'end' });
   bypass.release();
 });
+
+test('it takes out a key that a person shares while the runner works', async () => {
+  let shared = null;
+  const run = createHarness({ messages: [{ type: 'assistant', text: 'before shared-key-2' }], runnerOptions: { readSharedSecrets: () => shared } });
+  const delta = (text) => ({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } } });
+  run.send(start());
+  await run.tick();
+  assert.match(run.written.join(''), /before shared-key-2/);
+  shared = ['shared-key-2'];
+  run.push({ type: 'assistant', text: 'after shared-key-2' });
+  run.push(delta('a shared-'));
+  run.push(delta('key-2 b'));
+  await run.tick();
+  const output = run.written.join('');
+  assert.match(output, /after \[redacted\]/);
+  assert.equal(output.split('shared-key-2').length, 2);
+  assert.doesNotMatch(output, /"a shared-/);
+  await finish(run);
+});
