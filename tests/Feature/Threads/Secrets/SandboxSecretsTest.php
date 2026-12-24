@@ -94,6 +94,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a login in an address above a named key' => ["DATABASE_URL=postgres://app:hunter2horse@db.example.com/app\nAPP_KEY=short-key-1\n", ['short-key-1', 'hunter2horse'], ['db.example.com']],
     'an address with a login above a plain line' => ["mysql://app:hunter2horse@db.example.com/app\nsecond-half-2", ['mysql://app:hunter2horse@db.example.com/app', 'second-half-2', 'hunter2horse']],
     'an address with a login' => ['mysql://app:hunter2horse@db.example.com/app', ['mysql://app:hunter2horse@db.example.com/app', 'hunter2horse'], ['db.example.com']],
+    'an escaped slash in JSON' => ["{\n  \"material\": \"AbCdEfGhIjKlMnOpQrSt1\\/UvWxYz\"\n}", ['AbCdEfGhIjKlMnOpQrSt1', 'AbCdEfGhIjKlMnOpQrSt1/UvWxYz']],
     'a connection string' => ['Server=db.example.com;User=app;Password=hunter22!;Encrypt=true', ['Server=db.example.com;User=app;Password=hunter22!;Encrypt=true', 'hunter22!;Encrypt=true', 'hunter22!'], ['db.example.com']],
     'a password in a query' => ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', 'hunter22!&ssl=true', 'hunter22!']],
     'JSON on one line' => ['{"user":"app","password":"hunter22!","port":5432}', ['{"user":"app","password":"hunter22!","port":5432}', 'hunter22!']],

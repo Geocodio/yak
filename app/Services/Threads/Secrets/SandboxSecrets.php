@@ -324,7 +324,7 @@ class SandboxSecrets
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $unescaped : '', $long);
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
         // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
         // up to a separator, because a comment or another name can follow.
         preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))([^\s"\',;&{}]*))/i', $value, $named);
