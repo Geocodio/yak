@@ -311,16 +311,18 @@ class SandboxSecrets
     }
 
     /**
-     * What identifies a value on one line. Of several lines, such as a certificate or a kubeconfig, only the long parts
-     * that look random do, and what a name such as `password:` announces: the other lines also stand in files that hold no
-     * key. Without any of those, every line counts.
+     * What identifies a value on one line, and the password in an address. Of several lines, such as a certificate or a
+     * kubeconfig, only that password, the long parts that look random and what a name such as `password:` announces do:
+     * the other lines also stand in files that hold no key. Without any of those, every line counts.
      *
      * @return list<string>
      */
     private static function parts(#[\SensitiveParameter] string $value): array
     {
+        $passwords = array_values(array_filter(SecretValue::passwordsInAddresses($value), self::isRecognisable(...)));
+
         if (! str_contains(trim($value), "\n")) {
-            return self::isRecognisable(trim($value)) ? [trim($value)] : [];
+            return [...(self::isRecognisable(trim($value)) ? [trim($value)] : []), ...$passwords];
         }
 
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $long);
@@ -328,7 +330,7 @@ class SandboxSecrets
         // up to a separator, because a comment or another name can follow.
         preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))([^\s"\',;{}]*))/i', $value, $named);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5]]), self::isRecognisable(...));
+        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$passwords]), self::isRecognisable(...));
 
         return array_values($parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : $parts);
     }

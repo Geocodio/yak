@@ -27,10 +27,17 @@ final class SecretValue
         return preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|REGION|ZONE|DB|DATABASE|NAME|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
     }
 
-    /** Whether a value has a login in an address, such as mysql://user:password@host. */
-    public static function hasLogin(#[\SensitiveParameter] string $value): bool
+    /**
+     * The passwords of the logins in addresses, such as mysql://user:password@host. Each counts up to the last @ and up to
+     * the first one: a password can hold an @, and another address can follow. A port is no password.
+     *
+     * @return list<string>
+     */
+    public static function passwordsInAddresses(#[\SensitiveParameter] string $value): array
     {
-        return preg_match('#://[^/\s@]*:[^\s]*@#', $value) === 1;
+        preg_match_all('~://[^/\s:@]*:(?!\d{1,5}[/?\#])(?=(\S+)@)([^\s@]+)@~', $value, $found);
+
+        return array_values(array_unique([...$found[1], ...$found[2]]));
     }
 
     /** Why the value cannot be used, as a sentence for the person, or null. */
