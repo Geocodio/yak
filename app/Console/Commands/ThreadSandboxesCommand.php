@@ -26,6 +26,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -33,8 +34,15 @@ use Throwable;
 #[Description('Run the thread sandbox lifecycle: stop idle, destroy old, enforce capacity, release waiting threads')]
 class ThreadSandboxesCommand extends Command
 {
+    /** Longer than any step takes on a server whose Incus works. */
+    private const HANGING_AFTER_SECONDS = 120;
+
+    /** @var array<string, true> servers other than the main one that this run leaves alone, because a step hung there */
+    private array $hangingServers = [];
+
     public function handle(ThreadSandbox $sandboxes, SandboxCapacity $capacity, SandboxManager $manager): int
     {
+        $this->hangingServers = [];
         $this->reconcile($manager);
         app(UnpushedCommits::class)->publishReleased();
         app(UnpushedCommits::class)->retryDue();
@@ -59,24 +67,32 @@ class ThreadSandboxesCommand extends Command
             return;
         }
 
-        $this->withState([ThreadSandboxState::Running, ThreadSandboxState::Paused])->get()
-            ->unique('sandbox_container')
-            ->each(fn (Thread $thread) => $this->isolated(function () use ($manager, $thread): void {
-                $actual = $manager->reconcile($thread);
+        foreach ($this->withState([ThreadSandboxState::Running, ThreadSandboxState::Paused])->get()->unique('sandbox_container') as $thread) {
+            // A lookup on the main server that hangs ends the sweep here: every step after it would hang as well.
+            $thread->sandboxServer() === SandboxReference::LOCAL
+                ? $this->reconcileThread($manager, $thread)
+                : $this->isolatedOn($thread, fn () => $this->reconcileThread($manager, $thread));
+        }
+    }
 
-                if ($actual !== ThreadSandboxState::Destroyed && $actual !== $thread->sandbox_state) {
-                    Log::warning('Thread sandbox state drifted from Incus', [
-                        'thread' => $thread->id,
-                        'container' => $thread->sandbox_container,
-                        'recorded' => $thread->sandbox_state->value,
-                        'recorded_at' => $thread->sandbox_state_changed_at?->toIso8601String(),
-                        'incus' => $actual->value,
-                    ]);
+    private function reconcileThread(IncusThreadSandboxManager $manager, Thread $thread): void
+    {
+        $actual = $manager->reconcile($thread);
 
-                    Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
-                        ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
-                }
-            }));
+        if ($actual === ThreadSandboxState::Destroyed || $actual === $thread->sandbox_state) {
+            return;
+        }
+
+        Log::warning('Thread sandbox state drifted from Incus', [
+            'thread' => $thread->id,
+            'container' => $thread->sandbox_container,
+            'recorded' => $thread->sandbox_state->value,
+            'recorded_at' => $thread->sandbox_state_changed_at?->toIso8601String(),
+            'incus' => $actual->value,
+        ]);
+
+        Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
+            ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
     }
 
     /**
@@ -88,7 +104,7 @@ class ThreadSandboxesCommand extends Command
             ->where('status', ThreadStatus::Closed)
             ->get()
             ->filter(fn (Thread $thread): bool => $thread->isSandboxBusy())
-            ->each(fn (Thread $thread) => $this->isolated(function () use ($sandboxes, $thread): void {
+            ->each(fn (Thread $thread) => $this->isolatedOn($thread, function () use ($sandboxes, $thread): void {
                 if ($thread->refresh()->isOpen()) {
                     return;
                 }
@@ -112,7 +128,7 @@ class ThreadSandboxesCommand extends Command
             ->where(fn (Builder $query) => $query->whereNull('last_activity_at')->orWhere('last_activity_at', '<=', $cutoff))
             ->where('sandbox_state_changed_at', '<=', $cutoff)
             ->get()
-            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->pauseIfIdle($thread)));
+            ->each(fn (Thread $thread) => $this->isolatedOn($thread, fn () => $sandboxes->pauseIfIdle($thread)));
     }
 
     private function stopIdlePaused(ThreadSandbox $sandboxes): void
@@ -123,7 +139,7 @@ class ThreadSandboxesCommand extends Command
             ->where('last_activity_at', '<=', $cutoff)
             ->orderBy('last_activity_at')
             ->get()
-            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->stop($thread, true)));
+            ->each(fn (Thread $thread) => $this->isolatedOn($thread, fn () => $sandboxes->stop($thread, true)));
     }
 
     private function destroyOldStopped(ThreadSandbox $sandboxes): void
@@ -141,7 +157,7 @@ class ThreadSandboxesCommand extends Command
 
                 return $idleSince !== null && $idleSince->lte(now()->subHours(RefreshTriggers::clampDestroyAfterHours($thread->destroy_after_hours) ?? $defaultHours));
             })
-            ->each(fn (Thread $thread) => $this->isolated(fn () => $sandboxes->destroy($thread)));
+            ->each(fn (Thread $thread) => $this->isolatedOn($thread, fn () => $sandboxes->destroy($thread)));
     }
 
     private function enforcePoolWatermark(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
@@ -151,7 +167,7 @@ class ThreadSandboxesCommand extends Command
                 break;
             }
 
-            $this->isolated(fn () => $sandboxes->destroy($candidate));
+            $this->isolatedOn($candidate, fn () => $sandboxes->destroy($candidate));
         }
 
         foreach ($this->otherReachableServers() as $server) {
@@ -161,7 +177,7 @@ class ThreadSandboxesCommand extends Command
 
             // The reading is some seconds old, so one sandbox per run. A sandbox that destroy() refuses does not block the step.
             foreach ($capacity->destroyCandidates($server) as $candidate) {
-                $this->isolated(fn () => $sandboxes->destroy($candidate));
+                $this->isolatedOn($candidate, fn () => $sandboxes->destroy($candidate));
 
                 if ($candidate->fresh()?->sandbox_state === ThreadSandboxState::Destroyed) {
                     break;
@@ -197,7 +213,7 @@ class ThreadSandboxesCommand extends Command
             return false;
         }
 
-        $this->isolated(fn () => $sandboxes->stop($candidate, true));
+        $this->isolatedOn($candidate, fn () => $sandboxes->stop($candidate, true));
 
         if ($candidate->fresh()?->sandbox_state !== ThreadSandboxState::Stopped) {
             return false;
@@ -215,7 +231,45 @@ class ThreadSandboxesCommand extends Command
     {
         $servers = app(SandboxServers::class);
 
-        return array_values(array_filter($servers->names(), fn (string $server): bool => $server !== SandboxReference::LOCAL && $servers->isReachable($server)));
+        return array_values(array_filter($servers->names(), fn (string $server): bool => $server !== SandboxReference::LOCAL && ! isset($this->hangingServers[$server]) && $servers->isReachable($server)));
+    }
+
+    /**
+     * A step for one thread. After a step that hung, this run sends nothing more to that server, unless it is the main one.
+     *
+     * @param  Closure(): void  $step
+     */
+    private function isolatedOn(Thread $thread, Closure $step): void
+    {
+        $server = $thread->sandboxServer();
+
+        if (isset($this->hangingServers[$server])) {
+            return;
+        }
+
+        $startedAt = now()->getTimestamp();
+
+        $this->isolated(function () use ($step, $server): void {
+            try {
+                $step();
+            } catch (ProcessTimedOutException $exception) {
+                $this->leaveAlone($server);
+
+                throw $exception;
+            }
+        });
+
+        // The lifecycle catches some timeouts itself, so a slow step counts too.
+        if (now()->getTimestamp() - $startedAt >= self::HANGING_AFTER_SECONDS) {
+            $this->leaveAlone($server);
+        }
+    }
+
+    private function leaveAlone(string $server): void
+    {
+        if ($server !== SandboxReference::LOCAL) {
+            $this->hangingServers[$server] = true;
+        }
     }
 
     /**

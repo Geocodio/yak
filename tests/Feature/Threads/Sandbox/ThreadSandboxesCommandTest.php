@@ -388,21 +388,78 @@ test('the disk step of a runner goes past a sandbox that is refused and destroys
         ->and($third->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
 
-test('a server whose lookup times out does not end the reconcile of the others', function () {
+function incusTimeout(): ProcessTimedOutException
+{
+    return new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+        new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+    );
+}
+
+test('a server whose lookup times out gets no second command and does not hold up the others', function () {
     Exceptions::fake();
     config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 0]);
     reachableServer('runner-1');
     app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
-    Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()]);
+    Thread::factory()->count(2)->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
     $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
-    Process::fake(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1')
-        ? throw new ProcessTimedOutException(
-            new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
-            new ProcessResult(new Symfony\Component\Process\Process(['x'])),
-        )
-        : Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+    $sentToRunner = 0;
+    Process::fake(function ($process) use (&$sentToRunner) {
+        if (str_contains(implode(' ', (array) $process->command), 'runner-1')) {
+            $sentToRunner++;
+
+            throw incusTimeout();
+        }
+
+        return Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n");
+    });
 
     sweep();
 
-    expect($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+    expect($sentToRunner)->toBe(1)
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a lookup on the main server that times out ends the sweep at once', function () {
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    Thread::factory()->count(3)->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    $sent = 0;
+    Process::fake(function () use (&$sent) {
+        $sent++;
+
+        throw incusTimeout();
+    });
+
+    expect(fn () => test()->artisan('yak:thread-sandboxes')->run())->toThrow(ProcessTimedOutException::class)
+        ->and($sent)->toBe(1);
+});
+
+test('the disk step leaves a runner after a sandbox that took very long there', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    Thread::factory()->count(3)->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(3)]);
+    $tried = 0;
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->andReturnUsing(function () use (&$tried): bool {
+        $tried++;
+        $this->travel(600)->seconds();
+
+        throw new RuntimeException('no answer');
+    });
+
+    sweep();
+
+    expect($tried)->toBe(1);
+});
+
+test('a full disk on the main server destroys no sandbox on a runner', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1');
+    app(SandboxManager::class)->poolPercent = 95.0;
+    $onRunner = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $onLocal = Thread::factory()->stopped()->create(['last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($onRunner->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
