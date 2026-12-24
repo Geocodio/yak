@@ -174,7 +174,7 @@ func (p *SecretProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(secrets) > 0 && couldPublishPlaceholder(r) {
-		deny(w, http.StatusForbidden, "Yak puts a key in the address of a request once, and only when no header signs in: another place in the address could publish the key. Send the key in a header")
+		deny(w, http.StatusForbidden, "Yak puts a key in the address of a request once, as a path or in a parameter such as key or token, and only when nothing else in the request signs in: another place could publish the key. Send the key in a header")
 		return
 	}
 	probe := r.Clone(r.Context())

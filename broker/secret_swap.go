@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -46,13 +47,32 @@ func swapText(text string, secrets []HostSecret) string {
 	return text
 }
 
+// signInParameters are the names under which websites read a key from a query,
+// without their separators. A name of a page, such as pageToken, is not one.
+var signInParameters = map[string]bool{
+	"key": true, "apikey": true, "xapikey": true, "hapikey": true, "appkey": true, "authkey": true, "accesskey": true, "userkey": true,
+	"licensekey": true, "subscriptionkey": true, "token": true, "apitoken": true, "accesstoken": true, "authtoken": true, "usertoken": true,
+	"auth": true, "authorization": true, "appid": true, "apisecret": true, "secret": true, "password": true, "pass": true, "pwd": true,
+}
+
+func isSignInParameter(name string) bool {
+	return signInParameters[strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(name))]
+}
+
+// looksLikeToken matches a part of a path that could be the token of an account,
+// such as in /bot123456:abc/send. A version, a name or a number is not one.
+var looksLikeToken = regexp.MustCompile(`^(?:[^:]*\d:[\w-]{16,}|[\w.~-]*\d[\w.~-]*[A-Za-z][\w.~-]*|[\w.~-]*[A-Za-z][\w.~-]*\d[\w.~-]*)$`)
+
+// minimumPathToken keeps a word with a digit, such as v2 or eu-west-1, from counting as a token.
+const minimumPathToken = 16
+
 // couldPublishPlaceholder reports whether a stand-in stands in an address where the
-// website does not read a key from. When a header signs in already, or the address
+// website may not read a key from. When the request signs in elsewhere, or the address
 // has a stand-in twice, one of them is content, such as the text of a public comment.
 func couldPublishPlaceholder(request *http.Request) bool {
-	inAddress := strings.Count(request.URL.RawQuery, secretPlaceholderPrefix) + strings.Count(request.URL.Path, secretPlaceholderPrefix)
-	if inAddress != 1 {
-		return inAddress > 1
+	inQuery, inPath := strings.Count(request.URL.RawQuery, secretPlaceholderPrefix), strings.Count(request.URL.Path, secretPlaceholderPrefix)
+	if inQuery+inPath != 1 {
+		return inQuery+inPath > 1
 	}
 	for name := range request.Header {
 		lowered := strings.ToLower(name)
@@ -60,6 +80,30 @@ func couldPublishPlaceholder(request *http.Request) bool {
 			if strings.Contains(lowered, part) {
 				return true
 			}
+		}
+	}
+	query, err := url.ParseQuery(request.URL.RawQuery)
+	if err != nil {
+		return true
+	}
+	signIns, holdsStandIn := 0, false
+	for name, values := range query {
+		if isSignInParameter(name) {
+			signIns += len(values)
+			holdsStandIn = holdsStandIn || strings.Contains(strings.Join(values, " "), secretPlaceholderPrefix)
+		}
+	}
+	if inQuery == 1 {
+		// A path often has the id of a file or a record, so only the form of a bot token counts there.
+		return !holdsStandIn || signIns > 1 || hasPathToken(request.URL.Path, func(part string) bool { return strings.Contains(part, ":") })
+	}
+	return signIns > 0 || hasPathToken(request.URL.Path, func(string) bool { return true })
+}
+
+func hasPathToken(path string, counts func(string) bool) bool {
+	for _, part := range strings.Split(path, "/") {
+		if len(part) >= minimumPathToken && !strings.Contains(part, secretPlaceholderPrefix) && looksLikeToken.MatchString(part) && counts(part) {
+			return true
 		}
 	}
 	return false

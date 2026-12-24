@@ -51,7 +51,8 @@ It does not check files that Claude shares in the thread.
 
 Yak puts a hidden key in headers, in Basic auth, and in the address of a request over https. It does not work:
 
-- twice in the address of a request, or in an address beside a header that signs in, because a key there could end up in public text
+- in the query of a request under a name that is not one for a key, such as `text`. Names such as `key`, `token` and `access_token` work
+- twice in the address of a request, or in an address when the request also signs in another way: with a header, another token in the query or a token in the path. A key there could end up in public text
 - in the body of a request, on a WebSocket, or in a signed request such as those of AWS
 - in a Docker container inside the sandbox, or in Claude's browser
 - with a tool that brings its own list of trusted certificates and ignores the usual settings (`SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`)
