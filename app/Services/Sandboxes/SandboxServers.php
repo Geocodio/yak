@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Services\Sandboxes;
+
+use App\DataTransferObjects\HostReading;
+use App\DataTransferObjects\SandboxReference;
+use App\Exceptions\SandboxServerUnreachable;
+use App\Models\SandboxServer;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Redis;
+use Throwable;
+
+/**
+ * Says which sandbox servers exist and which of them answer. A runner server answers while its broker
+ * keeps a fresh reading in Redis; the main server always does.
+ */
+class SandboxServers
+{
+    private const string VALID_NAME = '/^[a-z][a-z0-9-]{0,30}$/';
+
+    private const int REDIS_ERROR_LOG_SECONDS = 60;
+
+    /** @var list<string>|null */
+    private ?array $names = null;
+
+    private int $namesExpireAt = 0;
+
+    /** @var array<string, true> */
+    private array $loggedInvalidNames = [];
+
+    private int $redisErrorLoggedAt = 0;
+
+    /**
+     * The main server first, then the configured runners, then runners that only have a row.
+     * The thread driver asks every second, so the answer is kept for the reading's lifetime.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        if ($this->names !== null && now()->getTimestamp() < $this->namesExpireAt) {
+            return $this->names;
+        }
+
+        $configured = [];
+
+        foreach (explode(',', (string) config('yak.sandbox.servers', '')) as $candidate) {
+            $name = trim($candidate);
+
+            if ($name === '') {
+                continue;
+            }
+
+            if ($name === SandboxReference::LOCAL || preg_match(self::VALID_NAME, $name) !== 1) {
+                $this->logInvalidName($name);
+
+                continue;
+            }
+
+            $configured[] = $name;
+        }
+
+        $rows = SandboxServer::query()->orderBy('id')->pluck('name')->all();
+
+        $this->namesExpireAt = now()->getTimestamp() + $this->readingSeconds();
+
+        return $this->names = array_values(array_unique([SandboxReference::LOCAL, ...$configured, ...$rows]));
+    }
+
+    /** Null for the main server, and when the reading is missing, unusable or too old. Never cached. */
+    public function reading(string $server): ?HostReading
+    {
+        if ($server === SandboxReference::LOCAL) {
+            return null;
+        }
+
+        try {
+            $json = Redis::connection('threads-commands')->get("broker:host@{$server}");
+        } catch (Throwable $exception) {
+            $this->logRedisError($server, $exception);
+
+            return null;
+        }
+
+        if (! is_string($json)) {
+            return null;
+        }
+
+        $reading = HostReading::fromJson($json);
+
+        if ($reading === null || now()->getTimestamp() - $reading->at > $this->readingSeconds()) {
+            return null;
+        }
+
+        return $reading;
+    }
+
+    public function isReachable(string $server): bool
+    {
+        return $server === SandboxReference::LOCAL || $this->reading($server) !== null;
+    }
+
+    /** @throws SandboxServerUnreachable */
+    public function assertReachable(string $server): void
+    {
+        if (! $this->isReachable($server)) {
+            throw SandboxServerUnreachable::for($server);
+        }
+    }
+
+    private function readingSeconds(): int
+    {
+        return (int) config('yak.sandbox.server_reading_seconds', 30);
+    }
+
+    private function logInvalidName(string $name): void
+    {
+        if (isset($this->loggedInvalidNames[$name])) {
+            return;
+        }
+
+        $this->loggedInvalidNames[$name] = true;
+
+        Log::channel('yak')->warning('Ignored an invalid name in YAK_SANDBOX_SERVERS', ['name' => $name]);
+    }
+
+    private function logRedisError(string $server, Throwable $exception): void
+    {
+        $now = now()->getTimestamp();
+
+        if ($now - $this->redisErrorLoggedAt < self::REDIS_ERROR_LOG_SECONDS) {
+            return;
+        }
+
+        $this->redisErrorLoggedAt = $now;
+
+        Log::channel('yak')->warning('Reading the sandbox server host failed', [
+            'server' => $server,
+            'error' => $exception::class,
+        ]);
+    }
+}

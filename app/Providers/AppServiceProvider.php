@@ -13,6 +13,7 @@ use App\Services\AppDiskUsage;
 use App\Services\IncusSandboxManager;
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\SandboxPoolUsage;
 use App\Services\Settings\EditableSettings;
 use App\Services\Telemetry\Contracts\TelemetrySink;
@@ -79,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(RepositoryPeople::class);
         $this->app->singleton(EditableSettings::class);
         $this->app->singleton(BrokerStreams::class, fn (): BrokerStreams => new RedisBrokerStreams('threads', 'threads-commands'));
+        $this->app->singleton(SandboxServers::class);
 
         $this->app->bind(AgentRunner::class, BrokerAgentRunner::class);
 
