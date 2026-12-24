@@ -364,3 +364,12 @@ it('keeps project settings for a research child of the parent repository', funct
 
     expect($start['start']['settingSources'])->toBe(['user', 'project', 'local']);
 });
+
+it('moves the child to the server of the parent when the worktree is recreated', function () {
+    $this->runner->prepare($this->child);
+    $this->parent->update(['sandbox_host' => 'runner-1']);
+
+    $this->runner->refreshWorktree($this->child->fresh());
+
+    expect($this->child->fresh()->sandbox_host)->toBe('runner-1');
+});

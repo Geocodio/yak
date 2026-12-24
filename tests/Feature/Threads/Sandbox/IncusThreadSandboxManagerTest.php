@@ -351,13 +351,27 @@ it('create keeps a server that is set and writes local when there is none', func
 
 it('sends no command to a server that does not answer', function (string $method) {
     Process::fake();
-    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_ip' => '10.0.0.5']);
+    $child = Thread::factory()->create(['sandbox_container' => null]);
+    $manager = incusManager();
+    $calls = [
+        'pause' => fn () => $manager->pause($thread),
+        'resume' => fn () => $manager->resume($thread),
+        'exec' => fn () => $manager->exec($thread, ['true']),
+        'start' => fn () => $manager->start($thread),
+        'stop' => fn () => $manager->stop($thread, 30),
+        'destroy' => fn () => $manager->destroy($thread),
+        'setMemoryLimit' => fn () => $manager->setMemoryLimit($thread, '4GB'),
+        'pushRecorder' => fn () => $manager->pushRecorder($thread),
+        'copyFrom' => fn () => $manager->copyFrom($thread, $child),
+        'create' => fn () => $manager->create($thread),
+    ];
 
-    $call = fn () => $method === 'exec' ? incusManager()->exec($thread, ['true']) : ($method === 'stop' ? incusManager()->stop($thread, 30) : incusManager()->{$method}($thread));
-
-    expect($call)->toThrow(SandboxServerUnreachable::class);
+    expect($calls[$method])->toThrow(SandboxServerUnreachable::class);
     Process::assertNothingRan();
-})->with(['pause', 'exec', 'start', 'stop']);
+    expect($thread->fresh()->only('sandbox_state', 'sandbox_container', 'sandbox_ip'))->toBe($thread->only('sandbox_state', 'sandbox_container', 'sandbox_ip'));
+})->with(['pause', 'resume', 'exec', 'start', 'stop', 'destroy', 'setMemoryLimit', 'pushRecorder', 'copyFrom', 'create']);
 
 it('reconcile gives the recorded state of a server that does not answer', function () {
     Process::fake();
@@ -365,4 +379,14 @@ it('reconcile gives the recorded state of a server that does not answer', functi
 
     expect(incusManager()->reconcile($thread))->toBe(ThreadSandboxState::Paused);
     Process::assertNothingRan();
+});
+
+it('adopts a warm container on the main server', function () {
+    Process::fake(['*' => Process::result()]);
+    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => null]);
+
+    incusManager()->adoptWarm($thread, 'yak-warm-1');
+
+    expect($thread->fresh()->sandbox_host)->toBe('local')
+        ->and($thread->fresh()->sandbox_container)->toBe('yak-warm-1');
 });

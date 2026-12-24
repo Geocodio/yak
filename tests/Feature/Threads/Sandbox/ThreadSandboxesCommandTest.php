@@ -6,6 +6,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\ThreadSandboxSlotFreed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
@@ -20,6 +21,7 @@ use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -323,6 +325,7 @@ test('the sweep leaves a thread with a turn in progress alone and opens the pull
 });
 
 test('a server that does not answer holds up no other thread of the sweep', function () {
+    Exceptions::fake();
     config(['yak.threads.memory_floor_gb' => 0]);
     app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
     $away = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
@@ -334,6 +337,7 @@ test('a server that does not answer holds up no other thread of the sweep', func
     sweep();
 
     Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1'));
+    Exceptions::assertReported(SandboxServerUnreachable::class);
     expect($away->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
         ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });

@@ -287,10 +287,21 @@ it('destroys the copy and falls back to a fresh sandbox when the parent disk can
         ->and(array_search('destroy', $operations, true))->toBeLessThan(array_search('start', $operations, true));
 });
 
-it('records the server of the parent on the child before the copy', function () {
+it('has the server of the parent on the child before the copy, and drops it when the child is rebuilt from the template', function () {
+    reachableServer('runner-1');
     $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $hostDuringCopy = null;
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class, [app(IncusSandboxManager::class), app(SandboxServers::class)])->makePartial();
+    $sandbox->shouldReceive('copyFrom')->once()->andReturnUsing(function (Thread $parent, Thread $child) use (&$hostDuringCopy): void {
+        $hostDuringCopy = $child->fresh()->sandbox_host;
 
-    app(ChildSandboxProvisioner::class)->provision($this->child);
+        throw new RuntimeException('The command timed out');
+    });
+    app()->instance(SandboxManager::class, $sandbox);
 
-    expect($this->child->fresh()->sandbox_host)->toBe('runner-1');
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
+
+    expect($hostDuringCopy)->toBe('runner-1')
+        ->and($this->child->fresh()->sandbox_host)->toBeNull();
 });
