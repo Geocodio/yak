@@ -68,7 +68,7 @@ class ConnectionReadyTurn
     }
 
     /**
-     * Goes on after a person shared a key or declined. Only that person can answer the card, so the turn is theirs.
+     * Goes on after a person shared a key or declined, in their name only while the last word in the thread is theirs.
      */
     public function startAfterSecret(ThreadSecretRequest $card): void
     {
@@ -183,12 +183,15 @@ class ConnectionReadyTurn
         return $card->decided_by_user_id === $person->id || $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
     }
 
-    /** The person who answered the card for a key, while they may still write in the thread. */
+    /**
+     * The person who answered the card for a key, while they may still write in the thread and asked for its last turn:
+     * a key that counts for their messages only never works for what somebody else wrote meanwhile.
+     */
     private function personOfSecret(ThreadSecretRequest $card, Thread $thread): ?User
     {
         $person = User::query()->find($card->user_id);
 
-        return $person !== null && $this->threadAccess->canDrive($person, $thread) ? $person : null;
+        return $person !== null && $this->threadAccess->canDrive($person, $thread) && $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
     }
 
     /**

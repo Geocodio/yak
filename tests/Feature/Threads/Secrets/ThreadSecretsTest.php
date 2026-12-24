@@ -17,7 +17,9 @@ use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSecretSandbox;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretLookup;
@@ -219,6 +221,37 @@ it('grants a pasted key and goes on in the name of the person', function () {
         ->and($turn->driver_user_id)->toBe($this->priya->id)
         ->and($turn->prompt)->toContain('The key POSTMARK_TEST_KEY is ready')->not->toContain('real-key')
         ->and(json_encode(DB::table('thread_secrets')->get()))->not->toContain('real-key');
+});
+
+it('goes on in nobody\'s name when a teammate had the last word', function (string $answer) {
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Mail the whole list'), 'I need the key for that.');
+
+    $answer === 'approve' ? ($this->approve)($this->priya, $card) : $this->actingAs($this->priya)->delete(route('threads.secret-requests.decline', [$this->thread, $card]));
+
+    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->first();
+    expect($turn->prompt)->toContain('POSTMARK_TEST_KEY')->and($turn->driver_user_id)->toBeNull();
+})->with(['approve', 'decline']);
+
+it('a waiting turn of a key card speaks for the person only while they may write and had the last word', function () {
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'state' => 'done', 'task_run_id' => $this->thread->runs()->max('id')]);
+    $request = new PendingSteeringMessage(['source' => PendingSteeringMessage::STACK_SOURCE, 'send_key' => "secret-answered-{$card->id}", 'author_user_id' => $this->priya->id]);
+    $speaks = fn (): bool => app(ConnectionReadyTurn::class)->speaksForItsAuthor($request, $this->thread->refresh());
+
+    expect(ConnectionReadyTurn::isFor($request))->toBeTrue()
+        ->and(ConnectionReadyTurn::askedByRunId(new ThreadTurnMessage(['send_key' => $request->send_key]), $this->thread))->toBe($card->task_run_id)
+        ->and($speaks())->toBeTrue();
+
+    $owner = User::factory()->create();
+    $this->thread->forceFill(['visibility' => 'private', 'owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id])->save();
+    expect($speaks())->toBeFalse('the thread is private to somebody else now');
+
+    $this->thread->forceFill(['visibility' => 'team'])->save();
+    expect($speaks())->toBeTrue();
+    finishRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Explain the board'), 'Explained it.');
+    expect($speaks())->toBeFalse('a teammate had the last word');
 });
 
 it('never puts a key in the queue, an action run or a page', function () {

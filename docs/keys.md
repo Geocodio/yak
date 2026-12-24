@@ -21,7 +21,7 @@ Only the person who asked for the work can answer. Your teammates see that the t
 Check two things on the card before you approve:
 
 - **Only send it to.** The exact websites. Yak refuses the key for every other one. Choose only websites you trust with this key: what Claude sends there, the website gets.
-- **Use it for.** With "Only my messages" the key pauses while Yak works for somebody else in the thread. A program that a teammate's request left running in the same sandbox can still use the key while Yak works for you, so do not choose a powerful key for a thread with people you do not trust. With "Everyone who writes here" the key works for all messages.
+- **Use it for.** With "Only my messages" the key pauses while Yak works for somebody else in the thread. If a teammate wrote after Claude asked for the key, write a message yourself once you shared it. A program that a teammate's request left running in the same sandbox can still use the key while Yak works for you, so do not choose a powerful key for a thread with people you do not trust. With "Everyone who writes here" the key works for all messages.
 
 **A visible key** is one that Claude gets as it is, because hiding it cannot work: a database password, an SSH key, a login form. The card says so, and why. A sandbox can reach the whole internet, so a text that tricks Claude could make it send a visible key somewhere. Share a key that you can replace, with as few rights as possible.
 
