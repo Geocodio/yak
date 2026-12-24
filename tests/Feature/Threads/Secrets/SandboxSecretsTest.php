@@ -85,7 +85,9 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a plain word' => ['assistant', []],
     'too short' => ['a1b2c3', []],
     'a private key' => ["-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBQ\n-----END OPENSSH PRIVATE KEY-----\n", ['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW']],
-    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
+    'a short password in a file' => ["host: db.example.com\nuser: reports\npassword: 'hunter22!'\n", ['hunter22!'], ['host: db.example.com', 'db.example.com']],
+    'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],
+    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
 ]);
 
 it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {
@@ -217,7 +219,8 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
         $own = "{$root}/work/" . ($hooksPath ?? '.git/hooks');
         File::ensureDirectoryExists($own);
         file_put_contents("{$own}/pre-push", "#!/bin/sh\ncat >> {$root}/pushed\n");
-        file_put_contents("{$own}/commit-msg", "#!/bin/sh\ngrep -q refused \"\$1\" && exit 1\nexit 0\n");
+        // A push from inside a hook is checked as well.
+        file_put_contents("{$own}/commit-msg", "#!/bin/sh\ngrep -q refused \"\$1\" && exit 1\ngrep -q nested \"\$1\" && { git push origin feature || exit 1; }\nexit 0\n");
         array_map(fn (string $name): bool => chmod("{$own}/{$name}", 0755), ['pre-push', 'commit-msg']);
         $hooksPath === null || $yak('config', 'core.hooksPath', $hooksPath)->throw();
 
@@ -236,6 +239,7 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
             ->and($claude('git push origin main:copy')->successful())->toBeTrue()
             ->and($claude('git push origin --delete copy')->successful())->toBeTrue()
             ->and($claude('git commit --allow-empty -m refused')->successful())->toBeFalse()
+            ->and($claude('git commit --allow-empty -m nested')->errorOutput())->toContain('A commit holds a key')
             ->and($claude('git commit --allow-empty -m fine')->successful())->toBeTrue()
             ->and($yak('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
     } finally {

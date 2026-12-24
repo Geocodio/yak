@@ -27,7 +27,7 @@ Check two things on the card before you approve:
 
 For a visible key, Yak:
 
-- takes it out of what the thread shows. A key that is shorter than 8 characters, or shorter than 12 when it has letters only, stays, because it would also match normal text. Of a key with several lines, such as a certificate or a kubeconfig, Yak recognises the long parts that look random. The stored Claude session still has what Claude saw, and [teleport](teleport.md) takes that along
+- takes it out of what the thread shows. A key that is shorter than 8 characters, or shorter than 12 when it has letters only, stays, because it would also match normal text. Of a key with several lines, such as a certificate or a kubeconfig, Yak recognises the long parts that look random, and what follows a name such as `password:` or `token:`. The stored Claude session still has what Claude saw, and [teleport](teleport.md) takes that along
 - stops a push when a commit holds it. Yak checks each push it makes itself, and the ones that Claude makes. The repository's own Git hooks still run
 
 It does not check files that Claude shares in the thread.

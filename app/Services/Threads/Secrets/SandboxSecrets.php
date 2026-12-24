@@ -214,8 +214,7 @@ class SandboxSecrets
         return <<<SH
             #!/bin/sh
             # Yak: stops a push of a commit that holds a key a person shared with this thread, and runs the repository's own hooks.
-            export GIT_CONFIG_COUNT=0
-            own="\$(git rev-parse --git-path hooks)/\${0##*/}"
+            own="\$(GIT_CONFIG_COUNT=0 git rev-parse --git-path hooks)/\${0##*/}"
             case "\$own" in /*) ;; *) own="./\$own" ;; esac
             if [ "\${0##*/}" != pre-push ]; then
                 [ -x "\$own" ] || exit 0
@@ -271,7 +270,8 @@ class SandboxSecrets
 
     /**
      * What identifies a value on one line. Of several lines, such as a certificate or a kubeconfig, only the long parts
-     * that look random do: the other lines also stand in files that hold no key.
+     * that look random do, and what a name such as `password:` announces: the other lines also stand in files that hold no
+     * key. Without any of those, every line counts.
      *
      * @return list<string>
      */
@@ -281,9 +281,11 @@ class SandboxSecrets
             return [trim($value)];
         }
 
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $matches);
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $long);
+        preg_match_all('/(?:passw(?:or)?d|secret|token|key|credentials?)["\']?\s*[:=]\s*["\']?([^\s"\',;]+)/i', $value, $named);
+        $parts = [...array_filter($long[0], fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1), ...$named[1]];
 
-        return array_values(array_filter($matches[0], fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1));
+        return $parts === [] ? array_map(trim(...), explode("\n", trim($value))) : $parts;
     }
 
     /** escapeshellarg() drops characters that the server's locale does not know. */
