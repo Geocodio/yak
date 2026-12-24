@@ -806,6 +806,9 @@ class ThreadSandbox
      */
     private function preserveWork(Thread $thread): ?bool
     {
+        // The push goes the way of the keys when its website is one of theirs, and it is checked for the visible ones.
+        app(SandboxSecrets::class)->ensure($thread);
+
         try {
             return $this->wip->preserveAll($thread);
         } catch (Throwable $exception) {

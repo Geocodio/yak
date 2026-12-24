@@ -105,7 +105,7 @@ class SandboxSecrets
         $fingerprint = hash_hmac('sha256', $script . '|' . $holder->sandbox_ip, (string) config('app.key'));
         $row = ThreadSecretSandbox::query()->where('thread_id', $holder->id)->first();
 
-        if ($row !== null && $row->container === $container && hash_equals($row->fingerprint, $fingerprint)) {
+        if ($row !== null && $row->container === $container && hash_equals($row->fingerprint, $fingerprint) && $this->isStillThere($holder)) {
             return;
         }
 
@@ -118,6 +118,12 @@ class SandboxSecrets
         }
 
         ThreadSecretSandbox::query()->updateOrCreate(['thread_id' => $holder->id], ['container' => $container, 'container_ip' => $address, 'fingerprint' => $fingerprint]);
+    }
+
+    /** A restart of the host or of the container that Yak did not start itself empties /run as well. */
+    private function isStillThere(Thread $holder): bool
+    {
+        return $this->sandboxes->exec($holder, ['test', '-r', self::DIRECTORY . '/check-commits'])->successful();
     }
 
     /**

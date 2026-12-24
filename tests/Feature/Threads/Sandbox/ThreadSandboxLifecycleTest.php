@@ -290,6 +290,25 @@ test('ensure awake gives a sandbox its shared keys back, also when no turn follo
     expect($stateAtWrite)->toBe(ThreadSandboxState::Running);
 });
 
+test('a sandbox gets its shared keys back before its last work is pushed', function () {
+    $thread = Thread::factory()->stopped()->create(['runner_state' => RunnerState::None]);
+    $order = [];
+    app()->instance(SandboxSecrets::class, $secrets = Mockery::mock(SandboxSecrets::class));
+    $secrets->shouldReceive('ensure')->andReturnUsing(function () use (&$order): void {
+        $order[] = 'keys';
+    });
+    app()->instance(WipPreserver::class, $wip = Mockery::mock(WipPreserver::class));
+    $wip->shouldReceive('preserveAll')->once()->andReturnUsing(function () use (&$order): bool {
+        $order[] = 'push';
+
+        return false;
+    });
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($order)->toBe(['keys', 'push']);
+});
+
 test('ensure awake on a running sandbox is ready without calls', function () {
     expect(app(ThreadSandbox::class)->ensureAwake(runningSandboxThread())->ready)->toBeTrue()->and(operations())->toBe([]);
 });

@@ -1,8 +1,12 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Jobs\Threads\GrantThreadSecretJob;
+use App\Models\ActionRun;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSecretSandbox;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -19,8 +23,9 @@ beforeEach(function () {
     app()->instance(SecretAuthority::class, Mockery::mock(SecretAuthority::class, ['certificate' => "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----"]));
     $this->thread = Thread::factory()->create(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running]);
     $this->scripts = [];
-    $this->sandbox = function (int $exitCode = 0): void {
+    $this->sandbox = function (int $exitCode = 0, bool $isEmpty = false): void {
         Process::fake([
+            '*check-commits*' => Process::result(exitCode: $isEmpty ? 1 : 0),
             '*bash -s*' => function ($process) use ($exitCode) {
                 $this->scripts[] = (string) $process->input;
 
@@ -103,6 +108,40 @@ it('writes again after the sandbox started again', function () {
     app(SandboxSecrets::class)->sync($this->thread);
 
     expect($this->scripts)->toHaveCount(2);
+});
+
+it('writes again after a restart that Yak did not start itself', function () {
+    ($this->sandbox)();
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    ($this->sandbox)(isEmpty: true);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    expect($this->scripts)->toHaveCount(2);
+});
+
+it('forgets what a sandbox holds when Yak starts it', function () {
+    ThreadSecretSandbox::query()->create(['thread_id' => $this->thread->id, 'container' => 'yak-thread-1', 'container_ip' => '10.100.0.9', 'fingerprint' => 'x']);
+    Process::fake(['*' => Process::result('2: eth0    inet 10.100.0.9/24 brd 10.100.0.255 scope global eth0')]);
+    Repository::factory()->create(['slug' => $this->thread->repo]);
+
+    app(IncusThreadSandboxManager::class)->start($this->thread);
+
+    expect(ThreadSecretSandbox::query()->count())->toBe(0);
+});
+
+it('brings an approved key into the sandboxes that run', function () {
+    ($this->sandbox)();
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id]);
+    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'value' => 'real-key-123456']])->save();
+    $run = ActionRun::factory()->create(['subject_type' => $child->getMorphClass(), 'subject_id' => $child->id, 'kind' => $card->runKind(), 'status' => 'pending']);
+
+    (new GrantThreadSecretJob($run->id, $card->id))->handle();
+
+    expect($this->scripts)->toHaveCount(2)
+        ->and(ThreadSecretSandbox::query()->pluck('container')->all())->toEqualCanonicalizing(['yak-thread-1', 'yak-thread-2']);
 });
 
 it('leaves a sandbox alone that sleeps or never had a key', function (Closure $prepare) {
