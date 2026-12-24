@@ -416,7 +416,8 @@ test('a server whose lookup times out gets no second command and does not hold u
 
     sweep();
 
-    expect($sentToRunner)->toBe(1)
+    // The lookup, and the question whether Incus still answers.
+    expect($sentToRunner)->toBe(2)
         ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
 
@@ -434,10 +435,11 @@ test('a lookup on the main server that times out ends the sweep at once', functi
         ->and($sent)->toBe(1);
 });
 
-test('the disk step leaves a runner after a sandbox that took very long there', function () {
+test('the disk step leaves a runner after a slow sandbox only when Incus does not answer there', function (bool $incusAnswers, int $expected) {
     config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
     reachableServer('runner-1', ['pool_used' => 90]);
     Thread::factory()->count(3)->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(3)]);
+    Process::fake(fn () => $incusAnswers ? Process::result('{}') : throw incusTimeout());
     $tried = 0;
     $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->andReturnUsing(function () use (&$tried): bool {
         $tried++;
@@ -448,8 +450,11 @@ test('the disk step leaves a runner after a sandbox that took very long there', 
 
     sweep();
 
-    expect($tried)->toBe(1);
-});
+    expect($tried)->toBe($expected);
+})->with([
+    'Incus hangs' => [false, 1],
+    'one sandbox is slow' => [true, 3],
+]);
 
 test('a full disk on the main server destroys no sandbox on a runner', function () {
     config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);

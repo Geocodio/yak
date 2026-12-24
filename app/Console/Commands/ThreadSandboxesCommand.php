@@ -28,16 +28,17 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Throwable;
 
 #[Signature('yak:thread-sandboxes')]
 #[Description('Run the thread sandbox lifecycle: stop idle, destroy old, enforce capacity, release waiting threads')]
 class ThreadSandboxesCommand extends Command
 {
-    /** Longer than any step takes on a server whose Incus works. */
-    private const HANGING_AFTER_SECONDS = 120;
+    /** A step that takes longer makes the sweep ask whether the Incus of that server still answers. */
+    private const SLOW_AFTER_SECONDS = 120;
 
-    /** @var array<string, true> servers other than the main one that this run leaves alone, because a step hung there */
+    /** @var array<string, true> servers other than the main one that this run leaves alone, because Incus does not answer there */
     private array $hangingServers = [];
 
     public function handle(ThreadSandbox $sandboxes, SandboxCapacity $capacity, SandboxManager $manager): int
@@ -235,7 +236,8 @@ class ThreadSandboxesCommand extends Command
     }
 
     /**
-     * A step for one thread. After a step that hung, this run sends nothing more to that server, unless it is the main one.
+     * A step for one thread. When it hung because the Incus of its server does not answer, this run sends nothing more
+     * to that server, unless it is the main one.
      *
      * @param  Closure(): void  $step
      */
@@ -248,27 +250,29 @@ class ThreadSandboxesCommand extends Command
         }
 
         $startedAt = now()->getTimestamp();
+        $failure = null;
 
-        $this->isolated(function () use ($step, $server): void {
-            try {
-                $step();
-            } catch (ProcessTimedOutException $exception) {
-                $this->leaveAlone($server);
-
-                throw $exception;
-            }
-        });
+        try {
+            $step();
+        } catch (Throwable $failure) {
+            report($failure);
+        }
 
         // The lifecycle catches some timeouts itself, so a slow step counts too.
-        if (now()->getTimestamp() - $startedAt >= self::HANGING_AFTER_SECONDS) {
-            $this->leaveAlone($server);
+        $isSlow = $failure instanceof ProcessTimedOutException || now()->getTimestamp() - $startedAt >= self::SLOW_AFTER_SECONDS;
+
+        if ($isSlow && $server !== SandboxReference::LOCAL && ! $this->incusAnswers($server)) {
+            $this->hangingServers[$server] = true;
         }
     }
 
-    private function leaveAlone(string $server): void
+    /** Asks Incus itself: work inside one sandbox can be slow on purpose, and must not end the sweep for the others there. */
+    private function incusAnswers(string $server): bool
     {
-        if ($server !== SandboxReference::LOCAL) {
-            $this->hangingServers[$server] = true;
+        try {
+            return Process::timeout(10)->run(['incus', 'query', "{$server}:/1.0"])->successful();
+        } catch (ProcessTimedOutException) {
+            return false;
         }
     }
 
