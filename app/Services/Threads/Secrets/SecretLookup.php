@@ -41,7 +41,7 @@ class SecretLookup
         $workers = $approved->contains(fn (ThreadSecret $secret): bool => $secret->audience === 'person') ? $this->peopleAtWork($holder) : collect();
 
         return array_values($approved
-            ->filter(fn (ThreadSecret $secret): bool => $secret->audience === 'thread' || ($secret->user_id !== null && $workers->isNotEmpty() && $workers->every(fn (?int $id): bool => $id === $secret->user_id)))
+            ->filter(fn (ThreadSecret $secret): bool => $secret->audience === 'thread' || ($workers->isNotEmpty() && $workers->every(fn (?int $id): bool => $id === $secret->user_id)))
             ->map(fn (ThreadSecret $secret): array => ['placeholder' => ThreadSecrets::placeholder($secret, (string) $holder->sandbox_container), 'value' => (string) $secret->value])
             ->all());
     }

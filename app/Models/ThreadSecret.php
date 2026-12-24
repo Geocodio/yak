@@ -57,12 +57,14 @@ class ThreadSecret extends Model
     }
 
     /**
+     * A key whose person is gone never counts, also when their account goes while the key is on its way.
+     *
      * @param  Builder<self>  $query
      */
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->whereNull('ended_at');
+        $query->whereNull('ended_at')->whereNotNull('user_id');
     }
 
     /**

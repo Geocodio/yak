@@ -187,11 +187,15 @@ it('checks the commits that a push of Claude names, whatever is checked out', fu
         file_put_contents("{$root}/check-commits", str_replace('/run/yak-secrets', $root, ($this->file)($script, 'check-commits')));
         file_put_contents("{$root}/work/.git/hooks/pre-push", str_replace('/run/yak-secrets', $root, (string) base64_decode($hook[1] ?? '')));
         chmod("{$root}/work/.git/hooks/pre-push", 0755);
+        // As Yak's own pushes run it: for HEAD, or for a branch that they name.
+        $check = fn (string ...$commits): ?int => $git('-c', "alias.yak-check-commits=!bash {$root}/check-commits", 'yak-check-commits', ...$commits)->exitCode();
+        expect($check())->toBe(SandboxSecrets::KEY_IN_COMMIT)->and($check('main'))->toBe(0)->and($check('missing'))->not->toBe(0);
 
         expect($git('push', 'origin', 'main')->successful())->toBeTrue('the key is only on the branch that is checked out')
             ->and($git('push', 'origin', 'feature')->errorOutput())->toContain('A commit holds a key');
 
         $git('switch', '-q', 'main')->throw();
+        expect($check())->toBe(0)->and($check('feature'))->toBe(SandboxSecrets::KEY_IN_COMMIT);
         $push = $git('push', 'origin', 'feature');
         expect($push->successful())->toBeFalse()
             ->and($push->errorOutput())->toContain('A commit holds a key')

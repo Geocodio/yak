@@ -8,6 +8,8 @@ use App\Jobs\RunFollowUpJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadSecret;
 use App\Models\YakTask;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
@@ -146,6 +148,18 @@ it('fails with a crafted reply when the push is rejected', function () {
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
     Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'GitHub rejected the push')
+        && ! str_contains((string) ($request->data()['body'] ?? ''), 'raw stderr'));
+});
+
+it('does not push a key that Claude could see onto the branch of a person', function () {
+    Thread::created(fn (Thread $thread) => ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]));
+    $sandbox = (new FakeSandboxManager)->failCommand('yak-check-commits', 'raw stderr', 3);
+    $task = externalTask();
+
+    runExternal($task, $sandbox, "## What changed in this run\n\nDid it.");
+
+    expect($sandbox->commandsMatching('git push'))->toBe([])->and($task->fresh()->status)->toBe(TaskStatus::Failed);
+    Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), 'may hold a key')
         && ! str_contains((string) ($request->data()['body'] ?? ''), 'raw stderr'));
 });
 
