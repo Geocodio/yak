@@ -60,18 +60,33 @@ it('writes a stand-in for a hidden key and the way to the proxy, once', function
     Process::assertNotRan(fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'yaksec-'));
 });
 
-it('writes a visible key and what must be recognised of it', function () {
+it('writes a visible key, and the hooks that check a push for it', function () {
     ($this->sandbox)();
-    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'value' => "-----BEGIN KEY-----\nfirst+line/of==key\nshort\n-----END KEY-----\n", 'username' => "o'brien"]);
-    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'variable' => 'WORD', 'value' => 'assistant']);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'username' => "o'brien"]);
 
     app(SandboxSecrets::class)->sync($this->thread);
 
-    expect(($this->file)($this->scripts[0], 'env'))->toContain("first+line/of==key\nshort")->toContain("export POSTMARK_TEST_KEY_USERNAME='o'\\''brien'")->not->toContain('CA_CERTS')
-        ->and(($this->file)($this->scripts[0], 'patterns'))->toBe("first+line/of==key\n")
-        ->and(json_decode(($this->file)($this->scripts[0], 'values.json')))->toContain('first+line/of==key')->not->toContain('assistant')
-        ->and($this->scripts[0])->not->toContain('iptables')->toContain('/hooks/pre-push');
+    expect(($this->file)($this->scripts[0], 'env'))->toContain("export POSTMARK_TEST_KEY='real-key-123456'")->toContain("export POSTMARK_TEST_KEY_USERNAME='o'\\''brien'")->toContain('core.hooksPath')->not->toContain('CA_CERTS')
+        ->and($this->scripts[0])->not->toContain('iptables')->not->toContain('/workspace');
 });
+
+it('recognises a key, but not what also stands in ordinary text', function (string $value, array $patterns, array $notInOutput = []) {
+    $script = SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    $recognised = json_decode(($this->file)($script, 'values.json'));
+
+    expect(array_values(array_filter(explode("\n", ($this->file)($script, 'patterns')))))->toBe($patterns)
+        ->and(array_diff($patterns, $recognised))->toBe([])
+        ->and(array_intersect($notInOutput, $recognised))->toBe([]);
+})->with([
+    'a key' => ['real-key-123456', ['real-key-123456']],
+    'an app password of letters only' => ['abcdefghijklmnop', ['abcdefghijklmnop']],
+    'an app password as it is shown' => ['abcd efgh ijkl mnop', ['abcd efgh ijkl mnop']],
+    'words with underscores' => ['correct_horse_battery', ['correct_horse_battery']],
+    'a plain word' => ['assistant', []],
+    'too short' => ['a1b2c3', []],
+    'a private key' => ["-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBQ\n-----END OPENSSH PRIVATE KEY-----\n", ['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW']],
+    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
+]);
 
 it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {
     ($this->sandbox)();
@@ -167,46 +182,66 @@ it('does not record keys that did not arrive, and keeps them out of the error', 
         ->and(ThreadSecretSandbox::query()->count())->toBe(0);
 });
 
-it('checks the commits that a push of Claude names, whatever is checked out', function () {
+it('checks the commits that a push of Claude names, whatever is checked out and wherever the repository keeps its hooks', function (?string $hooksPath) {
     $root = sys_get_temp_dir() . '/yak-hook-' . uniqid();
-    $script = SandboxSecrets::script([], ['real-key-123456'], 'yak-thread-1', null, 'http://10.100.0.1:8787', ['/workspace']);
-    preg_match("#printf %s '([^']*)' \\| base64 -d > '/workspace'/\\.git/hooks/pre-push#", $script, $hook);
-    $git = fn (string ...$arguments) => Process::path("{$root}/work")->run(['git', '-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', ...$arguments]);
+    $script = SandboxSecrets::script([], ['real-key-123456'], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    preg_match("#printf %s '([^']*)' \| base64 -d > /run/yak-secrets/hooks/\.new#", $script, $hook);
+    $here = fn (string $text): string => str_replace('/run/yak-secrets', $root, $text);
+    $yak = fn (string ...$arguments) => Process::path("{$root}/work")->run(['git', '-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', ...$arguments]);
+    // A command of Claude first reads the variables, as bash-setup.sh does.
+    $claude = fn (string $command) => Process::path("{$root}/work")->run(['bash', '-c', ". {$root}/env; {$command}"]);
 
     try {
         File::makeDirectory("{$root}/work", recursive: true);
+        File::makeDirectory("{$root}/hooks");
         Process::run(['git', 'init', '-q', '--bare', "{$root}/remote.git"])->throw();
-        $git('init', '-q', '-b', 'main')->throw();
-        $git('remote', 'add', 'origin', "{$root}/remote.git")->throw();
-        $git('commit', '-q', '--allow-empty', '-m', 'clean')->throw();
-        $git('switch', '-q', '-c', 'feature')->throw();
+        $yak('init', '-q', '-b', 'main')->throw();
+        $yak('remote', 'add', 'origin', "{$root}/remote.git")->throw();
+        $yak('config', 'user.name', 'Claude')->throw();
+        $yak('config', 'user.email', 'claude@example.com')->throw();
+        $yak('commit', '-q', '--allow-empty', '-m', 'clean')->throw();
+        $yak('switch', '-q', '-c', 'feature')->throw();
         file_put_contents("{$root}/work/notes.txt", 'key: real-key-123456');
-        $git('add', '-A')->throw();
-        $git('commit', '-q', '-m', 'notes')->throw();
-        file_put_contents("{$root}/patterns", ($this->file)($script, 'patterns'));
-        file_put_contents("{$root}/check-commits", str_replace('/run/yak-secrets', $root, ($this->file)($script, 'check-commits')));
-        file_put_contents("{$root}/work/.git/hooks/pre-push", str_replace('/run/yak-secrets', $root, (string) base64_decode($hook[1] ?? '')));
-        chmod("{$root}/work/.git/hooks/pre-push", 0755);
+        $yak('add', 'notes.txt')->throw();
+        $yak('commit', '-q', '-m', 'notes')->throw();
+
+        foreach (['env', 'patterns', 'check-commits'] as $file) {
+            file_put_contents("{$root}/{$file}", $here(($this->file)($script, $file)));
+        }
+
+        file_put_contents("{$root}/hooks/pre-push", $here((string) base64_decode($hook[1] ?? '')));
+        chmod("{$root}/hooks/pre-push", 0755);
+        symlink('pre-push', "{$root}/hooks/commit-msg");
+
+        // The repository's own hooks still run, also from another folder, as Husky sets it up.
+        $own = "{$root}/work/" . ($hooksPath ?? '.git/hooks');
+        File::ensureDirectoryExists($own);
+        file_put_contents("{$own}/pre-push", "#!/bin/sh\ncat >> {$root}/pushed\n");
+        file_put_contents("{$own}/commit-msg", "#!/bin/sh\ngrep -q refused \"\$1\" && exit 1\nexit 0\n");
+        array_map(fn (string $name): bool => chmod("{$own}/{$name}", 0755), ['pre-push', 'commit-msg']);
+        $hooksPath === null || $yak('config', 'core.hooksPath', $hooksPath)->throw();
+
         // As Yak's own pushes run it: for HEAD, or for a branch that they name.
-        $check = fn (string ...$commits): ?int => $git('-c', "alias.yak-check-commits=!bash {$root}/check-commits", 'yak-check-commits', ...$commits)->exitCode();
+        $check = fn (string ...$commits): ?int => $yak('-c', "alias.yak-check-commits=!bash {$root}/check-commits", 'yak-check-commits', ...$commits)->exitCode();
         expect($check())->toBe(SandboxSecrets::KEY_IN_COMMIT)->and($check('main'))->toBe(0)->and($check('missing'))->not->toBe(0);
 
-        expect($git('push', 'origin', 'main')->successful())->toBeTrue('the key is only on the branch that is checked out')
-            ->and($git('push', 'origin', 'feature')->errorOutput())->toContain('A commit holds a key');
+        expect($claude('git push origin main')->successful())->toBeTrue('the key is only on the branch that is checked out')
+            ->and(file_get_contents("{$root}/pushed"))->toContain('refs/heads/main')
+            ->and($claude('git push origin feature')->errorOutput())->toContain('A commit holds a key');
 
-        $git('switch', '-q', 'main')->throw();
-        expect($check())->toBe(0)->and($check('feature'))->toBe(SandboxSecrets::KEY_IN_COMMIT);
-        $push = $git('push', 'origin', 'feature');
-        expect($push->successful())->toBeFalse()
-            ->and($push->errorOutput())->toContain('A commit holds a key')
-            ->and($git('push', 'origin', 'main:copy', 'feature:feature')->successful())->toBeFalse()
-            ->and($git('push', 'origin', 'main:copy')->successful())->toBeTrue()
-            ->and($git('push', 'origin', '--delete', 'copy')->successful())->toBeTrue()
-            ->and($git('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
+        $yak('switch', '-q', 'main')->throw();
+        expect($check())->toBe(0)->and($check('feature'))->toBe(SandboxSecrets::KEY_IN_COMMIT)
+            ->and($claude('git push origin feature')->successful())->toBeFalse()
+            ->and($claude('git push origin main:copy feature')->successful())->toBeFalse()
+            ->and($claude('git push origin main:copy')->successful())->toBeTrue()
+            ->and($claude('git push origin --delete copy')->successful())->toBeTrue()
+            ->and($claude('git commit --allow-empty -m refused')->successful())->toBeFalse()
+            ->and($claude('git commit --allow-empty -m fine')->successful())->toBeTrue()
+            ->and($yak('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
     } finally {
         File::deleteDirectory($root);
     }
-});
+})->with(['its own folder' => [null], 'a folder of the repository' => ['.husky/_']]);
 
 it('stops a push that the check refuses or that cannot be checked', function (int $exitCode, bool $isRefused) {
     ($this->sandbox)();
