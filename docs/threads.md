@@ -230,7 +230,7 @@ The overview rail reads in this order: **Now** and next (the plan, when there is
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
-A sub-thread opens beside its main thread from 1024 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the subagents of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 1024 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
+A sub-thread opens beside its main thread from 900 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the subagents of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 900 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
 
 ### Environment
 
@@ -596,4 +596,4 @@ After a merge, a thread stays open while any thread of its family has an open pu
 
 ## Use a thread on a phone
 
-On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).
+On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. When the thread has a pull request, a row under the title says how it is doing. Tap it to see its checks and its review, and to merge it (see [Merge a pull request](#merge-a-pull-request)). Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).

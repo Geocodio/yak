@@ -10,6 +10,7 @@ import { DustSetting } from '@/components/settings/notifications/DustSetting';
 import { EventToggles } from '@/components/settings/notifications/EventToggles';
 import { InstallCard } from '@/components/settings/notifications/InstallCard';
 import { IosSteps } from '@/components/settings/notifications/IosSteps';
+import { phoneApp } from '@/lib/phoneApp';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { usePlatform } from '@/pwa/usePlatform';
 import { usePushDevice } from '@/pwa/usePushDevice';
@@ -48,11 +49,13 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
         }
     }, [push.endpoint, hasCurrentDevice, devices.length]);
 
+    // In the iPhone app, push belongs to the app: a web view has no push of its own to turn on.
+    const app = phoneApp();
     const isIosGate = platform.isIos && !platform.isStandalone;
     const isBlocked = platform.permission === 'denied';
     const isUnconfigured = vapidPublicKey === null;
     const isGated = isIosGate || isBlocked || isUnconfigured || !platform.isPushSupported;
-    const showEnable = !isGated && !hasCurrentDevice;
+    const showEnable = app === null && !isGated && !hasCurrentDevice;
 
     const enable = async () => {
         setSubscribeError(null);
@@ -69,7 +72,20 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
             <Head title="Notifications" />
 
             <div id="push-heading" className="flex flex-col gap-6">
-                {isUnconfigured && (
+                {app !== null && (
+                    <Card className="p-4" data-testid="gate-app">
+                        <div className="flex gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-pill bg-info-soft text-info" aria-hidden="true"><Smartphone size={17} /></span>
+                            <div className="min-w-0">
+                                <h4 className="text-[13.5px] font-semibold">The Yak app sends the notifications on this phone</h4>
+                                <p className="mt-1 text-[12.5px] leading-relaxed text-muted">Turn them on or off in the app's own settings. What you choose below counts for all your devices.</p>
+                                <div className="mt-3"><Button variant="primary" onClick={() => app.post({ type: 'openSettings' })} data-testid="open-app-settings">Open app settings</Button></div>
+                            </div>
+                        </div>
+                    </Card>
+                )}
+
+                {app === null && isUnconfigured && (
                     <Card className="p-4" data-testid="gate-unconfigured">
                         <div className="flex gap-3">
                             <span className="grid size-9 shrink-0 place-items-center rounded-pill bg-warn-soft text-warn" aria-hidden="true"><AlertTriangle size={17} /></span>
@@ -81,7 +97,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     </Card>
                 )}
 
-                {!isUnconfigured && isIosGate && (isIosSupported ? (
+                {app === null && !isUnconfigured && isIosGate && (isIosSupported ? (
                     <Card className="p-4" data-testid="gate-ios">
                         <div className="flex gap-3">
                             <span className="grid size-9 shrink-0 place-items-center rounded-pill bg-info-soft text-info" aria-hidden="true"><Smartphone size={17} /></span>
@@ -94,7 +110,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     </Card>
                 ) : <IosSteps isSupported={false} />)}
 
-                {!isUnconfigured && !isIosGate && isBlocked && <BlockedHelp onCheckAgain={() => window.location.reload()} />}
+                {app === null && !isUnconfigured && !isIosGate && isBlocked && <BlockedHelp onCheckAgain={() => window.location.reload()} />}
 
                 {showEnable && isDesktopSession && (
                     <Card className="p-5 text-center" data-testid="gate-off">
@@ -131,7 +147,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     </section>
                 )}
 
-                <section id="install-section" className="flex scroll-mt-4 flex-col gap-4 border-t border-hair pt-6" aria-label="Install the app">
+                {app === null && <section id="install-section" className="flex scroll-mt-4 flex-col gap-4 border-t border-hair pt-6" aria-label="Install the app">
                     <div>
                         <h3 className="text-[14px] font-semibold">Install Yak as an app</h3>
                         <Intro>It opens in its own window with its own icon. iPhone and iPad need this for notifications.</Intro>
@@ -139,7 +155,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                     {showIosSteps || (platform.isIos && !platform.isStandalone) ? <IosSteps isSupported={isIosSupported} /> : null}
                     {platform.isIos && <a href="#ios-steps-heading" className="text-[12.5px] text-accent-text hover:underline" data-testid="ios-why-link">Why iOS needs this</a>}
                     <InstallCard isStandalone={platform.isStandalone} isIos={platform.isIos} onShowIosSteps={() => setShowIosSteps(true)} />
-                </section>
+                </section>}
             </div>
         </>
     );

@@ -1,4 +1,4 @@
-import { Link, router, usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import {
     Activity,
@@ -23,13 +23,14 @@ import {
     Zap,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { analytics, channels, costs, deployments, health, ideas, logout, observations, prReviews, prompts, repos, skills, system, usage } from '@/routes';
+import { analytics, channels, costs, deployments, health, ideas, observations, prReviews, prompts, repos, skills, system, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { log as threadLog } from '@/routes/threads';
 import { ShellSidebar } from '@/components/shell/ShellSidebar';
 import type { StartMode } from '@/components/threads/start/startDraft';
+import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
 export type NavItem = {
@@ -138,7 +139,7 @@ export function SidebarNav({ touch = false, onNavigate }: { touch?: boolean; onN
                     <ExternalLink size={12} className="text-faint" />
                 </a>
                 {touch && !props.isDesktopSession ? (
-                    <button type="button" onClick={() => router.post(logout.url())} className={rowClass}>
+                    <button type="button" onClick={() => void logOut()} className={rowClass}>
                         <LogOut size={iconSize} />
                         Log out
                     </button>

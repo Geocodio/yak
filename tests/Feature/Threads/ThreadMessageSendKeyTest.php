@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\SteeringMode;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
@@ -14,6 +15,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\SteeringDelivery;
@@ -360,6 +362,19 @@ it('still answers 503 to a repeat while the lock is held and nothing is recorded
 
     expect(fn () => app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Do it', null, null, SEND_KEY, MessageDelivery::Steer, null)))
         ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(503));
+});
+
+it('restarts a stopped task once when a browser sends the message again days later', function () {
+    [$thread, , $task] = runningThreadForSteering();
+    $task->forceFill(['status' => TaskStatus::Failed])->save();
+    $user = User::factory()->create();
+    $input = new ThreadMessageInput('Try the second option', null, null, SEND_KEY, MessageDelivery::Steer, null);
+    $this->mock(StoppedTaskReplies::class)->shouldReceive('handle')->once()->andReturn('Trying again with your note.');
+
+    $first = app(ThreadMessageSender::class)->send($thread, $user, $input);
+    $this->travel(7)->days();
+
+    expect(app(ThreadMessageSender::class)->send($thread, $user, $input))->toEqual($first);
 });
 
 it('starts the turn with the model that the composer picked', function () {

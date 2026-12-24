@@ -215,7 +215,7 @@ Route::get('letmein', function () {
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
 Route::post('app/embed/session', AppEmbedSessionController::class)->middleware('throttle:app-embed-redeem')->name('app.embed.session');
-// The Mac's main window: the hand-off (no session yet) that gives it a full web session.
+// The web view of a Mac or a phone: the hand-off (no session yet) that gives it a full web session.
 Route::post('desktop/session', DesktopSessionController::class)->middleware('throttle:app-desktop-redeem')->name('desktop.session');
 
 Route::get('app/embed/threads/{thread}', [ThreadController::class, 'show'])->middleware('auth:app-embed')->name('app.embed.threads.show');

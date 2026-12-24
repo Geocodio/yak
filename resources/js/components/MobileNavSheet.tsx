@@ -1,15 +1,18 @@
 import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
-import { Link, router, usePage } from '@inertiajs/react';
-import { LogOut, Sparkles, X } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { LogOut, Smartphone, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
 import { SectionPanel } from '@/components/shell/SectionPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
+import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
-import { changelog, logout } from '@/routes';
+import { phoneApp } from '@/lib/phoneApp';
+import { changelog } from '@/routes';
+import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
 /**
@@ -18,7 +21,7 @@ import type { SharedProps } from '@/types/shared';
  *
  * It enters from the left (console-ui's Sheet only knows right and bottom, so
  * the right variant is anchored left with `mr-auto` and its slide is mirrored;
- * swipe-to-dismiss still tracks the right edge). The header panel toggle and the tab bar's More slot
+ * swipe-to-dismiss still tracks the right edge). The button in a thread's header and the tab bar's More slot
  * open it. The top padding clears the status bar when Yak runs from the home
  * screen under `viewport-fit=cover`. The sheet holds the same section panels as
  * the desktop sidebar in touch sizing, behind a four-icon switcher; the thread
@@ -30,6 +33,7 @@ export function MobileNavSheet() {
     const [open, setOpen] = useState(false);
     const [picked, setPicked] = useState<RailSection | null>(null);
     const active = picked ?? sectionForUrl(url);
+    const app = phoneApp();
 
     useEffect(() => {
         setOpen(false);
@@ -37,10 +41,14 @@ export function MobileNavSheet() {
     }, [url]);
 
     useEffect(() => {
-        const onOpen = () => setOpen(true);
+        const onOpen = () => {
+            // From the tab bar this is "More": the threads have their own tab there.
+            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'operations' : null);
+            setOpen(true);
+        };
         window.addEventListener('yak:open-nav', onOpen);
         return () => window.removeEventListener('yak:open-nav', onOpen);
-    }, []);
+    }, [url]);
 
     return (
         <Sheet
@@ -79,6 +87,20 @@ export function MobileNavSheet() {
                 <span className="flex-1">What's new</span>
                 {isChangelogUnread(props.changelogUnread) && url.split(/[?#]/)[0] !== changelog.url() ? <span className="size-2 rounded-full bg-accent" data-testid="mobile-nav-changelog-dot" /> : null}
             </Link>
+            {app !== null && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        setOpen(false);
+                        app.post({ type: 'openSettings' });
+                    }}
+                    className="flex h-11 items-center gap-2 rounded-control px-2 text-left text-[15px] text-muted hover:bg-panel-2 hover:text-body"
+                    data-testid="mobile-nav-app-settings"
+                >
+                    <Smartphone size={18} />
+                    App settings
+                </button>
+            )}
             {user ? (
                 <div className="mt-2 flex items-center gap-2 border-t border-hair px-2 pt-3" data-testid="mobile-nav-user">
                     <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-panel-2 text-[11px] font-medium">{user.initials}</span>
@@ -89,7 +111,7 @@ export function MobileNavSheet() {
                     {props.isDesktopSession ? null : (
                         <button
                             type="button"
-                            onClick={() => router.post(logout.url())}
+                            onClick={() => void logOut()}
                             className="flex h-10 items-center gap-1.5 rounded-control px-2 text-[13px] text-muted hover:bg-panel-2"
                         >
                             <LogOut size={15} />

@@ -1,4 +1,5 @@
 import { holdsDrafts } from '@/threads/api-requests/draft';
+import { outbox } from '@/threads/outbox/useOutbox';
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
 import { hasUnsavedText } from './useNewVersion';
 
@@ -18,8 +19,8 @@ function hasMessageInComposer(): boolean {
 }
 
 function canSleep(): boolean {
-    // Edited API requests are kept per browser tab, and a tab that wakes up starts with empty tab storage.
-    return !hasMutationsInFlight() && !hasUnsavedText() && !hasMessageInComposer() && !holdsDrafts() && document.querySelector(LIVES_IN_THE_PAGE) === null;
+    // An unsent message goes out only from a page that is awake. Edited API requests are kept per browser tab, and a tab that wakes up starts with empty tab storage.
+    return outbox.isEmpty() && !hasMutationsInFlight() && !hasUnsavedText() && !hasMessageInComposer() && !holdsDrafts() && document.querySelector(LIVES_IN_THE_PAGE) === null;
 }
 
 export function installTabSleep(): void {

@@ -8,21 +8,24 @@ const root = join(import.meta.dirname, '../..');
 const saved = readdirSync(join(root, 'tests/Fixtures/pages'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, '')).sort();
 const axe = readFileSync(join(root, 'vendor/pestphp/pest-plugin-browser/resources/js/axe.min.js'), 'utf8');
 
-/** The serious accessibility faults. The contrast rule is off: the faint tokens of the shared theme are below the AA ratio. */
+/** What WebKit writes to the console and Chromium does not: the icons of its own video controls on Linux, and a message to a sandboxed frame that has not loaded yet. */
+const webkitOnly = /^Button failed to load, iconName|Recipient has origin null/;
+
+/** The serious accessibility faults. The focus guards are out: Base UI gives them a button role in WebKit only, for VoiceOver. The contrast rule is off: the faint tokens of the shared theme are below the AA ratio. */
 async function seriousFaults(page: Page): Promise<string[]> {
     await page.evaluate(axe);
 
     return page.evaluate(async () => {
-        const { violations } = await (window as unknown as { axe: { run: (root: Document, options: object) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe.run(document, { rules: { 'color-contrast': { enabled: false } } });
+        const { violations } = await (window as unknown as { axe: { run: (context: object, options: object) => Promise<{ violations: { id: string; impact: string; nodes: { target: string[] }[] }[] }> } }).axe.run({ exclude: [['[data-base-ui-focus-guard]']] }, { rules: { 'color-contrast': { enabled: false } } });
 
         return violations.filter(({ impact }) => ['serious', 'critical'].includes(impact)).map(({ id, nodes }) => `${id}: ${nodes.slice(0, 3).map(({ target }) => target.join(' ')).join(' | ')}`);
     });
 }
 
-/** What is wider than the phone. Code, the findings table and the review graph scroll on purpose. */
+/** What is wider than the phone. Code, the findings table, the review graph and the tabs of a thread scroll on purpose. */
 function whatIsTooWide(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-        const scrollsOnPurpose = '[data-testid="findings-table"], [data-pipeline-scroller]';
+        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="thread-phone-tabs"], [data-pipeline-scroller]';
         const describe = (element: Element): string => `${element.tagName} in [${element.closest<HTMLElement>('[data-testid]')?.dataset.testid}] "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const isClipped = (element: Element): boolean => {
             for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
@@ -47,8 +50,10 @@ for (const name of saved) {
     test.describe(name, () => {
         test('opens in light and dark without an error or a serious accessibility fault', async ({ yak, page }) => {
             const messages: string[] = [];
-            page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && messages.push(message.text()));
+            page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && !webkitOnly.test(message.text()) && messages.push(message.text()));
             await yak.open(name);
+            // The page sets its title a moment after it is drawn.
+            await expect(page).not.toHaveTitle('');
             expect(await seriousFaults(page)).toEqual([]);
             await page.emulateMedia({ colorScheme: 'dark' });
             expect(await seriousFaults(page)).toEqual([]);
