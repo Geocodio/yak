@@ -96,6 +96,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an address with a login' => ['mysql://app:hunter2horse@db.example.com/app', ['mysql://app:hunter2horse@db.example.com/app', 'hunter2horse'], ['db.example.com']],
     'an escaped slash in JSON' => ["{\n  \"material\": \"AbCdEfGhIjKlMnOpQrSt1\\/UvWxYz\"\n}", ['AbCdEfGhIjKlMnOpQrSt1', 'AbCdEfGhIjKlMnOpQrSt1/UvWxYz']],
     'a connection string' => ['Server=db.example.com;User=app;Password=hunter22!;Encrypt=true', ['Server=db.example.com;User=app;Password=hunter22!;Encrypt=true', 'hunter22!;Encrypt=true', 'hunter22!'], ['db.example.com']],
+    'a connection string with an & in the password' => ['User=app;Password=ab&cd12345;Encrypt=true', ['User=app;Password=ab&cd12345;Encrypt=true', 'ab&cd12345;Encrypt=true', 'ab&cd12345']],
     'a password in a query' => ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', ['jdbc:postgresql://db/app?user=app&password=hunter22!&ssl=true', 'hunter22!&ssl=true', 'hunter22!']],
     'JSON on one line' => ['{"user":"app","password":"hunter22!","port":5432}', ['{"user":"app","password":"hunter22!","port":5432}', 'hunter22!']],
     'a token of three parts' => ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
