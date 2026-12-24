@@ -90,7 +90,7 @@ class ThreadSecretController extends Controller
         if ($itemId !== null) {
             $secretRequest->forceFill(['chosen_item_id' => $itemId])->save();
         } elseif (($vault = OnePasswordVault::query()->where('user_id', $user->id)->first()) !== null) {
-            VaultReads::lookAgain($vault, $secretRequest->chosen_item_id);
+            VaultReads::lookAgain($vault);
         }
 
         return back();

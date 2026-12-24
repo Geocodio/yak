@@ -38,15 +38,10 @@ final class VaultReads
         return self::shape(RemoteRead::read(self::itemsKey($vault) . ':' . $itemId, self::FRESH_SECONDS, static fn (): array => VaultReads::attempt($vaultRowId, fn (OnePasswordVault $vault): array => app(OnePassword::class)->fields($vault, $itemId)), RemoteAudience::forThread($threadId)));
     }
 
-    public static function lookAgain(OnePasswordVault $vault, ?string $itemId): void
+    /** Every name read from the vault so far counts no more, also of items the person never chose. */
+    public static function lookAgain(OnePasswordVault $vault): void
     {
-        RemoteRead::forget(self::itemsKey($vault));
-        RemoteRead::clearRefreshing(self::itemsKey($vault));
-
-        if ($itemId !== null) {
-            RemoteRead::forget(self::itemsKey($vault) . ':' . $itemId);
-            RemoteRead::clearRefreshing(self::itemsKey($vault) . ':' . $itemId);
-        }
+        $vault->increment('read_round');
     }
 
     /**
@@ -72,10 +67,10 @@ final class VaultReads
         }
     }
 
-    /** A new token starts with an empty list. */
-    private static function itemsKey(OnePasswordVault $vault): string
+    /** A new token, or a press on Look again, starts with an empty list. */
+    public static function itemsKey(OnePasswordVault $vault): string
     {
-        return "one-password:{$vault->id}:" . substr(hash('sha256', $vault->token . $vault->vault_id), 0, 12);
+        return "one-password:{$vault->id}:" . substr(hash('sha256', $vault->token . $vault->vault_id . $vault->read_round), 0, 12);
     }
 
     /**

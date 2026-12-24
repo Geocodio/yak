@@ -11,12 +11,14 @@ return new class extends Migration
         Schema::create('one_password_vaults', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->unique()->constrained()->cascadeOnDelete();
-            $table->text('token');
+            $table->text('token')->nullable();
+            $table->text('pending_token')->nullable();
             $table->string('vault_id', 64)->nullable();
             $table->string('name')->nullable();
             $table->unsignedInteger('items_count')->nullable();
             $table->timestamp('checked_at')->nullable();
             $table->timestamp('broken_at')->nullable();
+            $table->unsignedInteger('read_round')->default(0);
             $table->timestamps();
         });
 

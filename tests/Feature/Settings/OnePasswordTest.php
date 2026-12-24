@@ -27,7 +27,7 @@ it('connects a token for one vault', function () {
     $this->post(route('settings.one-password.store'), ['token' => ' ' . ONE_PASSWORD_TOKEN . "\n"])->assertSessionHasNoErrors();
 
     $vault = OnePasswordVault::query()->sole();
-    expect($vault->only('token', 'vault_id', 'name', 'items_count'))->toBe(['token' => ONE_PASSWORD_TOKEN, 'vault_id' => 'vault1', 'name' => 'Vault 1', 'items_count' => 2])
+    expect($vault->only('pending_token', 'token', 'vault_id', 'name', 'items_count'))->toBe(['pending_token' => null, 'token' => ONE_PASSWORD_TOKEN, 'vault_id' => 'vault1', 'name' => 'Vault 1', 'items_count' => 2])
         ->and((string) DB::table('one_password_vaults')->value('token'))->not->toContain('ops_');
     $this->get(route('settings.one-password'))->assertInertia(fn (AssertableInertia $page) => $page->component('Settings/OnePassword')->where('vault.name', 'Vault 1')->where('vault.isBroken', false)->missing('vault.token'));
 });
@@ -41,6 +41,55 @@ it('throws a token away that reaches another number of vaults than one', functio
         ->and(ActionRun::query()->sole()->only('status'))->toBe(['status' => 'failed'])
         ->and(ActionRun::query()->sole()->message)->toContain($why);
 })->with([[0, 'reaches no vault'], [3, 'reaches 3 vaults']]);
+
+it('keeps the working token until the new one works', function (string $answer, int $exitCode, string $why) {
+    $vault = OnePasswordVault::factory()->create(['user_id' => $this->user->id]);
+    Process::fake(['*vault*list*' => Process::result($answer, $exitCode === 0 ? '' : '[ERROR] invalid credentials provided', $exitCode)]);
+
+    $this->post(route('settings.one-password.store'), ['token' => ONE_PASSWORD_TOKEN]);
+
+    expect($vault->refresh()->only('token', 'pending_token', 'vault_id'))->toBe(['token' => 'ops_test-token', 'pending_token' => null, 'vault_id' => 'vault1'])
+        ->and($vault->isUsable())->toBeTrue()
+        ->and(ActionRun::query()->sole()->message)->toContain($why);
+})->with([
+    'refused' => ['', 8, 'refused Yak’s token'],
+    'too many vaults' => ['[{"id":"a","name":"A"},{"id":"b","name":"B"}]', 0, 'reaches 2 vaults'],
+]);
+
+it('replaces a token that stopped working', function () {
+    $vault = OnePasswordVault::factory()->create(['user_id' => $this->user->id, 'broken_at' => now()]);
+    Process::fake(['*vault*list*' => Process::result('[{"id":"vault2","name":"New"}]'), '*item*list*' => Process::result('[]')]);
+
+    $this->post(route('settings.one-password.store'), ['token' => ONE_PASSWORD_TOKEN]);
+
+    expect($vault->refresh()->only('token', 'pending_token', 'name', 'broken_at'))->toBe(['token' => ONE_PASSWORD_TOKEN, 'pending_token' => null, 'name' => 'New', 'broken_at' => null]);
+});
+
+it('leaves a newer token alone when the check of the old one ends', function (string $answer, int $exitCode) {
+    $vault = OnePasswordVault::factory()->create(['user_id' => $this->user->id, 'token' => null, 'pending_token' => 'ops_first', 'vault_id' => null]);
+    $run = ActionRun::factory()->create(['subject_type' => $this->user->getMorphClass(), 'subject_id' => $this->user->id, 'kind' => CheckOnePasswordVaultJob::RUN_KIND, 'status' => 'pending']);
+    Process::fake(['*' => function () use ($vault, $answer, $exitCode) {
+        $vault->fresh()->update(['pending_token' => 'ops_second']);
+
+        return Process::result($answer, $exitCode === 0 ? '' : 'invalid credentials', $exitCode);
+    }]);
+
+    app()->call([new CheckOnePasswordVaultJob($this->user->id, $run->id), 'handle']);
+
+    expect($vault->fresh()?->only('token', 'pending_token'))->toBe(['token' => null, 'pending_token' => 'ops_second']);
+})->with(['it works' => ['[{"id":"a","name":"A"}]', 0], 'it is refused' => ['', 8], 'it reaches too much' => ['[{"id":"a"},{"id":"b"}]', 0]]);
+
+it('gives the tool a folder of its own that nobody else can read', function () {
+    Process::fake(['*' => Process::result('[]')]);
+
+    app(OnePassword::class)->items(OnePasswordVault::factory()->create());
+
+    Process::assertRan(function ($process): bool {
+        $home = $process->environment['HOME'];
+
+        return $home === $process->environment['XDG_CONFIG_HOME'] && ! str_starts_with($home, storage_path()) && (fileperms($home) & 0777) === 0700;
+    });
+});
 
 it('refuses text that is not a service account token, and asks 1Password nothing', function () {
     Queue::fake();

@@ -113,9 +113,10 @@ class OnePassword
     private function ask(OnePasswordVault $vault, array $arguments): array
     {
         try {
-            return $this->run($vault->token, $arguments);
+            return $this->run((string) $vault->token, $arguments);
         } catch (OnePasswordFailed $failure) {
-            if ($failure->reason === 'token') {
+            // The check of a new token asks with a vault that is not stored.
+            if ($failure->reason === 'token' && $vault->exists) {
                 $vault->forceFill(['broken_at' => now()])->save();
             }
 
@@ -131,7 +132,8 @@ class OnePassword
      */
     private function run(#[\SensitiveParameter] string $token, array $arguments): array
     {
-        $home = storage_path('framework/op');
+        // `op` refuses a folder that others can read, and the start of the container opens everything under storage/.
+        $home = sys_get_temp_dir() . '/yak-op-' . posix_geteuid();
 
         if (! is_dir($home)) {
             @mkdir($home, 0700, true);

@@ -406,6 +406,15 @@ it('shows the names of a vault to its owner alone, and reads them in a job', fun
 
     $this->actingAs($this->priya)->post(route('threads.secret-requests.look', [$this->thread, $card]), ['item_id' => 'item2']);
     expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault']['item']['id'])->toBe('item2');
+
+    // "Look again" also reads the item again that Yak picked itself.
+    ThreadSecretRequest::query()->update(['chosen_item_id' => null]);
+    expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault'])->toMatchArray(['state' => 'ready', 'fieldsState' => 'ready']);
+    $reads = Queue::pushed(RefreshRemoteReadJob::class)->count();
+    $this->post(route('threads.secret-requests.look', [$this->thread, $card]));
+    expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault']['state'])->toBe('loading');
+    Queue::pushed(RefreshRemoteReadJob::class)->slice($reads)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
+    expect(ThreadSecretsData::requests($this->thread, $this->priya)[0]['vault'])->toMatchArray(['state' => 'ready', 'fieldsState' => 'loading']);
 });
 
 it('goes on without the key after a decline', function () {

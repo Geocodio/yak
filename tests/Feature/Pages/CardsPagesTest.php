@@ -33,6 +33,7 @@ use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\OnePassword\VaultReads;
 use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
@@ -207,7 +208,7 @@ it('saves the cards that ask for a key, and the keys a thread has', function ():
     cardsRepository();
     [$thread] = savedCardsThread();
     $vault = OnePasswordVault::factory()->create(['user_id' => test()->jane->id]);
-    $key = "one-password:{$vault->id}:" . substr(hash('sha256', $vault->token . $vault->vault_id), 0, 12);
+    $key = VaultReads::itemsKey($vault->refresh());
     RemoteRead::put($key, ['data' => [['id' => 'item1', 'title' => 'Postmark, test server', 'category' => 'API_CREDENTIAL', 'hosts' => []], ['id' => 'item2', 'title' => 'Reports database', 'category' => 'DATABASE', 'hosts' => []]], 'error' => null]);
     RemoteRead::put("{$key}:item1", ['data' => [['id' => 'credential', 'label' => 'credential']], 'error' => null]);
     RemoteRead::put("{$key}:item2", ['data' => [['id' => 'password', 'label' => 'password'], ['id' => 'x1', 'label' => 'read-only password']], 'error' => null]);

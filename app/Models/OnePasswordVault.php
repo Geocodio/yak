@@ -13,12 +13,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property int $id
  * @property int $user_id
- * @property string $token
+ * @property string|null $token null until the first check worked
+ * @property string|null $pending_token a pasted token that is not checked yet; the one before it keeps working until then
  * @property string|null $vault_id null until the first check worked
  * @property string|null $name
  * @property int|null $items_count
  * @property CarbonImmutable|null $checked_at
  * @property CarbonImmutable|null $broken_at when 1Password refused the token
+ * @property int $read_round goes up when the person has Yak read the names again
  */
 class OnePasswordVault extends Model
 {
@@ -28,7 +30,7 @@ class OnePasswordVault extends Model
     protected $guarded = [];
 
     /** @var list<string> */
-    protected $hidden = ['token'];
+    protected $hidden = ['token', 'pending_token'];
 
     /**
      * @return BelongsTo<User, $this>
@@ -48,6 +50,6 @@ class OnePasswordVault extends Model
      */
     protected function casts(): array
     {
-        return ['token' => 'encrypted', 'checked_at' => 'immutable_datetime', 'broken_at' => 'immutable_datetime'];
+        return ['token' => 'encrypted', 'pending_token' => 'encrypted', 'checked_at' => 'immutable_datetime', 'broken_at' => 'immutable_datetime'];
     }
 }

@@ -38,7 +38,7 @@ class OnePasswordController extends Controller
         $user = $this->user($request);
         $token = $request->validate(['token' => ['required', 'string', 'max:4096', 'regex:/^\s*ops_[A-Za-z0-9+\/=_-]{20,}\s*$/']], ['token.regex' => 'This is not a service account token. It starts with ops_.'])['token'];
 
-        OnePasswordVault::query()->updateOrCreate(['user_id' => $user->id], ['token' => trim($token), 'vault_id' => null, 'name' => null, 'items_count' => null, 'checked_at' => null, 'broken_at' => null]);
+        OnePasswordVault::query()->updateOrCreate(['user_id' => $user->id], ['pending_token' => trim($token)]);
         // A check of the token before this one must not answer for the new one.
         ActionRuns::latest($user, CheckOnePasswordVaultJob::RUN_KIND)?->fail('Replaced by a new token.');
 
