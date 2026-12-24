@@ -18,6 +18,7 @@ use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSecretSandbox;
 use App\Models\User;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretLookup;
 use App\Services\Threads\Secrets\ThreadSecrets;
@@ -121,6 +122,23 @@ it('does not ask for a key the thread has', function () {
 
     expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
         ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
+});
+
+it('can ask in a public sub-thread for a key that only the private thread has', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
+    $requesters = Mockery::mock(ActiveRequester::class);
+    $requesters->shouldReceive('forTool')->andReturn($this->priya);
+    app()->instance(ActiveRequester::class, $requesters);
+    $key = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $visible = ['hosts' => [], 'visible_because' => 'the tool signs its requests'];
+
+    expect(requestSecret($this->priya, $this->thread, $visible)[1])->toContain('already')
+        ->and(requestSecret($this->priya, $child->refresh(), $visible)[0])->toBeFalse()
+        ->and(ThreadSecretRequest::query()->sole()->thread_id)->toBe($child->id);
+
+    $key->update(['is_for_public_repos' => true]);
+    expect(requestSecret($this->priya, $child, $visible)[1])->toContain('already');
 });
 
 it('does not take the name of a key that somebody else shared', function () {

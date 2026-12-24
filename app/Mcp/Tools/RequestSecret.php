@@ -4,11 +4,13 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Secrets\SecretHosts;
 use App\Services\Threads\Secrets\SecretNotice;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -70,7 +72,7 @@ class RequestSecret extends YakTool
 
         $because = $hosts === [] ? $this->phrase($request, 'visible_because', self::MAX_REASON, 'Name the websites that the key goes to in `hosts`. When Yak cannot hide it, leave `hosts` out and say why in `visible_because`.') : null;
 
-        if ($this->hasAlready($thread->root_thread_id ?? $thread->id, $variable, $hosts, $person->id)) {
+        if ($this->hasAlready($thread, $variable, $hosts, $person->id)) {
             throw new ToolRefused("The thread has {$variable} already. Every new command has it as an environment variable.");
         }
 
@@ -100,9 +102,9 @@ class RequestSecret extends YakTool
     /**
      * @param  list<string>  $hosts
      */
-    private function hasAlready(int $rootThreadId, string $variable, array $hosts, int $userId): bool
+    private function hasAlready(Thread $thread, string $variable, array $hosts, int $userId): bool
     {
-        return ThreadSecret::query()->active()->where('root_thread_id', $rootThreadId)->where('variable', $variable)->get()
+        return app(ThreadSecrets::class)->activeFor($thread)->where('variable', $variable)
             ->contains(fn (ThreadSecret $secret): bool => $secret->isHidden() === ($hosts !== []) && array_diff($hosts, $secret->hosts) === [] && ($secret->audience === 'thread' || $secret->user_id === $userId));
     }
 
