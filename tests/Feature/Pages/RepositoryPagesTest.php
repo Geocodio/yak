@@ -71,7 +71,7 @@ it('saves the add repositories page and the setup progress page', function (): v
     config(['yak.channels.github.installation_id' => 42]);
     $repo = fn (int $id, string $name, ?string $pushedAt, array $extra = []): array => ['id' => $id, 'full_name' => "acme/{$name}", 'name' => $name, 'description' => "The {$name} service", 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'pushed_at' => $pushedAt, 'private' => true, 'language' => 'PHP', 'archived' => false, 'permission' => 'admin', ...$extra];
     $this->jane->forceFill(['github_id' => 101, 'github_login' => 'jane-cooper', 'github_linked_at' => now(), 'github_access_token' => 'token'])->save();
-    RemoteRead::put("github-person-accounts:42:{$this->jane->id}:101", ['accounts' => [
+    RemoteRead::put("github-person-accounts:42:{$this->jane->id}:101", ['readAt' => now()->toIso8601String(), 'accounts' => [
         ['login' => 'acme', 'isPersonal' => false, 'state' => 'connected', 'url' => null],
         ['login' => 'jane-cooper', 'isPersonal' => true, 'state' => 'none', 'url' => 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
     ], 'repositories' => [

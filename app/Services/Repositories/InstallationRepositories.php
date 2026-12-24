@@ -78,7 +78,10 @@ class InstallationRepositories
 
         $fetched = $this->read($user);
 
-        if ($fetched['updatedAt'] === null || CarbonImmutable::parse($fetched['updatedAt'])->lt(now()->subMinutes(self::TRUSTED_MINUTES))) {
+        // Not `updatedAt`, which "Check again" resets while the answer that the page shows is still recent.
+        $readAt = $fetched['data']['readAt'] ?? null;
+
+        if ($readAt === null || CarbonImmutable::parse($readAt)->lt(now()->subMinutes(self::TRUSTED_MINUTES))) {
             return null;
         }
 
@@ -140,7 +143,7 @@ class InstallationRepositories
     /**
      * Asks GitHub as the person, in a queued job. A repository of their own account carries its `installation_id`.
      *
-     * @return array{repositories: list<array<string, mixed>>, accounts: list<GitHubAccount>}
+     * @return array{repositories: list<array<string, mixed>>, accounts: list<GitHubAccount>, readAt: string}
      */
     public function fetch(User $user, int $companyInstallationId): array
     {
@@ -163,7 +166,7 @@ class InstallationRepositories
             $accounts[] = ['login' => (string) $user->github_login, 'isPersonal' => true, ...$this->personalState($user, $personalId)];
         }
 
-        return ['repositories' => $repositories, 'accounts' => $accounts];
+        return ['repositories' => $repositories, 'accounts' => $accounts, 'readAt' => now()->toIso8601String()];
     }
 
     /**

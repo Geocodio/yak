@@ -148,8 +148,13 @@ it('asks GitHub again in the background when the person comes back from choosing
     $this->actingAs($this->jane)->from(route('repos.create'))->post(route('repos.github-accounts.check'))->assertRedirect(route('repos.create'));
 
     $catalog = app(InstallationRepositories::class)->catalog($this->jane);
-    expect($catalog['state'])->toBe('refreshing')->and($catalog['repositories'])->toHaveCount(1);
+    expect($catalog['state'])->toBe('refreshing')->and($catalog['repositories'])->toHaveCount(1)
+        // What the page still lists can be added meanwhile, as long as GitHub said so lately.
+        ->and(app(InstallationRepositories::class)->offeredTo($this->jane, 'acme/widgets'))->not->toBeNull();
     Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    $this->travel(16)->minutes();
+    expect(app(InstallationRepositories::class)->offeredTo($this->jane, 'acme/widgets'))->toBeNull();
 });
 
 it('reads each repository with the token of its own account', function (): void {

@@ -42,7 +42,7 @@ function offerRepositories(User $user, string|array ...$repositories): void
     config(['yak.channels.github.installation_id' => 42]);
     $user->forceFill(['github_id' => $user->github_id ?? 900_000 + $user->id, 'github_login' => $user->github_login ?? "person-{$user->id}", 'github_access_token' => 'gho_token'])->save();
 
-    RemoteRead::put("github-person-accounts:42:{$user->id}:{$user->github_id}", ['accounts' => [], 'repositories' => array_map(function (string|array $repository): array {
+    RemoteRead::put("github-person-accounts:42:{$user->id}:{$user->github_id}", ['readAt' => now()->toIso8601String(), 'accounts' => [], 'repositories' => array_map(function (string|array $repository): array {
         $fields = is_string($repository) ? ['full_name' => $repository] : $repository;
 
         return [
