@@ -281,8 +281,8 @@ class SandboxSecrets
         }
 
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $long);
-        // Up to the closing quote; without quotes the first word and the whole rest of the line, which can end in a comment.
-        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|((\S+)[^\n]*))/i', $value, $named);
+        // Up to the closing quote; without quotes the first word and the whole rest of the line, which can end in a comment or go on with another name.
+        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))([^\s"\',;{}]+))/i', $value, $named);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4]]), self::isRecognisable(...));
 
