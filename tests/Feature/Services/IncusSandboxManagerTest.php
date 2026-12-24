@@ -1044,7 +1044,7 @@ it('cleanupStale deletes nothing of a runner whose names are not exact task name
     Process::assertNotRan(fn ($process) => in_array('delete', (array) $process->command, true));
 });
 
-it('cleanupStale goes on with the next server when a delete times out', function () {
+it('cleanupStale leaves a server whose delete times out and goes on with the next one', function () {
     Exceptions::fake();
     reachableServer('runner-1');
     reachableServer('runner-2');
@@ -1060,8 +1060,8 @@ it('cleanupStale goes on with the next server when a delete times out', function
         '*' => Process::result(),
     ]);
 
-    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(2);
-    Process::assertRan(['incus', 'delete', 'runner-1:task-9', '--force']);
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
+    Process::assertNotRan(['incus', 'delete', 'runner-1:task-9', '--force']);
     Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
     Exceptions::assertReportedCount(1);
 });

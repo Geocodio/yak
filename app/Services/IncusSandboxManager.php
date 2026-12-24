@@ -17,6 +17,7 @@ use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\ProcessResult as ProcessResultOf;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
@@ -788,6 +789,11 @@ SH;
             try {
                 Process::timeout(self::DELETE_TIMEOUT)->run(['incus', 'delete', "{$server}:{$name}", '--force']);
                 $deleted++;
+            } catch (ProcessTimedOutException $exception) {
+                // A server that hangs would hold up every further delete just as long.
+                report($exception);
+
+                break;
             } catch (Throwable $exception) {
                 report($exception);
             }
