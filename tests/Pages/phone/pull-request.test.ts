@@ -89,6 +89,16 @@ test.describe('the panel of a pull request on a phone', () => {
         await expect(page.getByTestId('continue-with-github')).toHaveCount(0);
     });
 
+    test('says what a review of one of several waits for', async ({ yak, page }) => {
+        const { reviews } = savedPage('thread/reviews/state-questions').props;
+        await yak.open('thread/reviews/several', (props) => {
+            props.reviews!.pullRequests[1].status = reviews.pullRequests[0].status;
+        });
+
+        await expect(page.getByTestId('phone-pull-request')).toContainText('3 pull requests');
+        await expect(page.getByTestId('phone-pull-request-state')).toHaveText(/questions? for you$/);
+    });
+
     test('merges the pull request of a sub-thread, also from the Review tab', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready', (props) => {
             props.pullRequest = null;

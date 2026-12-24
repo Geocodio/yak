@@ -30,6 +30,16 @@ test('without a review that says something, the checks speak', () => {
     assert.equal(pullRequestWords(link('open'), { isMergeable: true }).text, 'Ready to merge');
 });
 
+test('several pull requests say what a review of one of them waits for', () => {
+    const links = [link('open', 'failing'), link('open')];
+    const questions = review('needs_you', 'you', { counts: { ...review('ready', 'good').counts, questions: 2 } });
+    assert.deepEqual(pullRequestsWords(links, { review: questions }), { text: '2 questions for you', tone: 'accent' });
+    assert.equal(pullRequestsWords(links, { review: review('reviewing', 'work') }).text, 'Checks failed on 1');
+    assert.equal(pullRequestsWords([link('open', 'pending'), link('open')], { review: review('reviewing', 'work') }).text, 'Reviewing');
+    // One that is ready says nothing about the others.
+    assert.equal(pullRequestsWords([link('open'), link('open')], { review: review('ready', 'good') }).text, '2 open');
+});
+
 test('several pull requests say the worst of the open ones', () => {
     assert.deepEqual(pullRequestsWords([link('merged'), link('merged')]), { text: 'All merged', tone: 'merged' });
     assert.deepEqual(pullRequestsWords([link('merged')], { isMoreComing: true }), { text: '1 merged', tone: 'merged' });

@@ -10,6 +10,7 @@ import { PullRequestDetails } from '@/threads/panels/changes/OpenPullRequestButt
 import { useReviewCodeActions } from '@/threads/panels/review/reviewFocus';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { pullRequestsWords, pullRequestWords, type PullRequestWords } from '@/threads/phonePullRequest';
+import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
 import type { PullRequestReview, ReviewAddress } from '@/types/reviews';
 import type { ThreadData } from '@/types/threads';
@@ -27,7 +28,7 @@ type Props = {
     pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
     review: PullRequestReview | null;
     /** Every pull request of the family, when the header speaks for more than one piece of work. */
-    family: { pullRequests: PullRequestLink[]; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; address?: ReviewAddress } | null;
+    family: { pullRequests: PullRequestLink[]; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; address?: ReviewAddress; /** The review that needs the person most. */ review: ReviewStatus | null } | null;
     /** The link of the one pull request, which knows its checks. */
     link: PullRequestLink | null;
 };
@@ -57,7 +58,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
     }
 
     const words = family !== null
-        ? pullRequestsWords(family.pullRequests, { isMerging: flow.isMergingAll || rows.some(flow.isMerging), isMoreComing: family.withoutPullRequest.length > 0 })
+        ? pullRequestsWords(family.pullRequests, { isMerging: flow.isMergingAll || rows.some(flow.isMerging), isMoreComing: family.withoutPullRequest.length > 0, review: family.review })
         : pullRequestWords(link ?? { state: pullRequest!.state, ciStatus: 'none' }, { review: review?.status ?? null, isMerging: row !== null && flow.isMerging(row), isMergeable: row?.merge.isMergeable === true });
     const count = family?.pullRequests.length ?? 0;
     const name = family === null ? `#${pullRequest!.number}` : `${count} ${count === 1 ? 'pull request' : 'pull requests'}`;
@@ -96,7 +97,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
             >
                 <div className="min-h-0 overflow-y-auto overscroll-contain pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                     {family !== null ? (
-                        <PullRequestsDetails {...family} Title={Heading} />
+                        <PullRequestsDetails pullRequests={family.pullRequests} withoutPullRequest={family.withoutPullRequest} address={family.address} Title={Heading} />
                     ) : (
                         <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canRecord}>
                             {review !== null && codeActions !== null && (

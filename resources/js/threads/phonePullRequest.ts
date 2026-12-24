@@ -51,8 +51,8 @@ export function pullRequestWords(link: Link, { review = null, isMerging = false,
     return isMergeable ? { text: 'Ready to merge', tone: 'ok' } : checksWords(link);
 }
 
-/** The same for several: the worst check of the ones that are still open, else how many are open and merged. */
-export function pullRequestsWords(links: Link[], { isMerging = false, isMoreComing = false }: { isMerging?: boolean; /** Other work of the family has no pull request yet. */ isMoreComing?: boolean } = {}): PullRequestWords {
+/** The same for several: a review that waits for the person, the worst check of the open ones, a review at work, else how many are open and merged. */
+export function pullRequestsWords(links: Link[], { isMerging = false, isMoreComing = false, review = null }: { isMerging?: boolean; /** The review that needs the person most. */ review?: ReviewStatus | null; /** Other work of the family has no pull request yet. */ isMoreComing?: boolean } = {}): PullRequestWords {
     if (links.every(({ state }) => state === 'merged')) {
         return { text: isMoreComing ? pullRequestSummary(links) : 'All merged', tone: 'merged' };
     }
@@ -60,11 +60,19 @@ export function pullRequestsWords(links: Link[], { isMerging = false, isMoreComi
         return { text: 'Merging', tone: 'info', isWorking: true };
     }
 
+    if (review?.tone === 'you') {
+        return reviewWords(review);
+    }
+
     const live = links.filter(isPullRequestLive);
     const failing = live.filter(({ ciStatus }) => ciStatus === 'failing').length;
 
     if (failing > 0) {
         return { text: failing === live.length ? 'Checks failed' : `Checks failed on ${failing}`, tone: 'fail' };
+    }
+
+    if (review?.tone === 'work') {
+        return reviewWords(review);
     }
 
     return live.some(({ ciStatus }) => ciStatus === 'pending') ? { text: 'Checks running', tone: 'info', isWorking: true } : { text: pullRequestSummary(links), tone: live.length > 0 ? 'ok' : 'muted' };

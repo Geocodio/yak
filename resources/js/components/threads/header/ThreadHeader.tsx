@@ -409,7 +409,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     pullRequest={onlyPullRequest}
                     review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
                     link={familyPullRequests.find((link) => link.url === onlyPullRequest?.url) ?? null}
-                    family={hasPullRequestFamily ? { pullRequests: familyPullRequests, withoutPullRequest, address: reviews?.address } : null}
+                    family={hasPullRequestFamily ? { pullRequests: familyPullRequests, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
                 />
             )}
             {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
