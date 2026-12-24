@@ -412,6 +412,27 @@ it('still lists the company pull requests when a personal account no longer answ
     expect(array_column(app(OpenWorkList::class)->fetchMine($this->jane), 'number'))->toBe([5]);
 });
 
+it('names a personal repository in the sandbox token as soon as its owner chose it, and no longer once they took it away', function (): void {
+    $dotfiles = personalRepository('jane-cooper/dotfiles');
+    $listed = ['jane-cooper/dotfiles'];
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper']]),
+        'api.github.com/installation/repositories*' => function () use (&$listed) {
+            return Http::response(['total_count' => count($listed), 'repositories' => array_map(fn (string $fullName): array => [...repositoryOf(2, $fullName), 'clone_url' => ''], $listed)]);
+        },
+    ]);
+    $reach = new RepositoryReach(app(AppService::class), 7);
+    expect($reach->namesFor($dotfiles))->toBe(['dotfiles']);
+
+    $trailMaps = personalRepository();
+    $listed = ['jane-cooper/dotfiles', 'jane-cooper/trail-maps'];
+    expect($reach->namesFor($trailMaps))->toEqualCanonicalizing(['dotfiles', 'trail-maps']);
+
+    $listed = ['jane-cooper/trail-maps'];
+    expect($reach->namesFor($trailMaps))->toBe(['trail-maps']);
+});
+
 it('names no repository in a personal sandbox token that its owner took the app off', function (): void {
     $repository = personalRepository();
     personalRepository('jane-cooper/dotfiles');

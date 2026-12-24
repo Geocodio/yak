@@ -62,9 +62,10 @@ class RepositoryReach
             ->map(fn (Repository $repository): string => $repository->github_full_name ?: $repository->slug)
             ->all();
 
-        $listed = $this->listedPrivateNames($this->installationId) ?? $registeredPrivate;
+        $isPersonal = $this->installationId !== (int) config('yak.channels.github.installation_id');
+        $listed = $this->listedPrivateNames($this->installationId, isCached: ! $isPersonal) ?? $registeredPrivate;
 
-        if ($this->installationId !== (int) config('yak.channels.github.installation_id')) {
+        if ($isPersonal) {
             $listed = array_uintersect($listed, $registeredPrivate, strcasecmp(...));
         }
 
@@ -79,14 +80,16 @@ class RepositoryReach
 
     /**
      * Full names of the private repositories GitHub lists, cached; null when GitHub gave no list. An answer with no
-     * repository at all counts as no list, because a failed request reads the same way, and is not cached.
+     * repository at all counts as no list, because a failed request reads the same way, and is not cached. A personal
+     * account is always asked: its owner adds a repository to Yak right after choosing it on GitHub, or takes one away, and
+     * an old list would leave the new one out of its own token or name the one that is gone.
      *
      * @return list<string>|null
      */
-    private function listedPrivateNames(int $installationId): ?array
+    private function listedPrivateNames(int $installationId, bool $isCached): ?array
     {
         $key = "repository-reach:private:{$installationId}";
-        $cached = Cache::get($key);
+        $cached = $isCached ? Cache::get($key) : null;
 
         if (is_array($cached)) {
             return array_values($cached);
@@ -108,7 +111,10 @@ class RepositoryReach
             fn (array $repository): string => $repository['full_name'],
             array_filter($repositories, fn (array $repository): bool => $repository['private']),
         ));
-        Cache::put($key, $names, self::CACHE_SECONDS);
+
+        if ($isCached) {
+            Cache::put($key, $names, self::CACHE_SECONDS);
+        }
 
         return $names;
     }
