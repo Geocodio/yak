@@ -84,6 +84,8 @@ test.describe('the bar at the bottom of a phone', () => {
         await yak.open('home/start', withThreads);
         const input = page.getByTestId('start-thread-description');
         await input.fill('Half a thought');
+        // The saved draft would bring the text back into a new field, but not what is picked and attached beside it.
+        await input.evaluate((element) => element.setAttribute('data-first', ''));
 
         await page.setViewportSize({ width: 669, height: 951 });
         await expect(page.getByTestId('app-content').getByTestId('thread-list-panel')).toBeVisible();
@@ -91,6 +93,7 @@ test.describe('the bar at the bottom of a phone', () => {
 
         await page.setViewportSize({ width: 951, height: 669 });
         await expect(input).toHaveValue('Half a thought');
+        await expect(input).toHaveAttribute('data-first');
     });
 
     test('New thread opens its sheet before the server has answered', async ({ yak, page }) => {
