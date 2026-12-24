@@ -47,6 +47,20 @@ test.describe('the bar at the bottom of a phone', () => {
         await expect(list.getByTestId('thread-row-many0000')).toBeInViewport();
     });
 
+    test('the pull request of a row stands next to the face at the right, also in a wide list', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 669, height: 951 });
+        await yak.open('home/start', (props) => {
+            withThreads(props);
+            const { threads } = props.threadList;
+            props.threadList.threads = [{ ...threads[0], id: 'withpull', isUnclaimed: false, children: [], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null }, pullRequests: [{ number: 142, url: 'https://github.com/acme/app/pull/142', state: 'open', ciStatus: 'passing', review: null }] }];
+        });
+        const list = page.getByTestId('app-content').getByTestId('thread-list-panel');
+        const [number, face] = [await boxOf(list.getByTestId('thread-pull-requests-withpull')), await boxOf(list.getByTestId('thread-starter-withpull'))];
+
+        expect(face.x - (number.x + number.width)).toBeLessThan(12);
+        expect(face.x + face.width).toBeGreaterThan(640);
+    });
+
     test('a person without threads gets the start page there', async ({ yak, page }) => {
         await yak.open('home/start', (props) => {
             withThreads(props);
