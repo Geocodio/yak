@@ -86,8 +86,9 @@ type SecretProxy struct {
 	logger    *slog.Logger
 	reverse   *httputil.ReverseProxy
 
-	mu    sync.Mutex
-	cache map[[2]string]secretCacheEntry
+	mu      sync.Mutex
+	cache   map[[2]string]secretCacheEntry
+	lookups map[[2]string]*secretLookup
 }
 
 type secretContextKey struct{}
@@ -105,7 +106,7 @@ func NewSecretProxy(source SecretSource, authority *secretAuthority, logger *slo
 }
 
 func newSecretProxy(source SecretSource, authority *secretAuthority, logger *slog.Logger, transport http.RoundTripper) *SecretProxy {
-	proxy := &SecretProxy{source: source, authority: authority, logger: logger, cache: map[[2]string]secretCacheEntry{}}
+	proxy := &SecretProxy{source: source, authority: authority, logger: logger, cache: map[[2]string]secretCacheEntry{}, lookups: map[[2]string]*secretLookup{}}
 	proxy.reverse = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme = "https"
@@ -171,6 +172,10 @@ func (p *SecretProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		deny(w, http.StatusNotImplemented, "Yak cannot hide a key on a connection that leaves HTTP, such as a WebSocket. Ask for a key you can see if you need one")
 		return
 	}
+	if len(secrets) > 0 && couldPublishPlaceholder(r) {
+		deny(w, http.StatusForbidden, "Yak puts a key in the address of a request once, and only when no header signs in: another place in the address could publish the key. Send the key in a header")
+		return
+	}
 	probe := r.Clone(r.Context())
 	swapRequest(probe, secrets)
 	if presentsPlaceholder(probe) {
@@ -180,28 +185,52 @@ func (p *SecretProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.reverse.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), secretContextKey{}, secrets)))
 }
 
+// secretLookup is a question on its way to the app. Requests that need the same
+// answer wait for it, so a burst opens the credential socket once.
+type secretLookup struct {
+	done    chan struct{}
+	secrets []HostSecret
+	err     error
+}
+
 func (p *SecretProxy) secretsFor(ctx context.Context, host, ip string) ([]HostSecret, error) {
 	key := [2]string{host, ip}
 	now := time.Now()
 	p.mu.Lock()
-	entry, found := p.cache[key]
-	p.mu.Unlock()
-	if found && now.Before(entry.expires) {
+	if entry, found := p.cache[key]; found && now.Before(entry.expires) {
+		p.mu.Unlock()
 		return entry.secrets, nil
 	}
-	secrets, err := p.source.Secrets(ctx, host, ip)
-	if err != nil {
-		return nil, err
+	if lookup, running := p.lookups[key]; running {
+		p.mu.Unlock()
+		select {
+		case <-lookup.done:
+			return lookup.secrets, lookup.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
+	lookup := &secretLookup{done: make(chan struct{})}
+	p.lookups[key] = lookup
+	p.mu.Unlock()
+
+	// Others wait for this answer, also when the request that asked goes away.
+	lookup.secrets, lookup.err = p.source.Secrets(context.WithoutCancel(ctx), host, ip)
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	defer close(lookup.done)
+	delete(p.lookups, key)
+	if lookup.err != nil {
+		return nil, lookup.err
+	}
 	for existing, value := range p.cache {
 		if !now.Before(value.expires) {
 			delete(p.cache, existing)
 		}
 	}
-	p.cache[key] = secretCacheEntry{secrets, now.Add(secretCacheTTL)}
-	return secrets, nil
+	p.cache[key] = secretCacheEntry{lookup.secrets, now.Add(secretCacheTTL)}
+	return lookup.secrets, nil
 }
 
 func cleanResponse(response *http.Response) error {

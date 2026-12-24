@@ -124,13 +124,13 @@ The secret is never written to disk or logged. The proxy may keep a reply in mem
 
 The port of the auth proxy speaks two protocols, because it is the only port of the host that a sandbox may reach. A connection that opens with a TLS handshake goes to the secret proxy (`secret_proxy.go`), every other one to the auth proxy below. `GET /yak-secrets/ca.pem` on the plain side returns the certificate the app makes sandboxes trust; 404 means that the secret proxy is off.
 
-The secret proxy asks the same socket, once per website and sandbox address, and keeps the reply for 5 seconds:
+The secret proxy asks the same socket, once per website and sandbox address, and keeps the reply for 5 seconds. Requests that arrive meanwhile wait for the same reply:
 
     {"secret_host": "api.example.com", "container_ip": "10.100.0.9"}
     {"secrets": [{"placeholder": "yaksec-...", "value": "..."}]}
     {"error": "unknown"}
 
-An empty list means that a key is approved for the website and pauses now: requests without a stand-in go through. `unknown` means that no key is: every request gets 403. The website is the name in the handshake; a request that names another one gets 421. The proxy never swaps a stand-in in a body, refuses WebSockets, and answers 502 when it cannot check an answer.
+An empty list means that a key is approved for the website and pauses now: requests without a stand-in go through. `unknown` means that no key is: every request gets 403. The website is the name in the handshake; a request that names another one gets 421. The proxy never swaps a stand-in in a body, refuses (403) one in an address beside a header that signs in or beside a second one, refuses WebSockets, and answers 502 when it cannot check an answer.
 
 
 The broker runs an auth proxy for the sandboxes. A sandbox's Claude process talks to the proxy with a placeholder token and never holds a real credential. The proxy asks the Yak app for the real one over a Unix socket and swaps it in.

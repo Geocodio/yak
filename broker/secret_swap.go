@@ -46,6 +46,25 @@ func swapText(text string, secrets []HostSecret) string {
 	return text
 }
 
+// couldPublishPlaceholder reports whether a stand-in stands in an address where the
+// website does not read a key from. When a header signs in already, or the address
+// has a stand-in twice, one of them is content, such as the text of a public comment.
+func couldPublishPlaceholder(request *http.Request) bool {
+	inAddress := strings.Count(request.URL.RawQuery, secretPlaceholderPrefix) + strings.Count(request.URL.Path, secretPlaceholderPrefix)
+	if inAddress != 1 {
+		return inAddress > 1
+	}
+	for name := range request.Header {
+		lowered := strings.ToLower(name)
+		for _, part := range []string{"auth", "cookie", "key", "token"} {
+			if strings.Contains(lowered, part) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // presentsPlaceholder reports whether a request still carries a stand-in.
 func presentsPlaceholder(request *http.Request) bool {
 	if strings.Contains(request.URL.RawQuery, secretPlaceholderPrefix) || strings.Contains(request.URL.Path, secretPlaceholderPrefix) {

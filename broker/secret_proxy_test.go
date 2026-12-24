@@ -16,7 +16,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/iotest"
@@ -121,24 +123,54 @@ func sendSecretRequest(t *testing.T, client *http.Client, request *http.Request)
 }
 
 func TestSecretProxySwapsTheKeyWhereAWebsiteReadsIt(t *testing.T) {
-	seen := map[string]string{}
+	var seen string
 	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, r *http.Request) {
 		_, password, _ := r.BasicAuth()
 		body, _ := io.ReadAll(r.Body)
-		seen = map[string]string{"host": r.Host, "header": r.Header.Get("X-Api-Key"), "basic": password, "query": r.URL.Query().Get("key"), "path": r.URL.Path, "body": string(body), "forwarded": r.Header.Get("X-Forwarded-For")}
+		seen = strings.Join([]string{r.Host, r.URL.Path, r.URL.Query().Get("key"), r.Header.Get("X-Api-Key"), password, string(body), r.Header.Get("X-Forwarded-For")}, "|")
 	})
-	request, _ := http.NewRequest(http.MethodPost, "https://api.example.com/bot"+testStandIn+"/send?key="+testStandIn, strings.NewReader("text="+testStandIn))
-	request.Header.Set("X-Api-Key", testStandIn)
-	request.SetBasicAuth("user", testStandIn)
-
-	if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusOK {
-		t.Fatalf("status %d: %s", status, body)
+	for name, test := range map[string]struct {
+		address string
+		prepare func(*http.Request)
+		want    string
+	}{
+		"headers": {"/send", func(r *http.Request) {
+			r.Header.Set("X-Api-Key", testStandIn)
+			r.SetBasicAuth("user", testStandIn)
+		}, "api.example.com|/send||real-key-123456|real-key-123456|text=" + testStandIn + "|"},
+		"path":  {"/bot" + testStandIn + "/send", func(*http.Request) {}, "api.example.com|/botreal-key-123456/send||||text=" + testStandIn + "|"},
+		"query": {"/send?key=" + testStandIn, func(*http.Request) {}, "api.example.com|/send|real-key-123456|||text=" + testStandIn + "|"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request, _ := http.NewRequest(http.MethodPost, "https://api.example.com"+test.address, strings.NewReader("text="+testStandIn))
+			test.prepare(request)
+			if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusOK || seen != test.want {
+				t.Fatalf("status %d: %s\n got %s\nwant %s", status, body, seen, test.want)
+			}
+		})
 	}
-	want := map[string]string{"host": "api.example.com", "header": "real-key-123456", "basic": "real-key-123456", "query": "real-key-123456", "path": "/botreal-key-123456/send", "body": "text=" + testStandIn, "forwarded": ""}
-	for name, value := range want {
-		if seen[name] != value {
-			t.Errorf("%s: got %q, want %q", name, seen[name], value)
-		}
+}
+
+func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
+	reached := false
+	client, _ := secretWorld(t, approvedSecrets(), func(http.ResponseWriter, *http.Request) { reached = true })
+	for name, test := range map[string]struct{ address, header, value string }{
+		"beside its own sign-in":   {"/comments?text=" + testStandIn, "X-Api-Key", testStandIn},
+		"beside another account":   {"/comments?text=" + testStandIn, "Authorization", "Bearer of-somebody-else"},
+		"in a path beside a login": {"/pages/" + testStandIn, "Cookie", "session=1"},
+		"twice in the query":       {"/comments?key=" + testStandIn + "&text=" + testStandIn, "X-Any", "1"},
+		"in the path and query":    {"/bot" + testStandIn + "/send?text=" + testStandIn, "X-Any", "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			request, _ := http.NewRequest(http.MethodPost, "https://api.example.com"+test.address, nil)
+			request.Header.Set(test.header, test.value)
+			if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusForbidden || !strings.Contains(body, "could publish the key") {
+				t.Fatalf("got %d %s", status, body)
+			}
+		})
+	}
+	if reached {
+		t.Fatal("a refused request reached the website")
 	}
 }
 
@@ -258,6 +290,74 @@ func TestSecretProxyAsksAgainAfterTheCacheTime(t *testing.T) {
 	_, _ = proxy.secretsFor(context.Background(), "api.example.com", "10.0.0.2")
 	if len(source.asked) != 3 {
 		t.Fatalf("asked %v", source.asked)
+	}
+}
+
+// slowSecrets answers only once a test lets it.
+type slowSecrets struct {
+	asked  atomic.Int32
+	answer chan error
+}
+
+func (s *slowSecrets) Secrets(context.Context, string, string) ([]HostSecret, error) {
+	s.asked.Add(1)
+	return []HostSecret{{Placeholder: testStandIn, Value: "real-key-123456"}}, <-s.answer
+}
+
+func TestSecretProxyAsksOnceForABurst(t *testing.T) {
+	for name, failure := range map[string]error{"keys": nil, "a failure": errors.New("down")} {
+		t.Run(name, func(t *testing.T) {
+			source := &slowSecrets{answer: make(chan error)}
+			proxy := newSecretProxy(source, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+			first, goAway := context.WithCancel(context.Background())
+			results := make(chan error, 50)
+			ask := func(ctx context.Context) {
+				secrets, err := proxy.secretsFor(ctx, "api.example.com", "10.0.0.2")
+				if err == nil && len(secrets) != 1 {
+					err = errors.New("no keys")
+				}
+				results <- err
+			}
+			go ask(first)
+			for source.asked.Load() == 0 {
+				runtime.Gosched()
+			}
+			for range 49 {
+				go ask(context.Background())
+			}
+			goAway()
+			source.answer <- failure
+			for range 50 {
+				select {
+				case err := <-results:
+					if !errors.Is(err, failure) {
+						t.Fatalf("got %v, want %v", err, failure)
+					}
+				case source.answer <- failure:
+					// A request that started after the answer of a failed lookup asks again.
+					if failure == nil {
+						t.Fatal("the app was asked twice")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestSecretProxyIsWiredToRefusePrivateAddresses(t *testing.T) {
+	private, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer private.Close()
+	proxy := NewSecretProxy(approvedSecrets(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	connection, err := proxy.reverse.Transport.(*http.Transport).DialContext(context.Background(), "tcp", private.Addr().String())
+	if err == nil {
+		connection.Close()
+		t.Fatal("the proxy reached a private address")
+	}
+	if !strings.Contains(err.Error(), "not public") {
+		t.Fatalf("got %v", err)
 	}
 }
 

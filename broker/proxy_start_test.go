@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"io"
 	"log/slog"
 	"net"
@@ -66,6 +68,46 @@ func TestStartProxyListens(t *testing.T) {
 			t.Fatal("listener still open after cancel")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestStartProxyServesTheSecretProxyOnTheSamePort(t *testing.T) {
+	asked := make(chan string, 1)
+	socketPath := serveSocket(t, func(request string) string {
+		asked <- request
+		return `{"error":"unknown"}`
+	})
+	t.Setenv("YAK_BROKER_PROXY_ADDR", "127.0.0.1:0")
+	t.Setenv("YAK_BROKER_SECRET_CA_DIR", t.TempDir())
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	handle, err := startProxy(ctx, socketPath, discardLogger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := http.Get("http://" + handle.Addr.String() + secretAuthorityPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	trusted := x509.NewCertPool()
+	if !trusted.AppendCertsFromPEM(certificate) {
+		t.Fatalf("no certificate: %q", certificate)
+	}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: trusted},
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, handle.Addr.String())
+		},
+	}}
+	refused, err := client.Get("https://api.example.com/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refused.Body.Close()
+	if request := <-asked; refused.StatusCode != http.StatusForbidden || !strings.Contains(request, `"secret_host":"api.example.com"`) {
+		t.Fatalf("status %d, the app was asked %s", refused.StatusCode, request)
 	}
 }
 
