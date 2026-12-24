@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { ArrowUpRight, CornerDownRight, Search, Wrench } from 'lucide-react';
+import { ArrowUpRight, CornerDownRight, Lightbulb, Search, Wrench } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
@@ -19,7 +19,7 @@ import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
-import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
+import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartMode } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, store } from '@/routes/threads';
@@ -32,11 +32,10 @@ import type { NewThreadPageData } from '@/types/threads';
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
 
-type Mode = 'fix' | 'research';
-
-const MODES: { mode: Mode; label: string; icon: typeof Wrench }[] = [
+const MODES: { mode: StartMode; label: string; icon: typeof Wrench }[] = [
     { mode: 'fix', label: 'Change', icon: Wrench },
     { mode: 'research', label: 'Research', icon: Search },
+    { mode: 'idea', label: 'Idea', icon: Lightbulb },
 ];
 
 /**
@@ -59,6 +58,7 @@ export function StartThreadForm({
     example,
     startWork,
     initialDescription = '',
+    initialMode,
     initialPullRequest,
     isEmbedded = false,
     isSheet = false,
@@ -81,18 +81,21 @@ export function StartThreadForm({
     startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
+    /** The mode the form opens with; it wins over the saved draft's mode. */
+    initialMode?: StartMode;
     /** A pull request the thread continues, looked up and picked once the composer opens. */
     initialPullRequest?: PullRequestLink;
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
     const [savedDraft] = useState(() => withLastPicks(readStartDraft(), lastPicks));
-    const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
+    const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         ...restoreStartDraft(savedDraft, {
             repos: repos.map((repo) => repo.slug),
             accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
             defaultRepo,
             initialRepository,
+            initialMode,
             noRepository: NO_REPOSITORY,
         }),
         description: initialDescription || savedDraft.description,
@@ -100,7 +103,10 @@ export function StartThreadForm({
         attachment_refs: [],
     });
     const [pickedVisibility, setPickedVisibility] = useState(defaultVisibility);
-    const visibility = follows?.isPrivate === true ? 'private' : pickedVisibility;
+    /** An idea is for the person alone until they say otherwise, whatever their default is. */
+    const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
+    const isIdea = form.data.mode === 'idea';
+    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : pickedVisibility;
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -132,7 +138,9 @@ export function StartThreadForm({
     const [findingNumber, setFindingNumber] = useState<number | null>(null);
     const [linkProblem, setLinkProblem] = useState<string | null>(null);
     const lookups = useRef(0);
-    useEffect(() => onRepoChange?.(form.data.repo), [form.data.repo, onRepoChange]);
+    /** The repository the thread starts in. An idea has none, and the one picked for another mode waits in the form. */
+    const activeRepo = isIdea ? NO_REPOSITORY : form.data.repo;
+    useEffect(() => onRepoChange?.(activeRepo), [activeRepo, onRepoChange]);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const lastLength = useRef(0);
@@ -147,22 +155,23 @@ export function StartThreadForm({
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
     const noRepos = repos.length === 0;
-    const defaults = picker.defaultsByRepo[form.data.repo] ?? picker.defaultsByRepo[repos[0]?.slug ?? ''];
+    const defaults = picker.defaultsByRepo[activeRepo] ?? picker.defaultsByRepo[repos[0]?.slug ?? ''];
     const accountNote = resolveAccountNote(picker.accounts, defaults?.brokenDefaultAccountId ?? null);
     const defaultAccount = picker.accounts.find((account) => account.id === defaults?.accountId);
     const chosenAccount = picker.accounts.find((account) => String(account.id) === form.data.claude_account_id);
     const effectiveModel = form.data.model ?? chosenAccount?.defaultModel ?? defaults?.model ?? null;
     const effectiveEffort = form.data.effort ?? chosenAccount?.defaultEffort ?? defaults?.effort ?? null;
     // Work belongs to one repository, so another primary repository puts it aside.
-    const work = pickedWork?.repo === form.data.repo ? pickedWork : null;
+    const work = !isIdea && pickedWork?.repo === form.data.repo ? pickedWork : null;
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
     const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
-    const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
+    const extras = isIdea ? [] : form.data.repositories;
+    const mix = repositoryMix([activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
+    const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
+    const canSubmit = !noAccounts && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
 
-    const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
     const expectedPullRequests = (work?.pullRequest ? 0 : 1) + extras.filter((extra) => extra.role === 'changes').length;
@@ -175,7 +184,7 @@ export function StartThreadForm({
             saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
     }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
-    useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
+    useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {
         if (example === undefined) {
@@ -216,6 +225,8 @@ export function StartThreadForm({
     useEffect(() => {
         if (startWork !== undefined) {
             pickWork(startWork.work);
+            // An idea continues no pull request, so the pick is for a change.
+            form.setData((data) => ({ ...data, mode: data.mode === 'idea' ? 'fix' : data.mode }));
             textareaRef.current?.focus();
             field?.wave();
         }
@@ -279,7 +290,7 @@ export function StartThreadForm({
     /** Repositories picked through `@` in this draft; the first one becomes the primary, later ones are added next to it. */
     const mentionedSlugs = useRef(new Set<string>());
 
-    const repositoryMentions = findRepositoryMentions(form.data.description, [form.data.repo, ...extras.map((extra) => extra.repo)]);
+    const repositoryMentions = isIdea ? [] : findRepositoryMentions(form.data.description, [form.data.repo, ...extras.map((extra) => extra.repo)]);
 
     /** Completes the `@query` to `@owner/name`, which shows as a pill, and attaches the repository to the thread. */
     const pickMention = (slug: string) => {
@@ -312,13 +323,13 @@ export function StartThreadForm({
 
     const changeDescription = (value: string) => {
         // A link to a repository that Yak does not know is only a reference.
-        const link = value.length - lastLength.current > 1 && pickedWork === null ? addedPullRequestLink(form.data.description, value) : null;
+        const link = !isIdea && value.length - lastLength.current > 1 && pickedWork === null ? addedPullRequestLink(form.data.description, value) : null;
         if (link !== null && repos.some(({ slug }) => slug.toLowerCase() === link.repo.toLowerCase())) {
             setLinkProblem(null);
             void pickLink(link).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
         }
         form.setData('description', value);
-        const nextMention = findAtMention(value, textareaRef.current?.selectionStart ?? value.length);
+        const nextMention = isIdea ? null : findAtMention(value, textareaRef.current?.selectionStart ?? value.length);
         if (nextMention?.query !== mention?.query) {
             setActiveIndex(0);
         }
@@ -335,7 +346,8 @@ export function StartThreadForm({
         }
         form.transform((data) => ({
             ...data,
-            repositories: data.repositories.map(({ repo, role }) => ({ repo, role })),
+            repo: activeRepo,
+            repositories: extras.map(({ repo, role }) => ({ repo, role })),
             claude_account_id: data.claude_account_id === '' ? null : data.claude_account_id,
             attachments: draft.files,
             attachment_refs: draft.refs,
@@ -380,7 +392,7 @@ export function StartThreadForm({
 
     const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
-    const startLabel = work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
+    const startLabel = isIdea ? 'Start idea' : work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
 
     return (
@@ -406,7 +418,7 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder={work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
+                        placeholder={isIdea ? 'What if customers could...' : work !== null ? 'What should Yak do next on this work?' : 'What should Yak do? Say what is wrong or what you want, and where to look if you know.'}
                         value={form.data.description}
                         onValueChange={changeDescription}
                         onFocus={() => field?.wave()}
@@ -430,20 +442,24 @@ export function StartThreadForm({
                                     key={mode}
                                     type="button"
                                     aria-pressed={isActive}
-                                    onClick={() => form.setData('mode', mode)}
+                                    onClick={() => {
+                                        form.setData('mode', mode);
+                                        setMention(null);
+                                    }}
                                     className={cn(
-                                        'inline-flex h-[30px] items-center gap-1.5 rounded-lg pl-[9px] pr-[11px] text-[13px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none',
+                                        'inline-flex h-[30px] items-center gap-1.5 rounded-lg pl-[9px] pr-[11px] max-sm:px-1.5 text-[13px] font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none',
                                         isActive ? 'bg-panel text-body shadow-[0_1px_2px_rgba(0,0,0,0.1),0_0_0_1px_var(--border)]' : 'text-muted hover:text-body',
                                     )}
                                     data-testid={`start-mode-${mode}`}
                                 >
-                                    <Icon size={14} className={isActive ? 'text-accent-text' : undefined} aria-hidden="true" />
+                                    {/* On a phone the three words need the room, so that Start stays beside them. */}
+                                    <Icon size={14} className={cn('max-sm:hidden', isActive && 'text-accent-text')} aria-hidden="true" />
                                     {label}
                                 </button>
                             );
                         })}
                     </div>
-                    <VisibilitySwitch value={visibility} onChange={setPickedVisibility} isLocked={follows?.isPrivate === true} />
+                    <VisibilitySwitch value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && !isSheet && (
@@ -477,11 +493,11 @@ export function StartThreadForm({
                         ) : undefined
                     }
                 />
-                {!noRepos && (
+                {!noRepos && !isIdea && (
                     <div className="border-t border-hair px-3 py-2">
                         <RepositoryPicker
                             primary={form.data.repo}
-                            extras={extras}
+                            extras={form.data.repositories}
                             available={repos.map((repo) => repo.slug)}
                             onBlockedChange={setIsBlocked}
                             docsUrl={docs.baseUrl}
@@ -504,12 +520,17 @@ export function StartThreadForm({
                 )}
                 {!noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
                 {!noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
-                {visibility === 'private' && (
+                {isIdea && (
+                    <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-idea-note">
+                        No repository needed. Yak draws first and asks later.{visibility === 'private' && ' Only you can see the idea, until you share it.'}
+                    </p>
+                )}
+                {visibility === 'private' && !isIdea && (
                     <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
                         {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
                     </p>
                 )}
-                {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
+                {linkProblem !== null && work === null && !isIdea && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
                 {work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
                 {work !== null && existingThread !== null && (
                     <ExistingThreadPanel key={existingThread.id} work={work} thread={existingThread} text={form.data.description} hasFiles={draft.items.length > 0} onStartAnyway={() => setIsStartingAnyway(true)} onOpened={onStarted} />

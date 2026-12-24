@@ -68,7 +68,7 @@ export function WhatsNewCard() {
             aria-label="New in Yak"
             data-testid="whats-new"
             className={cn(
-                'fixed bottom-4 left-[64px] z-50 hidden w-[296px] flex-col gap-2.5 rounded-xl border border-hair bg-panel p-3 text-body shadow-overlay lg:flex',
+                'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-[calc(64px+env(safe-area-inset-left))] z-50 hidden w-[296px] flex-col gap-2.5 rounded-xl border border-hair bg-panel p-3 text-body shadow-overlay lg:flex',
                 'motion-safe:animate-[whats-new-in_360ms_cubic-bezier(.16,1,.3,1)_both] motion-reduce:animate-[new-version-fade_200ms_both]',
             )}
         >

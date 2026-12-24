@@ -232,6 +232,7 @@ function desktopCoverageAllowed(): array
             'threads.teleport-request.destroy',
             'threads.teleport-request.store',
             'threads.title.update',
+            'threads.idea.update',
             'threads.wip-rescue.dismiss',
         ],
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [

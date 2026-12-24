@@ -19,11 +19,12 @@ class MergeOrder
 {
     /**
      * The threads whose pull requests form one set: the thread alone, or the
-     * root and its repo children when the stack fanned out to other repos.
+     * root and its repo children when the stack fanned out to other repos. A sub-thread that works in the root's own
+     * repository merges by itself, so it is a set of its own.
      *
      * @return list<int>
      */
-    public function stackThreadIds(Thread $thread): array
+    private function stackThreadIds(Thread $thread): array
     {
         $root = $thread->rootThread();
         $repoChildIds = Thread::query()->withoutGlobalScopes()
@@ -35,7 +36,9 @@ class MergeOrder
             ->values()
             ->all();
 
-        return $repoChildIds === [] ? [$thread->id] : [$root->id, ...$repoChildIds];
+        $stackIds = [$root->id, ...$repoChildIds];
+
+        return $repoChildIds === [] || ! in_array($thread->id, $stackIds, true) ? [$thread->id] : $stackIds;
     }
 
     /**

@@ -4,6 +4,8 @@ import { Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { AccountDialog } from '@/components/accounts/AccountDialog';
 import { YakMark } from '@/components/brand/YakMark';
+import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
+import { useIsThreadListPage } from '@/components/shell/useIsThreadListPage';
 import { StartScreen } from '@/components/start/StartScreen';
 import { AppLayout } from '@/layouts/AppLayout';
 import type { WelcomePageData } from '@/types/home';
@@ -22,6 +24,12 @@ type Step = {
 
 export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, lastPicks, myPullRequests, auth, setup, repositoryAccess }: PageProps<WelcomePageData>) {
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
+    const isList = useIsThreadListPage();
+    // An unfolded phone that folds keeps what the person typed on the start screen for the next time it unfolds.
+    const [hasStarted, setHasStarted] = useState(!isList);
+    if (!isList && !hasStarted) {
+        setHasStarted(true);
+    }
     const accountMode = auth.user?.isAdmin === true && setup?.needsYakAccount === true ? 'addSystem' : 'add';
 
     const isConnected = repositoryAccess !== null && repositoryAccess.state !== 'not_connected';
@@ -64,11 +72,18 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
 
     // Somebody new meets Yak here: who they are on GitHub comes before anything else. Once a team uses Yak, a person
     // without a repository of their own needs no setup steps either, only the way to their first one.
-    if (!isConnected || (welcome.hasClaudeAccount && (welcome.hasRepository || !welcome.isNewInstallation))) {
+    const isStart = !isConnected || (welcome.hasClaudeAccount && (welcome.hasRepository || !welcome.isNewInstallation));
+
+    if (isStart || isList) {
         return (
             <>
-                <Head title="Welcome" />
-                <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                <Head title={isList ? 'Threads' : 'Welcome'} />
+                {isList && <ThreadListPanel isPage />}
+                {isStart && hasStarted && (
+                    <div className={isList ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
+                        <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                    </div>
+                )}
             </>
         );
     }

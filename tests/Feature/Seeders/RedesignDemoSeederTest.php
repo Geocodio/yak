@@ -107,3 +107,27 @@ test('no setup bar shows for the demo people', function () {
                 ->where('setup.hasOwnAccount', true)->where('setup.hasDevice', true)->where('setup.needsYakAccount', false)->where('setup.brokenAccount', null));
     }
 });
+
+it('shows an idea in every state on the Ideas page, also just after midnight', function (): void {
+    $this->travelTo('2026-03-02 00:10:00');
+    $this->withoutVite();
+    $this->seed(RedesignDemoSeeder::class);
+    // The seeder ends with the real clock.
+    $this->travelTo('2026-03-02 00:10:00');
+    $jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();
+    $page = $this->actingAs($jane)->get(route('ideas'))->assertOk()->viewData('page')['props'];
+    $ideas = collect($page['ideas']['data']);
+
+    expect(array_column($page['awake'], 'title'))->toBe(['Offline maps'])
+        ->and($page['awake'][0]['rest']['until'])->toBe('2026-03-02')
+        ->and($page['letGoCount'])->toBe(2)
+        ->and($ideas->pluck('state')->unique()->values()->all())->toBe(['growing', 'resting'])
+        ->and($ideas->firstWhere('isWorking', true)['title'])->toBe('Faster search')
+        ->and($ideas->firstWhere('asks', 'Asks you')['title'])->toBe('Price by seat')
+        ->and($ideas->firstWhere('ownerName', 'Priya Shah')['title'])->toBe('Bulk rename');
+    $invoices = Thread::query()->withoutGlobalScopes()->where('public_id', $ideas->firstWhere('title', 'Dark invoices')['id'])->firstOrFail();
+    $files = collect($this->get(route('threads.show', $invoices))->viewData('page')['props']['sharedFiles'])->keyBy('name');
+    expect($files->keys()->all())->toBe(['dark-invoices.html', 'where-are-we.html']);
+    expect($this->get(route('shared-files.raw', ['publicId' => $files['dark-invoices.html']['id'], 'notes' => 1]))->assertOk()->streamedContent())->toContain('One invoice, two themes');
+    $this->get($page['awake'][0]['coverUrl'])->assertOk()->assertHeader('Content-Type', 'image/png');
+});

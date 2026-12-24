@@ -35,3 +35,15 @@ export function savedEvents(name: string, type: string): { type: string; data: R
 
     return saved.answers['/threads/thread01/events'].events.filter((event: { type: string }) => event.type === type);
 }
+
+/** The text of every message that the browser keeps. */
+export const keptIn = (page: Page): Promise<string[]> => page.evaluate(() => new Promise<string[]>((resolve) => {
+    const opening = indexedDB.open('yak-outbox', 1);
+    opening.onsuccess = () => {
+        const reading = opening.result.transaction('unsent').objectStore('unsent').getAll();
+        reading.onsuccess = () => {
+            opening.result.close();
+            resolve(reading.result.flatMap((kept: { messages: { text: string }[] }) => kept.messages.map(({ text }) => text)));
+        };
+    };
+}));

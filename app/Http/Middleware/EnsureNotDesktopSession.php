@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Refuses what hands out access that would outlive the Mac's removal when the web session came from a Mac token: a new
+ * Refuses what hands out access that would outlive the device's removal when the web session came from the token of a Mac or a phone: a new
  * device, SSH key, push registration, sender address, linked GitHub account or call address of an automation, and a changed sign-in email.
  */
 class EnsureNotDesktopSession

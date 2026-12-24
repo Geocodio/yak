@@ -122,6 +122,23 @@ test('the phone shows the button full width', async ({ yak, page }) => {
     await expect(page.getByTestId('thread-header-linear-tickets-phone')).toContainText('2 tickets');
 });
 
+test('a phone links the first ticket from the menu of the thread', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/linear-tickets', (props) => {
+        props.familyLinearIssues.issues = [];
+    });
+    await expect(page.locator('[data-testid^="thread-header-linear-tickets"]')).toHaveCount(0);
+
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId('thread-menu-linear').click();
+    const sheet = page.getByTestId('linear-tickets-sheet');
+    await expect(sheet.getByTestId('linear-search-input')).toBeFocused();
+    await sheet.getByTestId('linear-create').click();
+
+    await yak.waitForSent('POST', '/threads/thread01/linear-issues/create');
+    await expect(sheet).toHaveCount(0);
+});
+
 test('the check card shows on the phone', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('thread/families/linear-check');

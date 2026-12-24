@@ -1,5 +1,8 @@
 import type { StartRepository, StartRepositoryRole } from '@/types/threads';
 
+/** What the thread is for. An idea runs without a repository; the repositories picked for another mode stay in the draft. */
+export type StartMode = 'fix' | 'research' | 'idea';
+
 const storageKey = 'yak.newThreadDraft';
 /** Where earlier versions kept only the prompt; read once so an open draft survives the update. */
 const legacyPromptKey = 'yak.newThreadPrompt';
@@ -12,7 +15,7 @@ const legacyPromptKey = 'yak.newThreadPrompt';
 export type StartDraft = {
     description: string;
     repo: string | null;
-    mode: 'fix' | 'research' | null;
+    mode: StartMode | null;
     repositories: StartRepository[];
     claudeAccountId: string | null;
     model: string | null;
@@ -47,7 +50,7 @@ export function parseStartDraft(raw: string | null, legacyPrompt: string | null 
     return {
         description: typeof stored.description === 'string' ? stored.description : (legacyPrompt ?? ''),
         repo: text(stored.repo),
-        mode: stored.mode === 'fix' || stored.mode === 'research' ? stored.mode : null,
+        mode: stored.mode === 'fix' || stored.mode === 'research' || stored.mode === 'idea' ? stored.mode : null,
         repositories,
         claudeAccountId: text(stored.claudeAccountId),
         model: text(stored.model),
@@ -79,8 +82,8 @@ export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repo
  */
 export function restoreStartDraft(
     draft: StartDraft,
-    { repos, accountIds, defaultRepo, initialRepository, noRepository }: { repos: string[]; accountIds: string[]; defaultRepo: string | null; initialRepository?: string | null; noRepository: string },
-): { repo: string; mode: 'fix' | 'research'; repositories: StartRepository[]; claude_account_id: string; model: string | null; effort: string | null } {
+    { repos, accountIds, defaultRepo, initialRepository, initialMode, noRepository }: { repos: string[]; accountIds: string[]; defaultRepo: string | null; initialRepository?: string | null; initialMode?: StartMode; noRepository: string },
+): { repo: string; mode: StartMode; repositories: StartRepository[]; claude_account_id: string; model: string | null; effort: string | null } {
     const isKnown = (slug: string | null): slug is string => slug !== null && repos.includes(slug);
     const storedRepo = isKnown(draft.repo) || draft.repo === noRepository ? draft.repo : null;
     const repo = initialRepository || storedRepo || defaultRepo || '';
@@ -90,7 +93,8 @@ export function restoreStartDraft(
 
     return {
         repo,
-        mode: draft.mode ?? 'fix',
+        // A form opened for a repository or a pull request is about a change, whatever an earlier draft was for.
+        mode: initialMode ?? (initialRepository && initialRepository !== noRepository && draft.mode === 'idea' ? 'fix' : draft.mode) ?? 'fix',
         repositories,
         claude_account_id: isAccountKnown ? (draft.claudeAccountId as string) : '',
         // A model and effort belong to the account they were picked for.
@@ -105,7 +109,7 @@ export function restoreStartDraft(
  * pull request), the repositories picked earlier stay stored, so closing that dialog does not lose them.
  */
 export function draftOfForm(
-    form: { description: string; repo: string; mode: 'fix' | 'research'; repositories: (StartRepository & { blocked?: string })[]; claude_account_id: string; model: string | null; effort: string | null },
+    form: { description: string; repo: string; mode: StartMode; repositories: (StartRepository & { blocked?: string })[]; claude_account_id: string; model: string | null; effort: string | null },
     { defaultRepo, initialRepository, saved }: { defaultRepo: string | null; initialRepository?: string | null; saved: StartDraft },
 ): StartDraft {
     const isOnInitialRepository = initialRepository !== undefined && initialRepository !== null && initialRepository !== '' && form.repo === initialRepository;

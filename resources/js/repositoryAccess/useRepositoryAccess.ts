@@ -11,10 +11,10 @@ import { accessView, CONNECT_RUN, type AccessView } from './accessView';
  * @param reloads the props of the page that name repositories
  */
 export function useRepositoryAccess(hasRepositories: boolean, reloads: string[]): { access: RepositoryAccess | null; view: AccessView | null } {
-    const { repositoryAccess, isDesktopSession, errors } = usePage<SharedProps & { errors?: { github?: string } }>().props;
+    const { repositoryAccess, errors } = usePage<SharedProps & { errors?: { github?: string } }>().props;
     const access = repositoryAccess ?? null;
     const { runOf } = useUserActionRuns(['repositoryAccess', 'setup', ...reloads], access?.state === 'reading' || access?.state === 'unreachable' || access?.state === 'late');
-    const view = accessView({ access, hasRepositories, connectRun: runOf(CONNECT_RUN), connectError: errors?.github, isDesktopSession });
+    const view = accessView({ access, hasRepositories, connectRun: runOf(CONNECT_RUN), connectError: errors?.github });
 
     return { access, view };
 }

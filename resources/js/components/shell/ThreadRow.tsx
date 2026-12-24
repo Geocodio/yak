@@ -248,11 +248,11 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                 </span>
                             ) : null}
                             {others.length > 0 ? (
-                                <span className="ml-auto flex shrink-0">
+                                <span className="ml-auto flex shrink-0 [.ml-auto+&]:ml-0">
                                     <PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} />
                                 </span>
                             ) : isStartedByMe || isClaimable || !shows('starter') ? null : (
-                                <span className="ml-auto flex shrink-0" data-testid={`thread-starter-${row.id}`}>
+                                <span className="ml-auto flex shrink-0 [.ml-auto+&]:ml-0" data-testid={`thread-starter-${row.id}`}>
                                     {row.starter.key === 'yak' ? <YakAvatar className="size-5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} />}
                                 </span>
                             )}

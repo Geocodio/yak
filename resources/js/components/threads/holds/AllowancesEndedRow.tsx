@@ -14,7 +14,7 @@ import { scopeLabel } from './holdReply';
  */
 export function AllowancesEndedRow({ ended, at }: { ended: ThreadEventDataMap['allowances.ended']; at: string | null }) {
     const { endedAllowances = [] } = usePage<{ endedAllowances?: EndedAllowance[] } & Record<string, unknown>>().props;
-    const isPhone = useMediaQuery('(max-width: 1023px)');
+    const isPhone = useMediaQuery('(max-width: 899px)');
     const [isOpen, setIsOpen] = useState(!isPhone);
     const ids = ended.ids ?? [];
     const statements = endedAllowances.filter((allowance) => ids.includes(allowance.id));

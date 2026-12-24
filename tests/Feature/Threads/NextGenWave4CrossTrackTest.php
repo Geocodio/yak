@@ -179,7 +179,9 @@ it('carries a three repo thread from start to close with one retry on the change
         ->and($rows['acme/web']->pull_request_url)->toBe('https://github.com/acme/web/pull/22')
         ->and($rows['acme/docs']->pull_request_url)->toBeNull();
 
-    Queue::pushed(RefreshSiblingBlocksJob::class)->each(fn ($job) => app()->call([$job, 'handle']));
+    // The first round hands out a job for each pull request, the second writes them.
+    $runQueued(RefreshSiblingBlocksJob::class);
+    $runQueued(RefreshSiblingBlocksJob::class);
     expect($bodies['acme/app'])->toContain('acme/web#22')->and($bodies['acme/web'])->toContain('acme/app#11')
         ->and(array_keys($bodies))->not->toContain('acme/docs');
     $createdPullRequests = Http::recorded(fn (Request $request) => $request->method() === 'POST' && preg_match('#/pulls$#', $request->url()));

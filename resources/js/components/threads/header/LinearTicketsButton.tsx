@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
-import { Button, cn } from '@geocodio/console-ui';
+import { Button, Sheet, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ChevronDown, Ellipsis, ExternalLink, Loader2, Plus, Search, SquareCheck } from 'lucide-react';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
+import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { stateDotClass, ticketCountLabel } from '@/lib/linearIssues';
 import { create, destroy, search, store } from '@/routes/threads/linear-issues';
 import type { LinearIssueLink, LinearIssueLinks, LinearIssueSearchResult } from '@/types/threads';
@@ -40,7 +41,7 @@ function SearchPanel({ threadId, linkedIdentifiers, onPicked }: { threadId: stri
                     placeholder="Search, or paste ENG-123 or a link"
                     value={text}
                     onChange={(event) => setText(event.target.value)}
-                    className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-body outline-none placeholder:text-faint"
+                    className="h-8 min-w-0 flex-1 bg-transparent text-[13px] max-lg:h-11 max-lg:text-[16px] text-body outline-none placeholder:text-faint"
                     data-testid="linear-search-input"
                     autoFocus
                 />
@@ -67,7 +68,7 @@ function SearchPanel({ threadId, linkedIdentifiers, onPicked }: { threadId: stri
                         <ul className="m-0 flex list-none flex-col p-0">
                             {results.map((result) => (
                                 <li key={result.identifier}>
-                                    <button type="button" onClick={() => pick(result)} className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-2 py-1.5 text-left hover:bg-panel-2" data-testid={`linear-result-${result.identifier}`}>
+                                    <button type="button" onClick={() => pick(result)} className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-2 py-1.5 text-left hover:bg-panel-2 max-lg:min-h-11" data-testid={`linear-result-${result.identifier}`}>
                                         <span className="flex min-w-0 items-center gap-1.5">
                                             <StateDot stateType={result.stateType} />
                                             <span className="tnum shrink-0 font-mono text-[12.5px]">{result.identifier}</span>
@@ -140,32 +141,81 @@ function TicketRow({ threadId, issue, canEdit }: { threadId: string; issue: Line
     );
 }
 
+/** The linked tickets, the search for another and the button that creates one, for the header's popover and the phone's sheet. */
+function LinearTicketsDetails({ data, threadId, onDone }: { data: LinearIssueLinks; threadId: string; onDone: () => void }) {
+    const [isLinkingAnother, setIsLinkingAnother] = useState(false);
+    const runs = useThreadRuns();
+    const linkRuns = Object.entries(runs).filter(([kind, run]) => kind.startsWith(`${LINK_KIND}:`) && (run.status === 'pending' || run.status === 'failed'));
+    const { issues, canEdit, canCreate } = data;
+    const isSearching = canEdit && (issues.length === 0 || isLinkingAnother);
+
+    const createTicket = () => {
+        onDone();
+        router.post(create.url(threadId), {}, { preserveScroll: true });
+    };
+
+    return (
+        <>
+            {issues.length > 0 && (
+                <ul className="m-0 flex list-none flex-col px-1.5 pb-1.5">
+                    {issues.map((issue) => (
+                        <TicketRow key={issue.rowId} threadId={threadId} issue={issue} canEdit={canEdit} />
+                    ))}
+                </ul>
+            )}
+            {linkRuns.map(([kind, run]) => (
+                <div key={kind} className={run.status === 'failed' ? 'px-1.5 pb-1.5' : 'px-3.5 pb-2.5'}>
+                    {run.status === 'pending' && <PendingAction run={run} status={`Linking ${kind.slice(LINK_KIND.length + 1)}`} />}
+                    {run.status === 'failed' && <JobFailure title={`Could not link ${kind.slice(LINK_KIND.length + 1)}`} message={run.message} />}
+                </div>
+            ))}
+            {isSearching && <SearchPanel threadId={threadId} linkedIdentifiers={issues.map((issue) => issue.identifier)} onPicked={() => setIsLinkingAnother(false)} />}
+            {canEdit && (!isSearching || canCreate) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
+                    {!isSearching && (
+                        <Button variant="secondary" icon={<Search size={13} />} onClick={() => setIsLinkingAnother(true)} className="max-lg:h-10" data-testid="linear-link-another">
+                            Link another ticket
+                        </Button>
+                    )}
+                    {canCreate && (
+                        <Button variant={issues.length === 0 ? 'primary' : 'secondary'} icon={<Plus size={13} />} onClick={createTicket} className="max-lg:h-10" data-testid="linear-create">
+                            Create Linear ticket
+                        </Button>
+                    )}
+                </div>
+            )}
+        </>
+    );
+}
+
+/** The same below `lg`, opened from the thread's menu while no ticket is linked. */
+export function LinearTicketsSheet({ open, onOpenChange, data, threadId }: { open: boolean; onOpenChange: (open: boolean) => void; data: LinearIssueLinks; threadId: string }) {
+    const keyboardOffset = useKeyboardOffset();
+
+    return (
+        <Sheet open={open} onOpenChange={onOpenChange} side="bottom" title="Linear tickets" hideTitle className="rounded-t-[18px] px-0 pt-2 sm:max-w-[32rem] sm:border-x" style={{ marginBottom: keyboardOffset }} data-testid="linear-tickets-sheet">
+            <h2 className="m-0 px-4 pb-2.5 text-[16px] font-semibold text-body">Link a Linear ticket</h2>
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-[15px]">
+                <LinearTicketsDetails data={data} threadId={threadId} onDone={() => onOpenChange(false)} />
+            </div>
+        </Sheet>
+    );
+}
+
 /**
  * The header button of the Linear tickets linked to a thread and its sub-threads: the count, one dot for each, and a
  * list that links to Linear. Without tickets the list is a search, and a ticket can be created from the chat.
  */
 export function LinearTicketsButton({ data, threadId, className, testId = 'thread-header-linear-tickets' }: { data: LinearIssueLinks; threadId: string; className?: string; testId?: string }) {
     const [isOpen, setIsOpen] = useState(false);
-    const [isLinkingAnother, setIsLinkingAnother] = useState(false);
-    const runs = useThreadRuns();
-    const linkRuns = Object.entries(runs).filter(([kind, run]) => kind.startsWith(`${LINK_KIND}:`) && (run.status === 'pending' || run.status === 'failed'));
-    const { issues, canEdit, canCreate } = data;
+    const { issues } = data;
     const label = ticketCountLabel(issues.length);
     const [number, noun] = issues.length === 0 ? [null, label] : label.split(/ (?=tickets?$)/);
-    const isSearching = canEdit && (issues.length === 0 || isLinkingAnother);
-
-    const createTicket = () => {
-        setIsOpen(false);
-        router.post(create.url(threadId), {}, { preserveScroll: true });
-    };
 
     return (
         <Popover.Root
             open={isOpen}
-            onOpenChange={(open) => {
-                setIsOpen(open);
-                setIsLinkingAnother(false);
-            }}
+            onOpenChange={setIsOpen}
         >
             <Popover.Trigger
                 aria-label={`${label}. Show the list`}
@@ -191,34 +241,7 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                     <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="linear-tickets-popup">
                         <Popover.Title className="m-0 px-3.5 pb-2 pt-3 text-[13px] font-semibold">Linear tickets</Popover.Title>
-                        {issues.length > 0 && (
-                            <ul className="m-0 flex list-none flex-col px-1.5 pb-1.5">
-                                {issues.map((issue) => (
-                                    <TicketRow key={issue.rowId} threadId={threadId} issue={issue} canEdit={canEdit} />
-                                ))}
-                            </ul>
-                        )}
-                        {linkRuns.map(([kind, run]) => (
-                            <div key={kind} className={run.status === 'failed' ? 'px-1.5 pb-1.5' : 'px-3.5 pb-2.5'}>
-                                {run.status === 'pending' && <PendingAction run={run} status={`Linking ${kind.slice(LINK_KIND.length + 1)}`} />}
-                                {run.status === 'failed' && <JobFailure title={`Could not link ${kind.slice(LINK_KIND.length + 1)}`} message={run.message} />}
-                            </div>
-                        ))}
-                        {isSearching && <SearchPanel threadId={threadId} linkedIdentifiers={issues.map((issue) => issue.identifier)} onPicked={() => setIsLinkingAnother(false)} />}
-                        {canEdit && (!isSearching || canCreate) && (
-                            <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
-                                {!isSearching && (
-                                    <Button variant="secondary" icon={<Search size={13} />} onClick={() => setIsLinkingAnother(true)} data-testid="linear-link-another">
-                                        Link another ticket
-                                    </Button>
-                                )}
-                                {canCreate && (
-                                    <Button variant={issues.length === 0 ? 'primary' : 'secondary'} icon={<Plus size={13} />} onClick={createTicket} data-testid="linear-create">
-                                        Create Linear ticket
-                                    </Button>
-                                )}
-                            </div>
-                        )}
+                        <LinearTicketsDetails data={data} threadId={threadId} onDone={() => setIsOpen(false)} />
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>
