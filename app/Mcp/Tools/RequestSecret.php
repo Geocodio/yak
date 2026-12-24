@@ -79,7 +79,7 @@ class RequestSecret extends YakTool
         $exposed = $hosts === [] ? null : array_find($also, SecretValue::isSecretName(...));
 
         if ($exposed !== null) {
-            throw new ToolRefused("You see the values of `also`, and {$exposed} holds a secret. Ask for it with a call of its own.");
+            throw new ToolRefused("You see the values of `also`, and {$exposed} can hold a secret. Ask for it with a call of its own.");
         }
 
         if ($this->hasAlready($thread, $variable, $hosts, $also, $person->id)) {

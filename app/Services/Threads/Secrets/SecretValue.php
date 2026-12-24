@@ -18,10 +18,19 @@ final class SecretValue
         return str_contains(trim($value), "\n") ? trim($value) . "\n" : trim($value);
     }
 
-    /** Whether a variable holds a secret by its name, such as AWS_SESSION_TOKEN but not AWS_ACCESS_KEY_ID. */
+    /**
+     * Whether a variable can hold a secret. Only names that say otherwise do not, such as AWS_ACCESS_KEY_ID: a
+     * DATABASE_URL or a DSN often has a password in it.
+     */
     public static function isSecretName(string $variable): bool
     {
-        return preg_match('/(?:TOKEN|SECRET|PASS(?:WORD|WD|PHRASE)?|PWD|KEY|CREDENTIALS?)$/', $variable) === 1;
+        return preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|REGION|ZONE|DB|DATABASE|NAME|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
+    }
+
+    /** Whether a value has a login in an address, such as mysql://user:password@host. */
+    public static function hasLogin(#[\SensitiveParameter] string $value): bool
+    {
+        return preg_match('#://[^/\s@]*:[^\s]*@#', $value) === 1;
     }
 
     /** Why the value cannot be used, as a sentence for the person, or null. */

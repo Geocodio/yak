@@ -28,7 +28,8 @@ class ThreadSecrets
 
     /**
      * The keys a thread has now. A key that Claude can see reaches a thread of a public repository only when the person
-     * approved it there and read its warning.
+     * approved it there and read its warning. The same counts for the values that came along with a hidden key, so these
+     * models can lack them: never save one.
      *
      * @return Collection<int, ThreadSecret>
      */
@@ -38,6 +39,7 @@ class ThreadSecrets
 
         return ThreadSecret::query()->active()->where('root_thread_id', self::rootId($thread))->orderBy('id')->get()
             ->filter(fn (ThreadSecret $secret): bool => $secret->isHidden() || ! $isPublic || $secret->is_for_public_repos)
+            ->each(fn (ThreadSecret $secret) => $isPublic && ! $secret->is_for_public_repos ? $secret->setAttribute('also', null) : null)
             ->values();
     }
 

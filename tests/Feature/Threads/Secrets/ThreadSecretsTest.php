@@ -112,7 +112,8 @@ it('refuses a request that cannot work', function (array $arguments, string $why
     'a variable of the shell that comes along' => [['also' => ['PATH']], '`also`'],
     'the key a second time' => [['also' => ['POSTMARK_TEST_KEY']], 'not the one of the key'],
     'too many variables' => [['also' => ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']], 'at most 5'],
-    'a second secret beside a hidden key' => [['also' => ['POSTMARK_ACCOUNT_TOKEN']], 'POSTMARK_ACCOUNT_TOKEN holds a secret'],
+    'a second secret beside a hidden key' => [['also' => ['POSTMARK_ACCOUNT_TOKEN']], 'POSTMARK_ACCOUNT_TOKEN can hold a secret'],
+    'an address that can hold a password beside a hidden key' => [['also' => ['DATABASE_URL']], 'DATABASE_URL can hold a secret'],
     'a variable that is code' => [['variable' => 'A;id'], 'variable'],
     'plain http' => [['hosts' => ['http://api.example.com']], 'over https'],
     'an address' => [['hosts' => ['10.0.0.1']], 'website name'],
@@ -363,6 +364,7 @@ it('never shows Claude a secret beside a hidden key', function (array $field) {
         ->and(ThreadSecretsData::requests($this->thread, $this->priya)[0]['run']['message'])->toContain('Claude would see POSTMARK_ACCOUNT_ID');
 })->with([
     'another secret field' => [['type' => 'CONCEALED', 'value' => 'other-key-123456']],
+    'an address with a login' => [['type' => 'STRING', 'value' => 'mysql://sam:p4ss@db.example.com']],
     'the key in a plain field' => [['type' => 'STRING', 'value' => 'Bearer vault-key-123456']],
 ]);
 
@@ -547,6 +549,27 @@ it('keeps a visible key from a sub-thread in a public repository unless it was a
 
     $visible->update(['is_for_public_repos' => true]);
     expect(app(ThreadSecrets::class)->activeFor($child))->toHaveCount(1);
+});
+
+it('keeps what came along with a hidden key from a public sub-thread too', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
+    $hidden = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'also' => [['variable' => 'POSTMARK_ACCOUNT_ID', 'value' => 'acc-1', 'isSecret' => false]]]);
+    $variables = fn (Thread $thread): array => app(ThreadSecrets::class)->activeFor($thread)->sole()->variables();
+
+    expect($variables($this->thread))->toBe(['POSTMARK_TEST_KEY', 'POSTMARK_ACCOUNT_ID'])
+        ->and($variables($child->refresh()))->toBe(['POSTMARK_TEST_KEY']);
+
+    $hidden->update(['is_for_public_repos' => true]);
+    expect($variables($child))->toBe(['POSTMARK_TEST_KEY', 'POSTMARK_ACCOUNT_ID']);
+});
+
+it('recognises a pasted address with a password as a secret', function () {
+    $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'also' => ['DATABASE_URL', 'REPORTS_HOST', 'MYSQL_HOST']]);
+
+    ($this->approve)($this->priya, $card, ['also' => ['DATABASE_URL' => 'mysql://a:b@db', 'REPORTS_HOST' => 'mysql://sam:p4ss@db', 'MYSQL_HOST' => 'db.example.com']]);
+
+    expect(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456', 'mysql://a:b@db', 'mysql://sam:p4ss@db']);
 });
 
 it('lets the person or the owner take a key back, and nobody else', function () {

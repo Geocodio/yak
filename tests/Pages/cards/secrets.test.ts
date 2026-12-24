@@ -33,6 +33,7 @@ test('takes every value that a tool needs from one item', async ({ page, yak }) 
     const card = page.getByTestId('card-secret-request').filter({ hasText: 'the reports database' });
     await expect(card.getByTestId('secret-found')).toContainText('field “password”');
     await expect(card.getByTestId('secret-missing')).toHaveCount(0);
+    await expect(card.getByTestId('secret-visible-warning')).toContainText('It also sees MYSQL_HOST (field “server”), MYSQL_USER (field “username”).');
     await card.getByTestId('secret-approve').click();
 
     expect((await yak.waitForSent('POST', /\/secret-requests\/\d+\/approval$/)).body).toMatchObject({ field_id: 'password', also: { MYSQL_HOST: 'hostname', MYSQL_USER: 'username' } });
@@ -44,11 +45,11 @@ test('opens Details for a value that Yak did not find', async ({ page, yak }) =>
         props.secretRequests = [{ ...first, also: ['POSTMARK_SERVER'], vault: { ...first.vault!, also: [{ variable: 'POSTMARK_SERVER', fieldId: null }] } }];
     });
     await expect(page.getByTestId('secret-missing')).toContainText('no value for POSTMARK_SERVER');
-    await expect(page.getByTestId('secret-hidden-note')).toContainText('Claude sees POSTMARK_SERVER.');
     await page.getByTestId('secret-also-field').click();
     await expect(page.getByRole('option', { name: 'credential' })).toHaveCount(0);
     await page.getByRole('option', { name: 'account id' }).click();
     await expect(page.getByTestId('secret-missing')).toHaveCount(0);
+    await expect(page.getByTestId('secret-hidden-note')).toContainText('Claude sees POSTMARK_SERVER (field “account id”).');
     await expect(page.getByTestId('secret-details')).toBeVisible();
     await page.getByTestId('secret-approve').click();
 
@@ -58,7 +59,7 @@ test('opens Details for a value that Yak did not find', async ({ page, yak }) =>
 test('warns about a key that Claude can see, and takes pasted values', async ({ page, yak }) => {
     await yak.open('thread/cards/secrets', (props) => { props.secretRequests[1]!.isPublicRepo = true; });
     const card = page.getByTestId('card-secret-request').filter({ hasText: 'reports database' });
-    await expect(card.getByTestId('secret-visible-warning')).toContainText('Claude can see this key, because a database password goes straight to the database. This repository is public');
+    await expect(card.getByTestId('secret-visible-warning')).toContainText('Claude can see this key, because a database password goes straight to the database. It also sees MYSQL_HOST (field “server”), MYSQL_USER (field “username”). This repository is public');
     await card.getByText('Details').click();
     await expect(card.getByTestId('secret-hosts')).toHaveCount(0);
 

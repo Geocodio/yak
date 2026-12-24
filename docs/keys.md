@@ -27,7 +27,7 @@ One approval can bring everything that a tool needs. Give the fields of the item
 | AWS CLI | `secret access key`, `access key id` | Yes, it signs each request with the key |
 | MySQL CLI | `password`, `server`, `username` | Yes, it does not use web requests |
 
-Claude sees the values that come along, such as the account id. Beside a hidden key, Yak never takes them from a password field. When Yak finds no value for one of them, the card says so, and you choose a field or approve without it.
+Claude sees the values that come along, such as the account id. The card names each one. Beside a hidden key, Yak refuses one that can hold a secret, such as a password field or an address with a login. In a sub-thread in a public repo they are left out, unless you approved the key there. When Yak finds no value for one of them, the card says so, and you choose a field or approve without it.
 
 ## Hidden and visible keys
 

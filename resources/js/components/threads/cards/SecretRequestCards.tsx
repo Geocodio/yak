@@ -63,6 +63,9 @@ function SecretForm({ threadId, request }: { threadId: string; request: SecretRe
     const alsoFields = vault?.also.map((also) => ({ variable: also.variable, fieldId: picked[also.variable] ?? also.fieldId ?? '' })) ?? [];
     const hasItem = usesVault && vault.state === 'ready' && vault.item !== null && vault.fieldsState === 'ready' && field !== null;
     const missing = hasItem ? alsoFields.filter((also) => also.fieldId === '').map((also) => also.variable) : [];
+    const alsoSeen = usesVault
+        ? (hasItem ? alsoFields : []).filter((also) => also.fieldId !== '').map((also) => `${also.variable} (field “${vault.fields.find((candidate) => candidate.id === also.fieldId)?.label ?? also.fieldId}”)`)
+        : request.also;
     const isWorking = sending === 'approve' || run?.status === 'pending';
     const isReady = usesVault ? hasItem : value.trim() !== '';
     const failure = !isWorking && run?.status === 'failed' ? run.message : null;
@@ -148,7 +151,7 @@ function SecretForm({ threadId, request }: { threadId: string; request: SecretRe
                     <EyeOff className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
                     <span className="min-w-0 break-words">
                         Claude cannot see the key. It only goes to <strong className="font-semibold">{sentTo.join(', ')}</strong>.
-                        {request.also.length > 0 && ` Claude sees ${request.also.join(', ')}.`}
+                        {alsoSeen.length > 0 && ` Claude sees ${alsoSeen.join(', ')}${request.isPublicRepo ? ', and this repository is public' : ''}.`}
                     </span>
                 </p>
             ) : (
@@ -156,6 +159,7 @@ function SecretForm({ threadId, request }: { threadId: string; request: SecretRe
                     <Eye className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
                     <p className="min-w-0 break-words">
                         <strong className="font-semibold">Claude can see this key</strong>, because {request.visibleBecause}.
+                        {alsoSeen.length > 0 && ` It also sees ${alsoSeen.join(', ')}.`}
                         {request.isPublicRepo && ' This repository is public, and strangers can write issues and comments that Claude reads. Share only a key you can replace.'}
                     </p>
                 </div>

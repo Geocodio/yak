@@ -107,9 +107,10 @@ class GrantThreadSecretJob extends ThreadActionJob
 
         foreach ($read as ['variable' => $variable, 'value' => $text, 'isSecret' => $isSecret]) {
             $text = SecretValue::clean($text);
+            $isSecret = $isSecret || SecretValue::isSecretName($variable) || SecretValue::hasLogin($text);
 
             if ($isHidden && ($isSecret || str_contains($text, $key))) {
-                throw ThreadActionRefused::because('secret_also_visible', "Claude would see {$variable}, and that field holds a key. Choose another field under Details.");
+                throw ThreadActionRefused::because('secret_also_visible', "Claude would see {$variable}, and its value holds a secret. Give another value, or leave it out.");
             }
 
             if ($text !== '' && SecretValue::problem($text, false) !== null) {
@@ -117,7 +118,7 @@ class GrantThreadSecretJob extends ThreadActionJob
             }
 
             if ($text !== '') {
-                $also[] = ['variable' => $variable, 'value' => $text, 'isSecret' => $isSecret || SecretValue::isSecretName($variable)];
+                $also[] = ['variable' => $variable, 'value' => $text, 'isSecret' => $isSecret];
             }
         }
 
