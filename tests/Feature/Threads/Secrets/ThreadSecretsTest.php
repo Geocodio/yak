@@ -191,8 +191,8 @@ it('locks the thread family before it reads whether somebody else shared the key
 
     app(ThreadSecrets::class)->grant($card, 'real-key-123456', null);
 
-    // SQLite has no row locks, so the test can only see that nothing is read before the family's main thread.
-    expect($inTransaction[0])->toStartWith('select "id" from "threads"');
+    // Only MariaDB shows the lock in the SQL. SQLite has no row locks, so there it only shows that nothing is read earlier.
+    expect($inTransaction[0])->toBe(Thread::query()->select('id')->whereKey($this->thread->id)->lockForUpdate()->limit(1)->toSql());
 });
 
 it('does not ask two people for a key with the same name, also not in a sub-thread', function (Closure $threadOfCard) {
