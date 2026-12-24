@@ -37,8 +37,8 @@ class SyncGitHubRepoIdentity extends Command
         foreach ($repositories as $repository) {
             // A request for a renamed repository's old path is redirected to
             // its current one, so the stale name we hold is enough to
-            // rediscover where the repository lives now.
-            $current = $github->getRepositoryIdentity($installationId, $repository->github_full_name);
+            // rediscover where the repository lives now. An account that removed the app must not stop the others.
+            $current = rescue(fn (): ?array => $github->getRepositoryIdentity($installationId, $repository->github_full_name), report: false);
 
             if ($current === null) {
                 $unreachable++;

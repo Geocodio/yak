@@ -234,6 +234,20 @@ it('knows the account of a repository whose name is typed in another case', func
         ->and(app(RepositoryMix::class)->otherAccount('acme/site', 'acme/not-on-yak'))->toBeNull();
 });
 
+it('syncs the other repositories when a personal account removed the app', function (string $command, string $column, mixed $expected): void {
+    personalRepository(attributes: ['github_repo_id' => 2, 'description' => null]);
+    $company = Repository::factory()->create(['slug' => 'acme/site', 'github_repo_id' => null, 'description' => null]);
+    Http::fake([
+        'api.github.com/app/installations/7/access_tokens' => Http::response([], 404),
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/acme/site' => Http::response(['id' => 1, 'full_name' => 'acme/site', 'description' => 'The site']),
+    ]);
+
+    $this->artisan($command)->assertSuccessful()->expectsOutputToContain('jane-cooper/trail-maps');
+
+    expect($company->refresh()->{$column})->toBe($expected);
+})->with([['yak:sync-github-repo-identity', 'github_repo_id', 1], ['yak:sync-repo-descriptions', 'description', 'The site']]);
+
 it('still lists the company pull requests when a personal account no longer answers', function (): void {
     personalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
