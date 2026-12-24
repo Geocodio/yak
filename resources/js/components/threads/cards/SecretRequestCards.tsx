@@ -43,6 +43,8 @@ export function SecretRequestCards({ threadId, requests }: { threadId: string; r
 
 function SecretForm({ threadId, request }: { threadId: string; request: SecretRequest }) {
     const { vault, run } = request;
+    // The phone app shows threads only, so it cannot open the settings.
+    const hasSettings = usePage<{ embed?: unknown } & Record<string, unknown>>().props.embed == null;
     const route = { thread: threadId, secretRequest: request.id };
     const isHidden = request.hosts.length > 0;
     const [isPasting, setIsPasting] = useState(false);
@@ -104,7 +106,7 @@ function SecretForm({ threadId, request }: { threadId: string; request: SecretRe
                     {request.hasBrokenVault && (
                         <p className="text-[12.5px] text-muted" role="status">
                             1Password refused Yak’s token, so Yak cannot look in your vault.{' '}
-                            <button type="button" className={LINK} onClick={() => leavePage(onePassword.url())}>Fix it in settings</button>
+                            {hasSettings && <button type="button" className={LINK} onClick={() => leavePage(onePassword.url())}>Fix it in settings</button>}
                         </p>
                     )}
                     {request.wantsUsername && (
@@ -172,7 +174,7 @@ function SecretForm({ threadId, request }: { threadId: string; request: SecretRe
                         {isPasting ? 'Use 1Password' : 'Paste a key instead'}
                     </button>
                 )}
-                {vault === null && !request.hasBrokenVault && (
+                {vault === null && !request.hasBrokenVault && hasSettings && (
                     <button type="button" className={cn(LINK, 'px-1 text-[13px] max-sm:w-full')} onClick={() => leavePage(onePassword.url())}>
                         Connect 1Password
                     </button>
