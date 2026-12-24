@@ -17,8 +17,7 @@ it('opens a running thread from the list on a phone, reads the overview, answers
     $this->actingAs($user);
 
     $page = visit('/')->on()->mobile()
-        ->click('[data-testid="mobile-nav-toggle"]')
-        ->click("[data-testid=\"mobile-nav\"] a[href\$=\"/threads/{$thread->public_id}\"]")
+        ->click("[data-testid=\"app-content\"] [data-testid=\"thread-list-panel\"] a[href\$=\"/threads/{$thread->public_id}\"]")
         ->assertVisible('[data-testid="thread-phone-tabs"]')
         ->assertVisible('[data-testid="questions-form"]')
         ->assertNoJavaScriptErrors();

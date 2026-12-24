@@ -27,8 +27,6 @@ export type HeaderPillInput = {
     rows?: Pick<BoardRow, 'name' | 'state' | 'stateText'>[];
     /** The plan waits for somebody to start it. */
     isWaitingForStart?: boolean;
-    /** The thread's only pull request, where the header has no button that names it. */
-    pullRequest: { number: number; state: 'open' | 'merged' | 'closed' } | null;
     /** Every pull request of the thread and its sub-threads, or its only one. */
     familyPullRequests?: Pick<PullRequestLink, 'state'>[];
     /** The thread stopped by itself and shows the stop card. */
@@ -41,15 +39,12 @@ export type HeaderPillInput = {
     failedStepLabel: string | null;
 };
 
-const PULL_REQUEST_STATE_LABELS = { open: 'Open', merged: 'Merged', closed: 'Closed' } as const;
-const PULL_REQUEST_STATE_TONES = { open: 'ok', merged: 'merged', closed: 'neutral' } as const;
-
 /**
  * The one state pill of the header, for the thread with all its sub-threads: what stops it first, then what waits for a
  * person, then what runs, then what is ready. Null when there is nothing to say.
  */
 export function headerPill(input: HeaderPillInput): HeaderPill | null {
-    const { noticeStatus, questionCount = 0, ownRequest = null, rows = [], familyPullRequests = [], pullRequest } = input;
+    const { noticeStatus, questionCount = 0, ownRequest = null, rows = [], familyPullRequests = [] } = input;
     const count = (...states: BoardRowState[]): number => rows.filter((row) => states.includes(row.state)).length;
 
     if (noticeStatus !== null) {
@@ -116,9 +111,6 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
         const step = input.failedStepLabel?.endsWith('failed') === true ? input.failedStepLabel : null;
 
         return { label: input.hasFailed === true ? (step ?? 'Failed') : step === null ? 'Stopped' : `Stopped, ${step}`, tone: 'fail' };
-    }
-    if (pullRequest !== null) {
-        return { label: `#${pullRequest.number} ${PULL_REQUEST_STATE_LABELS[pullRequest.state]}`, tone: PULL_REQUEST_STATE_TONES[pullRequest.state] };
     }
     if (rows.length > 0 && count('merged') === rows.length) {
         return { label: 'Merged', tone: 'merged' };

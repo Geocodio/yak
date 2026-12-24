@@ -3,7 +3,7 @@
 namespace App\Support;
 
 /**
- * Where a Mac's single-use code may send the web view: a page of this Yak, never another site, a sign-in page or the hand-off itself.
+ * Where the single-use code of a Mac or a phone may send the web view: a page of this Yak, never another site, a sign-in page or the hand-off itself.
  */
 final class DesktopPaths
 {

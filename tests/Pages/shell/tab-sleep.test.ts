@@ -27,6 +27,21 @@ test('a thread that holds nothing of the person may sleep, one with a message ha
     await expect.poll(() => canSleep(page)).toBe(true);
 });
 
+test('a message that waits for a connection keeps the tab awake until it is sent', async ({ yak, page }) => {
+    await openInMacApp(page);
+    await yak.open('thread/composer/idle');
+    yak.answer('POST', '/threads/thread01/messages', { status: 503 });
+    await page.getByTestId('thread-composer-input').fill('Hello');
+    await page.getByTestId('thread-send').click();
+    await expect(page.getByTestId('thread-message-unsent-status')).toContainText('Waiting for a connection.');
+    expect(await canSleep(page)).toBe(false);
+
+    yak.answer('POST', '/threads/thread01/messages', { json: { status: 'sent' } });
+    await page.clock.fastForward(5000);
+    await expect(page.getByTestId('thread-message-unsent')).toHaveCount(0);
+    await expect.poll(() => canSleep(page)).toBe(true);
+});
+
 test('a picked answer keeps the tab awake until it is sent', async ({ yak, page }) => {
     await openInMacApp(page);
     await yak.open('thread/questions/clarification');

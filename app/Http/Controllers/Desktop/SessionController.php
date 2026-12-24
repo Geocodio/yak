@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
- * Trades a Mac's hand-off code for a full web session in its main window.
+ * Trades the hand-off code of a Mac or a phone for a full web session in its web view.
  *
  * Every refusal is the same plain 403; the reason goes to the log only. The session belongs to the device
  * (the `desktop_session` key, checked by the DesktopSession middleware), and no remember cookie is set.

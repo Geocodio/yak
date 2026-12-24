@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { ComponentType, StrictMode } from 'react';
 import { healStandaloneViewport } from '@/lib/healStandaloneViewport';
 import { installReceiver, isEmbedActive } from '@/embed/bridge';
+import { keepOutbox } from '@/threads/outbox/useOutbox';
+import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
 import { initSentry } from '@/lib/sentry';
@@ -149,8 +151,12 @@ createInertiaApp({
     resolve: (name) => pages[`./pages/${name}.tsx`]().then((module) => module.default),
     setup({ el, App, props }) {
         // Only the phone's web view has an app to hear from; other sessions get no receiver at all.
-        if ((props.initialPage.props as { embed?: unknown }).embed) {
+        const { embed, auth } = props.initialPage.props as Partial<SharedProps>;
+
+        if (embed) {
             installReceiver();
+        } else if (auth?.user) {
+            keepOutbox(auth.user.id);
         }
 
         startLook(props.initialPage);

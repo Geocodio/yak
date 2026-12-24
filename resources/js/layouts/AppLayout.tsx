@@ -1,6 +1,6 @@
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { usePage } from '@inertiajs/react';
-import { useBrandFavicon } from '@geocodio/console-ui';
+import { cn, useBrandFavicon } from '@geocodio/console-ui';
 import type { ReactNode } from 'react';
 import { ConnectAccountBanners } from '@/components/async/ConnectAccountBanners';
 import { AppCommandPalette } from '@/components/AppCommandPalette';
@@ -36,16 +36,17 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
 
 export function AppLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<SharedProps>();
+    const isThreadPage = threadIdOfUrl(url) !== null;
     const activeTaskCount = props.nav?.activeTaskCount ?? 0;
     // On a phone, and on a thread page below `lg`, toasts sit at the top, clear of the composer and the tab bar, whatever
     // their height. Elsewhere up to `lg` they sit above the tab bar.
-    const toastOffset = threadIdOfUrl(url) !== null
+    const toastOffset = isThreadPage
         ? 'max-lg:top-[calc(1rem+env(safe-area-inset-top))] max-lg:bottom-auto'
-        : 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
+        : 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))]';
 
     // Below `lg` the tab bar or a thread's tools row sits at the bottom, and on a thread page the composer spans the
     // conversation column; below `sm` the card is at the top.
-    const newVersionOffset = threadIdOfUrl(url) !== null ? 'sm:max-lg:bottom-[calc(15rem+env(safe-area-inset-bottom))] lg:bottom-[10.5rem]' : 'sm:max-lg:bottom-[calc(6.25rem+env(safe-area-inset-bottom))]';
+    const newVersionOffset = isThreadPage ? 'sm:max-lg:bottom-[calc(15rem+env(safe-area-inset-bottom))] lg:bottom-[10.5rem]' : 'sm:max-lg:bottom-[calc(4.25rem+env(safe-area-inset-bottom))]';
 
     // The tab favicon wears a pip while tasks are running, so a backgrounded
     // Yak tab still says whether anything is in flight.
@@ -63,22 +64,26 @@ export function AppLayout({ children }: { children: ReactNode }) {
         );
     }
 
-    if (threadIdOfUrl(url) !== null && isPanelFrameUrl(url)) {
+    if (isThreadPage && isPanelFrameUrl(url)) {
         return <PanelFrameShell url={url}>{children}</PanelFrameShell>;
     }
 
     // Below `lg` there is no app bar: each page's own header is the top row,
     // and the content column pads itself clear of the status bar when Yak
-    // runs from the home screen under `viewport-fit=cover`.
+    // runs from the home screen under `viewport-fit=cover`. From `lg` the
+    // sidebar clears the left edge, where a phone on its side has its camera, and the content column the right one.
     return (
         <div className="flex h-dvh w-full flex-col lg:flex-row" data-testid="app-shell">
             <Sidebar />
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12" data-testid="app-content">
-                <MobileNavToggle />
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app pt-[env(safe-area-inset-top)] lg:pr-[env(safe-area-inset-right)] lg:pb-[env(safe-area-inset-bottom)]" data-testid="app-content">
                 <UpdateStrip />
                 <SetupBar />
                 <ConnectAccountBanners />
-                {children}
+                {/* The navigation button lies over the header of the thread, so it stays in that row below any bar above. */}
+                <div className={cn('relative flex min-h-0 flex-1 flex-col', isThreadPage && 'max-lg:[&>header]:pl-12')}>
+                    {isThreadPage && <MobileNavToggle />}
+                    {children}
+                </div>
                 <LookBar />
             </div>
             <MobileTabBar />

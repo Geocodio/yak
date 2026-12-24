@@ -488,6 +488,21 @@ it('shows the answer given through the app API', function () {
     expect(answerMessages($thread, $user)[0]['text'])->toBe("**Width**: Which width?\nDesktop");
 });
 
+it('takes a typed answer once when a browser sends it again days later', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    $message = ['message' => 'laptop', 'send_key' => (string) Str::uuid()];
+
+    $first = $this->actingAs($user)->postJson(route('threads.messages.store', $thread), $message)->assertOk();
+    $this->travel(7)->days();
+    $again = $this->actingAs($user)->postJson(route('threads.messages.store', $thread), $message)->assertOk();
+
+    expect($again->json())->toBe($first->json())
+        ->and(runnerCommands($thread, 'answer_question'))->toHaveCount(1)
+        ->and(runnerCommands($thread, 'steer'))->toBe([])
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
 it('keeps the files sent with a composer answer and steers them to Claude right after the answer', function () {
     Storage::fake('artifacts');
     [$thread, , $task, $user] = threadWithRunningTurn();

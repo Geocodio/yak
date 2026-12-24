@@ -353,25 +353,25 @@ for (const word of ['app', 'color']) {
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
-    const repositories = (saved?: LookView) => {
-        const { props, ...rest } = savedPage('repositories/index');
+    const reviewsPage = (saved?: LookView) => {
+        const { props, ...rest } = savedPage('pr-reviews/index');
 
         return { json: { ...rest, props: saved === undefined ? props : { ...props, look: saved } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     };
-    const reposTab = (page: Page) => page.getByRole('link', { name: 'Repos', exact: true });
+    const reviewsTab = (page: Page) => page.getByRole('link', { name: 'Reviews', exact: true });
 
-    /** Opens the Look page with the Repos page loaded ahead but not answered, and keeps Forest meanwhile. */
+    /** Opens the Look page with the Reviews page loaded ahead but not answered, and keeps Forest meanwhile. */
     async function keepForestBeside(yak: Yak, page: Page): Promise<{ answerOldPage: () => void }> {
         answerSaves(yak);
         let answerOldPage = (): void => undefined;
         const isAnswered = new Promise<void>((resolve) => { answerOldPage = resolve; });
-        yak.answer('GET', '/repos', async () => {
+        yak.answer('GET', '/pr-reviews', async () => {
             await isAnswered;
 
-            return repositories();
+            return reviewsPage();
         });
         await yak.open('settings/look');
-        await yak.waitForSent('GET', '/repos');
+        await yak.waitForSent('GET', '/pr-reviews');
         await page.getByTestId('look-theme-forest').click();
         await page.getByTestId('look-keep').click();
         await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
@@ -382,44 +382,44 @@ test.describe('on a phone', () => {
     test('a tab page loaded ahead of a save does not bring the old look back', async ({ yak, page }) => {
         const { answerOldPage } = await keepForestBeside(yak, page);
 
-        await reposTab(page).click();
+        await reviewsTab(page).click();
         answerOldPage();
 
-        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page).toHaveURL(/\/pr-reviews$/);
         await expect(page.getByTestId('look-bar')).toHaveCount(0);
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
-        expect(yak.sentTo('GET', '/repos')).toHaveLength(1);
+        expect(yak.sentTo('GET', '/pr-reviews')).toHaveLength(1);
     });
 
     test('an old tab page that is shown while a fresh one loads does not bring the old look back', async ({ yak, page }) => {
         const { answerOldPage } = await keepForestBeside(yak, page);
-        const oldPage = page.waitForResponse('**/repos');
+        const oldPage = page.waitForResponse('**/pr-reviews');
         answerOldPage();
         await (await oldPage).finished();
         // From 30 seconds on, a press on the tab loads the page again while the click shows the one it has.
         await page.clock.runFor(31_000);
-        yak.answer('GET', '/repos', () => new Promise(() => undefined));
+        yak.answer('GET', '/pr-reviews', () => new Promise(() => undefined));
 
-        await reposTab(page).click();
+        await reviewsTab(page).click();
 
-        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page).toHaveURL(/\/pr-reviews$/);
         await expect(page.getByTestId('look-bar')).toHaveCount(0);
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
-        expect(yak.sentTo('GET', '/repos')).toHaveLength(2);
+        expect(yak.sentTo('GET', '/pr-reviews')).toHaveLength(2);
     });
 
     test('a tab page loaded ahead after a save brings a look saved on another device', async ({ yak, page }) => {
         answerSaves(yak);
-        yak.answer('GET', '/repos', () => repositories());
+        yak.answer('GET', '/pr-reviews', () => reviewsPage());
         await yak.open('settings/look');
         await page.getByTestId('look-theme-forest').click();
         await page.getByTestId('look-keep').click();
         await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
-        yak.answer('GET', '/repos', () => repositories(look({ theme: 'sand' })));
+        yak.answer('GET', '/pr-reviews', () => reviewsPage(look({ theme: 'sand' })));
 
-        await reposTab(page).click();
+        await reviewsTab(page).click();
 
-        await expect(page).toHaveURL(/\/repos$/);
+        await expect(page).toHaveURL(/\/pr-reviews$/);
         await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(254, 251, 244)');
     });
 });

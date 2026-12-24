@@ -151,6 +151,16 @@ test.describe('the repositories page', () => {
 
         await expect(card(yak)).toHaveAttribute('data-view', 'reconnect');
     });
+
+    test('sends the person to the browser for a new sign-in in the app, which cannot connect', async ({ yak }) => {
+        await yak.open('repositories/create', (props) => {
+            props.catalog = { state: 'ready', repositories: [], error: null, onYakCount: 0, connect: 'reconnect' };
+            props.isDesktopSession = true;
+        });
+
+        await expect(card(yak)).toContainText('Open Yak in your browser');
+        await expect(yak.page.getByTestId('access-connect')).toHaveCount(0);
+    });
 });
 
 test('every other page has one line that asks to connect', async ({ yak }) => {

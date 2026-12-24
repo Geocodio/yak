@@ -252,6 +252,9 @@ test('lets a member ask the admins, and says who was asked once somebody did', a
 
     await expect(card.getByTestId('repository-connect')).toHaveCount(0);
     await expect(card.getByTestId('repository-admins')).toContainText('Mia Admin');
+    await expect(card).toContainText('A Yak admin or an admin of the repository on GitHub can connect it.');
+    await expect(card.getByTestId('repository-connect-as-github-admin')).toHaveAttribute('href', /\/repos\/create\?repo=acme%2Fsecret&thread=thread01$/);
+    await expect(page.getByTestId('repository-card-acme/ghost').getByTestId('repository-connect-as-github-admin')).toHaveCount(0);
     await card.getByTestId('repository-ask-admin').click();
 
     const sent = await yak.waitForSent('POST', '/threads/thread01/repository-access/ask');
@@ -310,6 +313,15 @@ test('leads an admin to the settings of a switched-off repository to turn it bac
     await expect(card).toHaveAttribute('data-cause', 'inactive');
     await expect(card.getByTestId('repository-turn-on')).toHaveAttribute('href', /\/repos\/acme\/off\/edit$/);
     await expect(card.getByTestId('repository-connect')).toHaveCount(0);
+});
+
+test('leads a GitHub admin of a switched-off repository to its settings', async ({ yak, page }) => {
+    await yak.open('thread/families/added-repositories');
+    yak.append('repository', { ...deniedCard, repo: 'acme/off', cause: 'inactive', repositorySlug: 'acme/off' });
+    const card = page.getByTestId('repository-card-acme/off');
+
+    await expect(card.getByTestId('repository-connect-as-github-admin')).toHaveAttribute('href', /\/repos\/acme\/off\/edit$/);
+    await expect(card.getByTestId('repository-turn-on')).toHaveCount(0);
 });
 
 test('tells a member plainly when no admin could get the notification', async ({ yak, page }) => {

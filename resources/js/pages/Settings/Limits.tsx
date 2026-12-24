@@ -122,7 +122,7 @@ export default function Limits({ groups, suggestion }: Props) {
                     Defaults come from the server&rsquo;s environment, and so do secrets, addresses and timeouts.
                 </p>
 
-                <div className={cn('flex items-center gap-1.5', form.isDirty && 'sticky bottom-0 z-10 -mx-4 border-t border-hair bg-app/95 px-4 py-3 backdrop-blur-sm max-lg:pb-8')}>
+                <div className={cn('flex items-center gap-1.5', form.isDirty && 'sticky bottom-0 z-10 -mx-4 border-t border-hair bg-app/95 px-4 py-3 backdrop-blur-sm')}>
                     <Button type="submit" variant="primary" pending={form.processing} disabled={!form.isDirty} data-testid="limits-save">Save changes</Button>
                     <Button
                         type="button"

@@ -1,3 +1,5 @@
+import { phoneApp } from './phoneApp.ts';
+
 /**
  * iOS home-screen apps have a WebKit bug: once the software keyboard has
  * opened, `100dvh`, `window.innerHeight` and fixed-position overlays stay
@@ -8,7 +10,7 @@
  * `display: none` resets the scroll offset of every element inside the
  * root, so scrolled containers are recorded first and restored after.
  * Browser tabs are unaffected by the bug, so this only runs in standalone
- * mode, and only when the viewport is measurably shorter than the tallest
+ * mode and in the iPhone app's web view, and only when the viewport is measurably shorter than the tallest
  * height seen.
  */
 const SHRINK_TOLERANCE_PX = 4;
@@ -23,13 +25,16 @@ function isTextEntry(target: EventTarget | null): boolean {
 }
 
 export function healStandaloneViewport(): void {
-    if (!isStandalone()) {
+    if (!isStandalone() && phoneApp() === null) {
         return;
     }
 
     let tallestHeight = window.innerHeight;
+    let width = window.innerWidth;
     window.addEventListener('resize', () => {
-        tallestHeight = Math.max(tallestHeight, window.innerHeight);
+        // The keyboard changes the height only. A new width is a fold or another window size, with a height of its own.
+        tallestHeight = window.innerWidth === width ? Math.max(tallestHeight, window.innerHeight) : window.innerHeight;
+        width = window.innerWidth;
     });
     // Landscape is legitimately shorter, so a rotation starts a new baseline.
     window.screen.orientation?.addEventListener('change', () => {

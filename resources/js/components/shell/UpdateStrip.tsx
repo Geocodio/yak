@@ -64,7 +64,7 @@ export function UpdateStrip() {
     }
 
     return (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-hair bg-warn-soft px-3.5 py-1.5 text-[12.5px] max-lg:pl-12" data-testid="update-strip">
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-hair bg-warn-soft px-3.5 py-1.5 text-[12.5px]" data-testid="update-strip">
             <span className="flex items-center gap-1.5 font-medium text-warn">
                 <Loader2 size={13} className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
                 Yak is updating

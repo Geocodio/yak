@@ -1,30 +1,33 @@
 import { expect, test } from '../support/yak.ts';
-import { boxOf, phone, shortPhone } from './helpers.ts';
+import { boxOf, expectTouchTarget, phone, shortPhone } from './helpers.ts';
 
 test.describe('the header of a thread on a phone', () => {
     test.use(shortPhone);
 
-    test('names the pull request in one line, keeps the pill whole, and leaves out the source and repository', async ({ yak, page }) => {
+    test('says how the pull request is doing in a row under the title, and leaves out the source and repository', async ({ yak, page }) => {
         await yak.open('thread/phone/finished');
-        const pill = page.getByTestId('thread-phone-pill');
-        await expect(pill).toHaveText('#42 Open');
-        await expect.poll(() => pill.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        const row = page.getByTestId('phone-pull-request');
+        await expect(row).toContainText('#42');
+        await expect(row).toHaveAccessibleName('Pull request #42: Open. Show the details');
+        await expectTouchTarget(row);
+        await expect(page.getByTestId('thread-phone-pill')).toHaveCount(0);
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-        const pillBox = await boxOf(pill);
-        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(375 + 0.5);
+        const rowBox = await boxOf(row);
+        expect(rowBox.x).toBeGreaterThanOrEqual(0);
+        expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(375 + 0.5);
         await expect(page.getByTestId('thread-phone-source')).toHaveCount(0);
         await expect(page.getByTestId('thread-header-phone-meta')).toHaveCount(0);
         await expect(page.getByTestId('thread-phone-branch')).toHaveCount(0);
     });
 
     test('names a merged and a closed pull request', async ({ yak, page }) => {
-        for (const [state, label] of [['merged', '#42 Merged'], ['closed', '#42 Closed']] as const) {
+        for (const [state, label] of [['merged', 'Merged'], ['closed', 'Closed']] as const) {
             await yak.open('thread/phone/finished', (props) => {
                 props.pullRequest!.state = state;
                 props.familyPullRequests[0].state = state;
             });
-            await expect(page.getByTestId('thread-phone-pill')).toHaveText(label);
+            await expect(page.getByTestId('phone-pull-request-state')).toHaveText(label);
         }
     });
 

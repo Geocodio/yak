@@ -29,6 +29,44 @@ test.describe('new thread on a phone', () => {
     });
 });
 
+test('on a desktop, New thread works again after another page opened before its form had loaded', async ({ yak, page }) => {
+    yak.serve('shell/repositories');
+    await yak.open('home/start');
+    yak.answer('GET', '/', () => new Promise(() => {}));
+    await page.keyboard.press('Meta+Shift+o');
+    await yak.waitForSent('GET', '/');
+    await page.getByTestId('rail-operations').click();
+    await page.getByTestId('sidebar').locator('a[href="/repos"]').click();
+    await expect(page).toHaveURL(/\/repos$/);
+
+    dialogData(yak.props);
+    await page.keyboard.press('Meta+Shift+o');
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+});
+
+test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
+    await yak.open('home/start');
+    yak.answer('GET', '/', { status: 500, body: 'Server Error' });
+    await page.keyboard.press('Meta+Shift+o');
+    const dialog = page.getByTestId('new-thread-dialog');
+    await expect(dialog).toContainText('Could not load the form');
+
+    yak.answer('GET', '/', () => dialogData(yak.props));
+    await dialog.getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByTestId('start-thread-description')).toBeVisible();
+});
+
+test('New thread opens also when the answer carries the errors of an earlier form', async ({ yak, page }) => {
+    await yak.open('home/start');
+    yak.answer('GET', '/', () => {
+        dialogData(yak.props);
+        yak.props.errors = { name: 'The name is taken.' };
+    });
+    await page.keyboard.press('Meta+Shift+o');
+
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+});
+
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
     await page.keyboard.press('Meta+Shift+o');

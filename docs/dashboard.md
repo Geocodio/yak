@@ -4,9 +4,11 @@ A short tour of the dashboard pages that other docs do not explain. Threads have
 
 The icon rail on the left has four sections: Threads, Operations, Insights and Settings. Ideas, Automations and Observations have an icon of their own.
 
+On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with all four sections. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
+
 ## Home
 
-The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page. It first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+The Yak logo and `/` open home, where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 ## Command palette and keyboard shortcuts
 
@@ -16,7 +18,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 - Press `Cmd+K` on a Mac or `Ctrl+K` elsewhere. Press it again to close the palette.
 - Select the search icon button beside **New thread** at the top of the thread list in the sidebar.
-- On a phone, open the navigation drawer. The Threads tab has the same search icon button beside **New thread**.
+- On a phone, tap the search icon at the top of **Threads**. In a thread, open the drawer first.
 
 ### The empty palette
 
