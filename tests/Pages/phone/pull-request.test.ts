@@ -89,6 +89,17 @@ test.describe('the panel of a pull request on a phone', () => {
         await expect(page.getByTestId('continue-with-github')).toHaveCount(0);
     });
 
+    test('offers no walkthrough in a closed thread, whose pull request can still merge', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean', (props) => {
+            props.thread.status = 'closed';
+        });
+        await page.getByTestId('phone-pull-request').click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+
+        await expect(sheet.getByTestId('merge-button')).toBeVisible();
+        await expect(sheet.getByTestId('record-walkthrough')).toHaveCount(0);
+    });
+
     test('says what a review of one of several waits for', async ({ yak, page }) => {
         const { reviews } = savedPage('thread/reviews/state-questions').props;
         await yak.open('thread/reviews/several', (props) => {

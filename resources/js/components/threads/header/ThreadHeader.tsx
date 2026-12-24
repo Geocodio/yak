@@ -404,7 +404,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {!isDesktop && (
                 <PhonePullRequestRow
                     thread={thread}
-                    canRecord={canDrive && pullRequest !== null}
+                    canRecord={canDrive && isOpen && pullRequest !== null}
                     isRecording={isRecording}
                     pullRequest={onlyPullRequest}
                     review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
