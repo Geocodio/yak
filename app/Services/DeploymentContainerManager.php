@@ -3,14 +3,17 @@
 namespace App\Services;
 
 use App\DataTransferObjects\PreviewManifest;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\PreviewCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TemplateUnavailable;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -49,6 +52,7 @@ class DeploymentContainerManager
         private IncusSandboxManager $sandbox,
         private PreviewManifestResolver $manifests,
         private DatasetClones $datasetClones,
+        private SandboxServers $servers,
     ) {}
 
     public function createFromTemplate(BranchDeployment $deployment): void
@@ -277,9 +281,18 @@ class DeploymentContainerManager
         return PreviewManifest::fromArray($manifest);
     }
 
+    /** Takes a plain container name or a joined "server:name". */
     public function resolveContainerIp(string $containerName): string
     {
-        $result = Process::timeout(self::QUERY_TIMEOUT)->run("incus list {$containerName} -c n,4 -f csv");
+        $reference = SandboxReference::parse($containerName);
+
+        try {
+            $this->servers->assertReachable($reference->server);
+        } catch (SandboxServerUnreachable $unreachable) {
+            throw new DeploymentStartTimeoutException('ip_resolution', $unreachable->getMessage());
+        }
+
+        $result = Process::timeout(self::QUERY_TIMEOUT)->run("incus list {$reference->listArguments()} -c n,4 -f csv");
 
         if ($result->exitCode() !== 0) {
             throw new DeploymentStartTimeoutException('ip_resolution', "Failed to list container {$containerName}");

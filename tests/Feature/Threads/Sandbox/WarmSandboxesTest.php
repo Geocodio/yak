@@ -19,6 +19,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -38,7 +39,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 function bindWarmHost(string $memAvailableKb = '67108864'): IncusThreadSandboxManager
 {
     $meminfo = "MemTotal:       134217728 kB\nMemAvailable:   {$memAvailableKb} kB\n";
-    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class), fn (string $path): ?string => $path === '/proc/meminfo' ? $meminfo : null);
+    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (string $path): ?string => $path === '/proc/meminfo' ? $meminfo : null);
     app()->instance(SandboxManager::class, $manager);
 
     return $manager;

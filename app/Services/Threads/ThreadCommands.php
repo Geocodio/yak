@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\RunnerState;
 use App\Enums\ThreadKind;
 use App\Mcp\YakToolCatalog;
@@ -72,7 +73,7 @@ class ThreadCommands
     {
         $workingDirectory ??= self::WORKING_DIRECTORY;
 
-        if ($thread->sandbox_container !== null && ! $this->runnerDelivery->ensure($thread->sandbox_container)) {
+        if ($thread->sandbox_container !== null && ! $this->runnerDelivery->ensure((string) SandboxReference::of($thread))) {
             $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => now()])->save();
 
             return;
@@ -154,7 +155,7 @@ class ThreadCommands
      */
     private function pluginPaths(Thread $thread): array
     {
-        if ($thread->sandbox_container === null || ! app(IncusSandboxManager::class)->pushPlugins($thread->sandbox_container)) {
+        if ($thread->sandbox_container === null || ! app(IncusSandboxManager::class)->pushPlugins((string) SandboxReference::of($thread))) {
             return [];
         }
 

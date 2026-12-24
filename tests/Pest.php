@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Support\Testing\Fakes\QueueFake;
@@ -727,4 +728,23 @@ function shellsReadyForNewThreads(): void
 function containerProcesses(string $role = 'all'): array
 {
     return Yaml::parseFile(base_path("docker/cbox-init/{$role}.yaml"))['processes'];
+}
+
+/**
+ * Gives a runner server a fresh host reading, as its broker would, without a Redis server.
+ * Every server named in one test keeps its reading; other servers have none.
+ */
+function reachableServer(string $server): void
+{
+    if (! app()->bound('test.reachable-servers')) {
+        $readings = app()->instance('test.reachable-servers', new ArrayObject);
+        $connection = Mockery::mock();
+        $connection->shouldReceive('get')->andReturnUsing(fn (string $key): ?string => $readings[$key] ?? null);
+        Redis::shouldReceive('connection')->with('threads-commands')->andReturn($connection);
+    }
+
+    app('test.reachable-servers')["broker:host@{$server}"] = json_encode([
+        'at' => now()->getTimestamp(), 'memory_total' => 100, 'memory_available' => 40,
+        'load1' => 0.5, 'cpu_threads' => 8, 'pool_used' => 25, 'pool_total' => 100,
+    ]);
 }

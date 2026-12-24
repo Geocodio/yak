@@ -77,7 +77,7 @@ class ChildSandboxProvisioner
             return;
         }
 
-        $this->recordContainer($child);
+        $this->recordContainer($child, $parent);
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
@@ -154,7 +154,7 @@ class ChildSandboxProvisioner
 
         $this->destroyOwnCopy($child);
         $child->restoreSteps()->delete();
-        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
     }
 
     /**
@@ -300,12 +300,16 @@ class ChildSandboxProvisioner
     }
 
     /** The real manager records the container itself; a manager that does not leaves the conventional name. */
-    private function recordContainer(Thread $child): void
+    private function recordContainer(Thread $child, ?Thread $parent = null): void
     {
         $child->refresh();
 
         if ($child->sandbox_container === null) {
-            $child->forceFill(['sandbox_container' => "yak-thread-{$child->id}"])->save();
+            // A copy lands on the parent's server, so the child records it with the name before the copy starts.
+            $child->forceFill([
+                'sandbox_container' => "yak-thread-{$child->id}",
+                ...($parent !== null ? ['sandbox_host' => $parent->sandbox_host] : []),
+            ])->save();
         }
     }
 

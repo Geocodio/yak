@@ -12,6 +12,8 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Datasets\DatasetClones;
+use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -230,7 +232,7 @@ it('never removes the sandbox of a sub-thread that a person took over', function
 });
 
 it('removes what a copy that was cut off left behind', function () {
-    $sandbox = Mockery::mock(IncusThreadSandboxManager::class)->makePartial();
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class, [app(IncusSandboxManager::class), app(SandboxServers::class)])->makePartial();
     $sandbox->shouldReceive('copyFrom')->once()->andThrow(new RuntimeException('The command timed out'));
     app()->instance(SandboxManager::class, $sandbox);
     $this->child->forceFill(['opens_pull_request' => true])->save();
@@ -283,4 +285,12 @@ it('destroys the copy and falls back to a fresh sandbox when the parent disk can
     $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
     expect($operations)->toContain('destroy')->toContain('create')
         ->and(array_search('destroy', $operations, true))->toBeLessThan(array_search('start', $operations, true));
+});
+
+it('records the server of the parent on the child before the copy', function () {
+    $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect($this->child->fresh()->sandbox_host)->toBe('runner-1');
 });

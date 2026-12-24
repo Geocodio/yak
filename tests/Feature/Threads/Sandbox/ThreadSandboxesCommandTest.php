@@ -9,6 +9,7 @@ use App\Events\ThreadSandboxSlotFreed;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
@@ -172,7 +173,7 @@ test('the sweep records the state incus reports when the row has drifted', funct
     $gone = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
     $frozen = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
     $unknown = Thread::factory()->paused()->create(['last_activity_at' => now()]);
-    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), fn (): ?string => null));
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
     config(['yak.threads.memory_floor_gb' => 0]);
     $statuses = [
         $woken->sandbox_container => Process::result("Status: RUNNING\n"),
@@ -319,4 +320,20 @@ test('the sweep leaves a thread with a turn in progress alone and opens the pull
     expect($busy->fresh()->unpushed_commits_error)->toBe('push failed')
         ->and($held->fresh()->unpushed_commits_error)->toBeNull()
         ->and(Cache::has("open-pull-request:waits-for-push:{$held->id}"))->toBeFalse();
+});
+
+test('a server that does not answer holds up no other thread of the sweep', function () {
+    config(['yak.threads.memory_floor_gb' => 0]);
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    $away = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    Process::fake(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1')
+        ? Process::result('', 'unexpected command on runner-1', 1)
+        : Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+
+    sweep();
+
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1'));
+    expect($away->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });

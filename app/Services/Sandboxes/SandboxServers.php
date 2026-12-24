@@ -104,7 +104,7 @@ class SandboxServers
     public function assertReachable(string $server): void
     {
         if (! $this->isReachable($server)) {
-            throw SandboxServerUnreachable::for($server);
+            throw SandboxServerUnreachable::named($server);
         }
     }
 

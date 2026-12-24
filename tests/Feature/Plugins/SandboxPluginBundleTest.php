@@ -8,6 +8,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -212,7 +213,7 @@ it('pushes plugins when a thread sandbox starts or adopts a warm container, also
     fakePluginSandbox(null);
     $thread = Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'stopped']);
     $thread->forceFill($limited ? ['repo' => Repository::factory()->public()->create(['slug' => 'acme/web'])->slug] : [])->save();
-    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class));
+    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class));
 
     $manager->adoptWarm($thread->fresh(), 'warm-1');
 

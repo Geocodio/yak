@@ -5,6 +5,7 @@ namespace App\Services\Threads\Preview;
 use App\DataTransferObjects\PreviewApp;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\PreviewWakeOutcome;
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Threads\WakeThreadPreviewJob;
@@ -178,7 +179,7 @@ class ThreadPreviewWaker
     /** @param list<string> $steps */
     private function ready(Thread $thread, int $port, array $steps): PreviewWakeOutcome
     {
-        $address = $thread->sandbox_ip ?? $this->containers->resolveContainerIp((string) $thread->sandbox_container);
+        $address = $thread->sandbox_ip ?? $this->containers->resolveContainerIp((string) SandboxReference::of($thread));
 
         if ($thread->sandbox_ip === null) {
             $thread->forceFill(['sandbox_ip' => $address])->saveQuietly();
