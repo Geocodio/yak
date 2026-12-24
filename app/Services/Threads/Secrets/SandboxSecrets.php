@@ -164,6 +164,7 @@ class SandboxSecrets
             // Through the environment, so it counts in every repository and Yak writes nothing into a checkout.
             $environment[] = 'export GIT_CONFIG_COUNT=$((${GIT_CONFIG_COUNT:-0} + 1))';
             $environment[] = 'export "GIT_CONFIG_KEY_$((GIT_CONFIG_COUNT - 1))=core.hooksPath" "GIT_CONFIG_VALUE_$((GIT_CONFIG_COUNT - 1))=' . self::DIRECTORY . '/hooks"';
+            $environment[] = 'export PATH="' . self::DIRECTORY . '/bin:$PATH"';
         }
 
         $proxyHost = (string) parse_url($proxyUrl, PHP_URL_HOST);
@@ -195,8 +196,12 @@ class SandboxSecrets
 
         if ($patterns !== []) {
             $hooks = "{$directory}/hooks";
-            $script .= "install -d -m 0750 -o root -g yak {$hooks}\nprintf %s '" . base64_encode(self::hook()) . "' | base64 -d > {$hooks}/.new\nchgrp yak {$hooks}/.new\nchmod 0750 {$hooks}/.new\nmv -f {$hooks}/.new {$hooks}/pre-push\n"
-                . 'for name in ' . implode(' ', self::OTHER_HOOKS) . "; do ln -sf pre-push {$hooks}/\$name; done\n";
+
+            foreach (["{$directory}/bin" => ['git', self::git()], $hooks => ['pre-push', self::hook()]] as $folder => [$name, $content]) {
+                $script .= "install -d -m 0750 -o root -g yak {$folder}\nprintf %s '" . base64_encode($content) . "' | base64 -d > {$folder}/.new\nchgrp yak {$folder}/.new\nchmod 0750 {$folder}/.new\nmv -f {$folder}/.new {$folder}/{$name}\n";
+            }
+
+            $script .= 'for name in ' . implode(' ', self::OTHER_HOOKS) . "; do ln -sf pre-push {$hooks}/\$name; done\n";
         }
 
         return $script;
@@ -227,6 +232,44 @@ class SandboxSecrets
             printf '%s\n' "\$pushed" | "\$own" "\$@"
 
             SH;
+    }
+
+    /**
+     * Goes before the real Git. Lefthook, pre-commit and Git LFS ask Git where the hooks are and write theirs there, so
+     * the commands that they ask with name the folder of the repository. Every other command keeps the folder that checks
+     * a push, also one that finds the real Git without this script.
+     */
+    private static function git(): string
+    {
+        $directory = self::DIRECTORY;
+
+        return <<<BASH
+            #!/bin/bash
+            # Yak: tells an installer of hooks the folder of the repository, not the one that checks each push for a shared key.
+            all=("\$@")
+            while [ \$# -gt 0 ]; do
+                case "\$1" in
+                    -C | -c | --git-dir | --work-tree | --namespace | --config-env) shift 2 || break ;;
+                    -*) shift ;;
+                    *) break ;;
+                esac
+            done
+            case "\${1-}" in
+                config | rev-parse | lfs)
+                    for ((index = 0; index < \${GIT_CONFIG_COUNT:-0}; index++)); do
+                        value="GIT_CONFIG_VALUE_\$index"
+                        [ "\${!value-}" != {$directory}/hooks ] || export "GIT_CONFIG_KEY_\$index=yak.pushCheck"
+                    done ;;
+            esac
+            IFS=:
+            set -f
+            for folder in \$PATH; do
+                [ "\$folder" = {$directory}/bin ] || [ ! -x "\$folder/git" ] || exec "\$folder/git" "\${all[@]}"
+            done
+            echo 'git: command not found' >&2
+            exit 127
+
+            BASH;
     }
 
     /**

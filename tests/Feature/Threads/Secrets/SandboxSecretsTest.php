@@ -193,6 +193,7 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
     $root = sys_get_temp_dir() . '/yak-hook-' . uniqid();
     $script = SandboxSecrets::script([], ['real-key-123456'], 'yak-thread-1', null, 'http://10.100.0.1:8787');
     preg_match("#printf %s '([^']*)' \| base64 -d > /run/yak-secrets/hooks/\.new#", $script, $hook);
+    preg_match("#printf %s '([^']*)' \| base64 -d > /run/yak-secrets/bin/\.new#", $script, $git);
     $here = fn (string $text): string => str_replace('/run/yak-secrets', $root, $text);
     $yak = fn (string ...$arguments) => Process::path("{$root}/work")->run(['git', '-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', ...$arguments]);
     // A command of Claude first reads the variables, as bash-setup.sh does.
@@ -219,6 +220,9 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
         file_put_contents("{$root}/hooks/pre-push", $here((string) base64_decode($hook[1] ?? '')));
         chmod("{$root}/hooks/pre-push", 0755);
         symlink('pre-push', "{$root}/hooks/commit-msg");
+        File::makeDirectory("{$root}/bin");
+        file_put_contents("{$root}/bin/git", $here((string) base64_decode($git[1] ?? '')));
+        chmod("{$root}/bin/git", 0755);
 
         // The repository's own hooks still run, also from another folder, as Husky sets it up.
         $own = "{$root}/work/" . ($hooksPath ?? '.git/hooks');
@@ -232,6 +236,13 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
         // As Yak's own pushes run it: for HEAD, or for a branch that they name.
         $check = fn (string ...$commits): ?int => $yak('-c', "alias.yak-check-commits=!bash {$root}/check-commits", 'yak-check-commits', ...$commits)->exitCode();
         expect($check())->toBe(SandboxSecrets::KEY_IN_COMMIT)->and($check('main'))->toBe(0)->and($check('missing'))->not->toBe(0);
+
+        // Lefthook, pre-commit and Git LFS ask for the folder to write their hooks in, and need the one of the repository.
+        expect(trim($claude('command -v git')->output()))->toBe("{$root}/bin/git")
+            ->and(trim($claude('git -C . rev-parse --git-path hooks')->output()))->toBe($hooksPath ?? '.git/hooks')
+            ->and(trim($claude('git config core.hooksPath')->output()))->toBe((string) $hooksPath)
+            ->and(trim($claude('git -c user.name=x var GIT_AUTHOR_IDENT')->output()))->toStartWith('x <')
+            ->and($claude('git -c')->successful())->toBeFalse();
 
         expect($claude('git push origin main')->successful())->toBeTrue('the key is only on the branch that is checked out')
             ->and(file_get_contents("{$root}/pushed"))->toContain('refs/heads/main')
