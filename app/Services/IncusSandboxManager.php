@@ -756,13 +756,14 @@ SH;
     }
 
     /**
-     * Deletes the stopped and the orphaned task-* containers of a runner server. A failed listing
-     * ends only this server's pass.
+     * Deletes the stopped and the orphaned task-* containers of a runner server. A runner is less
+     * trusted than the main server: only exact task names pass, and no shell runs. A failed listing
+     * or delete does not end the pass of the other servers.
      */
     private function cleanupStaleTasksOn(string $server): int
     {
         try {
-            $result = Process::timeout(self::QUERY_TIMEOUT)->run("incus list {$server}: --format csv -c n,s 2>/dev/null");
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'list', "{$server}:", '--format', 'csv', '-c', 'n,s']);
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Listing the sandboxes of a server failed', ['server' => $server, 'error' => $exception->getMessage()]);
 
@@ -776,14 +777,20 @@ SH;
         $deleted = 0;
 
         foreach (explode("\n", trim($result->output())) as $line) {
-            [$name, $status] = [...array_map('trim', explode(',', $line)), ''];
+            $fields = array_map('trim', explode(',', $line));
+            $name = $fields[0];
+            $status = $fields[1] ?? '';
 
-            if (! str_starts_with($name, 'task-') || ! ($status === 'STOPPED' || ($status === 'RUNNING' && $this->isOrphaned($name)))) {
+            if (preg_match('/^task-\d+$/D', $name) !== 1 || ! ($status === 'STOPPED' || ($status === 'RUNNING' && $this->isOrphaned($name)))) {
                 continue;
             }
 
-            Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$server}:{$name} --force");
-            $deleted++;
+            try {
+                Process::timeout(self::DELETE_TIMEOUT)->run(['incus', 'delete', "{$server}:{$name}", '--force']);
+                $deleted++;
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
 
         return $deleted;

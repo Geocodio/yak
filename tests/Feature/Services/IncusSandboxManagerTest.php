@@ -10,7 +10,10 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Process\ProcessResult;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 
@@ -997,18 +1000,18 @@ it('cleanupStale deletes stopped and orphaned task containers of a reachable run
     YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed]);
     Process::fake([
         'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
-        'incus list runner-1: --format csv -c n,s 2>/dev/null' => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
         '*' => Process::result(),
     ]);
 
     $deleted = app(IncusSandboxManager::class)->cleanupStale();
 
     expect($deleted)->toBe(2);
-    Process::assertRan('incus delete runner-1:task-9 --force');
-    Process::assertRan('incus delete runner-1:task-7 --force');
-    Process::assertNotRan('incus delete runner-1:task-8 --force');
-    Process::assertNotRan(fn ($process) => str_contains($process->command, 'deploy-1') && str_contains($process->command, 'delete'));
-    Process::assertNotRan(fn ($process) => str_contains($process->command, 'runner-2'));
+    Process::assertRan(['incus', 'delete', 'runner-1:task-9', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-7', '--force']);
+    Process::assertNotRan(['incus', 'delete', 'runner-1:task-8', '--force']);
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'deploy-1') && str_contains(implode(' ', (array) $process->command), 'delete'));
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-2'));
 });
 
 it('cleanupStale goes on with the next server when a listing fails', function () {
@@ -1017,11 +1020,46 @@ it('cleanupStale goes on with the next server when a listing fails', function ()
     config()->set('yak.sandbox.servers', 'runner-1,runner-2');
     Process::fake([
         'incus list --format csv -c n,s 2>/dev/null' => Process::result(exitCode: 1),
-        'incus list runner-1: *' => Process::result(exitCode: 1),
-        'incus list runner-2: *' => Process::result("task-9,STOPPED\n"),
+        "'incus' 'list' 'runner-1:' *" => Process::result(exitCode: 1),
+        "'incus' 'list' 'runner-2:' *" => Process::result("task-9,STOPPED\n"),
         '*' => Process::result(),
     ]);
 
     expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
-    Process::assertRan('incus delete runner-2:task-9 --force');
+    Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
+});
+
+it('cleanupStale deletes nothing of a runner whose names are not exact task names', function () {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-9; touch /tmp/x,STOPPED\ntask-9\$(id),STOPPED\ntask-9\n,STOPPED\n"),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(0);
+    Process::assertNotRan(fn ($process) => in_array('delete', (array) $process->command, true));
+});
+
+it('cleanupStale goes on with the next server when a delete times out', function () {
+    Exceptions::fake();
+    reachableServer('runner-1');
+    reachableServer('runner-2');
+    config()->set('yak.sandbox.servers', 'runner-1,runner-2');
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-8,STOPPED\ntask-9,STOPPED\n"),
+        "'incus' 'list' 'runner-2:' *" => Process::result("task-9,STOPPED\n"),
+        "'incus' 'delete' 'runner-1:task-8' *" => fn () => throw new ProcessTimedOutException(
+            new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+            new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+        ),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(2);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-9', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
+    Exceptions::assertReportedCount(1);
 });
