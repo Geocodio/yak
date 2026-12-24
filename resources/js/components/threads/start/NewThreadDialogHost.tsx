@@ -22,13 +22,23 @@ export function NewThreadDialogHost() {
     const [loading, setLoading] = useState<'loading' | 'failed' | null>(null);
 
     const load = () => {
-        const fail = (): false => {
-            setLoading('failed');
+        let isAnswered = false;
+        const answer = (outcome: 'failed' | null): false => {
+            isAnswered = true;
+            setLoading(outcome);
 
             return false;
         };
+        const fail = () => answer('failed');
+        // Another page that opens meanwhile takes the answer away, and with it the dialog that waits for it.
+        const finish = () => {
+            if (!isAnswered) {
+                setOpen(false);
+                setLoading(null);
+            }
+        };
         setLoading('loading');
-        router.reload({ only: ['newThread'], onSuccess: () => setLoading(null), onNetworkError: fail, onHttpException: fail });
+        router.reload({ only: ['newThread'], onSuccess: () => void answer(null), onNetworkError: fail, onHttpException: fail, onFinish: finish });
     };
 
     useEffect(() => {

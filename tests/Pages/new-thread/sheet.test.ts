@@ -29,6 +29,21 @@ test.describe('new thread on a phone', () => {
     });
 });
 
+test('on a desktop, New thread works again after another page opened before its form had loaded', async ({ yak, page }) => {
+    yak.serve('shell/repositories');
+    await yak.open('home/start');
+    yak.answer('GET', '/', () => new Promise(() => {}));
+    await page.keyboard.press('Meta+Shift+o');
+    await yak.waitForSent('GET', '/');
+    await page.getByTestId('rail-operations').click();
+    await page.getByTestId('sidebar').locator('a[href="/repos"]').click();
+    await expect(page).toHaveURL(/\/repos$/);
+
+    dialogData(yak.props);
+    await page.keyboard.press('Meta+Shift+o');
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+});
+
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
     await page.keyboard.press('Meta+Shift+o');
