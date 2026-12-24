@@ -103,7 +103,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, secretRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -201,7 +201,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const openDecision = openDecisionOf(decisions);
     const isChoiceForViewer = openDecision?.kind === 'choice' && openDecision.state === 'variants' && (openDecision.raisedBy === null || openDecision.raisedBy.id === myId);
     const signIn = connectionRequests.find((request) => request.isForViewer);
-    const ownRequest = signIn !== undefined ? `${signIn.kind === 'sign_in' ? 'Sign in to' : 'Decide about'} ${signIn.connection}` : isChoiceForViewer ? 'Pick a page' : null;
+    const isKeyWanted = secretRequests.some((request) => request.isForViewer);
+    const ownRequest = isKeyWanted ? 'Share a key' : signIn !== undefined ? `${signIn.kind === 'sign_in' ? 'Sign in to' : 'Decide about'} ${signIn.connection}` : isChoiceForViewer ? 'Pick a page' : null;
     const variantFilesOfOpenDecision = isEmbed || openDecision?.state !== 'variants' ? null : variantFiles(openDecision, sharedFiles ?? []);
     const variantsToShow = variantFilesOfOpenDecision === null ? null : (variantFilesOfOpenDecision.a ?? variantFilesOfOpenDecision.b);
     const recapCard =

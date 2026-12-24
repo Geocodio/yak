@@ -249,7 +249,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
         ...(canClaim && !isDesktop ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
         ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
-        ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
+        ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length + allowed.secrets.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),

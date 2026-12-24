@@ -66,7 +66,7 @@ class ThreadSecrets
     }
 
     /**
-     * Grants what the person chose on an open card, and ends an earlier key with the same name. Null when somebody
+     * Grants what the person chose on an open card, and ends their earlier key with the same name. Null when somebody
      * declined the card, or the thread closed, while the key was on its way.
      */
     public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] ?string $username): ?ThreadSecret
@@ -81,8 +81,8 @@ class ThreadSecrets
             }
 
             $rootId = self::rootId($thread);
-            ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $stored->variable)->get()
-                ->each(fn (ThreadSecret $earlier) => $this->end($earlier, null));
+            ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $stored->variable)->where('user_id', $stored->user_id)->get()
+                ->each(fn (ThreadSecret $earlier) => $this->end($earlier, $earlier->user));
 
             $secret = ThreadSecret::query()->create([
                 'root_thread_id' => $rootId,

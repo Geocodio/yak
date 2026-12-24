@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:199
+* @see routes/web.php:206
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:199
+* @see routes/web.php:206
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:199
+* @see routes/web.php:206
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:199
+* @see routes/web.php:206
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -207,7 +207,7 @@ login.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:109
 * @route '/tasks'
 */
 export const tasks = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -222,7 +222,7 @@ tasks.definition = {
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:109
 * @route '/tasks'
 */
 tasks.url = (options?: RouteQueryOptions) => {
@@ -231,7 +231,7 @@ tasks.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:109
 * @route '/tasks'
 */
 tasks.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -241,7 +241,7 @@ tasks.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Tasks\TaskRedirectController::tasks
-* @see app/Http/Controllers/Tasks/TaskRedirectController.php:103
+* @see app/Http/Controllers/Tasks/TaskRedirectController.php:109
 * @route '/tasks'
 */
 tasks.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -251,7 +251,7 @@ tasks.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:21
+* @see app/Http/Controllers/CostDashboardController.php:22
 * @route '/costs'
 */
 export const costs = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -266,7 +266,7 @@ costs.definition = {
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:21
+* @see app/Http/Controllers/CostDashboardController.php:22
 * @route '/costs'
 */
 costs.url = (options?: RouteQueryOptions) => {
@@ -275,7 +275,7 @@ costs.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:21
+* @see app/Http/Controllers/CostDashboardController.php:22
 * @route '/costs'
 */
 costs.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -285,7 +285,7 @@ costs.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\CostDashboardController::__invoke
-* @see app/Http/Controllers/CostDashboardController.php:21
+* @see app/Http/Controllers/CostDashboardController.php:22
 * @route '/costs'
 */
 costs.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -383,7 +383,7 @@ analytics.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:31
+* @see app/Http/Controllers/Repositories/RepositoryController.php:35
 * @route '/repos'
 */
 export const repos = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -398,7 +398,7 @@ repos.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:31
+* @see app/Http/Controllers/Repositories/RepositoryController.php:35
 * @route '/repos'
 */
 repos.url = (options?: RouteQueryOptions) => {
@@ -407,7 +407,7 @@ repos.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:31
+* @see app/Http/Controllers/Repositories/RepositoryController.php:35
 * @route '/repos'
 */
 repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -417,7 +417,7 @@ repos.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::repos
-* @see app/Http/Controllers/Repositories/RepositoryController.php:31
+* @see app/Http/Controllers/Repositories/RepositoryController.php:35
 * @route '/repos'
 */
 repos.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -845,7 +845,7 @@ prompts.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:29
 * @route '/pr-reviews'
 */
 export const prReviews = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -860,7 +860,7 @@ prReviews.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:29
 * @route '/pr-reviews'
 */
 prReviews.url = (options?: RouteQueryOptions) => {
@@ -869,7 +869,7 @@ prReviews.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:29
 * @route '/pr-reviews'
 */
 prReviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -879,7 +879,7 @@ prReviews.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:29
 * @route '/pr-reviews'
 */
 prReviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -889,7 +889,7 @@ prReviews.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:25
+* @see app/Http/Controllers/Deployments/DeploymentController.php:33
 * @route '/deployments'
 */
 export const deployments = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -904,7 +904,7 @@ deployments.definition = {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:25
+* @see app/Http/Controllers/Deployments/DeploymentController.php:33
 * @route '/deployments'
 */
 deployments.url = (options?: RouteQueryOptions) => {
@@ -913,7 +913,7 @@ deployments.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:25
+* @see app/Http/Controllers/Deployments/DeploymentController.php:33
 * @route '/deployments'
 */
 deployments.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -923,7 +923,7 @@ deployments.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Deployments\DeploymentController::deployments
-* @see app/Http/Controllers/Deployments/DeploymentController.php:25
+* @see app/Http/Controllers/Deployments/DeploymentController.php:33
 * @route '/deployments'
 */
 deployments.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::store
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:26
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:27
 * @route '/threads/{threadId}/access-request'
 */
 export const store = (args: { threadId: string | number } | [threadId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::store
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:26
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:27
 * @route '/threads/{threadId}/access-request'
 */
 store.url = (args: { threadId: string | number } | [threadId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ store.url = (args: { threadId: string | number } | [threadId: string | number ] 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::store
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:26
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:27
 * @route '/threads/{threadId}/access-request'
 */
 store.post = (args: { threadId: string | number } | [threadId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -53,7 +53,7 @@ store.post = (args: { threadId: string | number } | [threadId: string | number ]
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::approve
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:40
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:43
 * @route '/threads/{thread}/access-requests/{accessRequest}/approve'
 */
 export const approve = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -68,7 +68,7 @@ approve.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::approve
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:40
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:43
 * @route '/threads/{thread}/access-requests/{accessRequest}/approve'
 */
 approve.url = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -98,7 +98,7 @@ approve.url = (args: { thread: string | { public_id: string }, accessRequest: nu
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::approve
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:40
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:43
 * @route '/threads/{thread}/access-requests/{accessRequest}/approve'
 */
 approve.post = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -108,7 +108,7 @@ approve.post = (args: { thread: string | { public_id: string }, accessRequest: n
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::decline
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:47
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:50
 * @route '/threads/{thread}/access-requests/{accessRequest}/decline'
 */
 export const decline = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -123,7 +123,7 @@ decline.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::decline
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:47
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:50
 * @route '/threads/{thread}/access-requests/{accessRequest}/decline'
 */
 decline.url = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -153,7 +153,7 @@ decline.url = (args: { thread: string | { public_id: string }, accessRequest: nu
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAccessRequestController::decline
-* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:47
+* @see app/Http/Controllers/Threads/ThreadAccessRequestController.php:50
 * @route '/threads/{thread}/access-requests/{accessRequest}/decline'
 */
 decline.post = (args: { thread: string | { public_id: string }, accessRequest: number | { id: number } } | [thread: string | { public_id: string }, accessRequest: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

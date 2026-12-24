@@ -19,7 +19,8 @@ class SecretLookup
 
     /**
      * Null when no key of the sandbox's thread is approved for the website. An empty list when one is, and it pauses
-     * because the running work is not that of the person who approved it.
+     * because the running work is not that of the person who approved it. A program that a teammate's turn left running in
+     * the sandbox counts as the work that runs now: they share one sandbox.
      *
      * @return list<array{placeholder: string, value: string}>|null
      */

@@ -27,7 +27,7 @@ class SecretPushGuard
 
         $this->sandboxSecrets->ensure($thread);
         // An alias that starts with ! is a shell command, which git runs at the top of the checkout.
-        $check = $git(['-c', 'alias.yak-check-commits=!sh ' . SandboxSecrets::DIRECTORY . '/check-commits', 'yak-check-commits']);
+        $check = $git(['-c', 'alias.yak-check-commits=!bash ' . SandboxSecrets::DIRECTORY . '/check-commits', 'yak-check-commits']);
 
         return $check->successful() ? null : $check;
     }

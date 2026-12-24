@@ -74,24 +74,24 @@ class RequestSecret extends YakTool
             throw new ToolRefused("The thread has {$variable} already. Every new command has it as an environment variable.");
         }
 
-        $card = ThreadSecretRequest::query()->where(['thread_id' => $thread->id, 'user_id' => $person->id, 'variable' => $variable, 'state' => 'open'])->first() ?? new ThreadSecretRequest;
-        $isNew = ! $card->exists;
-        $card->forceFill([
-            'thread_id' => $thread->id,
-            'user_id' => $person->id,
-            'task_run_id' => $thread->runs()->max('id'),
-            'variable' => $variable,
-            'label' => $label,
-            'reason' => $reason,
-            'hosts' => $hosts,
-            'visible_because' => $because,
-            'wants_username' => (bool) $request->get('with_username'),
-            'state' => 'open',
-        ])->save();
+        if (ThreadSecret::query()->active()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->where('variable', $variable)->where('user_id', '!=', $person->id)->exists()) {
+            throw new ToolRefused("Somebody else shared a key as {$variable} in this thread. Ask for yours with another variable.");
+        }
+
+        $asked = ['label' => $label, 'reason' => $reason, 'hosts' => $hosts, 'visible_because' => $because, 'wants_username' => (bool) $request->get('with_username')];
+        $open = ThreadSecretRequest::query()->where(['thread_id' => $thread->id, 'user_id' => $person->id, 'variable' => $variable, 'state' => 'open'])->latest('id')->first();
+        $isNew = $open === null || $open->only(array_keys($asked)) !== $asked;
+
+        if ($isNew) {
+            // A person approves what their card says, so a card never changes: another request is another card.
+            ThreadSecretRequest::query()->whereKey($open?->id)->where('state', 'open')->update(['state' => 'ended', 'approval' => null]);
+            $open = ThreadSecretRequest::query()->create([...$asked, 'thread_id' => $thread->id, 'user_id' => $person->id, 'task_run_id' => $thread->runs()->max('id'), 'variable' => $variable, 'state' => 'open']);
+        }
+
         ThreadPageRevision::bump($thread->id);
 
         if ($isNew) {
-            app(SecretNotice::class)->send($thread, $card);
+            app(SecretNotice::class)->send($thread, $open);
         }
 
         return Response::text("The thread asks {$person->name} for the key. Tell them in one line what it is for, and end your reply. The thread goes on when they have answered.");

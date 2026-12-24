@@ -303,7 +303,7 @@ destroy.delete = (args: { thread: string | { public_id: string }, row: number | 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:119
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:120
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 export const answer = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -318,7 +318,7 @@ answer.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:119
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:120
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 answer.url = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -348,7 +348,7 @@ answer.url = (args: { thread: string | { public_id: string }, row: number | { id
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:119
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:120
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 answer.post = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

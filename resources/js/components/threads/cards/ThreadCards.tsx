@@ -1,4 +1,5 @@
 import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
+import { SecretRequestCards, useSecretRequests } from '@/components/threads/cards/SecretRequestCards';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
 import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
@@ -46,6 +47,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     const reviewCard = reviewBar;
+    const secretRequests = useSecretRequests();
     let content = null;
     let anchor = '';
 
@@ -74,7 +76,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
 
     const isOpenQuestion = isQuestionShown(page) && !isQuestionFolded;
 
-    if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
+    if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0 && secretRequests.length === 0) {
         return null;
     }
 
@@ -83,6 +85,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         <div className={cn('thread-cards', isInline ? 'pt-4' : 'overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8', !isInline && (isOpenQuestion ? 'flex min-h-0 flex-col short:py-1.5' : 'max-h-[60dvh] shrink-0'))} data-testid="thread-cards">
             <div className={cn('mx-auto flex w-full flex-col gap-3', isOpenQuestion && !isInline && 'min-h-0', isOpenQuestion && hasPictures(question?.questions ?? []) ? 'max-w-[1240px]' : 'max-w-[820px]')}>
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
+                <SecretRequestCards threadId={thread.id} requests={secretRequests} />
                 {proposal}
                 {linearCheck}
                 {failedStartBar}

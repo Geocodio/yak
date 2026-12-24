@@ -75,13 +75,16 @@ beforeEach(function () {
     $this->approve = fn (User $person, ThreadSecretRequest $card, array $data = []) => $this->actingAs($person)->post(route('threads.secret-requests.approve', [$this->thread, $card]), ['source' => 'paste', 'value' => "real-key-123456\n", 'hosts' => $card->hosts, 'audience' => 'person', ...$data]);
 });
 
-it('opens one card for the person of the turn, and asks again on the same card', function () {
+it('opens one card for the person of the turn, and never changes a card they may have read', function () {
     startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
 
     [$isError, $text] = requestSecret($this->priya, $this->thread);
+    requestSecret($this->priya, $this->thread);
+    $first = ThreadSecretRequest::query()->sole();
     requestSecret($this->priya, $this->thread, ['reason' => 'check the bounces']);
 
-    $card = ThreadSecretRequest::query()->sole();
+    $card = ThreadSecretRequest::query()->where('state', 'open')->sole();
+    ($this->approve)($this->priya, $first)->assertStatus(409);
     expect($isError)->toBeFalse($text)
         ->and($text)->toContain('asks Priya Nair')
         ->and($card->only('user_id', 'variable', 'hosts', 'reason', 'state'))->toBe(['user_id' => $this->priya->id, 'variable' => 'POSTMARK_TEST_KEY', 'hosts' => ['api.postmarkapp.com'], 'reason' => 'check the bounces', 'state' => 'open'])
@@ -118,6 +121,17 @@ it('does not ask for a key the thread has', function () {
 
     expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
         ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
+});
+
+it('does not take the name of a key that somebody else shared', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Test the mails'));
+    $key = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+
+    expect(requestSecret($this->jonas, $this->thread)[1])->toContain('Somebody else shared a key as POSTMARK_TEST_KEY');
+
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
+    ($this->approve)($this->jonas, $card);
+    expect($key->refresh()->ended_at)->toBeNull();
 });
 
 it('grants a pasted key and goes on in the name of the person', function () {
@@ -351,7 +365,7 @@ it('forgets every key when the main thread closes', function () {
 });
 
 it('replaces the key of the same name', function () {
-    $earlier = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    $earlier = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     ($this->approve)($this->priya, $card, ['value' => 'x']);

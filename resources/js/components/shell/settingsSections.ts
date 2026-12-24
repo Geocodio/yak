@@ -1,12 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Palette, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Palette, Plug, Puzzle, Type, User, UserRound, Users, Vault, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { channels, prompts, skills, system } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { agentsMd, limits, look, notifications, prReview, video } from '@/routes/settings';
+import { agentsMd, limits, look, notifications, onePassword, prReview, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'look' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
+export type SettingsSlug = 'profile' | 'look' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | '1password' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -65,6 +65,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 icon: icon(KeyRound),
                 description: 'The keys that can open a shell in the sandboxes of threads you drive.',
                 keywords: ['ssh', 'github', 'terminal', 'public key'],
+            },
+            {
+                slug: '1password',
+                href: onePassword.url(),
+                label: '1Password',
+                icon: icon(Vault),
+                description: 'The vault Yak may ask you for keys from.',
+                keywords: ['key', 'secret', 'password', 'token', 'vault', 'credentials'],
             },
         ],
     },

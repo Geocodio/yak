@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:105
 * @route '/files/assets/mermaid.js'
 */
 export const mermaid = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ mermaid.definition = {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:105
 * @route '/files/assets/mermaid.js'
 */
 mermaid.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ mermaid.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:105
 * @route '/files/assets/mermaid.js'
 */
 mermaid.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ mermaid.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:105
 * @route '/files/assets/mermaid.js'
 */
 mermaid.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ mermaid.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\SharedFileController::show
-* @see app/Http/Controllers/SharedFileController.php:25
+* @see app/Http/Controllers/SharedFileController.php:26
 * @route '/files/{publicId}'
 */
 export const show = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::show
-* @see app/Http/Controllers/SharedFileController.php:25
+* @see app/Http/Controllers/SharedFileController.php:26
 * @route '/files/{publicId}'
 */
 show.url = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -87,7 +87,7 @@ show.url = (args: { publicId: string | number } | [publicId: string | number ] |
 
 /**
 * @see \App\Http\Controllers\SharedFileController::show
-* @see app/Http/Controllers/SharedFileController.php:25
+* @see app/Http/Controllers/SharedFileController.php:26
 * @route '/files/{publicId}'
 */
 show.get = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -97,7 +97,7 @@ show.get = (args: { publicId: string | number } | [publicId: string | number ] |
 
 /**
 * @see \App\Http\Controllers\SharedFileController::show
-* @see app/Http/Controllers/SharedFileController.php:25
+* @see app/Http/Controllers/SharedFileController.php:26
 * @route '/files/{publicId}'
 */
 show.head = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -107,7 +107,7 @@ show.head = (args: { publicId: string | number } | [publicId: string | number ] 
 
 /**
 * @see \App\Http\Controllers\SharedFileController::raw
-* @see app/Http/Controllers/SharedFileController.php:46
+* @see app/Http/Controllers/SharedFileController.php:47
 * @route '/files/{publicId}/raw'
 */
 export const raw = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -122,7 +122,7 @@ raw.definition = {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::raw
-* @see app/Http/Controllers/SharedFileController.php:46
+* @see app/Http/Controllers/SharedFileController.php:47
 * @route '/files/{publicId}/raw'
 */
 raw.url = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -149,7 +149,7 @@ raw.url = (args: { publicId: string | number } | [publicId: string | number ] | 
 
 /**
 * @see \App\Http\Controllers\SharedFileController::raw
-* @see app/Http/Controllers/SharedFileController.php:46
+* @see app/Http/Controllers/SharedFileController.php:47
 * @route '/files/{publicId}/raw'
 */
 raw.get = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -159,7 +159,7 @@ raw.get = (args: { publicId: string | number } | [publicId: string | number ] | 
 
 /**
 * @see \App\Http\Controllers\SharedFileController::raw
-* @see app/Http/Controllers/SharedFileController.php:46
+* @see app/Http/Controllers/SharedFileController.php:47
 * @route '/files/{publicId}/raw'
 */
 raw.head = (args: { publicId: string | number } | [publicId: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

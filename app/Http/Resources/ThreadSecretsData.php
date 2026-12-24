@@ -39,26 +39,37 @@ final class ThreadSecretsData
         $canAnswer = app(ThreadAccess::class)->canDrive($viewer, $thread);
         $vault = $cards->contains('user_id', $viewer->id) ? OnePasswordVault::query()->where('user_id', $viewer->id)->first() : null;
 
-        return array_values($cards->map(function (ThreadSecretRequest $card) use ($thread, $viewer, $vault, $canAnswer): array {
-            $isForViewer = $canAnswer && $card->user_id === $viewer->id;
-            $run = $isForViewer ? ActionRuns::latest($thread, $card->runKind()) : null;
+        $shown = [];
 
-            return [
-                'id' => $card->id,
-                'label' => $card->label,
-                'reason' => $card->reason,
-                'personName' => $card->user?->name,
-                'isForViewer' => $isForViewer,
-                'variable' => $card->variable,
-                'hosts' => $card->hosts,
-                'visibleBecause' => $card->visible_because,
-                'wantsUsername' => $card->wants_username,
-                'isPublicRepo' => $thread->hasPublicRepoLimits(),
-                'hasBrokenVault' => $isForViewer && $vault?->broken_at !== null,
-                'vault' => $isForViewer && $vault !== null && $vault->isUsable() ? self::vault($vault, $card) : null,
-                'run' => $run === null ? null : ActionRunData::for($run),
-            ];
-        })->all());
+        foreach ($cards as $card) {
+            $shown[] = self::card($thread, $card, $canAnswer && $card->user_id === $viewer->id, $vault);
+        }
+
+        return $shown;
+    }
+
+    /**
+     * @return SecretRequestCard
+     */
+    private static function card(Thread $thread, ThreadSecretRequest $card, bool $isForViewer, ?OnePasswordVault $vault): array
+    {
+        $run = $isForViewer ? ActionRuns::latest($thread, $card->runKind()) : null;
+
+        return [
+            'id' => $card->id,
+            'label' => $card->label,
+            'reason' => $card->reason,
+            'personName' => $card->user?->name,
+            'isForViewer' => $isForViewer,
+            'variable' => $card->variable,
+            'hosts' => $card->hosts,
+            'visibleBecause' => $card->visible_because,
+            'wantsUsername' => $card->wants_username,
+            'isPublicRepo' => $thread->hasPublicRepoLimits(),
+            'hasBrokenVault' => $isForViewer && $vault?->broken_at !== null,
+            'vault' => $isForViewer && $vault !== null && $vault->isUsable() ? self::vault($vault, $card) : null,
+            'run' => $run === null ? null : ActionRunData::for($run),
+        ];
     }
 
     /**

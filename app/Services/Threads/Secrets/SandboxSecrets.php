@@ -179,7 +179,7 @@ class SandboxSecrets
         }
 
         if ($patterns !== []) {
-            $hook = "#!/bin/sh\n# Yak: stops a push of a commit that holds a key a person shared with this thread.\n[ -r {$directory}/check-commits ] || exit 0\nexec sh {$directory}/check-commits\n";
+            $hook = "#!/bin/sh\n# Yak: stops a push of a commit that holds a key a person shared with this thread.\n[ -r {$directory}/check-commits ] || exit 0\nexec bash {$directory}/check-commits\n";
 
             foreach ($checkouts as $checkout) {
                 $path = self::quote($checkout);
@@ -191,14 +191,24 @@ class SandboxSecrets
     }
 
     /**
-     * Looks for a key in the commits that GitHub does not have yet, messages included.
+     * Looks for a key in everything a push would add: each new file as it is stored and each commit message. A diff would
+     * leave out what a repository marks as binary. A check that breaks off stops the push as well.
      */
     private static function commitCheck(): string
     {
         $patterns = self::DIRECTORY . '/patterns';
         $found = self::KEY_IN_COMMIT;
 
-        return "[ -s {$patterns} ] || exit 0\nif git log -p --cc --format=%B HEAD --not --remotes=origin | grep -aqFf {$patterns}; then\n    echo 'A commit holds a key that a person shared with this thread, so Yak does not push it. Take the key out of every commit first.' >&2\n    exit {$found}\nfi\nexit 0\n";
+        return <<<BASH
+            [ -s {$patterns} ] || exit 0
+            result=\$(git rev-list --objects HEAD --not --remotes=origin | cut -d' ' -f1 | git cat-file --batch | grep -acFf {$patterns}; echo "\${PIPESTATUS[*]}")
+            case "\${result##*\$'\\n'}" in
+                '0 0 0 1') exit 0 ;;
+                '0 0 0 0') echo 'A commit holds a key that a person shared with this thread, so Yak does not push it. Take the key out of every commit first.' >&2; exit {$found} ;;
+                *) echo 'Yak could not check the commits for a shared key, so it does not push them.' >&2; exit 4 ;;
+            esac
+
+            BASH;
     }
 
     /**

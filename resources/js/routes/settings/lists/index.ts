@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\ListArrangementController::__invoke
-* @see app/Http/Controllers/Settings/ListArrangementController.php:15
+* @see app/Http/Controllers/Settings/ListArrangementController.php:16
 * @route '/settings/lists/{list}'
 */
 export const update = (args: { list: string | number } | [list: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -16,7 +16,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\ListArrangementController::__invoke
-* @see app/Http/Controllers/Settings/ListArrangementController.php:15
+* @see app/Http/Controllers/Settings/ListArrangementController.php:16
 * @route '/settings/lists/{list}'
 */
 update.url = (args: { list: string | number } | [list: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ update.url = (args: { list: string | number } | [list: string | number ] | strin
 
 /**
 * @see \App\Http\Controllers\Settings\ListArrangementController::__invoke
-* @see app/Http/Controllers/Settings/ListArrangementController.php:15
+* @see app/Http/Controllers/Settings/ListArrangementController.php:16
 * @route '/settings/lists/{list}'
 */
 update.patch = (args: { list: string | number } | [list: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({

@@ -1049,6 +1049,8 @@
         "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,

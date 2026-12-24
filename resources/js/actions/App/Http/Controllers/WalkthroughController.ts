@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\WalkthroughController::show
-* @see app/Http/Controllers/WalkthroughController.php:19
+* @see app/Http/Controllers/WalkthroughController.php:21
 * @route '/walkthroughs/{task}'
 */
 export const show = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::show
-* @see app/Http/Controllers/WalkthroughController.php:19
+* @see app/Http/Controllers/WalkthroughController.php:21
 * @route '/walkthroughs/{task}'
 */
 show.url = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ show.url = (args: { task: string | number } | [task: string | number ] | string 
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::show
-* @see app/Http/Controllers/WalkthroughController.php:19
+* @see app/Http/Controllers/WalkthroughController.php:21
 * @route '/walkthroughs/{task}'
 */
 show.get = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -53,7 +53,7 @@ show.get = (args: { task: string | number } | [task: string | number ] | string 
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::show
-* @see app/Http/Controllers/WalkthroughController.php:19
+* @see app/Http/Controllers/WalkthroughController.php:21
 * @route '/walkthroughs/{task}'
 */
 show.head = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -63,7 +63,7 @@ show.head = (args: { task: string | number } | [task: string | number ] | string
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::video
-* @see app/Http/Controllers/WalkthroughController.php:30
+* @see app/Http/Controllers/WalkthroughController.php:32
 * @route '/walkthroughs/{task}/video'
 */
 export const video = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -78,7 +78,7 @@ video.definition = {
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::video
-* @see app/Http/Controllers/WalkthroughController.php:30
+* @see app/Http/Controllers/WalkthroughController.php:32
 * @route '/walkthroughs/{task}/video'
 */
 video.url = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -105,7 +105,7 @@ video.url = (args: { task: string | number } | [task: string | number ] | string
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::video
-* @see app/Http/Controllers/WalkthroughController.php:30
+* @see app/Http/Controllers/WalkthroughController.php:32
 * @route '/walkthroughs/{task}/video'
 */
 video.get = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -115,7 +115,7 @@ video.get = (args: { task: string | number } | [task: string | number ] | string
 
 /**
 * @see \App\Http\Controllers\WalkthroughController::video
-* @see app/Http/Controllers/WalkthroughController.php:30
+* @see app/Http/Controllers/WalkthroughController.php:32
 * @route '/walkthroughs/{task}/video'
 */
 video.head = (args: { task: string | number } | [task: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
