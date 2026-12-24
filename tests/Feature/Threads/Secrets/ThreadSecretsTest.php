@@ -642,6 +642,11 @@ it('ends every key when the main thread closes, and still recognises a visible o
     expect($visible->refresh()->value)->toBe('real-key-123456', 'a sandbox with unsaved work is left');
 
     $child->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
+    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Stopped])->save();
+    $this->artisan('yak:prune-session-store');
+    expect($visible->refresh()->value)->toBe('real-key-123456', 'the sandbox of the main thread itself is left');
+
+    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
     $this->artisan('yak:prune-session-store');
     expect($visible->refresh()->value)->toBeNull();
 });
