@@ -2,6 +2,7 @@
 
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Jobs\Deployments\DeployBranchJob;
+use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -302,6 +303,20 @@ it('reaches a personal repository through the company installation once it moved
 
     expect($repo->refresh()->github_installation_id)->toBe($stored);
 })->with(['to the company' => [42, null], 'to another account' => [8, 7]]);
+
+it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, bool $isHandled) {
+    config()->set('yak.channels.github.installation_id', 42);
+    Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
+
+    $response = postGitHubEvent([...pullRequestOpenedPayload($fullName, $fullName === 'jane/widgets' ? 555 : 666), 'installation' => ['id' => $installationId]], 'pull_request')->assertOk();
+
+    if ($isHandled) {
+        Bus::assertDispatched(RefreshPullRequestMergeabilityJob::class);
+    } else {
+        Bus::assertNothingDispatched();
+        $response->assertJsonPath('skipped', 'account not on Yak');
+    }
+})->with(['a stranger' => [8, 'stranger/widgets', false], 'a personal repository on Yak' => [7, 'jane/widgets', true], 'the company' => [42, 'acme/new', true]]);
 
 it('ignores repository events other than renamed and transferred', function () {
     $repo = Repository::factory()->create([
