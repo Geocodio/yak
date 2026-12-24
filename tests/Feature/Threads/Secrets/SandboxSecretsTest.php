@@ -67,6 +67,19 @@ it('writes a visible key and what must be recognised of it', function () {
         ->and($this->scripts[0])->not->toContain('iptables')->toContain('/hooks/pre-push');
 });
 
+it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {
+    ($this->sandbox)();
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
+    Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
+    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+
+    app(SandboxSecrets::class)->sync($child);
+
+    foreach (['env', 'values.json', 'patterns'] as $file) {
+        expect(($this->file)($this->scripts[0], $file))->not->toContain('real-key');
+    }
+});
+
 it('takes a removed key out and still recognises a visible one', function () {
     ($this->sandbox)();
     $secret = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);

@@ -37,14 +37,15 @@ class ThreadSecrets
     }
 
     /**
-     * The values Claude has seen in this thread family, also of keys a person removed since.
+     * The values Claude has seen in this thread family, also of keys a person removed since. They go into the sandbox of
+     * the thread, so a public repository gets only the ones approved for it, like in {@see activeFor()}.
      *
      * @return list<string>
      */
     public function seenValues(Thread $thread): array
     {
         return array_values(ThreadSecret::query()->where('root_thread_id', self::rootId($thread))->whereNotNull('value')->orderBy('id')->get()
-            ->reject(fn (ThreadSecret $secret): bool => $secret->isHidden())
+            ->reject(fn (ThreadSecret $secret): bool => $secret->isHidden() || ($thread->hasPublicRepoLimits() && ! $secret->is_for_public_repos))
             ->map(fn (ThreadSecret $secret): string => (string) $secret->value)
             ->all());
     }
