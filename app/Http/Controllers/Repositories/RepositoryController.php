@@ -76,6 +76,7 @@ class RepositoryController extends Controller
             ...$this->repositoryDataFromRequest($validated, $selectedGithubRepo, $path),
             'github_full_name' => $selectedGithubRepo,
             'github_repo_id' => $offered['id'],
+            'github_installation_id' => $offered['installation_id'],
         ]);
 
         $people->rememberAdder($repository, $user, RepositoryPermission::from($offered['permission']));

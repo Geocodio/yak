@@ -52,6 +52,12 @@ class AddRepository
             return new AddRepositoryOutcome('no_access', message: $refusal);
         }
 
+        $otherAccount = $this->mix->otherAccount($thread->repo, $slug);
+
+        if ($otherAccount !== null) {
+            return new AddRepositoryOutcome('invalid', message: $otherAccount);
+        }
+
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
         if ($existing !== null && ! ($role === RepositoryRole::Changes && $existing->role === RepositoryRole::Context)) {

@@ -176,6 +176,16 @@ export type RepositoryAccess = {
     canConnect: boolean;
 };
 
+/** A GitHub account whose repositories the add page lists. Mirrors `GitHubAccount` in InstallationRepositories. */
+export type GitHubAccount = {
+    login: string;
+    isPersonal: boolean;
+    /** `none`: the person gave the app no repository of theirs yet. `private`: the app may work only in the company's account. */
+    state: 'connected' | 'none' | 'private';
+    /** Where the person chooses on GitHub which repositories Yak may use. */
+    url: string | null;
+};
+
 /** The `catalog` prop of the add page: a background read, `loading` until the first answer lands. */
 export type AddableCatalog = {
     state: 'loading' | 'ready' | 'refreshing' | 'unreachable';
@@ -184,6 +194,7 @@ export type AddableCatalog = {
     onYakCount: number;
     /** Yak cannot ask GitHub in this person's name until they connect their account, for the first time or again. */
     connect: 'connect' | 'reconnect' | null;
+    accounts: GitHubAccount[];
 };
 
 /** One row of the setup progress page. Mirrors RepositorySetupProgressData::rows(). */

@@ -239,7 +239,8 @@ class ThreadGitHubCredentials
 
     private function writeTokens(Thread $thread): void
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        // Every repository of a thread is in one GitHub account, see RepositoryMix::otherAccount().
+        $installationId = Repository::installationIdFor($thread->repo);
 
         if ($installationId === 0) {
             return;
@@ -274,7 +275,7 @@ class ThreadGitHubCredentials
             return;
         }
 
-        $reach = new RepositoryReach($this->github);
+        $reach = new RepositoryReach($this->github, $installationId);
         $isLimited = $thread->hasPublicRepoLimits();
         $gitNames = $reach->ownNames($this->fullNames($isLimited ? $this->limitedSlugs($thread) : $this->slugsNotPublic($slugs)));
 

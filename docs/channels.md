@@ -121,6 +121,15 @@ The playbook writes them to the container environment as `YAK_GITHUB_APP_CLIENT_
 
 Without them nobody can connect an account, so nobody sees a repository. Yak then says that an admin has to finish the setup.
 
+### Personal GitHub accounts
+
+People can add repositories of their own GitHub account (see [Personal Repositories](repositories.md#personal-repositories)). GitHub lets a private App be installed only on the account that owns it, so an owner of the organization makes the App public first: in the App settings, under **Advanced**, **Danger zone**, choose **Make public**.
+
+- Anyone on GitHub can then install the App. Yak ignores the events and the repositories of an account until its owner, signed in to your Yak, adds a repository of it.
+- GitHub does not let you make the App private again while another account has it installed.
+
+`YAK_GITHUB_INSTALLATION_ID` stays the installation of the organization.
+
 ### Webhook Events
 
 The GitHub App subscribes to:

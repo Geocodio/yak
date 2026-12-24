@@ -17,7 +17,7 @@ export type RowChoice = {
     isExpanded: boolean;
 };
 
-export const ROW_GRID = 'grid grid-cols-[28px_minmax(0,1fr)_32px] items-center gap-x-3 sm:grid-cols-[28px_minmax(0,1fr)_84px_120px_120px_32px]';
+export const ROW_GRID = 'grid grid-cols-[28px_minmax(0,1fr)_32px] items-center gap-x-3 sm:grid-cols-[28px_minmax(0,1fr)_72px_92px_78px_32px]';
 
 type Props = {
     repository: AddableRepository;
@@ -45,7 +45,7 @@ export function AddRepositoryRow({ repository, choice, errors, options, sentryPr
                 <Checkbox label={`Select ${repository.fullName}`} hideLabel checked={isSelected} onCheckedChange={onToggle} />
                 <div className="min-w-0">
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span className="truncate text-[13px] font-medium">{repository.name}</span>
+                        <span className="text-[13px] font-medium wrap-anywhere"><span className="font-normal text-muted">{repository.fullName.split('/')[0]}/</span><wbr />{repository.name}</span>
                         {repository.private ? <Lock size={12} className="shrink-0 text-faint" aria-label="Private" /> : <PublicRepoBadge />}
                         {repository.archived && <span className="shrink-0 rounded-pill border border-hair px-1.5 text-[11px] text-muted">Archived</span>}
                         {repository.language && <span className="shrink-0 text-[11px] text-muted">{repository.language}</span>}

@@ -45,6 +45,7 @@ class BulkRepositoryController extends Controller
 
             $offered = $installation->offeredTo($user, is_string($item['selected_github_repo'] ?? null) ? $item['selected_github_repo'] : '');
             $item['selected_github_repo_id'] = $offered['id'] ?? null;
+            $item['github_installation_id'] = $offered['installation_id'] ?? null;
             $itemErrors = $this->itemErrors($item, $user, $offered !== null);
 
             if ($itemErrors !== []) {
@@ -134,6 +135,7 @@ class BulkRepositoryController extends Controller
             'default_responsible_user_id' => $batch['default_responsible_user_id'] ?? null,
             'github_full_name' => $fullName,
             'github_repo_id' => $item['selected_github_repo_id'] ?? null,
+            'github_installation_id' => $item['github_installation_id'] ?? null,
         ]);
 
         $this->people->rememberAdder($repository, $user, $permission);

@@ -21,7 +21,13 @@ class RepositoryReach
 
     private const CACHE_SECONDS = 600;
 
-    public function __construct(private AppService $github) {}
+    private readonly int $installationId;
+
+    /** @param int|null $installationId the installation the token is for; null for the one in the config */
+    public function __construct(private AppService $github, ?int $installationId = null)
+    {
+        $this->installationId = $installationId ?? (int) config('yak.channels.github.installation_id');
+    }
 
     /**
      * A public repository gives its own name; any other repository gives every non-public repository of the installation.
@@ -46,7 +52,6 @@ class RepositoryReach
      */
     public function nonPublicNames(): array
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
         $registered = Repository::query()->where('is_workspace', false)->get();
         $knownPublic = $registered->filter(fn (Repository $repository): bool => $repository->isPublicOnGitHub())
             ->map(fn (Repository $repository): string => strtolower($repository->github_full_name ?: $repository->slug))
@@ -55,7 +60,7 @@ class RepositoryReach
             ->map(fn (Repository $repository): string => $repository->github_full_name ?: $repository->slug)
             ->all();
 
-        $listed = $this->listedPrivateNames($installationId) ?? $registeredPrivate;
+        $listed = $this->listedPrivateNames($this->installationId) ?? $registeredPrivate;
 
         $names = $this->ownNames(array_filter($listed, fn (string $fullName): bool => ! in_array(strtolower($fullName), $knownPublic, true)));
 
@@ -126,7 +131,7 @@ class RepositoryReach
 
     private function accountLogin(): string
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = $this->installationId;
         $key = "repository-reach:account:{$installationId}";
         $login = Cache::get($key);
 

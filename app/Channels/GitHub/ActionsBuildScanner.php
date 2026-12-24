@@ -22,7 +22,7 @@ class ActionsBuildScanner implements CIBuildScanner
      */
     public function getRecentFailures(Repository $repository, int $maxAgeHours): Collection
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = Repository::installationIdFor($repository->github_full_name);
         $client = $this->gitHubAppService->installationClient($installationId);
         $cutoff = now()->subHours($maxAgeHours)->toIso8601String();
 

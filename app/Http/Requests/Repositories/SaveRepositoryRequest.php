@@ -23,7 +23,7 @@ class SaveRepositoryRequest extends FormRequest
     /**
      * The repository to add, as GitHub last showed it to this person.
      *
-     * @return array{id: int, full_name: string, permission: string}
+     * @return array{id: int, full_name: string, permission: string, installation_id: ?int}
      */
     public function offered(): array
     {

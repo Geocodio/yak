@@ -1919,6 +1919,11 @@ class WebhookController extends Controller
             }
         }
 
+        // A personal repository that moved into the company's account is reached by the installation in the config again.
+        if ((int) $request->input('installation.id') === (int) config('yak.channels.github.installation_id')) {
+            $updates['github_installation_id'] = null;
+        }
+
         $repository->update($updates);
 
         if (strcasecmp($repository->slug, $previousFullName) === 0) {

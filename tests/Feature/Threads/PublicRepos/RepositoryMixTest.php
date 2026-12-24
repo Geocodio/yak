@@ -377,7 +377,7 @@ it('checks the repo that arranging made the primary like any repo a person picks
         ->and(Thread::query()->count())->toBe(0);
 });
 
-it('looks up the visibility of all repos with one query', function () {
+it('looks up the account and the visibility of all repos with one query each', function () {
     $queries = 0;
     DB::listen(function () use (&$queries): void {
         $queries++;
@@ -385,7 +385,7 @@ it('looks up the visibility of all repos with one query', function () {
 
     app(RepositoryMix::class)->arrange('acme/inner', [mixExtra('acme/vault'), mixExtra('acme/open', 'context'), mixExtra('acme/ledger')]);
 
-    expect($queries)->toBe(1);
+    expect($queries)->toBe(2);
 });
 
 function mixThreadWithPublicChangesExtra(): Thread

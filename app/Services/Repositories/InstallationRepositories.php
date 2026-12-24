@@ -10,14 +10,17 @@ use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * The repositories the GitHub App installation can see, as one person sees them on GitHub, and which of them are not on
- * Yak yet.
+ * The repositories the GitHub App can see, as one person sees them on GitHub, and which of them are not on Yak yet: those
+ * of the installation in the config, and those of the person's own GitHub account when they installed the app there too.
+ * Another account that installed the app never counts, because anyone on GitHub can install a public app.
  *
  * @phpstan-import-type FetchedData from RemoteRead
  *
+ * @phpstan-type GitHubAccount array{login: string, isPersonal: bool, state: 'connected'|'none'|'private', url: ?string}
  * @phpstan-type AddableRepository array{id: ?int, fullName: string, name: string, description: ?string, defaultBranch: string, cloneUrl: string, private: bool, language: ?string, pushedAt: ?string, archived: bool}
  */
 class InstallationRepositories
@@ -29,13 +32,15 @@ class InstallationRepositories
      * What the add page lists: the repositories that this person administers on GitHub, and for an administrator of Yak
      * every one they can open. GitHub is asked as the person in the background, so this answers at once: `state` is
      * `loading` until the first read lands, and the page reloads `catalog` when the read finishes. `connect` says that
-     * Yak cannot ask in their name, because they never connected GitHub or have to do it again.
+     * Yak cannot ask in their name, because they never connected GitHub or have to do it again. `accounts` are the GitHub
+     * accounts behind the list: `none` when the person gave the app no repository of theirs yet, `private` when GitHub
+     * does not let them, because the app is private to its owner.
      *
-     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', repositories: array<int, AddableRepository>, error: ?string, onYakCount: int, connect: 'connect'|'reconnect'|null}
+     * @return array{state: 'loading'|'ready'|'refreshing'|'unreachable', repositories: array<int, AddableRepository>, error: ?string, onYakCount: int, connect: 'connect'|'reconnect'|null, accounts: list<GitHubAccount>}
      */
     public function catalog(User $user): array
     {
-        $empty = ['state' => 'ready', 'repositories' => [], 'error' => null, 'onYakCount' => 0, 'connect' => null];
+        $empty = ['state' => 'ready', 'repositories' => [], 'error' => null, 'onYakCount' => 0, 'connect' => null, 'accounts' => []];
 
         if ((int) config('yak.channels.github.installation_id') === 0) {
             return [...$empty, 'state' => 'unreachable', 'error' => 'The GitHub App is not connected yet. Check the GitHub check on the health page.'];
@@ -46,15 +51,16 @@ class InstallationRepositories
         }
 
         $fetched = $this->read($user);
-        $theirs = self::manageableBy($user, $fetched['data'] ?? []);
+        $theirs = self::manageableBy($user, $fetched['data']['repositories'] ?? []);
         $addable = $this->addable($theirs);
 
         return [
-            'state' => $fetched['state'],
+            'state' => $fetched['data'] === null && $fetched['state'] === 'refreshing' ? 'loading' : $fetched['state'],
             'repositories' => $addable,
             'error' => $fetched['state'] === 'unreachable' && $fetched['data'] === null ? 'GitHub did not answer. Try again in a moment.' : null,
             'onYakCount' => count($theirs) - count($addable),
             'connect' => null,
+            'accounts' => $fetched['data']['accounts'] ?? [],
         ];
     }
 
@@ -62,7 +68,7 @@ class InstallationRepositories
      * The repository as GitHub last showed it to this person, when it is theirs to add; null otherwise. What the browser
      * sends is never enough to add a repository, and neither is an answer that GitHub gave long ago.
      *
-     * @return array{id: int, full_name: string, permission: string}|null
+     * @return array{id: int, full_name: string, permission: string, installation_id: ?int}|null
      */
     public function offeredTo(User $user, string $fullName): ?array
     {
@@ -76,9 +82,9 @@ class InstallationRepositories
             return null;
         }
 
-        $found = array_find(self::manageableBy($user, $fetched['data'] ?? []), fn (array $repository): bool => strcasecmp((string) $repository['full_name'], $fullName) === 0);
+        $found = array_find(self::manageableBy($user, $fetched['data']['repositories'] ?? []), fn (array $repository): bool => strcasecmp((string) $repository['full_name'], $fullName) === 0);
 
-        return $found === null ? null : ['id' => (int) $found['id'], 'full_name' => (string) $found['full_name'], 'permission' => (string) $found['permission']];
+        return $found === null ? null : ['id' => (int) $found['id'], 'full_name' => (string) $found['full_name'], 'permission' => (string) $found['permission'], 'installation_id' => $found['installation_id'] ?? null];
     }
 
     /** Makes the next read ask GitHub again, for a person who just gave the app access to more repositories. */
@@ -126,9 +132,78 @@ class InstallationRepositories
         return RemoteRead::read(
             self::readKey($user),
             300,
-            static fn (): array => app(GitHubAsPerson::class)->installationRepositories(User::query()->findOrFail($userId), $installationId),
+            static fn (): array => app(self::class)->fetch(User::query()->findOrFail($userId), $installationId),
             RemoteAudience::forUser($user, ['catalog', 'githubRepos']),
         );
+    }
+
+    /**
+     * Asks GitHub as the person, in a queued job. A repository of their own account carries its `installation_id`.
+     *
+     * @return array{repositories: list<array<string, mixed>>, accounts: list<GitHubAccount>}
+     */
+    public function fetch(User $user, int $companyInstallationId): array
+    {
+        $asPerson = app(GitHubAsPerson::class);
+        $installations = $asPerson->installations($user);
+        $company = $installations[$companyInstallationId] ?? null;
+        $personalId = array_find_key($installations, fn (array $installation, int $id): bool => $id !== $companyInstallationId && $installation['isPersonal'] && $installation['accountId'] === (int) $user->github_id);
+        $repositories = $asPerson->installationRepositories($user, $companyInstallationId);
+        $this->followMoves(array_column($repositories, 'id'), null);
+        $accounts = $company === null ? [] : [['login' => $company['login'], 'isPersonal' => $company['isPersonal'], 'state' => 'connected', 'url' => null]];
+
+        if ($personalId !== null) {
+            $personal = array_map(fn (array $repository): array => [...$repository, 'installation_id' => $personalId], $asPerson->installationRepositories($user, $personalId));
+            $this->followMoves(array_column($personal, 'id'), $personalId);
+            $repositories = [...$repositories, ...$personal];
+            usort($repositories, fn (array $first, array $second): int => strcmp((string) $second['pushed_at'], (string) $first['pushed_at']));
+        }
+
+        if ($company === null || $company['accountId'] !== (int) $user->github_id) {
+            $accounts[] = ['login' => (string) $user->github_login, 'isPersonal' => true, ...$this->personalState($user, $personalId)];
+        }
+
+        return ['repositories' => $repositories, 'accounts' => $accounts];
+    }
+
+    /**
+     * @return array{state: 'connected'|'none'|'private', url: ?string} the page on GitHub where the person chooses repositories
+     */
+    private function personalState(User $user, ?int $installationId): array
+    {
+        if ($installationId !== null) {
+            return ['state' => 'connected', 'url' => "https://github.com/settings/installations/{$installationId}"];
+        }
+
+        $github = app(GitHubAppService::class);
+        $login = $github->confirmedAppBotLogin();
+
+        if ($login === null) {
+            return ['state' => 'none', 'url' => null];
+        }
+
+        $slug = str_replace('[bot]', '', $login);
+
+        return $github->isPublicApp($slug)
+            ? ['state' => 'none', 'url' => "https://github.com/apps/{$slug}/installations/new/permissions?suggested_target_id={$user->github_id}"]
+            : ['state' => 'private', 'url' => null];
+    }
+
+    /**
+     * Records which installation holds the repositories that are on Yak: a transfer moves one to another account, and a
+     * person who installs the app again gets a new installation.
+     *
+     * @param  list<int>  $githubIds
+     */
+    private function followMoves(array $githubIds, ?int $installationId): void
+    {
+        foreach (array_chunk($githubIds, 500) as $chunk) {
+            Repository::query()->withoutVisibilityScope()->whereIn('github_repo_id', $chunk)
+                ->where(fn (Builder $other) => $installationId === null
+                    ? $other->whereNotNull('github_installation_id')
+                    : $other->whereNull('github_installation_id')->orWhere('github_installation_id', '!=', $installationId))
+                ->update(['github_installation_id' => $installationId]);
+        }
     }
 
     /**
@@ -142,7 +217,7 @@ class InstallationRepositories
 
     private static function readKey(User $user): string
     {
-        return 'github-person-repositories:' . (int) config('yak.channels.github.installation_id') . ":{$user->id}:{$user->github_id}";
+        return 'github-person-accounts:' . (int) config('yak.channels.github.installation_id') . ":{$user->id}:{$user->github_id}";
     }
 
     /**

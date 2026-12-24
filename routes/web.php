@@ -73,6 +73,7 @@ use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\PrReviews\ReviewTuningSuggestionController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
 use App\Http\Controllers\Repositories\BulkRepositoryController;
+use App\Http\Controllers\Repositories\GitHubAccountsCheckController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
@@ -258,6 +259,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->name('repos.bulk-store');
     Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->name('repos.adding');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
+    Route::post('repos/github-accounts/check', GitHubAccountsCheckController::class)->middleware('throttle:20,1')->name('repos.github-accounts.check');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')

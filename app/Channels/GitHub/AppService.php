@@ -5,9 +5,11 @@ namespace App\Channels\GitHub;
 use App\Enums\RepositoryPermission;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
 use App\Services\RepositoryConfigParser;
 use App\Support\ReviewWording;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -49,6 +51,30 @@ class AppService
     public function appBotLogin(): string
     {
         return $this->confirmedAppBotLogin() ?? (string) config('yak.channels.github.app_bot_login');
+    }
+
+    /**
+     * Whether accounts other than the app's owner may install the app. GitHub shows a private app to nobody who is not
+     * signed in. Only a yes is cached, so a person who just made the app public sees it at once. No clear answer counts as
+     * a yes: GitHub then tells the person itself.
+     */
+    public function isPublicApp(string $slug): bool
+    {
+        if (Cache::has("github-app-public:{$slug}")) {
+            return true;
+        }
+
+        try {
+            $response = Http::connectTimeout(2)->timeout(5)->acceptJson()->get("https://api.github.com/apps/{$slug}");
+        } catch (ConnectionException) {
+            return true;
+        }
+
+        if ($response->successful()) {
+            Cache::put("github-app-public:{$slug}", true, now()->addHour());
+        }
+
+        return $response->status() !== 404;
     }
 
     /** The bot login without asking GitHub: the override, the cached slug login, else the default. For request paths. */
@@ -202,7 +228,7 @@ class AppService
      */
     public function detectCiSystem(int $installationId, string $repoSlug): string
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $drone = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -233,7 +259,7 @@ class AppService
      */
     public function workflowFiles(int $installationId, string $repoSlug, string $ref): array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/contents/.github/workflows", ['ref' => $ref]);
 
         if ($response->status() === 404 && $response->json('message') === 'Not Found') {
@@ -258,7 +284,7 @@ class AppService
      */
     public function getRepository(int $installationId, string $repoSlug, bool $isTimeBounded = false): ?array
     {
-        $token = $this->getInstallationToken($installationId, $isTimeBounded);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded);
 
         $response = Http::withToken($token)
             ->when($isTimeBounded, fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3))
@@ -294,7 +320,7 @@ class AppService
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->get("https://api.github.com/repos/{$repoSlug}/installation");
 
-        return $response->successful() && $response->json('id') === $installationId;
+        return $response->successful() && $response->json('id') === Repository::installationIdFor($repoSlug, $installationId);
     }
 
     /**
@@ -303,7 +329,7 @@ class AppService
      */
     public function getRepositoryVisibility(int $installationId, string $repoSlug): ?string
     {
-        $response = $this->installationClient($installationId, isTimeBounded: true)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), isTimeBounded: true)
             ->get("https://api.github.com/repos/{$repoSlug}");
 
         if (! $response->successful()) {
@@ -329,7 +355,7 @@ class AppService
      */
     public function renderMarkdown(int $installationId, string $repoSlug, string $markdown, bool $isTimeBounded = false): ?string
     {
-        $token = $this->getInstallationToken($installationId, $isTimeBounded);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded);
 
         $response = Http::withToken($token)
             ->when($isTimeBounded, fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3))
@@ -357,7 +383,7 @@ class AppService
      */
     public function getRepositoryIdentity(int $installationId, string $repoSlug): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}");
 
         if (! $response->successful()) {
@@ -388,7 +414,7 @@ class AppService
     {
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
-        $response = Http::withToken($userToken ?? $this->getInstallationToken($installationId))
+        $response = Http::withToken($userToken ?? $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId)))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->withOptions(['allow_redirects' => ['strict' => true]])
             ->post("https://api.github.com/repos/{$repoSlug}/pulls", $prData);
@@ -413,7 +439,7 @@ class AppService
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
         $client = $userToken === null
-            ? $this->installationClient($installationId)
+            ? $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             : Http::withToken($userToken)->withHeaders(['Accept' => 'application/vnd.github+json'])->withOptions(['allow_redirects' => ['strict' => true]]);
 
         /** @var array<string, mixed> */
@@ -440,7 +466,7 @@ class AppService
             return;
         }
 
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head));
 
         if ($response->successful() && $response->json('files') === []) {
@@ -457,7 +483,7 @@ class AppService
      */
     public function findOpenPullRequestForBranch(int $installationId, string $repoSlug, string $branch): ?array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $owner = explode('/', $repoSlug)[0];
 
         $response = Http::withToken($token)
@@ -484,7 +510,7 @@ class AppService
         $owner = explode('/', $repoSlug)[0];
 
         /** @var array<int, array<string, mixed>> $pullRequests */
-        $pullRequests = $this->installationClient($installationId, $isTimeBounded)
+        $pullRequests = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/pulls", ['head' => "{$owner}:{$branch}", 'state' => 'open'])
             ->throw()
             ->json();
@@ -498,7 +524,7 @@ class AppService
      */
     public function commentOnPullRequest(int $installationId, string $repoSlug, int $prNumber, string $body): bool
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -514,7 +540,7 @@ class AppService
      */
     public function commentOnPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber, string $body): void
     {
-        Http::withToken($this->getInstallationToken($installationId))
+        Http::withToken($this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId)))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->post("https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/comments", ['body' => $body])
             ->throw();
@@ -526,7 +552,7 @@ class AppService
      */
     public function addReaction(int $installationId, string $repoSlug, int $commentId, string $content, bool $isReviewComment = false): ?int
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $path = $isReviewComment
             ? "https://api.github.com/repos/{$repoSlug}/pulls/comments/{$commentId}/reactions"
@@ -549,12 +575,12 @@ class AppService
 
     public function addIssueReaction(int $installationId, string $repoSlug, int $issueNumber, string $content): void
     {
-        $this->installationClient($installationId)->post("https://api.github.com/repos/{$repoSlug}/issues/{$issueNumber}/reactions", ['content' => $content]);
+        $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))->post("https://api.github.com/repos/{$repoSlug}/issues/{$issueNumber}/reactions", ['content' => $content]);
     }
 
     public function removeReaction(int $installationId, string $repoSlug, int $commentId, int $reactionId, bool $isReviewComment = false): void
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $path = $isReviewComment
             ? "https://api.github.com/repos/{$repoSlug}/pulls/comments/{$commentId}/reactions/{$reactionId}"
@@ -607,7 +633,7 @@ class AppService
     public function reviewDecision(int $installationId, string $repoFullName, int $number): ?array
     {
         [$owner, $name] = explode('/', $repoFullName, 2) + [1 => ''];
-        $response = $this->installationClient($installationId)->post('https://api.github.com/graphql', [
+        $response = $this->installationClient(Repository::installationIdFor($repoFullName, $installationId))->post('https://api.github.com/graphql', [
             'query' => 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewDecision baseRef { branchProtectionRule { requiredApprovingReviewCount } } } } }',
             'variables' => ['owner' => $owner, 'name' => $name, 'number' => $number],
         ]);
@@ -662,7 +688,7 @@ class AppService
         try {
             foreach ($this->listReviewThreads($installationId, $repoSlug, $prNumber) as $thread) {
                 if (! $thread['is_resolved'] && array_intersect($commentIds, $thread['comment_database_ids']) !== []
-                    && ! $this->resolveReviewThread($installationId, $thread['thread_id'])) {
+                    && ! $this->resolveReviewThread(Repository::installationIdFor($repoSlug, $installationId), $thread['thread_id'])) {
                     Log::warning("Could not resolve review thread {$thread['thread_id']} on {$repoSlug}#{$prNumber}");
                 }
             }
@@ -680,7 +706,7 @@ class AppService
      */
     public function requestReviewers(int $installationId, string $repoSlug, int $prNumber, array $logins): void
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -702,7 +728,7 @@ class AppService
      */
     public function addLabels(int $installationId, string $repoSlug, int $prNumber, array $labels): void
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -716,7 +742,7 @@ class AppService
      */
     public function removeLabel(int $installationId, string $repoSlug, int $number, string $label): void
     {
-        $response = Http::withToken($this->getInstallationToken($installationId))
+        $response = Http::withToken($this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId)))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->delete("https://api.github.com/repos/{$repoSlug}/issues/{$number}/labels/" . rawurlencode($label));
 
@@ -731,7 +757,7 @@ class AppService
      */
     public function assignIfAllowed(int $installationId, string $repoSlug, int $prNumber, string $login): bool
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $check = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -756,7 +782,7 @@ class AppService
      */
     public function replaceRiskLabel(int $installationId, string $repoSlug, int $prNumber, ?string $level): void
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $labelsUrl = "https://api.github.com/repos/{$repoSlug}/issues/{$prNumber}/labels";
         $wanted = $level === null ? null : 'risk: ' . $level;
 
@@ -798,7 +824,7 @@ class AppService
      */
     public function getFailedCheckRunOutput(int $installationId, string $repoSlug, string $commitSha): ?string
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -855,7 +881,7 @@ class AppService
      */
     public function getCheckRunSummaries(int $installationId, string $repoSlug, string $commitSha, bool $isTimeBounded = false): array
     {
-        $response = $this->installationClient($installationId, $isTimeBounded)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100]);
 
         if (! $response->successful()) {
@@ -891,7 +917,7 @@ class AppService
      */
     public function listCheckRuns(int $installationId, string $repoSlug, string $ref, bool $isTimeBounded = false): array
     {
-        $runs = $this->withoutReviewCheck((array) $this->installationClient($installationId, $isTimeBounded)
+        $runs = $this->withoutReviewCheck((array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/check-runs", ['per_page' => 100])
             ->throw()
             ->json('check_runs', []));
@@ -947,7 +973,7 @@ class AppService
      */
     public function getJobLogExcerpt(int $installationId, string $repoSlug, int $jobId, int $maxLines = 80, int $timeoutSeconds = 30): ?string
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->timeout($timeoutSeconds)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/jobs/{$jobId}/logs");
 
@@ -979,7 +1005,7 @@ class AppService
      */
     public function listWorkflowRunsForCommit(int $installationId, string $repoSlug, string $commitSha): array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'head_sha' => $commitSha,
                 'per_page' => 100,
@@ -1019,7 +1045,7 @@ class AppService
         }
 
         /** @var array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
-        $runs = $this->installationClient($installationId, $isTimeBounded)
+        $runs = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
                 'head_sha' => $headSha,
@@ -1058,7 +1084,7 @@ class AppService
      */
     public function commitHasCiActivity(int $installationId, string $repoSlug, string $commitSha): bool
     {
-        $client = $this->installationClient($installationId);
+        $client = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId));
 
         $workflowRuns = $client->get("https://api.github.com/repos/{$repoSlug}/actions/runs", ['head_sha' => $commitSha, 'per_page' => 1])
             ->throw()->json('total_count', 0);
@@ -1087,7 +1113,7 @@ class AppService
      */
     public function commitSkipsCi(int $installationId, string $repoSlug, string $commitSha): bool
     {
-        $message = $this->installationClient($installationId)
+        $message = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}")
             ->throw()->json('commit.message', '');
 
@@ -1100,7 +1126,7 @@ class AppService
      */
     public function hasOtherCi(int $installationId, string $repoSlug, string $ref): bool
     {
-        $client = $this->installationClient($installationId);
+        $client = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId));
         $ref = self::encodeRef($ref);
 
         $checkRuns = (array) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$ref}/check-runs", ['per_page' => 100])
@@ -1146,7 +1172,7 @@ class AppService
      */
     public function getBranchHeadSha(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): ?string
     {
-        $response = $this->installationClient($installationId, $isTimeBounded)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch));
 
         if (! $response->successful()) {
@@ -1164,7 +1190,7 @@ class AppService
      */
     public function getBranchHeadShaOrFail(int $installationId, string $repoSlug, string $branch): ?string
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch));
 
         if ($response->status() === 404) {
@@ -1181,7 +1207,7 @@ class AppService
      */
     public function isBranchProtected(int $installationId, string $repoSlug, string $branch): bool
     {
-        return $this->installationClient($installationId)
+        return $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch))
             ->throw()
             ->json('protected') !== false;
@@ -1194,7 +1220,7 @@ class AppService
      */
     public function findBranchHeadSha(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): ?string
     {
-        $response = $this->installationClient($installationId, $isTimeBounded)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch));
 
         if ($response->status() === 404) {
@@ -1221,7 +1247,7 @@ class AppService
     {
         $encodedPath = implode('/', array_map('rawurlencode', explode('/', $path)));
 
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->withHeaders(['Accept' => 'application/vnd.github.raw+json'])
             ->withOptions(['stream' => true])
             ->get("https://api.github.com/repos/{$repoSlug}/contents/{$encodedPath}", ['ref' => $ref]);
@@ -1257,7 +1283,7 @@ class AppService
      */
     public function findPullRequestForCommit(int $installationId, string $repoSlug, string $sha): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$sha}/pulls");
 
         if (! $response->successful()) {
@@ -1287,7 +1313,7 @@ class AppService
      */
     public function createBranchWithFiles(int $installationId, string $repoSlug, string $baseBranch, string $branch, array $files, string $message): string
     {
-        $client = fn () => $this->installationClient($installationId);
+        $client = fn () => $this->installationClient(Repository::installationIdFor($repoSlug, $installationId));
         $base = $client()->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($baseBranch))->throw();
 
         $tree = [];
@@ -1323,7 +1349,7 @@ class AppService
      */
     public function latestCommitForPath(int $installationId, string $repoSlug, string $path, string $ref): ?array
     {
-        $commit = $this->installationClient($installationId)
+        $commit = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/commits", ['path' => $path, 'sha' => $ref, 'per_page' => 1])
             ->throw()
             ->json('0');
@@ -1360,7 +1386,7 @@ class AppService
      */
     public function listTreeBlobs(int $installationId, string $repoSlug, string $sha): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/git/trees/{$sha}", ['recursive' => 1])
             ->throw();
 
@@ -1385,7 +1411,7 @@ class AppService
      */
     public function createCheckRun(int $installationId, string $repoSlug, array $checkRun): ?int
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->post("https://api.github.com/repos/{$repoSlug}/check-runs", $checkRun);
 
         if ($response->status() === 403) {
@@ -1450,7 +1476,7 @@ class AppService
     public function updateCheckRun(int $installationId, string $repoSlug, int $checkRunId, array $checkRun): bool
     {
         try {
-            $response = $this->installationClient($installationId)
+            $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
                 ->patch("https://api.github.com/repos/{$repoSlug}/check-runs/{$checkRunId}", $checkRun);
         } catch (\Throwable $exception) {
             Log::warning("Could not update check run {$checkRunId} on {$repoSlug}: {$exception->getMessage()}");
@@ -1481,7 +1507,7 @@ class AppService
      */
     public function rerunFailedJobsResponse(int $installationId, string $repoSlug, int $runId, bool $isTimeBounded = false): Response
     {
-        return $this->installationClient($installationId, $isTimeBounded)
+        return $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->withBody('{}', 'application/json')
             ->post("https://api.github.com/repos/{$repoSlug}/actions/runs/{$runId}/rerun-failed-jobs");
     }
@@ -1506,7 +1532,7 @@ class AppService
      */
     public function getChangedFiles(int $installationId, string $repoSlug, int $prNumber): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -1529,7 +1555,7 @@ class AppService
      */
     public function compareBranches(int $installationId, string $repoSlug, string $base, string $head): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -1557,7 +1583,7 @@ class AppService
      */
     public function branchCommitMessages(int $installationId, string $repoSlug, string $base, string $head): array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head));
 
         if (! $response->successful()) {
@@ -1575,7 +1601,7 @@ class AppService
      */
     public function commitsBehind(int $installationId, string $repoSlug, string $base, string $head, bool $isTimeBounded = false): int
     {
-        return (int) $this->installationClient($installationId, $isTimeBounded)
+        return (int) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/compare/" . rawurlencode($base) . '...' . rawurlencode($head))
             ->throw()->json('behind_by', 0);
     }
@@ -1586,7 +1612,7 @@ class AppService
      */
     public function updatePullRequestBranchResponse(int $installationId, string $repoSlug, int $prNumber): Response
     {
-        return $this->installationClient($installationId)
+        return $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->put("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/update-branch");
     }
 
@@ -1596,7 +1622,7 @@ class AppService
      */
     public function mergeBranchResponse(int $installationId, string $repoSlug, string $base, string $head): Response
     {
-        return $this->installationClient($installationId)
+        return $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->post("https://api.github.com/repos/{$repoSlug}/merges", ['base' => $base, 'head' => $head]);
     }
 
@@ -1606,7 +1632,7 @@ class AppService
      */
     public function allCheckRunsCompleted(int $installationId, string $repoSlug, string $sha): bool
     {
-        $checks = $this->installationClient($installationId)
+        $checks = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/commits/{$sha}/check-runs", ['per_page' => 100, 'filter' => 'latest'])
             ->throw()->json();
 
@@ -1626,7 +1652,7 @@ class AppService
      */
     public function approvalEvidence(int $installationId, string $repoSlug, int $prNumber, string $sha, string $baseRef): array
     {
-        $client = $this->installationClient($installationId)->timeout(20);
+        $client = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))->timeout(20);
         $checks = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$sha}/check-runs", [
             'per_page' => 100, 'filter' => 'latest',
         ])->throw()->json();
@@ -1753,7 +1779,7 @@ GRAPHQL;
      */
     public function listPullRequestFiles(int $installationId, string $repoSlug, int $prNumber): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $results = [];
         $page = 1;
 
@@ -1789,7 +1815,7 @@ GRAPHQL;
      */
     public function listPullRequestFilesOrFail(int $installationId, string $repoSlug, int $prNumber): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $results = [];
 
         for ($page = 1; ; $page++) {
@@ -1858,7 +1884,7 @@ GRAPHQL;
      */
     public function listReviewComments(int $installationId, string $repoSlug, int $prNumber, int $reviewId): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $results = [];
         $page = 1;
 
@@ -1895,7 +1921,7 @@ GRAPHQL;
      */
     public function getReviewComment(int $installationId, string $repoSlug, int $commentId): ?array
     {
-        $response = Http::withToken($this->getInstallationToken($installationId))
+        $response = Http::withToken($this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId)))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/comments/{$commentId}");
 
@@ -1914,7 +1940,7 @@ GRAPHQL;
      */
     public function listOpenPullRequests(int $installationId, string $repoSlug, bool $orFail = false): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $results = [];
         $page = 1;
 
@@ -1960,7 +1986,7 @@ GRAPHQL;
      */
     public function listRecentlyMergedPullRequests(int $installationId, string $repoSlug, int $withinHours, int $limit = 50): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
         $cutoff = now()->subHours($withinHours);
         $results = [];
         $page = 1;
@@ -2023,7 +2049,7 @@ GRAPHQL;
      */
     public function getPullRequest(int $installationId, string $repoSlug, int $prNumber, bool $isTimeBounded = false): array
     {
-        $token = $this->getInstallationToken($installationId, $isTimeBounded);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded);
 
         $response = Http::withToken($token)
             ->when($isTimeBounded, fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3))
@@ -2043,7 +2069,7 @@ GRAPHQL;
      */
     public function getPullRequestOrFail(int $installationId, string $repoSlug, int $prNumber, bool $isTimeBounded = false): ?array
     {
-        $response = $this->installationClient($installationId, $isTimeBounded)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}");
 
         if ($response->status() === 404) {
@@ -2059,7 +2085,7 @@ GRAPHQL;
      */
     public function getCompareDiff(int $installationId, string $repoSlug, string $baseSha, string $headSha): ?string
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->withHeaders(['Accept' => 'application/vnd.github.diff'])
             ->get("https://api.github.com/repos/{$repoSlug}/compare/{$baseSha}...{$headSha}");
 
@@ -2073,7 +2099,7 @@ GRAPHQL;
      */
     public function getWorkflowRun(int $installationId, string $repoSlug, int $runId): array
     {
-        $run = (array) $this->installationClient($installationId)
+        $run = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs/{$runId}")
             ->throw()
             ->json();
@@ -2094,7 +2120,7 @@ GRAPHQL;
      */
     public function isTag(int $installationId, string $repoSlug, string $name): bool
     {
-        return $this->installationClient($installationId)
+        return $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/git/ref/tags/" . self::encodeRef($name))
             ->successful();
     }
@@ -2107,7 +2133,7 @@ GRAPHQL;
      */
     public function compareCommits(int $installationId, string $repoSlug, string $base, string $head): array
     {
-        $comparison = (array) $this->installationClient($installationId)
+        $comparison = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head))
             ->throw()
             ->json();
@@ -2127,7 +2153,7 @@ GRAPHQL;
      */
     public function compareForReview(int $installationId, string $repoSlug, string $base, string $head): array
     {
-        $comparison = (array) $this->installationClient($installationId)
+        $comparison = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head), ['per_page' => 100])
             ->throw()
             ->json();
@@ -2176,7 +2202,7 @@ GRAPHQL;
      */
     public function commitParents(int $installationId, string $repoSlug, string $sha): array
     {
-        $parents = $this->installationClient($installationId)
+        $parents = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/git/commits/' . rawurlencode($sha))
             ->throw()
             ->json('parents');
@@ -2192,7 +2218,7 @@ GRAPHQL;
      */
     public function compareFilesOrFail(int $installationId, string $repoSlug, string $base, string $head): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head));
 
         if ($response->status() === 404) {
@@ -2221,7 +2247,7 @@ GRAPHQL;
      */
     public function collaboratorPermission(int $installationId, string $repoSlug, string $login, bool $isTimeBounded = false): ?array
     {
-        $response = $this->installationClient($installationId, $isTimeBounded)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
             ->get('https://api.github.com/repos/' . $repoSlug . '/collaborators/' . rawurlencode($login) . '/permission');
 
         if ($response->status() === 404) {
@@ -2243,7 +2269,7 @@ GRAPHQL;
         $page = 1;
 
         do {
-            $answer = (array) $this->installationClient($installationId)
+            $answer = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
                 ->timeout(20)
                 ->get("https://api.github.com/repos/{$repoSlug}/collaborators", ['affiliation' => 'all', 'per_page' => 100, 'page' => $page++])
                 ->throw()
@@ -2280,7 +2306,7 @@ GRAPHQL;
     {
         $encodedBranch = implode('/', array_map('rawurlencode', explode('/', $branch)));
 
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->delete('https://api.github.com/repos/' . $repoSlug . '/git/refs/heads/' . $encodedBranch);
 
         if ($response->status() === 422 && str_contains((string) $response->json('message'), 'Reference does not exist')) {
@@ -2309,7 +2335,7 @@ GRAPHQL;
      */
     public function requiredStatusChecks(int $installationId, string $repoSlug, string $branch): array
     {
-        $client = $this->installationClient($installationId)->timeout(20);
+        $client = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))->timeout(20);
         $encodedBranch = self::encodeRef($branch);
 
         $branchResponse = $client->get("https://api.github.com/repos/{$repoSlug}/branches/{$encodedBranch}");
@@ -2376,7 +2402,7 @@ GRAPHQL;
         $page = 1;
 
         while (true) {
-            $response = $this->installationClient($installationId)
+            $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
                 ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/commits", [
                     'per_page' => 100,
                     'page' => $page,
@@ -2409,7 +2435,7 @@ GRAPHQL;
     public function listPullRequestReviews(int $installationId, string $repoSlug, int $prNumber): array
     {
         // ponytail: first 100 reviews only; paginate if a PR ever collects more.
-        $reviews = $this->installationClient($installationId)
+        $reviews = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews", ['per_page' => 100])
             ->throw()
             ->json();
@@ -2426,7 +2452,7 @@ GRAPHQL;
      */
     public function updatePullRequest(int $installationId, string $repoSlug, int $prNumber, array $data): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2449,7 +2475,7 @@ GRAPHQL;
      */
     public function listCommentReactions(int $installationId, string $repoSlug, int $commentId): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2470,7 +2496,7 @@ GRAPHQL;
      */
     public function listReviewThreads(int $installationId, string $repoSlug, int $prNumber): array
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         [$owner, $name] = explode('/', $repoSlug, 2);
 
@@ -2574,7 +2600,7 @@ GRAPHQL;
         $after = null;
 
         for ($page = 0; $page < 10; $page++) {
-            $response = $this->installationClient($installationId)->post('https://api.github.com/graphql', [
+            $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))->post('https://api.github.com/graphql', [
                 'query' => $query,
                 'variables' => ['owner' => $owner, 'name' => $name, 'number' => $prNumber, 'after' => $after],
             ]);
@@ -2665,7 +2691,7 @@ GRAPHQL;
     public function updatePullRequestReview(int $installationId, string $repoSlug, int $prNumber, int $reviewId, string $body): bool
     {
         try {
-            $response = $this->installationClient($installationId)
+            $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
                 ->put("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews/{$reviewId}", ['body' => $body]);
         } catch (\Throwable $exception) {
             Log::warning("Could not update review {$reviewId} on {$repoSlug}#{$prNumber}: {$exception->getMessage()}");
@@ -2734,7 +2760,7 @@ GRAPHQL;
      */
     public function getPullRequestReview(int $installationId, string $repoSlug, int $prNumber, int $reviewId): ?array
     {
-        $response = $this->installationClient($installationId)
+        $response = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
             ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews/{$reviewId}");
 
         if ($response->status() === 404) {
@@ -2794,7 +2820,7 @@ GRAPHQL;
 
     public function deleteDeployment(int $installationId, string $repoSlug, int $deploymentId): void
     {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])

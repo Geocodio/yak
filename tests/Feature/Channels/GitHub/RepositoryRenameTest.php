@@ -294,6 +294,15 @@ it('ignores a repository event for a repository Yak does not track', function ()
     expect(Repository::where('github_full_name', 'someone-else/unknown')->exists())->toBeFalse();
 });
 
+it('reaches a personal repository through the company installation once it moved to the company', function (int $installationId, ?int $stored) {
+    config()->set('yak.channels.github.installation_id', 42);
+    $repo = Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
+
+    postGitHubEvent([...renamePayload('acme/widgets'), 'action' => 'transferred', 'installation' => ['id' => $installationId]], 'repository')->assertOk();
+
+    expect($repo->refresh()->github_installation_id)->toBe($stored);
+})->with(['to the company' => [42, null], 'to another account' => [8, 7]]);
+
 it('ignores repository events other than renamed and transferred', function () {
     $repo = Repository::factory()->create([
         'slug' => 'acme/api',

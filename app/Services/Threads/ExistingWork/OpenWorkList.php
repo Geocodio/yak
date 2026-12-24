@@ -8,8 +8,11 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 /**
  * The open pull requests and branches a person can start a thread from, read from GitHub with the thread that
@@ -59,6 +62,7 @@ class OpenWorkList
               }
             }',
             ['owner' => $owner, 'name' => $name, 'search' => $search, 'number' => $number ?? 0, 'hasNumber' => $number !== null],
+            Repository::installationIdFor($repository->github_full_name),
         );
 
         $found = $data['repository'] ?? throw new RuntimeException("GitHub has no repository {$repository->github_full_name} for Yak.");
@@ -125,6 +129,15 @@ class OpenWorkList
             return [];
         }
 
+        return array_slice($this->perInstallation($repositories, fn (Collection $group, int $installationId): array => $this->mineIn($group, $installationId, $viewer, $login)), 0, self::MY_PULL_REQUESTS);
+    }
+
+    /**
+     * @param  Collection<string, Repository>  $repositories  all in one installation
+     * @return list<OpenPullRequest>
+     */
+    private function mineIn(Collection $repositories, int $installationId, User $viewer, string $login): array
+    {
         $owners = $repositories->keys()->map(fn (string $fullName): string => 'user:' . explode('/', $fullName)[0])->unique()->implode(' ');
 
         $data = $this->query(
@@ -140,6 +153,7 @@ class OpenWorkList
               }
             }',
             ['search' => "is:pr is:open archived:false sort:updated-desc author:{$login} {$owners}"],
+            $installationId,
         );
 
         $mine = [];
@@ -192,12 +206,42 @@ class OpenWorkList
      */
     public function fetchByNumber(int $number): array
     {
-        $repositories = $this->repositories()->values();
+        return $this->perInstallation($this->repositories(), fn (Collection $group, int $installationId): array => $this->numberedIn($group->values(), $installationId, $number));
+    }
 
-        if ($repositories->isEmpty()) {
-            return [];
+    /**
+     * Asks once for each installation, because its token sees nothing of another account and GitHub refuses a search that
+     * names an account the token cannot see. A personal account that no longer answers does not hide the company's.
+     *
+     * @param  Collection<string, Repository>  $repositories
+     * @param  Closure(Collection<string, Repository>, int): list<OpenPullRequest>  $ask
+     * @return list<OpenPullRequest>
+     */
+    private function perInstallation(Collection $repositories, Closure $ask): array
+    {
+        $found = [];
+
+        foreach ($repositories->groupBy(fn (Repository $repository): string => (string) $repository->github_installation_id, preserveKeys: true) as $personalId => $group) {
+            try {
+                $found = [...$found, ...$ask($group, (int) ($personalId ?: config('yak.channels.github.installation_id')))];
+            } catch (Throwable $exception) {
+                if (! $personalId) {
+                    throw $exception;
+                }
+
+                Log::warning('Could not list the open pull requests of a personal GitHub account', ['installation' => $personalId, 'error' => $exception->getMessage()]);
+            }
         }
 
+        return $found;
+    }
+
+    /**
+     * @param  Collection<int, Repository>  $repositories  all in one installation
+     * @return list<OpenPullRequest>
+     */
+    private function numberedIn(Collection $repositories, int $installationId, int $number): array
+    {
         $declarations = [];
         $fields = [];
         $variables = ['number' => $number];
@@ -208,7 +252,7 @@ class OpenWorkList
             $fields[] = "r{$index}: repository(owner: \$owner{$index}, name: \$name{$index}) { pullRequest(number: \$number) { " . self::PULL_REQUEST_FIELDS . ' } }';
         }
 
-        $data = $this->query('query($number: Int!, ' . implode(', ', $declarations) . ') { ' . implode(' ', $fields) . ' }', $variables);
+        $data = $this->query('query($number: Int!, ' . implode(', ', $declarations) . ') { ' . implode(' ', $fields) . ' }', $variables, $installationId);
         $noThreads = ['pullRequests' => [], 'branches' => []];
         $found = [];
 
@@ -314,9 +358,9 @@ class OpenWorkList
      * @param  array<string, mixed>  $variables
      * @return array<string, mixed>
      */
-    private function query(string $query, array $variables): array
+    private function query(string $query, array $variables, int $installationId): array
     {
-        $response = $this->github->installationClient((int) config('yak.channels.github.installation_id'), isTimeBounded: true)
+        $response = $this->github->installationClient($installationId, isTimeBounded: true)
             ->timeout(self::TIMEOUT_SECONDS)
             ->post('https://api.github.com/graphql', ['query' => $query, 'variables' => $variables])
             ->throw();
