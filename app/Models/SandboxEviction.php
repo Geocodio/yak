@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A sandbox Yak stopped to make room, with the limit that forced it.
  *
+ * @property string $server
  * @property EvictionReason $reason
  * @property CarbonImmutable $created_at
  */

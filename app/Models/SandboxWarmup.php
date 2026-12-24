@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $user_id
  * @property int $repository_id
+ * @property string|null $sandbox_host
  * @property string $container
  * @property SandboxWarmupState $state
  * @property string|null $template_source
