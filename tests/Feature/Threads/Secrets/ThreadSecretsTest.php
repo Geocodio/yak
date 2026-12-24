@@ -25,6 +25,7 @@ use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -140,6 +141,22 @@ it('can ask in a public sub-thread for a key that only the private thread has', 
 
     $key->update(['is_for_public_repos' => true]);
     expect(requestSecret($this->priya, $child, $visible)[1])->toContain('already');
+});
+
+it('tells the open page of the main thread about keys in a sub-thread', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    $keys = [ThreadShowChanged::key($this->thread->id)];
+
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id]);
+    $keys[] = ThreadShowChanged::key($this->thread->id);
+    $card->update(['state' => 'done']);
+    $keys[] = ThreadShowChanged::key($this->thread->id);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+    $keys[] = ThreadShowChanged::key($this->thread->id);
+    app(ThreadSecrets::class)->end($secret, null);
+    $keys[] = ThreadShowChanged::key($this->thread->id);
+
+    expect(array_unique(array_slice($keys, 0, 4)))->toHaveCount(4)->and($keys[4])->toBe($keys[2]);
 });
 
 it('does not take the name of a key that somebody else shared', function () {

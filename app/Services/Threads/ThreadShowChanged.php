@@ -121,6 +121,8 @@ class ThreadShowChanged
             'coOwners' => DB::table('co_owner_requests')->join('tasks', 'tasks.id', '=', 'co_owner_requests.task_id')->whereIn('tasks.thread_id', $ids)->orderBy('co_owner_requests.id')->get(['co_owner_requests.id', 'co_owner_requests.status', 'co_owner_requests.asked_user_ids']),
             'choices' => DB::table('thread_decisions')->whereIn('thread_id', $ids)->orderBy('id')->get(['id', 'state']),
             'connections' => DB::table('thread_connection_requests')->whereIn('thread_id', $ids)->orderBy('id')->get(['id', 'state']),
+            'secretRequests' => DB::table('thread_secret_requests')->whereIn('thread_id', $ids)->orderBy('id')->get(['id', 'state']),
+            'secrets' => DB::table('thread_secrets')->where('root_thread_id', $threadId)->whereNull('ended_at')->orderBy('id')->pluck('id'),
         ];
     }
 }
