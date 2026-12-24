@@ -13,6 +13,7 @@ use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Secrets\SandboxSecrets;
 use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretPushGuard;
+use App\Services\Threads\Secrets\SecretValue;
 use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -91,13 +92,31 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'two passwords on one line' => ["Host=db;Password=hunter22!;Token=second-half-2;Database=x\nend", ['hunter22!;Token=second-half-2;Database=x', 'second-half-2;Database=x', 'hunter22!', 'second-half-2']],
     'a password with a separator in it' => ["user: reports\npwd: ab;cd,12345 # old\n", ['ab;cd,12345 # old', 'ab;cd,12345']],
     'a login in an address above a named key' => ["DATABASE_URL=postgres://app:hunter2horse@db.example.com/app\nAPP_KEY=short-key-1\n", ['short-key-1', 'hunter2horse'], ['db.example.com']],
-    'two addresses on one line' => ["urls: amqp://a:first-pass-1@mq,redis://:second-pass-2@cache\nend", ['first-pass-1@mq,redis://:second-pass-2', 'second-pass-2', 'first-pass-1']],
-    'a password with an @ in an address' => ["url: amqp://a:first-p@ss-1@mq\nend", ['first-p@ss-1']],
+    'an address with a login above a plain line' => ["mysql://app:hunter2horse@db.example.com/app\nsecond-half-2", ['mysql://app:hunter2horse@db.example.com/app', 'second-half-2', 'hunter2horse']],
     'an address with a login' => ['mysql://app:hunter2horse@db.example.com/app', ['mysql://app:hunter2horse@db.example.com/app', 'hunter2horse'], ['db.example.com']],
     'an address without a login' => ["url: https://db.example.com:8443/users/@me\ntoken: second-half-2", ['second-half-2']],
     'a name whose value is too short' => ["token: abc\nsecond-half-2", ['token: abc', 'second-half-2']],
     'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],
     'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
+]);
+
+it('finds the login in an address', function (string $value, array $secrets, bool $hasLogin = true) {
+    expect(SecretValue::secretsInAddresses($value))->toBe($secrets)
+        ->and(SecretValue::hasLogin($value))->toBe($hasLogin);
+})->with([
+    'a password' => ['mysql://app:hunter2horse@db', ['hunter2horse']],
+    'without a user' => ['redis://:hunter2horse@cache', ['hunter2horse']],
+    'two on one line' => ['amqp://a:first-pass-1@mq,redis://:second-pass-2@cache', ['first-pass-1@mq,redis://:second-pass-2', 'second-pass-2', 'first-pass-1']],
+    'an @ in the password' => ['amqp://a:first-p@ss-1@mq', ['first-p@ss-1', 'first-p']],
+    'an @ at the start of the password' => ['mysql://app:@Secret123@db', ['@Secret123']],
+    'an @ in the user' => ['smtp://sam@example.com:hunter2horse@mail', ['hunter2horse']],
+    'digits and a sign' => ['mysql://app:2024#Secret@db', ['2024#Secret']],
+    'digits and a slash' => ['mysql://app:2024/Secret@db', ['2024/Secret']],
+    'a token as the user' => ['https://tok_0123456789abcdef@git.example.com/a.git', ['tok_0123456789abcdef']],
+    'a token as the user, with a word' => ['https://tok_0123456789abcdef:x-oauth-basic@git.example.com', ['x-oauth-basic', 'tok_0123456789abcdef']],
+    'a user' => ['ssh://deploy@example.com', []],
+    'a port and a path' => ['https://example.com:8443/users/@me', []],
+    'no login' => ['https://api-server-01.example.com:8443/users', [], false],
 ]);
 
 it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {

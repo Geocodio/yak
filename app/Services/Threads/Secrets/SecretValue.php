@@ -27,17 +27,25 @@ final class SecretValue
         return preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|REGION|ZONE|DB|DATABASE|NAME|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
     }
 
+    /** Whether a value can have a login in an address. When in doubt it does: https://example.com/@sam counts too. */
+    public static function hasLogin(#[\SensitiveParameter] string $value): bool
+    {
+        return preg_match('~://\S*@~', $value) === 1;
+    }
+
     /**
-     * The passwords of the logins in addresses, such as mysql://user:password@host. Each counts up to the last @ and up to
-     * the first one: a password can hold an @, and another address can follow. A port is no password.
+     * What to recognise of the logins in addresses: the password of mysql://user:password@host, and a token that stands
+     * in place of the user. A password counts up to the last @ and up to the first one after its start: it can hold an @,
+     * and another address can follow. A port before a path such as /@sam is no password.
      *
      * @return list<string>
      */
-    public static function passwordsInAddresses(#[\SensitiveParameter] string $value): array
+    public static function secretsInAddresses(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('~://[^/\s:@]*:(?!\d{1,5}[/?\#])(?=(\S+)@)([^\s@]+)@~', $value, $found);
+        preg_match_all('~://[^/\s:]*:(?!\d{1,5}/(?:\S*/)?@)(?=(\S+)@)(@?[^\s@]+)@~', $value, $passwords);
+        preg_match_all('~://((?=[^/\s:@]*\d)[^/\s:@]{16,})(?::[^\s/]*)?@~', $value, $tokens);
 
-        return array_values(array_unique([...$found[1], ...$found[2]]));
+        return array_values(array_unique([...$passwords[1], ...$passwords[2], ...$tokens[1]]));
     }
 
     /** Why the value cannot be used, as a sentence for the person, or null. */
