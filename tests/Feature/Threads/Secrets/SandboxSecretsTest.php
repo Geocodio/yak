@@ -280,7 +280,8 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
 
         file_put_contents("{$root}/hooks/pre-push", $here((string) base64_decode($hook[1] ?? '')));
         chmod("{$root}/hooks/pre-push", 0755);
-        symlink('pre-push', "{$root}/hooks/commit-msg");
+        preg_match('/^for name in .+ done$/m', $script, $links);
+        Process::run(['sh', '-c', $here($links[0] ?? 'false')])->throw();
         File::makeDirectory("{$root}/bin");
         file_put_contents("{$root}/bin/git", $here((string) base64_decode($git[1] ?? '')));
         chmod("{$root}/bin/git", 0755);
@@ -291,7 +292,9 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
         file_put_contents("{$own}/pre-push", "#!/bin/sh\ncat >> {$root}/pushed\n");
         // A push from inside a hook is checked as well.
         file_put_contents("{$own}/commit-msg", "#!/bin/sh\ngrep -q refused \"\$1\" && exit 1\ngrep -q nested \"\$1\" && { git push origin feature || exit 1; }\nexit 0\n");
-        array_map(fn (string $name): bool => chmod("{$own}/{$name}", 0755), ['pre-push', 'commit-msg']);
+        $others = ['pre-commit', 'prepare-commit-msg', 'post-commit', 'post-checkout', 'pre-rebase', 'post-rewrite', 'pre-merge-commit', 'post-merge', 'pre-applypatch', 'applypatch-msg', 'post-applypatch', 'pre-auto-gc'];
+        array_map(fn (string $name): int|false => file_put_contents("{$own}/{$name}", "#!/bin/sh\necho {$name} >> {$root}/ran\n"), $others);
+        array_map(fn (string $name): bool => chmod("{$own}/{$name}", 0755), ['pre-push', 'commit-msg', ...$others]);
         $hooksPath === null || $yak('config', 'core.hooksPath', $hooksPath)->throw();
 
         // As Yak's own pushes run it: for HEAD, or for a branch that they name.
@@ -326,6 +329,8 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
             ->and($claude('git commit --allow-empty -m refused')->successful())->toBeFalse()
             ->and($claude('git commit --allow-empty -m nested')->errorOutput())->toContain('A commit holds a key')
             ->and($claude('git commit --allow-empty -m fine')->successful())->toBeTrue()
+            ->and($claude('for name in ' . implode(' ', $others) . '; do git hook run "$name" || exit 1; done')->successful())->toBeTrue()
+            ->and(array_values(array_diff($others, explode("\n", (string) file_get_contents("{$root}/ran")))))->toBe([])
             ->and($yak('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
     } finally {
         File::deleteDirectory($root);
