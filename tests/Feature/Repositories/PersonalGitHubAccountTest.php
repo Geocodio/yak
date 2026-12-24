@@ -329,7 +329,7 @@ it('shows the owner the card that connects their repository when Yak wants to ad
     ]);
     $thread = threadAskedByPeople([$this->jane]);
 
-    app(AddRepository::class)->add($thread, 'jane-cooper/trail-maps', RepositoryRole::Changes, 'needs it');
+    app(AddRepository::class)->add($thread, 'jane-cooper/trail-maps', RepositoryRole::Context, 'needs it');
 
     expect(app(RepositoryCardPublisher::class)->latest($thread->id, 'jane-cooper/trail-maps')['cause'])->toBe('not_in_yak');
 });
