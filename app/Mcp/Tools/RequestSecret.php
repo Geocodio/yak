@@ -76,8 +76,8 @@ class RequestSecret extends YakTool
             throw new ToolRefused("The thread has {$variable} already. Every new command has it as an environment variable.");
         }
 
-        if (ThreadSecret::query()->active()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->where('variable', $variable)->where('user_id', '!=', $person->id)->exists()) {
-            throw new ToolRefused("Somebody else shared a key as {$variable} in this thread. Ask for yours with another variable.");
+        if (app(ThreadSecrets::class)->isNameOfSomebodyElse($thread, $variable, $person->id)) {
+            throw new ToolRefused("Somebody else shared a key as {$variable} in this thread, or is asked for one. Ask for yours with another variable.");
         }
 
         $asked = ['label' => $label, 'reason' => $reason, 'hosts' => $hosts, 'visible_because' => $because, 'wants_username' => (bool) $request->get('with_username')];

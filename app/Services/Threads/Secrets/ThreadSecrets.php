@@ -3,6 +3,7 @@
 namespace App\Services\Threads\Secrets;
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
@@ -57,6 +58,25 @@ class ThreadSecrets
     }
 
     /**
+     * Whether another person shared a key with this name in the thread family, or has a card open for one. A command has
+     * one value for a variable, so the key of the second person would take the place of the first.
+     */
+    public function isNameOfSomebodyElse(Thread $thread, string $variable, int $userId): bool
+    {
+        $rootId = self::rootId($thread);
+
+        return $this->isSharedBySomebodyElse($rootId, $variable, $userId) || ThreadSecretRequest::query()
+            ->where('state', 'open')->where('variable', $variable)->where('user_id', '!=', $userId)
+            ->whereHas('thread', fn ($query) => $query->withoutGlobalScopes()->where(fn ($family) => $family->whereKey($rootId)->orWhere('root_thread_id', $rootId)))
+            ->exists();
+    }
+
+    private function isSharedBySomebodyElse(int $rootId, string $variable, int $userId): bool
+    {
+        return ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $variable)->where('user_id', '!=', $userId)->exists();
+    }
+
+    /**
      * What the sandbox gets instead of a hidden key. It is worth nothing outside this container: the broker only swaps it
      * for the address of the container it was made for. The same key gives the same stand-in, so a program that still runs keeps working.
      */
@@ -70,6 +90,8 @@ class ThreadSecrets
     /**
      * Grants what the person chose on an open card, and ends their earlier key with the same name. Null when somebody
      * declined the card, or the thread closed, while the key was on its way.
+     *
+     * @throws ThreadActionRefused when another person shared a key with this name meanwhile
      */
     public function grant(ThreadSecretRequest $card, #[\SensitiveParameter] string $value, #[\SensitiveParameter] ?string $username): ?ThreadSecret
     {
@@ -83,6 +105,13 @@ class ThreadSecrets
             }
 
             $rootId = self::rootId($thread);
+            // Two people can approve at the same moment: the second one waits here and then sees the key of the first.
+            Thread::query()->withoutGlobalScopes()->whereKey($rootId)->lockForUpdate()->first(['id']);
+
+            if ($this->isSharedBySomebodyElse($rootId, $stored->variable, $stored->user_id)) {
+                throw ThreadActionRefused::because('secret_name_taken', "Somebody else shared a key as {$stored->variable} in this thread meanwhile. Decline this card, and Claude can ask you again with another name.");
+            }
+
             ThreadSecret::query()->active()->where('root_thread_id', $rootId)->where('variable', $stored->variable)->where('user_id', $stored->user_id)->get()
                 ->each(fn (ThreadSecret $earlier) => $this->end($earlier, $earlier->user));
 

@@ -149,8 +149,24 @@ it('does not take the name of a key that somebody else shared', function () {
 
     $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
     ($this->approve)($this->jonas, $card);
-    expect($key->refresh()->ended_at)->toBeNull();
+    expect(ThreadSecret::query()->active()->sole()->id)->toBe($key->id)
+        ->and($card->refresh()->state)->toBe('open')
+        ->and(ThreadSecretsData::requests($this->thread, $this->jonas)[0]['run']['message'])->toContain('Somebody else shared a key as POSTMARK_TEST_KEY');
 });
+
+it('does not ask two people for a key with the same name, also not in a sub-thread', function (Closure $threadOfCard) {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Test the mails'));
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $threadOfCard($this->thread)->id, 'user_id' => $this->priya->id]);
+
+    expect(requestSecret($this->jonas, $this->thread)[1])->toContain('or is asked for one')
+        ->and(requestSecret($this->jonas, $this->thread, ['variable' => 'POSTMARK_KEY_OF_JONAS'])[0])->toBeFalse();
+
+    $card->update(['state' => 'declined']);
+    expect(requestSecret($this->jonas, $this->thread)[0])->toBeFalse();
+})->with([
+    'the same thread' => [fn (Thread $thread) => $thread],
+    'a sub-thread' => [fn (Thread $thread) => Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id])],
+]);
 
 it('grants a pasted key and goes on in the name of the person', function () {
     finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
