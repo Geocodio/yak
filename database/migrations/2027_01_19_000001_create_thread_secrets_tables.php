@@ -40,9 +40,9 @@ return new class extends Migration
 
         Schema::create('thread_secrets', function (Blueprint $table) {
             $table->id();
+            // The key belongs to the whole family, so it does not name the thread that asked: that one can be deleted.
             $table->foreignId('root_thread_id')->constrained('threads')->cascadeOnDelete();
-            $table->foreignId('thread_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('variable', 64);
             $table->string('label', 120);
             $table->string('source', 16);

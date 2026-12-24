@@ -18,8 +18,7 @@ class ThreadSecretFactory extends Factory
     public function definition(): array
     {
         return [
-            'thread_id' => Thread::factory(),
-            'root_thread_id' => fn (array $attributes): int => (int) $attributes['thread_id'],
+            'root_thread_id' => Thread::factory(),
             'user_id' => User::factory(),
             'variable' => 'POSTMARK_TEST_KEY',
             'label' => 'Postmark test key',

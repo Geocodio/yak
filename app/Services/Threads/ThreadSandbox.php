@@ -22,7 +22,6 @@ use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Secrets\SandboxSecrets;
-use App\Services\Threads\Secrets\ThreadSecrets;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -251,7 +250,6 @@ class ThreadSandbox
             $this->datasetClones->destroyFor($thread);
             $this->record($thread, ThreadSandboxState::Destroyed);
             $this->revokeSharedPlaceholders($thread);
-            app(ThreadSecrets::class)->forgetClosed($thread);
             Cache::forget($this->dataStuckKey($thread));
 
             if ($uncheckedNote !== null) {

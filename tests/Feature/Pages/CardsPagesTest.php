@@ -214,8 +214,8 @@ it('saves the cards that ask for a key, and the keys a thread has', function ():
     ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id]);
     ThreadSecretRequest::factory()->visible()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'variable' => 'REPORTS_DB_PASSWORD', 'label' => 'Password of the reports database', 'reason' => 'check the new query on real tables']);
     ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Stripe test key', 'variable' => 'STRIPE_KEY', 'hosts' => ['api.stripe.com'], 'reason' => 'pay with a test card']);
-    ThreadSecret::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'label' => 'Sendgrid test key', 'variable' => 'SENDGRID_KEY', 'hosts' => ['api.sendgrid.com']]);
-    ThreadSecret::factory()->visible()->create(['thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Deploy key of the demo server', 'variable' => 'DEMO_KEY']);
+    ThreadSecret::factory()->create(['root_thread_id' => $thread->id, 'user_id' => test()->jane->id, 'label' => 'Sendgrid test key', 'variable' => 'SENDGRID_KEY', 'hosts' => ['api.sendgrid.com']]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Deploy key of the demo server', 'variable' => 'DEMO_KEY']);
 
     SavedPage::thread('thread/cards/secrets', $thread);
 });

@@ -38,7 +38,7 @@ beforeEach(function () {
 
 it('writes a stand-in for a hidden key and the way to the proxy, once', function () {
     ($this->sandbox)();
-    $secret = ThreadSecret::factory()->create(['thread_id' => $this->thread->id]);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
 
     app(SandboxSecrets::class)->sync($this->thread);
     app(SandboxSecrets::class)->sync($this->thread);
@@ -57,8 +57,8 @@ it('writes a stand-in for a hidden key and the way to the proxy, once', function
 
 it('writes a visible key and what must be recognised of it', function () {
     ($this->sandbox)();
-    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'value' => "-----BEGIN KEY-----\nfirst+line/of==key\nshort\n-----END KEY-----\n", 'username' => "o'brien"]);
-    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'variable' => 'WORD', 'value' => 'assistant']);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'value' => "-----BEGIN KEY-----\nfirst+line/of==key\nshort\n-----END KEY-----\n", 'username' => "o'brien"]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'variable' => 'WORD', 'value' => 'assistant']);
 
     app(SandboxSecrets::class)->sync($this->thread);
 
@@ -72,7 +72,7 @@ it('keeps a visible key of a private thread out of every file of a public sub-th
     ($this->sandbox)();
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
     Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
-    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
 
     app(SandboxSecrets::class)->sync($child);
 
@@ -83,7 +83,7 @@ it('keeps a visible key of a private thread out of every file of a public sub-th
 
 it('takes a removed key out and still recognises a visible one', function () {
     ($this->sandbox)();
-    $secret = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    $secret = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
     app(SandboxSecrets::class)->sync($this->thread);
 
     app(ThreadSecrets::class)->end($secret, null);
@@ -96,7 +96,7 @@ it('takes a removed key out and still recognises a visible one', function () {
 
 it('writes again after the sandbox started again', function () {
     ($this->sandbox)();
-    ThreadSecret::factory()->create(['thread_id' => $this->thread->id]);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
     app(SandboxSecrets::class)->sync($this->thread);
 
     SandboxSecrets::forget($this->thread);
@@ -115,14 +115,14 @@ it('leaves a sandbox alone that sleeps or never had a key', function (Closure $p
 })->with([
     'no key' => [fn () => null],
     'asleep' => [function (Thread $thread) {
-        ThreadSecret::factory()->create(['thread_id' => $thread->id]);
+        ThreadSecret::factory()->create(['root_thread_id' => $thread->id]);
         $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
     }],
 ]);
 
 it('does not record keys that did not arrive, and keeps them out of the error', function () {
     ($this->sandbox)(1);
-    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
 
     expect(fn () => app(SandboxSecrets::class)->sync($this->thread))->toThrow(fn (RuntimeException $failure) => expect($failure->getMessage())->toContain('cannot write')->not->toContain('real-key'))
         ->and(ThreadSecretSandbox::query()->count())->toBe(0);
@@ -167,7 +167,7 @@ it('checks the commits that a push of Claude names, whatever is checked out', fu
 
 it('stops a push that the check refuses or that cannot be checked', function (int $exitCode, bool $isRefused) {
     ($this->sandbox)();
-    ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
     $git = function (array $arguments) use ($exitCode) {
         expect($arguments[1])->toContain('/run/yak-secrets/check-commits');
 
@@ -180,7 +180,7 @@ it('stops a push that the check refuses or that cannot be checked', function (in
 })->with(['clean' => [0, false], 'a key in a commit' => [3, true], 'no check in the sandbox' => [127, true]]);
 
 it('checks no push of a thread without a visible key', function () {
-    ThreadSecret::factory()->create(['thread_id' => $this->thread->id]);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
 
     expect(app(SecretPushGuard::class)->refusal($this->thread, fn () => throw new LogicException('no check')))->toBeNull();
 });

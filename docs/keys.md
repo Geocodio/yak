@@ -47,11 +47,11 @@ Claude asks for a visible key when one of these gets in its way.
 
 ## Take a key back
 
-The Overview panel lists the keys of a thread under "Allowed in this thread", with who shared each one. On a phone the list is in the menu of the thread. Press the cross to remove a key. You can remove your own keys, and the owner of the thread can remove all of them.
+The Overview panel lists the keys of a thread under "Allowed in this thread", with who shared each one. On a phone the list is in the menu of the thread. Press the cross to remove a key. You can remove your own keys, and the owner of the thread can remove all of them. When you delete your account, your keys end too.
 
 A hidden key stops within a few seconds. A visible key is gone from Claude's next command, but Claude may have seen it. Replace the key at its service if you are not sure.
 
-When the main thread closes, its keys stop working and Yak deletes them. A visible key stays encrypted in Yak until the last sandbox of the thread is gone, because Yak still checks the final push for it. If the thread opens again, Claude asks again.
+When the main thread closes, its keys stop working and Yak deletes them. A visible key stays encrypted in Yak for as long as Yak keeps the Claude session of the closed thread (30 days, see [Operations](operations.md)), because the session holds the key too: Yak must recognise it in the final push, and when the thread opens again. It no longer works in the thread. Claude asks again.
 
 ## Connect 1Password
 

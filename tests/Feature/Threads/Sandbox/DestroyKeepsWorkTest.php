@@ -141,7 +141,7 @@ test('a failed wip push backs the stop and destroy sweeps off until the backoff 
 
 test('closing a thread does not push unsaved work that holds a key Claude could see', function () {
     $thread = keepWorkThread($this->git);
-    $secret = ThreadSecret::factory()->visible()->create(['thread_id' => $thread->id]);
+    $secret = ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
     $before = $this->git->git(['rev-parse', $this->git->branch]);
     file_put_contents("{$this->git->workspace}/work.txt", 'real-key-123456');
 
@@ -150,7 +150,4 @@ test('closing a thread does not push unsaved work that holds a key Claude could 
     expect($this->git->git(['rev-parse', $this->git->branch]))->toBe($before)
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
         ->and($secret->refresh()->value)->toBe('real-key-123456');
-
-    app(ThreadSandbox::class)->destroy($thread, preserveWork: false);
-    expect($secret->refresh()->value)->toBeNull();
 });

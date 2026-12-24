@@ -23,7 +23,9 @@ use App\Services\Threads\Secrets\SecretAuthority;
 use App\Services\Threads\Secrets\SecretLookup;
 use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadCloser;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\ThreadReopener;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadWaits;
@@ -120,7 +122,7 @@ it('asks nobody when nobody asked for the turn', function () {
 
 it('does not ask for a key the thread has', function () {
     startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'));
-    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
         ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
@@ -132,7 +134,7 @@ it('can ask in a public sub-thread for a key that only the private thread has', 
     $requesters = Mockery::mock(ActiveRequester::class);
     $requesters->shouldReceive('forTool')->andReturn($this->priya);
     app()->instance(ActiveRequester::class, $requesters);
-    $key = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $key = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $visible = ['hosts' => [], 'visible_because' => 'the tool signs its requests'];
 
     expect(requestSecret($this->priya, $this->thread, $visible)[1])->toContain('already')
@@ -161,7 +163,7 @@ it('tells the open page of the main thread about keys in a sub-thread', function
 
 it('does not take the name of a key that somebody else shared', function () {
     startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Test the mails'));
-    $key = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $key = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     expect(requestSecret($this->jonas, $this->thread)[1])->toContain('Somebody else shared a key as POSTMARK_TEST_KEY');
 
@@ -348,7 +350,7 @@ it('grants nothing when the card was declined while the key was on its way', fun
 
 it('gives the proxy the key only for the approved website, sandbox and person', function () {
     ($this->inSandbox)($this->thread);
-    $secret = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $approved = [['placeholder' => ThreadSecrets::placeholder($secret, $this->thread->sandbox_container), 'value' => 'real-key-123456']];
 
     expect(lookUp())->toBe([], 'no work runs, so a key for one person pauses');
@@ -368,7 +370,7 @@ it('gives the proxy the key only for the approved website, sandbox and person', 
 
 it('gives the proxy nothing for a sandbox that is not the one the keys were written to', function (Closure $change) {
     ($this->inSandbox)($this->thread);
-    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'audience' => 'thread']);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'audience' => 'thread']);
     expect(lookUp())->toHaveCount(1);
 
     $change($this->thread);
@@ -385,7 +387,7 @@ it('shares one approval with the sub-threads, each with a stand-in of its own', 
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
     ($this->inSandbox)($this->thread);
     ($this->inSandbox)($child, '10.100.0.12');
-    ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'audience' => 'thread']);
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'audience' => 'thread']);
 
     [$forRoot, $forChild] = [lookUp(), lookUp(address: '10.100.0.12')];
 
@@ -395,7 +397,7 @@ it('shares one approval with the sub-threads, each with a stand-in of its own', 
 it('keeps a visible key from a sub-thread in a public repository unless it was approved there', function () {
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
     Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
-    $visible = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    $visible = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
 
     expect(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(1)
         ->and(app(ThreadSecrets::class)->activeFor($child->refresh()))->toHaveCount(0);
@@ -406,7 +408,7 @@ it('keeps a visible key from a sub-thread in a public repository unless it was a
 
 it('lets the person or the owner take a key back, and nobody else', function () {
     Queue::fake();
-    $secret = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $route = route('threads.secrets.destroy', [$this->thread, $secret]);
 
     $this->actingAs($this->jonas)->delete($route)->assertForbidden();
@@ -418,43 +420,65 @@ it('lets the person or the owner take a key back, and nobody else', function () 
     Queue::assertPushed(RemoveThreadSecretJob::class);
 });
 
-it('forgets every key when the main thread closes', function () {
-    $hidden = ThreadSecret::factory()->create(['thread_id' => $this->thread->id]);
-    $removed = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'variable' => 'OLD', 'ended_at' => now()]);
+it('ends every key when the main thread closes, and still recognises a visible one while its session is kept', function () {
+    config(['yak.threads.session_retention_days' => 30]);
+    $visible = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+    $hidden = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'variable' => 'HIDDEN']);
     $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'approval' => ['source' => 'paste', 'hosts' => [], 'audience' => 'thread', 'value' => 'waiting-key']]);
-    expect(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456'], 'a removed visible key is still recognised while the thread is open');
 
     app(ThreadCloser::class)->close($this->thread, 'manual');
 
-    expect($hidden->refresh()->value)->toBeNull()->and($hidden->ended_at)->not->toBeNull()
-        ->and($removed->refresh()->value)->toBeNull()
+    expect($visible->refresh()->ended_at)->not->toBeNull()
+        ->and($hidden->refresh()->value)->toBeNull()
         ->and($card->refresh()->only('state', 'approval'))->toBe(['state' => 'ended', 'approval' => null]);
-});
 
-it('still recognises a visible key while a closed thread has a sandbox with unsaved work', function () {
-    $this->thread->forceFill(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running])->save();
-    $visible = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
-    $hidden = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'variable' => 'HIDDEN']);
-    $seenAtPush = null;
-    app()->instance(ThreadSandbox::class, $sandbox = Mockery::mock(ThreadSandbox::class));
-    $sandbox->shouldReceive('destroy')->once()->andReturnUsing(function (Thread $thread) use (&$seenAtPush): void {
-        $seenAtPush = app(ThreadSecrets::class)->seenValues($thread);
-    });
+    app(ThreadReopener::class)->reopen($this->thread);
+    expect(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456'])
+        ->and(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(0);
 
-    app(ThreadCloser::class)->close($this->thread, 'manual');
+    app(ThreadCloser::class)->close($this->thread->refresh(), 'manual');
+    $this->travel(29)->days();
+    $this->artisan('yak:prune-session-store');
+    expect($visible->refresh()->value)->toBe('real-key-123456');
 
-    expect($seenAtPush)->toBe(['real-key-123456'])
-        ->and($visible->refresh()->value)->toBe('real-key-123456')
-        ->and($visible->ended_at)->not->toBeNull()
-        ->and($hidden->refresh()->value)->toBeNull();
+    $this->travel(2)->days();
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_state' => ThreadSandboxState::Stopped]);
+    $this->artisan('yak:prune-session-store');
+    expect($visible->refresh()->value)->toBe('real-key-123456', 'a sandbox with unsaved work is left');
 
-    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
-    app(ThreadSecrets::class)->forgetClosed($this->thread);
+    $child->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
+    $this->artisan('yak:prune-session-store');
     expect($visible->refresh()->value)->toBeNull();
 });
 
+it('keeps the key of the family when the sub-thread that asked for it is deleted', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id, 'user_id' => $this->priya->id]);
+    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'value' => 'real-key-123456']])->save();
+    app(ThreadSecrets::class)->grant($card, 'real-key-123456', null);
+
+    app(ThreadDeleter::class)->delete($child);
+
+    expect(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(1);
+});
+
+it('ends the keys of a person who deletes their account, and still recognises the visible ones', function () {
+    Queue::fake();
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]);
+    $hidden = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->jonas->id, 'variable' => 'HIDDEN']);
+
+    $this->jonas->forceFill(['password' => 'password'])->save();
+    $this->actingAs($this->jonas)->delete(route('account.destroy'), ['password' => 'password'])->assertSessionHasNoErrors();
+
+    expect(User::query()->find($this->jonas->id))->toBeNull()
+        ->and(app(ThreadSecrets::class)->seenValues($this->thread))->toBe(['real-key-123456'])
+        ->and(app(ThreadSecrets::class)->activeFor($this->thread))->toHaveCount(0)
+        ->and($hidden->refresh()->value)->toBeNull();
+    Queue::assertPushedTimes(RemoveThreadSecretJob::class, 1);
+});
+
 it('replaces the key of the same name', function () {
-    $earlier = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
+    $earlier = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     ($this->approve)($this->priya, $card, ['value' => 'x']);

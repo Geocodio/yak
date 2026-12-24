@@ -3,11 +3,14 @@
 namespace App\Services\Threads\Secrets;
 
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\Threads\RemoveThreadSecretJob;
 use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -118,7 +121,6 @@ class ThreadSecrets
 
             $secret = ThreadSecret::query()->create([
                 'root_thread_id' => $rootId,
-                'thread_id' => $thread->id,
                 'user_id' => $stored->user_id,
                 'variable' => $stored->variable,
                 'label' => $stored->label,
@@ -156,24 +158,30 @@ class ThreadSecrets
             ThreadSecret::query()->active()->where('root_thread_id', $thread->id)->get()->each(fn (ThreadSecret $secret) => $this->end($secret, null));
         }
 
-        $this->forgetClosed($thread);
     }
 
     /**
-     * Deletes the last values of a closed family once none of its sandboxes is left. A sandbox that stays has work that
-     * is not on GitHub yet, and its push must still be checked for the keys.
+     * Ends the keys of a person who deletes their account. A visible one is still recognised: Claude has seen it.
      */
-    public function forgetClosed(Thread $thread): void
+    public function personLeaves(User $person): void
     {
-        $rootId = self::rootId($thread);
-        $root = Thread::query()->withoutGlobalScopes()->find($rootId);
-        $hasSandbox = Thread::query()->withoutGlobalScopes()
-            ->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId))
-            ->whereNotIn('sandbox_state', [ThreadSandboxState::None, ThreadSandboxState::Destroyed])
-            ->exists();
+        $secrets = ThreadSecret::query()->active()->where('user_id', $person->id)->get();
+        $secrets->each(fn (ThreadSecret $secret) => $this->end($secret, $person));
+        $secrets->pluck('root_thread_id')->unique()->each(fn (int $rootThreadId) => RemoveThreadSecretJob::dispatch($rootThreadId));
+    }
 
-        if ($root !== null && ! $root->isOpen() && ! $hasSandbox) {
-            ThreadSecret::query()->where('root_thread_id', $rootId)->update(['value' => null, 'username' => null]);
-        }
+    /**
+     * Deletes the values of families that closed before this moment, when the stored Claude sessions go too. Until then a
+     * thread can open again with a session that still holds a visible key. A sandbox that stays has work that is not on
+     * GitHub yet, and its push must still be checked for the keys.
+     */
+    public function forgetClosedBefore(CarbonInterface $moment): void
+    {
+        $withSandbox = Thread::query()->withoutGlobalScopes()->whereNotIn('sandbox_state', [ThreadSandboxState::None, ThreadSandboxState::Destroyed]);
+        $closed = Thread::query()->withoutGlobalScopes()->where('status', ThreadStatus::Closed)->where('closed_at', '<', $moment)
+            ->whereNotIn('id', $withSandbox->clone()->select('id'))
+            ->whereNotIn('id', $withSandbox->clone()->whereNotNull('root_thread_id')->select('root_thread_id'));
+
+        ThreadSecret::query()->whereNotNull('value')->whereIn('root_thread_id', $closed->select('id'))->update(['value' => null, 'username' => null]);
     }
 }

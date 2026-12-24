@@ -14,14 +14,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A key a person approved for a thread and its sub-threads. With `hosts` it is hidden: a sandbox holds a stand-in, and
  * the broker's proxy puts the key in on the way to those websites. Without any, Claude sees the key itself.
  *
- * A hidden key is deleted when it ends. A visible one that a person removed is kept, encrypted, until the thread is closed and its
- * last sandbox is gone:
+ * A hidden key is deleted when it ends. A visible one that a person removed is kept, encrypted, until Yak deletes the
+ * stored Claude session of the closed thread:
  * Claude may repeat it, and Yak must still recognise it in a commit and in the output.
  *
  * @property int $id
  * @property int $root_thread_id
- * @property int $thread_id the thread that asked
- * @property int $user_id
+ * @property int|null $user_id null after the person deleted their account, which also ends the key
  * @property string $variable
  * @property string $label
  * @property 'paste'|'1password' $source
