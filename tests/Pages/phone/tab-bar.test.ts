@@ -43,8 +43,11 @@ test.describe('the bar at the bottom of a phone', () => {
         const last = list.getByTestId('thread-row-many0039');
         await last.scrollIntoViewIfNeeded();
         await expect(list.getByTestId('thread-row-many0000')).not.toBeInViewport();
+        const visits = yak.sentTo('GET', '/').length;
         await tab.click();
         await expect(list.getByTestId('thread-row-many0000')).toBeInViewport();
+        // A new visit would start at the top as well, but it loads the page again.
+        expect(yak.sentTo('GET', '/')).toHaveLength(visits);
     });
 
     test('the pull request of a row stands next to the face at the right, also in a wide list', async ({ yak, page }) => {
