@@ -228,7 +228,7 @@ class SandboxSecrets
             pushed=\$(cat)
             commits=\$(printf '%s\n' "\$pushed" | while read -r localRef commit remote; do case "\$commit" in *[!0]*) echo "\$commit" ;; esac; done)
             [ -z "\$commits" ] || bash {$directory}/check-commits \$commits || exit 1
-            [ -x "\$own" ] || exit 0
+            [ -x "\$own" ] && [ -z "\${YAK_SKIP_OWN_HOOK-}" ] || exit 0
             printf '%s\n' "\$pushed" | "\$own" "\$@"
 
             SH;
@@ -237,7 +237,7 @@ class SandboxSecrets
     /**
      * Goes before the real Git. Lefthook, pre-commit and Git LFS ask Git where the hooks are and write theirs there, so
      * the commands that they ask with name the folder of the repository. Every other command keeps the folder that checks
-     * a push, also one that finds the real Git without this script.
+     * a push, also one that finds the real Git without this script. A push with --no-verify skips only the hook of the repository.
      */
     private static function git(): string
     {
@@ -260,6 +260,13 @@ class SandboxSecrets
                         value="GIT_CONFIG_VALUE_\$index"
                         [ "\${!value-}" != {$directory}/hooks ] || export "GIT_CONFIG_KEY_\$index=yak.pushCheck"
                     done ;;
+                push)
+                    # Only the repository's own hook can be skipped.
+                    kept=()
+                    for argument in "\${all[@]}"; do
+                        case "\$argument" in --no-veri*) export YAK_SKIP_OWN_HOOK=1 ;; *) kept+=("\$argument") ;; esac
+                    done
+                    all=("\${kept[@]}") ;;
             esac
             IFS=:
             set -f
