@@ -44,6 +44,18 @@ test('on a desktop, New thread works again after another page opened before its 
     await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
 });
 
+test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
+    await yak.open('home/start');
+    yak.answer('GET', '/', { status: 500, body: 'Server Error' });
+    await page.keyboard.press('Meta+Shift+o');
+    const dialog = page.getByTestId('new-thread-dialog');
+    await expect(dialog).toContainText('Could not load the form');
+
+    yak.answer('GET', '/', () => dialogData(yak.props));
+    await dialog.getByRole('button', { name: 'Retry' }).click();
+    await expect(dialog.getByTestId('start-thread-description')).toBeVisible();
+});
+
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
     await page.keyboard.press('Meta+Shift+o');
