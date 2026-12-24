@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('visible_because', 200)->nullable();
             $table->json('also');
             $table->string('chosen_item_id', 64)->nullable();
-            $table->text('approval')->nullable();
+            $table->mediumText('approval')->nullable();
             $table->string('state', 16)->default('open');
             $table->timestamps();
             $table->index(['thread_id', 'state']);
@@ -49,7 +49,7 @@ return new class extends Migration
             $table->string('label', 120);
             $table->string('source', 16);
             $table->text('value')->nullable();
-            $table->text('also')->nullable();
+            $table->mediumText('also')->nullable();
             $table->json('hosts');
             $table->string('audience', 16);
             $table->boolean('is_for_public_repos')->default(false);

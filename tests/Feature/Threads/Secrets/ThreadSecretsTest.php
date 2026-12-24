@@ -353,6 +353,16 @@ it('gives one approval of an AWS item both variables, and says what the item did
         ->and(json_encode(DB::table('thread_secrets')->get()))->not->toContain('AKIAEXAMPLE1');
 });
 
+it('stores the longest values that it accepts', function () {
+    $also = ['FIRST_NOTE', 'SECOND_NOTE', 'THIRD_NOTE', 'FOURTH_NOTE', 'FIFTH_NOTE'];
+    $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id, 'also' => $also]);
+
+    // Only MariaDB refuses a value that is too long for its column.
+    ($this->approve)($this->priya, $card, ['value' => str_repeat('k', 16_384), 'also' => array_fill_keys($also, str_repeat('é', 4096))])->assertSessionHasNoErrors();
+
+    expect(ThreadSecret::query()->sole()->also)->toHaveCount(5);
+});
+
 it('never shows Claude a secret beside a hidden key', function (array $field) {
     OnePasswordVault::factory()->create(['user_id' => $this->priya->id]);
     Process::fake(['*' => Process::result(json_encode(['fields' => [['id' => 'credential', 'type' => 'CONCEALED', 'value' => 'vault-key-123456'], ['id' => 'x1', ...$field]]]))]);
