@@ -318,16 +318,21 @@ it('says that a personal repository is not on Yak yet only where that gives noth
     'a stranger installed the app' => [8, 666, false, false, 'app_missing'],
 ]);
 
-it('reaches a repository on Yak through its stored installation only', function (): void {
-    personalRepository(attributes: ['github_installation_id' => 5]);
+it('reaches a repository on Yak through its stored installation only, also when its owner disconnected GitHub', function (int $stored, bool $isOwnerConnected, bool $isAllowed): void {
+    personalRepository(attributes: ['github_installation_id' => $stored]);
+    $isOwnerConnected || $this->jane->forceFill(['github_id' => null])->save();
     Http::fake([
         ...gitHubTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
         'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
     ]);
 
-    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->allowed)->toBeFalse();
-});
+    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->allowed)->toBe($isAllowed);
+})->with([
+    'the stored installation' => [7, true, true],
+    'the owner disconnected GitHub' => [7, false, true],
+    'another installation than the stored one' => [5, true, false],
+]);
 
 it('refuses an upload that brings another GitHub account into a thread', function (): void {
     $personal = personalRepository();

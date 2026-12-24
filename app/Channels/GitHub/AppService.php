@@ -311,8 +311,8 @@ class AppService
     }
 
     /**
-     * The installation that covers the repository: the one in the config, or the one on the account of a person on Yak.
-     * Null when the app is not installed there, or only a stranger installed it. An installation token reads every public
+     * The installation that covers the repository: the one in the config, the one that Yak stored for the repository, or
+     * the one on the account of a person on Yak. The stored one counts also after its owner disconnected GitHub. Null when the app is not installed there, or only a stranger installed it. An installation token reads every public
      * repository, so only the app's own answer (`GET /repos/{repo}/installation`) tells.
      *
      * @return array{id: int, accountId: int}|null
@@ -330,7 +330,7 @@ class AppService
             return null;
         }
 
-        return $installationId === (int) config('yak.channels.github.installation_id') || User::query()->where('github_id', $accountId)->exists()
+        return in_array($installationId, [(int) config('yak.channels.github.installation_id'), Repository::installationIdFor($repoSlug)], true) || User::query()->where('github_id', $accountId)->exists()
             ? ['id' => $installationId, 'accountId' => $accountId]
             : null;
     }
