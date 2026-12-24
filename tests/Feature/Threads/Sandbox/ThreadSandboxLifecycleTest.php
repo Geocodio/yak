@@ -15,6 +15,7 @@ use App\Services\RepositoryConfig;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\Cache;
@@ -273,6 +274,20 @@ test('ensure awake starts stopped and hands the dev server to the preview manife
         ->and(operations())->toBe(['start', 'exec', 'exec'])
         ->and($thread->fresh()->runner_state)->toBe(RunnerState::None);
     Queue::assertPushed(StartThreadPreviewJob::class);
+});
+
+test('ensure awake gives a sandbox its shared keys back, also when no turn follows', function () {
+    Queue::fake();
+    $thread = Thread::factory()->stopped()->create(['runner_state' => RunnerState::Idle]);
+    $stateAtWrite = null;
+    app()->instance(SandboxSecrets::class, $secrets = Mockery::mock(SandboxSecrets::class));
+    $secrets->shouldReceive('ensure')->once()->andReturnUsing(function (Thread $woken) use (&$stateAtWrite): void {
+        $stateAtWrite = $woken->fresh()?->sandbox_state;
+    });
+
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    expect($stateAtWrite)->toBe(ThreadSandboxState::Running);
 });
 
 test('ensure awake on a running sandbox is ready without calls', function () {
