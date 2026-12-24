@@ -1,0 +1,547 @@
+{
+    "component": "Ideas/Index",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [
+                {
+                    "id": "dream004",
+                    "title": "Price by seat",
+                    "repo": "workspace",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": "question",
+                    "needsYouLabel": "Asked you a question",
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-01T09:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 1,
+                    "stateLine": "Asked you a question",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "threads": [
+                {
+                    "id": "dream003",
+                    "title": "Faster search",
+                    "repo": "workspace",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:00:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "dream002",
+                    "title": "Dark invoices",
+                    "repo": "workspace",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T09:28:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "dream001",
+                    "title": "Offline maps",
+                    "repo": "workspace",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": true,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-01-26T09:00:00+00:00",
+                    "group": "older",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": true,
+                    "idleDays": 35,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "needsYouCount": 1,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 4
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 4
+                    }
+                ],
+                "repos": []
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 2,
+            "needsYouCount": 1
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.6",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAwakeIdea": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "awake": [
+            {
+                "id": "dream001",
+                "title": "Offline maps",
+                "coverUrl": null,
+                "ownerName": null,
+                "state": "awake",
+                "isWorking": false,
+                "isClosed": false,
+                "asks": null,
+                "rest": {
+                    "until": "2026-03-02",
+                    "since": "2026-01-26T09:30:00+00:00",
+                    "isMine": true,
+                    "byName": null
+                },
+                "touchedAt": "2026-01-26T09:00:00+00:00"
+            }
+        ],
+        "ideas": {
+            "current_page": 1,
+            "data": [
+                {
+                    "id": "dream002",
+                    "title": "Dark invoices",
+                    "coverUrl": "/files/01JNB0000000000000000COVER/raw?v=1",
+                    "ownerName": null,
+                    "state": "growing",
+                    "isWorking": false,
+                    "isClosed": false,
+                    "asks": null,
+                    "rest": null,
+                    "touchedAt": "2026-03-02T09:28:00+00:00"
+                },
+                {
+                    "id": "dream003",
+                    "title": "Faster search",
+                    "coverUrl": null,
+                    "ownerName": null,
+                    "state": "growing",
+                    "isWorking": true,
+                    "isClosed": false,
+                    "asks": null,
+                    "rest": null,
+                    "touchedAt": "2026-03-02T09:00:00+00:00"
+                },
+                {
+                    "id": "dream004",
+                    "title": "Price by seat",
+                    "coverUrl": null,
+                    "ownerName": null,
+                    "state": "growing",
+                    "isWorking": false,
+                    "isClosed": false,
+                    "asks": "Asks you",
+                    "rest": null,
+                    "touchedAt": "2026-03-01T09:00:00+00:00"
+                },
+                {
+                    "id": "dream005",
+                    "title": "Bulk rename",
+                    "coverUrl": null,
+                    "ownerName": "Priya Shah",
+                    "state": "growing",
+                    "isWorking": false,
+                    "isClosed": false,
+                    "asks": null,
+                    "rest": null,
+                    "touchedAt": "2026-02-27T09:00:00+00:00"
+                },
+                {
+                    "id": "dream006",
+                    "title": "Time zones",
+                    "coverUrl": null,
+                    "ownerName": null,
+                    "state": "resting",
+                    "isWorking": false,
+                    "isClosed": false,
+                    "asks": null,
+                    "rest": {
+                        "until": "2026-04-01",
+                        "since": "2026-02-16T09:00:00+00:00",
+                        "isMine": true,
+                        "byName": null
+                    },
+                    "touchedAt": "2026-02-16T09:00:00+00:00"
+                },
+                {
+                    "id": "dream007",
+                    "title": "Read reports aloud",
+                    "coverUrl": null,
+                    "ownerName": null,
+                    "state": "resting",
+                    "isWorking": false,
+                    "isClosed": false,
+                    "asks": null,
+                    "rest": {
+                        "until": null,
+                        "since": "2026-02-10T09:00:00+00:00",
+                        "isMine": true,
+                        "byName": null
+                    },
+                    "touchedAt": "2026-02-10T09:00:00+00:00"
+                }
+            ],
+            "first_page_url": "/ideas?page=1",
+            "from": 1,
+            "last_page": 1,
+            "last_page_url": "/ideas?page=1",
+            "links": [
+                {
+                    "url": null,
+                    "label": "&laquo; Previous",
+                    "page": null,
+                    "active": false
+                },
+                {
+                    "url": "/ideas?page=1",
+                    "label": "1",
+                    "page": 1,
+                    "active": true
+                },
+                {
+                    "url": null,
+                    "label": "Next &raquo;",
+                    "page": null,
+                    "active": false
+                }
+            ],
+            "next_page_url": null,
+            "path": "/ideas",
+            "per_page": 24,
+            "prev_page_url": null,
+            "to": 6,
+            "total": 6
+        },
+        "letGoCount": 2,
+        "letGo": [
+            {
+                "id": "dream008",
+                "title": "A desktop widget",
+                "coverUrl": null,
+                "ownerName": null,
+                "state": "let_go",
+                "isWorking": false,
+                "isClosed": false,
+                "asks": null,
+                "rest": null,
+                "touchedAt": "2026-01-10T09:00:00+00:00"
+            },
+            {
+                "id": "dream009",
+                "title": "Stickers in comments",
+                "coverUrl": null,
+                "ownerName": null,
+                "state": "let_go",
+                "isWorking": false,
+                "isClosed": false,
+                "asks": null,
+                "rest": null,
+                "touchedAt": "2026-01-05T09:00:00+00:00"
+            }
+        ]
+    },
+    "url": "/ideas",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAwakeIdea",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "mergeProps": [
+        "ideas.data"
+    ],
+    "matchPropsOn": [
+        "ideas.data.id"
+    ],
+    "scrollProps": {
+        "ideas": {
+            "pageName": "page",
+            "previousPage": null,
+            "nextPage": null,
+            "currentPage": 1,
+            "reset": false
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

@@ -156,7 +156,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             }
         }
 
-        if ($isNewlyDusty) {
+        // An idea may stay quiet for weeks, so its dust is no news.
+        if ($isNewlyDusty && ! $root->is_idea) {
             $push->send(PushEvent::CollectingDust, $root, [$user], "{$root->title} · idle {$idleDays} days", "thread-{$root->id}-collecting_dust", null, 'Collecting dust');
         }
     }

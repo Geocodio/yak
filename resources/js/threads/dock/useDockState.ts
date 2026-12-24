@@ -2,9 +2,9 @@ import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dockHashFor, parseDockHash } from './dockState';
 
-/** The active dock panel id, kept in the URL hash so a reload or a shared link keeps the panel open. */
-export function useDockState(): { activeId: string | null; setActiveId: (id: string | null) => void } {
-    const [activeId, setActiveIdState] = useState<string | null>(() => (typeof window === 'undefined' ? null : parseDockHash(window.location.hash)));
+/** The active dock panel id, kept in the URL hash so a reload or a shared link keeps the panel open. `openingId` is the panel to start with when the address names none. */
+export function useDockState(openingId: string | null = null): { activeId: string | null; setActiveId: (id: string | null) => void } {
+    const [activeId, setActiveIdState] = useState<string | null>(() => (typeof window === 'undefined' ? null : parseDockHash(window.location.hash) ?? openingId));
 
     const path = useRef(typeof window === 'undefined' ? '' : window.location.pathname);
     // The panel shown, for the handlers below; every change of it goes through a hash change or `setActiveId`.

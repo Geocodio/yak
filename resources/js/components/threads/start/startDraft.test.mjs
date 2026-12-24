@@ -101,3 +101,16 @@ test('a draft starts from the last picks once, keeps a field put back on the def
     assert.deepEqual(withLastPicks(EMPTY_DRAFT, null), EMPTY_DRAFT);
     assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '2', model: null, effort: null });
 });
+
+test('an idea is kept, with the repository picked for another mode', () => {
+    const offers = { repos: ['acme/app'], accountIds: [], defaultRepo: null, noRepository: 'workspace' };
+    const form = { description: 'What if', repo: 'acme/app', mode: 'idea', repositories: [], claude_account_id: '', model: null, effort: null };
+    const draft = parseStartDraft(JSON.stringify(draftOfForm(form, { defaultRepo: null, saved: EMPTY_DRAFT })));
+
+    assert.equal(draft.mode, 'idea');
+    assert.deepEqual([restoreStartDraft(draft, offers).mode, restoreStartDraft(draft, offers).repo], ['idea', 'acme/app']);
+    assert.equal(restoreStartDraft(draft, { ...offers, initialRepository: 'acme/app' }).mode, 'fix');
+    // Somebody without access to a repository gets the form without one, which suits an idea.
+    assert.equal(restoreStartDraft(draft, { ...offers, initialRepository: 'workspace' }).mode, 'idea');
+    assert.equal(restoreStartDraft(EMPTY_DRAFT, { ...offers, initialMode: 'idea' }).mode, 'idea');
+});
