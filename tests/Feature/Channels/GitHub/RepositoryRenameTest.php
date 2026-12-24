@@ -295,14 +295,21 @@ it('ignores a repository event for a repository Yak does not track', function ()
     expect(Repository::where('github_full_name', 'someone-else/unknown')->exists())->toBeFalse();
 });
 
-it('reaches a personal repository through the company installation once it moved to the company', function (int $installationId, ?int $stored) {
+it('follows a repository that moves to another account with the installation there', function (?int $stored, int $installationId, int $ownerId, ?int $expected) {
     config()->set('yak.channels.github.installation_id', 42);
-    $repo = Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
+    User::factory()->create(['github_id' => 101]);
+    $repo = Repository::factory()->create(['slug' => 'old-owner/widgets', 'github_repo_id' => 555, 'github_full_name' => 'old-owner/widgets', 'github_installation_id' => $stored]);
+    $payload = renamePayload('new-owner/widgets');
 
-    postGitHubEvent([...renamePayload('acme/widgets'), 'action' => 'transferred', 'installation' => ['id' => $installationId]], 'repository')->assertOk();
+    postGitHubEvent([...$payload, 'action' => 'transferred', 'repository' => [...$payload['repository'], 'owner' => ['id' => $ownerId]], 'installation' => ['id' => $installationId]], 'repository')->assertOk();
 
-    expect($repo->refresh()->github_installation_id)->toBe($stored);
-})->with(['to the company' => [42, null], 'to another account' => [8, 7]]);
+    expect($repo->refresh()->github_installation_id)->toBe($expected)->and($repo->github_full_name)->toBe('new-owner/widgets');
+})->with([
+    'a person to the company' => [7, 42, 50, null],
+    'the company to a person on Yak' => [null, 7, 101, 7],
+    'the company to a stranger' => [null, 8, 666, null],
+    'a person to a stranger' => [7, 8, 666, 7],
+]);
 
 it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, bool $isHandled) {
     config()->set('yak.channels.github.installation_id', 42);

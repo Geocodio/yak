@@ -41,6 +41,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
@@ -1934,9 +1935,14 @@ class WebhookController extends Controller
             }
         }
 
-        // A personal repository that moved into the company's account is reached by the installation in the config again.
-        if ((int) $request->input('installation.id') === (int) config('yak.channels.github.installation_id')) {
+        // A transfer changes which installation reaches the repository: the one in the config for the company's account, and
+        // their own for a person on Yak. Any other account is a stranger's, and Yak does not follow the repository there.
+        $installationId = (int) $request->input('installation.id');
+
+        if ($installationId === (int) config('yak.channels.github.installation_id')) {
             $updates['github_installation_id'] = null;
+        } elseif ($installationId > 0 && User::query()->where('github_id', (int) $request->input('repository.owner.id'))->exists()) {
+            $updates['github_installation_id'] = $installationId;
         }
 
         $repository->update($updates);
