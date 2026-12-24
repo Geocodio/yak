@@ -223,6 +223,21 @@ it('counts a variable that came along with the key of somebody else as taken', f
         ->and(requestSecret($this->jonas, $this->thread, ['variable' => 'REPORTS_PWD', ...$visible])[0])->toBeFalse();
 });
 
+it('does not let the cards of two people fill one variable that comes along', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->jonas, 'Check the query'));
+    $card = fn (User $person, string $variable): ThreadSecretRequest => ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $person->id, 'variable' => $variable, 'also' => ['MYSQL_HOST']]);
+    $first = $card($this->priya, 'MYSQL_PWD');
+
+    expect(requestSecret($this->jonas, $this->thread, ['variable' => 'REPORTS_PWD', 'also' => ['MYSQL_HOST'], 'hosts' => [], 'visible_because' => 'it is a database password'])[1])->toContain('or is asked for one');
+
+    $second = $card($this->jonas, 'REPORTS_PWD');
+    ($this->approve)($this->priya, $first, ['also' => ['MYSQL_HOST' => 'db.example.com']]);
+    ($this->approve)($this->jonas, $second, ['also' => ['MYSQL_HOST' => 'other.example.com']]);
+
+    expect(ThreadSecret::query()->sole()->user_id)->toBe($this->priya->id)
+        ->and($second->refresh()->state)->toBe('open');
+});
+
 it('grants a pasted key and goes on in the name of the person', function () {
     finishRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Test the mails'), 'I need a key.');
     $card = ThreadSecretRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
