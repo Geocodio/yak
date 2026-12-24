@@ -10,6 +10,7 @@ use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Stacks\StackRules;
@@ -250,16 +251,45 @@ it('lets a thread without a repository take a personal one, and then no company 
     expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe('acme/site belongs to another GitHub account. Start a new thread for it.');
 });
 
-it('knows that the app is on a personal repository that is not on Yak yet, and trusts no stranger', function (int $installationId, int $accountId, string $cause): void {
+/** @param list<User> $people everyone who asked something in the thread */
+function threadAskedByPeople(array $people): Thread
+{
+    $thread = Thread::factory()->create(['repo' => Repository::workspace()->slug, 'owner_user_id' => $people[0]->id, 'created_by_user_id' => $people[0]->id]);
+
+    foreach ($people as $person) {
+        YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $person->id]);
+    }
+
+    return $thread;
+}
+
+it('says that a personal repository is not on Yak yet only where that gives nothing away', function (int $installationId, int $accountId, bool $isPrivate, bool $isTeammateAsking, string $cause): void {
     Http::fake([
         ...gitHubTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => $installationId, 'account' => ['id' => $accountId]]),
+        'api.github.com/repos/*' => Http::response([...repositoryOf(2, 'jane-cooper/trail-maps'), 'private' => $isPrivate]),
+    ]);
+    $thread = threadAskedByPeople($isTeammateAsking ? [$this->jane, User::factory()->withGitHub()->create()] : [$this->jane]);
+
+    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps', $thread)->cause)->toBe($cause);
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token-of-99999') || $request->hasHeader('Authorization', 'Bearer token-of-8'));
+})->with([
+    'its owner asks' => [7, 101, true, false, 'not_in_yak'],
+    'a teammate asks too' => [7, 101, true, true, 'app_missing'],
+    'a teammate asks about a public one' => [7, 101, false, true, 'not_in_yak'],
+    'a stranger installed the app' => [8, 666, false, false, 'app_missing'],
+]);
+
+it('reaches a repository on Yak through its stored installation only', function (): void {
+    personalRepository(attributes: ['github_installation_id' => 5]);
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
         'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
     ]);
 
-    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->cause)->toBe($cause);
-    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token-of-99999') || $request->hasHeader('Authorization', 'Bearer token-of-8'));
-})->with(['a person on Yak' => [7, 101, 'not_in_yak'], 'a stranger' => [8, 666, 'app_missing']]);
+    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->allowed)->toBeFalse();
+});
 
 it('refuses an upload that brings another GitHub account into a thread', function (): void {
     $personal = personalRepository();

@@ -54,7 +54,7 @@ it('an implement sub-thread in another repository opens its own pull request', f
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult(true, null);
         }

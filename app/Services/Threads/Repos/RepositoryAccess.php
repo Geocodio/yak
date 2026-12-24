@@ -73,14 +73,28 @@ class RepositoryAccess
             : array_values(array_filter($slugs, fn (string $slug): bool => app(RepositoryPeople::class)->entryForAll($asked, $slug) === RepositoryEntry::Open));
     }
 
-    public function check(string $slug): RepositoryAccessResult
+    /**
+     * @param  Thread|null  $thread  the thread that asks: only its requesters may learn that a private personal repository exists
+     */
+    public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
     {
         $known = $this->known($slug);
         $isInYak = (bool) $known?->is_active;
 
         try {
-            $installationId = $this->github->installationCovering($slug);
-            $facts = $installationId === null ? null : $this->github->getRepository($installationId, $slug, isTimeBounded: true);
+            $covering = $this->github->installationCovering($slug);
+
+            // A repository on Yak is reached through the installation stored for it, and through no other.
+            if ($covering !== null && $known !== null && Repository::installationIdFor($known->slug) !== $covering['id']) {
+                $covering = null;
+            }
+
+            $facts = $covering === null ? null : $this->github->getRepository($covering['id'], $slug, isTimeBounded: true);
+
+            // Nobody checked yet who can open a repository that is not on Yak, so a private personal one stays a secret of its owner.
+            if ($facts !== null && $known === null && $facts['private'] && $covering['id'] !== (int) config('yak.channels.github.installation_id') && ! $this->isAskedOnlyBy($covering['accountId'], $thread)) {
+                $facts = null;
+            }
         } catch (Throwable) {
             $facts = null;
         }
@@ -160,6 +174,13 @@ class RepositoryAccess
     private function askedIn(Thread $thread): array
     {
         return array_values(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread, countsAlerts: false)->pluck('user')->all());
+    }
+
+    private function isAskedOnlyBy(int $githubId, ?Thread $thread): bool
+    {
+        $asked = $thread === null ? [] : $this->askedIn($thread);
+
+        return $asked !== [] && array_all($asked, fn (?User $person): bool => (int) $person?->github_id === $githubId);
     }
 
     /** The repository of this slug or GitHub name, whatever its case; an active one first. */

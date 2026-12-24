@@ -314,21 +314,24 @@ class AppService
      * The installation that covers the repository: the one in the config, or the one on the account of a person on Yak.
      * Null when the app is not installed there, or only a stranger installed it. An installation token reads every public
      * repository, so only the app's own answer (`GET /repos/{repo}/installation`) tells.
+     *
+     * @return array{id: int, accountId: int}|null
      */
-    public function installationCovering(string $repoSlug): ?int
+    public function installationCovering(string $repoSlug): ?array
     {
         $response = Http::withToken($this->generateJwt())
             ->connectTimeout(2)->timeout(3)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->get("https://api.github.com/repos/{$repoSlug}/installation");
         $installationId = (int) $response->json('id');
+        $accountId = (int) $response->json('account.id');
 
         if (! $response->successful() || $installationId === 0) {
             return null;
         }
 
-        return $installationId === (int) config('yak.channels.github.installation_id') || User::query()->where('github_id', (int) $response->json('account.id'))->exists()
-            ? $installationId
+        return $installationId === (int) config('yak.channels.github.installation_id') || User::query()->where('github_id', $accountId)->exists()
+            ? ['id' => $installationId, 'accountId' => $accountId]
             : null;
     }
 

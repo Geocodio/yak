@@ -84,7 +84,7 @@ class AddRepository
 
         $path = ThreadRepository::sandboxPathFor($slug, $role, array_values($thread->repositories()->get()->map(fn (ThreadRepository $repository): string => $repository->sandbox_path)->all()));
 
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if (! $result->allowed) {
             $this->cards->publishDenied($thread->id, $slug, $role->value, $reason !== '' ? $reason : null, $result);
