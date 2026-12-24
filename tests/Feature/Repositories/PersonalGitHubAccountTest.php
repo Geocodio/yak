@@ -20,6 +20,7 @@ use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\Repos\AddRepository;
+use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\Client\Request;
@@ -243,6 +244,17 @@ it('lets a thread without a repository take a personal one, and then no company 
 
     expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe('acme/site belongs to another GitHub account. Start a new thread for it.');
 });
+
+it('knows that the app is on a personal repository that is not on Yak yet, and trusts no stranger', function (int $installationId, int $accountId, string $cause): void {
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/*/installation' => Http::response(['id' => $installationId, 'account' => ['id' => $accountId]]),
+        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+    ]);
+
+    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->cause)->toBe($cause);
+    Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token-of-99999') || $request->hasHeader('Authorization', 'Bearer token-of-8'));
+})->with(['a person on Yak' => [7, 101, 'not_in_yak'], 'a stranger' => [8, 666, 'app_missing']]);
 
 it('refuses an upload that brings another GitHub account into a thread', function (): void {
     $personal = personalRepository();

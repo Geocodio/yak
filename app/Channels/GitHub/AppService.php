@@ -6,6 +6,7 @@ use App\Enums\RepositoryPermission;
 use App\Exceptions\PullRequestHasNoChanges;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\User;
 use App\Services\RepositoryConfigParser;
 use App\Support\ReviewWording;
 use Carbon\CarbonImmutable;
@@ -310,17 +311,25 @@ class AppService
     }
 
     /**
-     * Whether this installation covers the repository. An installation token reads every public repository, so only the
-     * app's own answer (`GET /repos/{repo}/installation`, which is 404 when the app is not installed there) tells.
+     * The installation that covers the repository: the one in the config, or the one on the account of a person on Yak.
+     * Null when the app is not installed there, or only a stranger installed it. An installation token reads every public
+     * repository, so only the app's own answer (`GET /repos/{repo}/installation`) tells.
      */
-    public function isInstalledOn(int $installationId, string $repoSlug): bool
+    public function installationCovering(string $repoSlug): ?int
     {
         $response = Http::withToken($this->generateJwt())
             ->connectTimeout(2)->timeout(3)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
             ->get("https://api.github.com/repos/{$repoSlug}/installation");
+        $installationId = (int) $response->json('id');
 
-        return $response->successful() && $response->json('id') === Repository::installationIdFor($repoSlug, $installationId);
+        if (! $response->successful() || $installationId === 0) {
+            return null;
+        }
+
+        return $installationId === (int) config('yak.channels.github.installation_id') || User::query()->where('github_id', (int) $response->json('account.id'))->exists()
+            ? $installationId
+            : null;
     }
 
     /**

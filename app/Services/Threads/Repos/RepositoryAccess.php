@@ -79,9 +79,8 @@ class RepositoryAccess
         $isInYak = (bool) $known?->is_active;
 
         try {
-            $installationId = (int) config('yak.channels.github.installation_id');
-            $facts = $this->github->getRepository($installationId, $slug, isTimeBounded: true);
-            $facts = $facts !== null && $this->github->isInstalledOn($installationId, $slug) ? $facts : null;
+            $installationId = $this->github->installationCovering($slug);
+            $facts = $installationId === null ? null : $this->github->getRepository($installationId, $slug, isTimeBounded: true);
         } catch (Throwable) {
             $facts = null;
         }
