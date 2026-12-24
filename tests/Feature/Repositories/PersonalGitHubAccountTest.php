@@ -286,7 +286,9 @@ it('lets a thread without a repository take a personal one, and then no company 
 
     $thread->repositories()->create(['repo' => 'jane-cooper/trail-maps', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/trail-maps']);
 
-    expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe('acme/site belongs to another GitHub account. Start a new thread for it.');
+    $refusal = 'acme/site belongs to another GitHub account. Start a new thread for it.';
+    expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe($refusal)
+        ->and(fn () => app(StackRules::class)->resolveChildRepo($thread, ThreadKind::Research, 'acme/site'))->toThrow(StackRuleViolation::class, $refusal);
 });
 
 /** @param list<User> $people everyone who asked something in the thread */
