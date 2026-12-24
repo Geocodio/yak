@@ -198,8 +198,8 @@ func TestSecretProxyCleansTheAnswer(t *testing.T) {
 	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/?key="+testStandIn, nil)
 	_, body, headers := sendSecretRequest(t, client, request)
 
-	if want := `{"basic":"` + testStandIn + `","key":"` + testStandIn + `"}` + testStandIn; body != want {
-		t.Errorf("body: got %s, want %s", body, want)
+	if !strings.HasPrefix(body, `{"basic":"`+testStandIn) || !strings.HasSuffix(body, `"key":"`+testStandIn+`"}`+testStandIn) {
+		t.Errorf("body: %s", body)
 	}
 	if headers.Get("X-Echo") != testStandIn || headers.Get("Location") != "https://api.example.com/?key="+testStandIn {
 		t.Errorf("headers: %v", headers)
@@ -352,5 +352,49 @@ func TestSecretLookupOverTheCredentialSocket(t *testing.T) {
 				t.Fatalf("got %v, %v", len(secrets), err)
 			}
 		})
+	}
+}
+
+func TestSecretIsRecognisedInsideBase64(t *testing.T) {
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding, base64.RawStdEncoding} {
+		for _, user := range []string{"", "a", "ab", "abc", "abcd"} {
+			for _, value := range []string{"real-key-123456", "??>>~~real>>??", testKey} {
+				text := encoding.EncodeToString([]byte(user + ":" + value + ":tail"))
+				cleaned := cleanText(text, replacementsFor([]HostSecret{{Placeholder: testStandIn, Value: value}}))
+				if !strings.Contains(cleaned, testStandIn) {
+					t.Errorf("%q with user %q was not recognised in %s", value, user, text)
+				}
+			}
+		}
+	}
+}
+
+func TestSecretProxyTakesNoPartsAndNoWebSockets(t *testing.T) {
+	var ranged string
+	status := http.StatusOK
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, r *http.Request) {
+		ranged = r.Header.Get("Range") + r.Header.Get("If-Range")
+		w.WriteHeader(status)
+	})
+	send := func(name, value string) int {
+		request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+		request.Header.Set(name, value)
+		got, _, _ := sendSecretRequest(t, client, request)
+		return got
+	}
+	if got := send("Range", "bytes=0-3"); got != http.StatusOK || ranged != "" {
+		t.Errorf("got %d, the website saw range %q", got, ranged)
+	}
+	status = http.StatusPartialContent
+	if got := send("X-Any", "1"); got != http.StatusBadGateway {
+		t.Errorf("a partial answer came through with %d", got)
+	}
+	request := httptest.NewRequest(http.MethodGet, "https://api.example.com/", nil)
+	request.TLS = &tls.ConnectionState{ServerName: "api.example.com"}
+	request.Header.Set("Upgrade", "websocket")
+	recorder := httptest.NewRecorder()
+	newSecretProxy(approvedSecrets(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusNotImplemented {
+		t.Errorf("an upgrade got %d", recorder.Code)
 	}
 }

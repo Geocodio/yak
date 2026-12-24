@@ -67,8 +67,8 @@ func presentsPlaceholder(request *http.Request) bool {
 type replacement struct{ find, put []byte }
 
 // replacementsFor lists the forms in which a website may repeat a key: as it is,
-// in an address, in JSON and in base64. A key that a website transforms in another
-// way is not recognised.
+// in an address, in JSON and in base64. A key that a website changes in another way
+// is not recognised.
 func replacementsFor(secrets []HostSecret) []replacement {
 	var list []replacement
 	for _, secret := range secrets {
@@ -85,7 +85,6 @@ func replacementsFor(secrets []HostSecret) []replacement {
 			strings.Trim(string(escaped), `"`),
 			strings.Trim(strings.TrimSpace(plainJSON.String()), `"`),
 			strings.ReplaceAll(strings.Trim(string(escaped), `"`), "/", `\/`),
-			base64.StdEncoding.EncodeToString([]byte(secret.Value)),
 		} {
 			if form != "" && !seen[form] {
 				seen[form] = true
@@ -93,7 +92,35 @@ func replacementsFor(secrets []HostSecret) []replacement {
 			}
 		}
 	}
+	for _, secret := range secrets {
+		for _, form := range base64Forms(secret.Value) {
+			list = append(list, replacement{[]byte(form), []byte(secret.Placeholder)})
+		}
+	}
 	return list
+}
+
+// minimumBase64Form keeps a short key from matching ordinary text.
+const minimumBase64Form = 8
+
+// base64Forms returns what a key looks like inside a longer base64 text, such as
+// Basic auth: once for each of the three places it can start in a group of three
+// bytes. The characters that also depend on the neighbours of the key are left out.
+func base64Forms(value string) []string {
+	var forms []string
+	for offset := range 3 {
+		padded := append(make([]byte, offset), value...)
+		start, end := (offset*8+5)/6, len(padded)*8/6
+		if end-start < minimumBase64Form {
+			continue
+		}
+		standard := base64.RawStdEncoding.EncodeToString(padded)[start:end]
+		forms = append(forms, standard)
+		if urlSafe := base64.RawURLEncoding.EncodeToString(padded)[start:end]; urlSafe != standard {
+			forms = append(forms, urlSafe)
+		}
+	}
+	return forms
 }
 
 func cleanText(text string, list []replacement) string {

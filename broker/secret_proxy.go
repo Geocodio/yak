@@ -114,6 +114,11 @@ func newSecretProxy(source SecretSource, authority *secretAuthority, logger *slo
 			// The transport asks for gzip itself and unpacks it, so the answer can be cleaned.
 			r.Out.Header.Del("Accept-Encoding")
 			secrets, _ := r.In.Context().Value(secretContextKey{}).([]HostSecret)
+			if len(secrets) > 0 {
+				// Parts of an answer could each hold a piece of a key that no longer looks like one.
+				r.Out.Header.Del("Range")
+				r.Out.Header.Del("If-Range")
+			}
 			swapRequest(r.Out, secrets)
 		},
 		Transport:      transport,
@@ -162,6 +167,10 @@ func (p *SecretProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		deny(w, http.StatusServiceUnavailable, "Yak could not look up the key. Try again.")
 		return
 	}
+	if len(secrets) > 0 && r.Header.Get("Upgrade") != "" {
+		deny(w, http.StatusNotImplemented, "Yak cannot hide a key on a connection that leaves HTTP, such as a WebSocket. Ask for a key you can see if you need one")
+		return
+	}
 	probe := r.Clone(r.Context())
 	swapRequest(probe, secrets)
 	if presentsPlaceholder(probe) {
@@ -197,8 +206,11 @@ func (p *SecretProxy) secretsFor(ctx context.Context, host, ip string) ([]HostSe
 
 func cleanResponse(response *http.Response) error {
 	secrets, _ := response.Request.Context().Value(secretContextKey{}).([]HostSecret)
-	if len(secrets) == 0 || response.StatusCode == http.StatusSwitchingProtocols {
+	if len(secrets) == 0 {
 		return nil
+	}
+	if response.StatusCode == http.StatusSwitchingProtocols || response.StatusCode == http.StatusPartialContent {
+		return errors.New("an answer of this kind cannot be checked")
 	}
 	if encoding := response.Header.Get("Content-Encoding"); encoding != "" && !strings.EqualFold(encoding, "identity") {
 		return errors.New("the answer is packed in a way Yak cannot check")
