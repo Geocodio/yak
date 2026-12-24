@@ -5,6 +5,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadKind;
 use App\Exceptions\StackRuleViolation;
+use App\Exceptions\TeleportError;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Stacks\StackRules;
+use App\Services\Teleport\TeleportThreadCreator;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\FakeSandboxManager;
@@ -240,6 +242,18 @@ it('lets a thread without a repository take a personal one, and then no company 
     $thread->repositories()->create(['repo' => 'jane-cooper/trail-maps', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/trail-maps']);
 
     expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe('acme/site belongs to another GitHub account. Start a new thread for it.');
+});
+
+it('refuses an upload that brings another GitHub account into a thread', function (): void {
+    $personal = personalRepository();
+    Repository::factory()->create(['slug' => 'acme/site']);
+    $company = Repository::factory()->create(['slug' => 'acme/api']);
+    $thread = Thread::factory()->create(['repo' => 'acme/site']);
+    $creator = app(TeleportThreadCreator::class);
+
+    expect(fn () => $creator->arrangeForThread($thread, [['repo' => $personal->slug, 'role' => 'primary']], [$personal]))
+        ->toThrow(TeleportError::class, 'jane-cooper/trail-maps belongs to another GitHub account. Start a new thread for it.')
+        ->and($creator->arrangeForThread($thread, [['repo' => $company->slug, 'role' => 'primary']], [$company])['repositories'])->toBe([$company]);
 });
 
 it('knows the account of a repository whose name is typed in another case', function (): void {
