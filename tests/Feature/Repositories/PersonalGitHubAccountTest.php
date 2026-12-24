@@ -131,6 +131,15 @@ it('follows a repository to a new installation and to another account', function
         ->and($untouched->refresh()->github_installation_id)->toBe(9);
 });
 
+it('follows a company repository that moved to the account of a person', function (): void {
+    $moved = Repository::factory()->create(['slug' => 'jane-cooper/trail-maps', 'github_repo_id' => 2, 'github_installation_id' => null]);
+    gitHubWithAccounts([installationOf(99999, 50, 'acme', 'Organization'), installationOf(7, 101, 'jane-cooper')]);
+
+    app(InstallationRepositories::class)->fetch($this->jane, 99999);
+
+    expect($moved->refresh()->github_installation_id)->toBe(7);
+});
+
 it('stores the installation of a personal repository that is added, whatever the browser sends', function (): void {
     Queue::fake();
     Cache::put('sentry-projects', [], 300);
