@@ -125,6 +125,7 @@ it('does not ask for a key the thread has', function () {
     ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
 
     expect(requestSecret($this->priya, $this->thread)[1])->toContain('already')
+        ->and(requestSecret($this->priya, $this->thread, ['with_username' => true])[0])->toBeFalse('the key came without its username')
         ->and(requestSecret($this->priya, $this->thread, ['hosts' => ['api.other.com']])[0])->toBeFalse();
 });
 

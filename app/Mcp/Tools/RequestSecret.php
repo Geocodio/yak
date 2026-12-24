@@ -72,7 +72,7 @@ class RequestSecret extends YakTool
 
         $because = $hosts === [] ? $this->phrase($request, 'visible_because', self::MAX_REASON, 'Name the websites that the key goes to in `hosts`. When Yak cannot hide it, leave `hosts` out and say why in `visible_because`.') : null;
 
-        if ($this->hasAlready($thread, $variable, $hosts, $person->id)) {
+        if ($this->hasAlready($thread, $variable, $hosts, (bool) $request->get('with_username'), $person->id)) {
             throw new ToolRefused("The thread has {$variable} already. Every new command has it as an environment variable.");
         }
 
@@ -102,10 +102,10 @@ class RequestSecret extends YakTool
     /**
      * @param  list<string>  $hosts
      */
-    private function hasAlready(Thread $thread, string $variable, array $hosts, int $userId): bool
+    private function hasAlready(Thread $thread, string $variable, array $hosts, bool $wantsUsername, int $userId): bool
     {
         return app(ThreadSecrets::class)->activeFor($thread)->where('variable', $variable)
-            ->contains(fn (ThreadSecret $secret): bool => $secret->isHidden() === ($hosts !== []) && array_diff($hosts, $secret->hosts) === [] && ($secret->audience === 'thread' || $secret->user_id === $userId));
+            ->contains(fn (ThreadSecret $secret): bool => $secret->isHidden() === ($hosts !== []) && array_diff($hosts, $secret->hosts) === [] && (! $wantsUsername || $secret->username !== null) && ($secret->audience === 'thread' || $secret->user_id === $userId));
     }
 
     private function phrase(Request $request, string $key, int $max, ?string $whenMissing = null): string
