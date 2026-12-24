@@ -1861,7 +1861,7 @@
     "alwaysLoad": false,
     "inputSchema": {
       "type": "object",
-      "properties": []
+      "properties": {}
     }
   },
   "create_thread": {
