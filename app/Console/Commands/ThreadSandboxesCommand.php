@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\EvictionReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -9,6 +10,7 @@ use App\Enums\ThreadStatus;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
 use App\Services\Automations\AutomationOutcomes;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -144,32 +146,72 @@ class ThreadSandboxesCommand extends Command
 
     private function enforcePoolWatermark(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
     {
-        foreach ($capacity->destroyCandidates() as $candidate) {
+        foreach ($capacity->destroyCandidates(SandboxReference::LOCAL) as $candidate) {
             if (! $capacity->poolOverWatermark()) {
-                return;
+                break;
             }
 
             $this->isolated(fn () => $sandboxes->destroy($candidate));
+        }
+
+        foreach ($this->otherReachableServers() as $server) {
+            // The reading is some seconds old, so one sandbox per run: a loop would empty the server before the number moves.
+            $this->isolated(function () use ($sandboxes, $capacity, $server): void {
+                $candidate = $capacity->poolOverWatermark($server) ? $capacity->destroyCandidates($server)->first() : null;
+
+                if ($candidate !== null) {
+                    $sandboxes->destroy($candidate);
+                }
+            });
         }
     }
 
     private function enforceMemoryFloor(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
     {
         while ($capacity->ramBelowFloor()) {
-            $candidate = $capacity->evictionCandidate(new Thread, EvictionReason::MemoryFloor);
-
-            if ($candidate === null) {
-                return;
+            if (! $this->evictForMemory($sandboxes, $capacity, SandboxReference::LOCAL)) {
+                break;
             }
-
-            $this->isolated(fn () => $sandboxes->stop($candidate, true));
-
-            if ($candidate->fresh()?->sandbox_state !== ThreadSandboxState::Stopped) {
-                return;
-            }
-
-            SandboxEviction::query()->create(['reason' => EvictionReason::MemoryFloor, 'created_at' => now()]);
         }
+
+        foreach ($this->otherReachableServers() as $server) {
+            // One sandbox per run, for the same reason as the disk step.
+            $this->isolated(function () use ($sandboxes, $capacity, $server): void {
+                if ($capacity->ramBelowFloor($server)) {
+                    $this->evictForMemory($sandboxes, $capacity, $server);
+                }
+            });
+        }
+    }
+
+    /** True when a sandbox of the server was stopped. */
+    private function evictForMemory(ThreadSandbox $sandboxes, SandboxCapacity $capacity, string $server): bool
+    {
+        $candidate = $capacity->evictionCandidate(new Thread, EvictionReason::MemoryFloor, $server);
+
+        if ($candidate === null) {
+            return false;
+        }
+
+        $this->isolated(fn () => $sandboxes->stop($candidate, true));
+
+        if ($candidate->fresh()?->sandbox_state !== ThreadSandboxState::Stopped) {
+            return false;
+        }
+
+        SandboxEviction::query()->create(['server' => $server, 'reason' => EvictionReason::MemoryFloor, 'created_at' => now()]);
+
+        return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function otherReachableServers(): array
+    {
+        $servers = app(SandboxServers::class);
+
+        return array_values(array_filter($servers->names(), fn (string $server): bool => $server !== SandboxReference::LOCAL && $servers->isReachable($server)));
     }
 
     /**

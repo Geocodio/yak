@@ -165,3 +165,45 @@ test('pool watermark boundary at 80 percent', function () {
     $manager->poolPercent = 80.1;
     expect(capacity()->poolOverWatermark())->toBeTrue();
 });
+
+function awakeOn(?string $host): Thread
+{
+    return runningThreadForCapacity(['sandbox_host' => $host]);
+}
+
+test('counts awake sandboxes per server, and a missing host is the main server', function () {
+    awakeOn(null);
+    awakeOn('local');
+    awakeOn('runner-1');
+
+    expect(capacity()->awakeCount())->toBe(3)
+        ->and(capacity()->awakeCount('local'))->toBe(2)
+        ->and(capacity()->awakeCount('runner-1'))->toBe(1);
+});
+
+test('memory and disk limits of a runner come from its reading', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 1, 'yak.threads.pool_watermark_percent' => 80]);
+    reachableServer('runner-1', ['memory_available' => 1024 ** 3 - 1, 'pool_used' => 90]);
+    reachableServer('runner-2', ['pool_used' => null, 'pool_total' => null]);
+    reachableServer('runner-3', ['memory_available' => 1024 ** 3]);
+
+    expect(capacity()->ramBelowFloor('runner-1'))->toBeTrue()
+        ->and(capacity()->ramBelowFloor('runner-3'))->toBeFalse()
+        ->and(capacity()->ramBelowFloor('runner-9'))->toBeFalse()
+        ->and(capacity()->poolOverWatermark('runner-1'))->toBeTrue()
+        ->and(capacity()->poolOverWatermark('runner-2'))->toBeFalse()
+        ->and(capacity()->poolOverWatermark('runner-9'))->toBeFalse();
+});
+
+test('eviction candidates and destroy candidates can be limited to a server', function () {
+    $onLocal = pausedThread(['sandbox_host' => null]);
+    $onRunner = pausedThread(['sandbox_host' => 'runner-1']);
+    $thread = Thread::factory()->stopped()->create();
+    $stoppedOnRunner = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1']);
+
+    expect(capacity()->evictionCandidate($thread, EvictionReason::GlobalCap, 'runner-1')?->id)->toBe($onRunner->id)
+        ->and(capacity()->evictionCandidate($thread, EvictionReason::GlobalCap, 'local')?->id)->toBe($onLocal->id)
+        ->and(capacity()->evictionCandidate($thread, EvictionReason::MemoryFloor)?->id)->toBe($onLocal->id)
+        ->and(capacity()->destroyCandidates('runner-1')->modelKeys())->toBe([$stoppedOnRunner->id])
+        ->and(capacity()->destroyCandidates()->count())->toBe(2);
+});

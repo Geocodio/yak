@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\ThreadSandboxSlotFreed;
 use App\Exceptions\SandboxServerUnreachable;
+use App\Models\SandboxEviction;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
@@ -340,4 +341,31 @@ test('a server that does not answer holds up no other thread of the sweep', func
     Exceptions::assertReported(SandboxServerUnreachable::class);
     expect($away->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
         ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the memory step stops one paused sandbox on a runner that is low on memory, and none on the main server', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 1, 'yak.threads.eviction_grace_minutes' => 10, 'yak.threads.pause_to_stop_minutes' => 100000]);
+    reachableServer('runner-1', ['memory_available' => 1]);
+    $onLocal = Thread::factory()->paused()->create(['last_activity_at' => now()->subHour()]);
+    $first = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $second = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($first->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and(SandboxEviction::query()->pluck('server')->all())->toBe(['runner-1']);
+});
+
+test('the disk step destroys one stopped sandbox on a runner whose pool is over the limit', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    $first = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $second = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($first->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });

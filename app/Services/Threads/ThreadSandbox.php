@@ -648,7 +648,7 @@ class ThreadSandbox
                 return false;
             }
 
-            SandboxEviction::query()->create(['reason' => $reason, 'created_at' => now()]);
+            SandboxEviction::query()->create(['server' => $candidate->sandboxServer(), 'reason' => $reason, 'created_at' => now()]);
         }
 
         return $reason === true;

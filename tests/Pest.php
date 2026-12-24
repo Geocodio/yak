@@ -734,7 +734,7 @@ function containerProcesses(string $role = 'all'): array
  * Gives a runner server a fresh host reading, as its broker would, without a Redis server.
  * Every server named in one test keeps its reading; other servers have none.
  */
-function reachableServer(string $server): void
+function reachableServer(string $server, array $reading = []): void
 {
     if (! app()->bound('test.reachable-servers')) {
         $readings = app()->instance('test.reachable-servers', new ArrayObject);
@@ -746,5 +746,6 @@ function reachableServer(string $server): void
     app('test.reachable-servers')["broker:host@{$server}"] = json_encode([
         'at' => now()->getTimestamp(), 'memory_total' => 100, 'memory_available' => 40,
         'load1' => 0.5, 'cpu_threads' => 8, 'pool_used' => 25, 'pool_total' => 100,
+        ...$reading,
     ]);
 }
