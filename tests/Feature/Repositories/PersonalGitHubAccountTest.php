@@ -23,6 +23,7 @@ use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use App\Services\Threads\Repos\AddRepository;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\RepositoryCardPublisher;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\Client\Request;
@@ -319,6 +320,19 @@ it('says that a personal repository is not on Yak yet only where that gives noth
     'a teammate asks about a public one' => [7, 101, false, true, 'not_in_yak'],
     'a stranger installed the app' => [8, 666, false, false, 'app_missing'],
 ]);
+
+it('shows the owner the card that connects their repository when Yak wants to add it', function (): void {
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
+        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+    ]);
+    $thread = threadAskedByPeople([$this->jane]);
+
+    app(AddRepository::class)->add($thread, 'jane-cooper/trail-maps', RepositoryRole::Changes, 'needs it');
+
+    expect(app(RepositoryCardPublisher::class)->latest($thread->id, 'jane-cooper/trail-maps')['cause'])->toBe('not_in_yak');
+});
 
 it('keeps a private personal repository a secret in work that nobody asked for', function (): void {
     Http::fake([
