@@ -38,6 +38,16 @@ function messages(page: Page, type?: string): Promise<Message[]> {
 
 const clear = (page: Page) => page.evaluate(() => void ((window as unknown as { __got: Message[] }).__got.length = 0));
 const post = (page: Page, message: Message) => page.evaluate((value) => window.postMessage(value, '*'), message);
+/** Everything the script has sent so far is in the list once a later message of the same window is there. */
+const arrived = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
+    window.addEventListener('message', function last(event: MessageEvent) {
+        if (event.data === 'last') {
+            window.removeEventListener('message', last);
+            resolve();
+        }
+    });
+    window.postMessage('last', '*');
+}));
 const noteMode = async (page: Page, on: boolean) => {
     await post(page, { type: 'yak.notes.mode', on });
     // The script has switched when a click on the body is a pick, or no longer.
@@ -350,4 +360,42 @@ test('posts to any origin when the tag names no parent, as a shared file does', 
     await openBoard(yak, page);
 
     expect(await messages(page, 'yak.notes.ready')).toHaveLength(1);
+});
+
+test('says that a person fills in a field, from the first change until they leave it', async ({ yak, page }) => {
+    await openBoard(yak, page);
+    await page.evaluate(() => {
+        const field = document.createElement('input');
+        field.id = 'seats';
+        document.body.prepend(field);
+        // A change by the page itself is nobody's typing.
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.locator('#seats').click();
+    await arrived(page);
+    expect(await messages(page, 'yak.notes.typing')).toEqual([]);
+
+    await page.keyboard.type('12');
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }]);
+
+    await page.locator('#seats').blur();
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }, { type: 'yak.notes.typing', on: false }]);
+});
+
+test('a choice that leaves the field without the focus is not filling in', async ({ yak, page }) => {
+    await openBoard(yak, page);
+    await page.evaluate(() => {
+        // Safari does not focus a box on a click; no leaving follows it.
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = 'dark';
+        box.addEventListener('mousedown', (event) => event.preventDefault());
+        document.body.prepend(box);
+    });
+    await page.locator('#dark').click();
+    await expect(page.locator('#dark')).toBeChecked();
+    await expect(page.locator('#dark')).not.toBeFocused();
+
+    await arrived(page);
+    expect(await messages(page, 'yak.notes.typing')).toEqual([]);
 });

@@ -2,7 +2,7 @@
 
 A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
-The icon rail on the left has four sections: Threads, Operations, Insights and Settings.
+The icon rail on the left has four sections: Threads, Operations, Insights and Settings. Ideas, Automations and Observations have an icon of their own.
 
 ## Home
 
@@ -117,6 +117,15 @@ Keys inside the open palette:
 | `Esc` | Close |
 
 `G O` opens every open pull request of the thread and its sub-threads, one tab each, in merge order. If the browser blocks the extra tabs, the pull request list says so; allow pop-ups for Yak and press the button again. The Board keys work when the thread has a plan board. The Thread keys act on the thread you are viewing. They do nothing on other pages, and the row of an action that cannot run now is skipped.
+
+## Ideas
+
+The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that work on an idea (see [Ideas](threads.md#ideas)). On a phone it is in the Operations section. Write one sentence in the box to start one. It runs on your default account and only you can see it. When it cannot start, the start form opens with your text.
+
+- You see your own ideas and those that are shared with you or with the team. Ideas you asked to see again come first, then the others by latest activity, then the resting ones.
+- A card shows the picture of the idea, its title and one state: Yak is working, it asks something, it rests, or when it was last touched. The card opens the thread.
+- **Let it rest** in the card's menu puts an idea away until a day you pick or until you open it.
+- **Let it go** takes an idea off the page and out of the thread list. Nothing is deleted. **Undo** is in the message that follows, and **Bring it back** is in the list of ideas let go at the bottom of the page. Writing in the thread also brings it back.
 
 ## Thread log
 

@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:206
+* @see routes/web.php:208
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:206
+* @see routes/web.php:208
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:206
+* @see routes/web.php:208
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:206
+* @see routes/web.php:208
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -466,6 +466,50 @@ observations.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: observations.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Ideas\IdeaController::__invoke
+* @see app/Http/Controllers/Ideas/IdeaController.php:23
+* @route '/ideas'
+*/
+export const ideas = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: ideas.url(options),
+    method: 'get',
+})
+
+ideas.definition = {
+    methods: ["get","head"],
+    url: '/ideas',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Ideas\IdeaController::__invoke
+* @see app/Http/Controllers/Ideas/IdeaController.php:23
+* @route '/ideas'
+*/
+ideas.url = (options?: RouteQueryOptions) => {
+    return ideas.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Ideas\IdeaController::__invoke
+* @see app/Http/Controllers/Ideas/IdeaController.php:23
+* @route '/ideas'
+*/
+ideas.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: ideas.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Ideas\IdeaController::__invoke
+* @see app/Http/Controllers/Ideas/IdeaController.php:23
+* @route '/ideas'
+*/
+ideas.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: ideas.url(options),
     method: 'head',
 })
 

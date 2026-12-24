@@ -4,6 +4,7 @@ import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
+import type { IdeaRest } from '@/types/ideas';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
@@ -286,8 +287,10 @@ export type StepHold = {
     toolUseId: string;
     kind: 'held' | 'safety_check' | 'blocked';
     title: string;
-    /** Exactly what is approved: a shell command, or the tool's name and its input. */
-    command: string;
+    /** Exactly what is approved when the step is a shell command; null for any other tool, which has `inputs`. */
+    command: string | null;
+    /** Every input of a tool that is not a shell command, by name; empty when it takes none. */
+    inputs: { label: string; value: string; isCode: boolean }[];
     reason: string | null;
     resultSaid: string | null;
     source: string | null;
@@ -389,6 +392,8 @@ export type ThreadPageData = {
     earlierWalkthroughs: EarlierWalkthrough[];
     researchReport: ThreadResearchReport | null;
     sharedFiles: SharedFile[];
+    /** Present only when the thread works on an idea. */
+    idea?: { rest: IdeaRest | null };
     isLegacy: boolean;
     /** Yak's answers of a thread made from an old task, in time order; empty for other threads. */
     legacyAnswers: LegacyAnswer[];

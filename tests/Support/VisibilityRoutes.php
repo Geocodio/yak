@@ -172,6 +172,8 @@ class VisibilityRoutes
         'threads.queued-messages.destroy' => ['DELETE', '/threads/{thread}/queued-messages/5'],
         'threads.queue.resume' => ['POST', '/threads/{thread}/queue/resume'],
         'threads.queue.order' => ['PUT', '/threads/{thread}/queue/order', ['ids' => [1]]],
+        // The probed thread is no idea, so it answers its owner like a missing one too.
+        'threads.idea.update' => ['PUT', '/threads/{thread}/idea', ['action' => 'bring_back'], 404],
         'tasks.show' => ['GET', '/tasks/{task}'],
         'tasks.pr-images.show' => ['GET', '/tasks/{task}/pr-images/abc123', [], 404],
         'artifacts.show' => ['GET', '/artifacts/{task}/shot.png'],
@@ -548,7 +550,7 @@ class VisibilityRoutes
      */
     public static function lists(): array
     {
-        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'pr-reviews', 'observations', 'palette.search'];
+        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'pr-reviews', 'observations', 'palette.search', 'ideas'];
     }
 
     /**

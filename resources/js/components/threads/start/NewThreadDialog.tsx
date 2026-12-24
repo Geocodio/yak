@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import type { NewThreadPageData } from '@/types/threads';
+import type { StartMode } from './startDraft';
 import { StartThreadPanel } from './StartThreadPanel';
 
 /** Room the sheet leaves at the top, under the status bar, so it reads as a sheet over the page. */
@@ -13,14 +14,15 @@ export function NewThreadDialog({
     open,
     onOpenChange,
     initialPrompt,
+    initialMode,
     initialRepository,
     initialPullRequest,
     ...data
-}: Omit<NewThreadPageData, 'emailToYakAddress'> & { open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
+}: Omit<NewThreadPageData, 'emailToYakAddress'> & { open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
     const isDesktop = useMediaQuery('(min-width: 1024px)');
     const keyboardOffset = useKeyboardOffset();
     const panel = (isSheet: boolean) => (
-        <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
+        <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {

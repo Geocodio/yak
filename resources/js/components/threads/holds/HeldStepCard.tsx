@@ -1,13 +1,13 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { Bell, CircleAlert, CircleSlash, Info, Lock, ShieldAlert, ShieldX } from 'lucide-react';
+import { Bell, CircleAlert, CircleSlash, Lock, ShieldAlert, ShieldX } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import StepHoldAnswerController from '@/actions/App/Http/Controllers/Threads/StepHoldAnswerController';
 import { csrfToken } from '@/lib/csrfToken';
 import type { StepHold, StepHoldAnswer } from '@/types/threads';
 import { PersonAvatar } from '../environment/PersonAvatar';
 import { Timestamp } from '../conversation/Timestamp';
-import { HeldCommand } from './HeldCommand';
+import { HeldCall, HoldReason } from './HeldCall';
 import { HeldStepRow } from './HeldStepRow';
 import { scopeLabel, type HoldReplyAnswer } from './holdReply';
 import { ScopeEditor } from './ScopeEditor';
@@ -185,13 +185,8 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isFor
                 <Pill kind={hold.kind} />
             </header>
             <div className="px-3.5 pt-2.5 pb-3.5">
-                <HeldCommand command={hold.command} />
-                {hold.reason !== null && (
-                    <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-muted" data-testid="held-step-reason">
-                        <Info size={13} className="mt-0.5 shrink-0" aria-hidden />
-                        <span>{hold.reason}</span>
-                    </p>
-                )}
+                <HeldCall hold={hold} />
+                <HoldReason hold={hold} />
                 {(hold.resultSaid !== null || hold.source !== null || (hold.kind === 'held' && hold.similarScope !== null && !isEditing)) && (
                     <dl className="mt-2.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px] leading-[18px]" data-testid="held-step-facts">
                         {hold.resultSaid !== null && (
@@ -249,7 +244,7 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isFor
                                     {other.title}
                                 </span>
                             </span>
-                            <HeldCommand command={other.command} />
+                            <HeldCall hold={other} />
                         </li>
                     ))}
                 </ul>
