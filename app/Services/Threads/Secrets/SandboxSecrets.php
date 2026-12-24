@@ -259,10 +259,9 @@ class SandboxSecrets
      */
     private static function recognisable(#[\SensitiveParameter] array $values): array
     {
-        $isRecognisable = fn (string $text): bool => strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
-        $parts = array_values(array_unique(array_filter(array_merge(...array_map(self::parts(...), $values)), $isRecognisable)));
+        $parts = array_values(array_unique(array_merge(...array_map(self::parts(...), $values))));
         $forms = array_merge(...array_map(SecretRedactor::forms(...), [...$values, ...$parts]));
-        $forms = array_values(array_unique(array_filter($forms, $isRecognisable)));
+        $forms = array_values(array_unique(array_filter($forms, self::isRecognisable(...))));
         usort($forms, fn (string $first, string $second): int => strlen($second) <=> strlen($first));
 
         return [$forms, $parts];
@@ -278,14 +277,21 @@ class SandboxSecrets
     private static function parts(#[\SensitiveParameter] string $value): array
     {
         if (! str_contains(trim($value), "\n")) {
-            return [trim($value)];
+            return self::isRecognisable(trim($value)) ? [trim($value)] : [];
         }
 
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $value, $long);
-        preg_match_all('/(?:passw(?:or)?d|secret|token|key|credentials?)["\']?\s*[:=]\s*["\']?([^\s"\',;]+)/i', $value, $named);
-        $parts = [...array_filter($long[0], fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1), ...$named[1]];
+        // Up to the closing quote; without quotes the first word and the whole rest of the line, which can end in a comment.
+        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|((\S+)[^\n]*))/i', $value, $named);
+        $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
+        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4]]), self::isRecognisable(...));
 
-        return $parts === [] ? array_map(trim(...), explode("\n", trim($value))) : $parts;
+        return array_values($parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : $parts);
+    }
+
+    private static function isRecognisable(#[\SensitiveParameter] string $text): bool
+    {
+        return strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
     }
 
     /** escapeshellarg() drops characters that the server's locale does not know. */

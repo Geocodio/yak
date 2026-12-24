@@ -86,6 +86,9 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'too short' => ['a1b2c3', []],
     'a private key' => ["-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBQ\n-----END OPENSSH PRIVATE KEY-----\n", ['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW']],
     'a short password in a file' => ["host: db.example.com\nuser: reports\npassword: 'hunter22!'\n", ['hunter22!'], ['host: db.example.com', 'db.example.com']],
+    'a quoted password with spaces' => ["user: reports\npass: \"two words, 1 sign;\"\n", ['two words, 1 sign;']],
+    'a password without quotes' => ["user: reports\npwd = hunter22! # the old one\n", ['hunter22! # the old one', 'hunter22!']],
+    'a name whose value is too short' => ["token: abc\nsecond-half-2", ['token: abc', 'second-half-2']],
     'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],
     'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
 ]);
