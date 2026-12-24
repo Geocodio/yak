@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\Secrets;
 
+use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
@@ -115,15 +116,34 @@ class ThreadSecrets
     }
 
     /**
-     * A closed thread asks for nothing, and the last main thread to close takes the keys of its family along.
+     * A closed thread asks for nothing, and a closed main thread ends the keys of its family.
      */
-    public function threadCloses(Thread $thread): void
+    public function threadClosed(Thread $thread): void
     {
         ThreadSecretRequest::query()->where('thread_id', $thread->id)->where('state', 'open')->update(['state' => 'ended', 'approval' => null]);
 
         if ($thread->isRoot()) {
-            ThreadSecret::query()->where('root_thread_id', $thread->id)->whereNull('ended_at')->update(['ended_at' => now()]);
-            ThreadSecret::query()->where('root_thread_id', $thread->id)->update(['value' => null, 'username' => null]);
+            ThreadSecret::query()->active()->where('root_thread_id', $thread->id)->get()->each(fn (ThreadSecret $secret) => $this->end($secret, null));
+        }
+
+        $this->forgetClosed($thread);
+    }
+
+    /**
+     * Deletes the last values of a closed family once none of its sandboxes is left. A sandbox that stays has work that
+     * is not on GitHub yet, and its push must still be checked for the keys.
+     */
+    public function forgetClosed(Thread $thread): void
+    {
+        $rootId = self::rootId($thread);
+        $root = Thread::query()->withoutGlobalScopes()->find($rootId);
+        $hasSandbox = Thread::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId))
+            ->whereNotIn('sandbox_state', [ThreadSandboxState::None, ThreadSandboxState::Destroyed])
+            ->exists();
+
+        if ($root !== null && ! $root->isOpen() && ! $hasSandbox) {
+            ThreadSecret::query()->where('root_thread_id', $rootId)->update(['value' => null, 'username' => null]);
         }
     }
 }

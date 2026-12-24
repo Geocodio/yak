@@ -364,6 +364,28 @@ it('forgets every key when the main thread closes', function () {
         ->and($card->refresh()->only('state', 'approval'))->toBe(['state' => 'ended', 'approval' => null]);
 });
 
+it('still recognises a visible key while a closed thread has a sandbox with unsaved work', function () {
+    $this->thread->forceFill(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running])->save();
+    $visible = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id]);
+    $hidden = ThreadSecret::factory()->create(['thread_id' => $this->thread->id, 'variable' => 'HIDDEN']);
+    $seenAtPush = null;
+    app()->instance(ThreadSandbox::class, $sandbox = Mockery::mock(ThreadSandbox::class));
+    $sandbox->shouldReceive('destroy')->once()->andReturnUsing(function (Thread $thread) use (&$seenAtPush): void {
+        $seenAtPush = app(ThreadSecrets::class)->seenValues($thread);
+    });
+
+    app(ThreadCloser::class)->close($this->thread, 'manual');
+
+    expect($seenAtPush)->toBe(['real-key-123456'])
+        ->and($visible->refresh()->value)->toBe('real-key-123456')
+        ->and($visible->ended_at)->not->toBeNull()
+        ->and($hidden->refresh()->value)->toBeNull();
+
+    $this->thread->forceFill(['sandbox_state' => ThreadSandboxState::Destroyed])->save();
+    app(ThreadSecrets::class)->forgetClosed($this->thread);
+    expect($visible->refresh()->value)->toBeNull();
+});
+
 it('replaces the key of the same name', function () {
     $earlier = ThreadSecret::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);
     $card = ThreadSecretRequest::factory()->visible()->create(['thread_id' => $this->thread->id, 'user_id' => $this->priya->id]);

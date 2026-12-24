@@ -51,7 +51,7 @@ The Overview panel lists the keys of a thread under "Allowed in this thread", wi
 
 A hidden key stops within a few seconds. A visible key is gone from Claude's next command, but Claude may have seen it. Replace the key at its service if you are not sure.
 
-When the thread closes, Yak deletes the keys. If the thread opens again, Claude asks again.
+When the main thread closes, its keys stop working and Yak deletes them. A visible key stays encrypted in Yak until the last sandbox of the thread is gone, because Yak still checks the final push for it. If the thread opens again, Claude asks again.
 
 ## Connect 1Password
 

@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A key a person approved for a thread and its sub-threads. With `hosts` it is hidden: a sandbox holds a stand-in, and
  * the broker's proxy puts the key in on the way to those websites. Without any, Claude sees the key itself.
  *
- * A hidden key is deleted when it ends. A visible one that a person removed is kept, encrypted, until the thread closes:
+ * A hidden key is deleted when it ends. A visible one that a person removed is kept, encrypted, until the thread is closed and its
+ * last sandbox is gone:
  * Claude may repeat it, and Yak must still recognise it in a commit and in the output.
  *
  * @property int $id
