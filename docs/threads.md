@@ -576,4 +576,4 @@ After a merge, a thread stays open while any thread of its family has an open pu
 
 ## Use a thread on a phone
 
-On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).
+On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. When the thread has a pull request, a row under the title says how it is doing. Tap it to see its checks and its review, and to merge it (see [Merge a pull request](#merge-a-pull-request)). Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).

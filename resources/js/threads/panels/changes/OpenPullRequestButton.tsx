@@ -1,13 +1,13 @@
 import { Popover } from '@base-ui/react/popover';
 import { router } from '@inertiajs/react';
-import { Button, Menu, Tooltip, toast } from '@geocodio/console-ui';
+import { Button, Menu, Skeleton, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
-import { Spinner } from '@/components/threads/header/merge/ui';
+import { ActionButton, Spinner } from '@/components/threads/header/merge/ui';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
 import { show as showPullRequests } from '@/routes/threads/pull-requests';
@@ -157,11 +157,66 @@ export function PullRequestPill({ pullRequest, review, className }: { pullReques
     );
 }
 
+/**
+ * Everything about the thread's one pull request, for the header's menu and the phone's sheet: its facts, the merge and the
+ * small actions. While the facts load, what needs none of them is there already.
+ */
+export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord = true, children }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording: boolean; canRecord?: boolean; /** More lines, before the small actions. */ children?: ReactNode }) {
+    const flow = usePullRequestFlow();
+    const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
+    const recordWalkthrough = () => {
+        flow.setOpenMenu(null);
+        requestWalkthrough(thread.id, 'record_walkthrough', false);
+    };
+
+    if (row !== null) {
+        return <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu>;
+    }
+
+    return (
+        <>
+            <div className="flex min-h-11 items-center gap-2 px-3.5 py-2 text-[12.5px] text-muted max-lg:px-5 max-lg:text-[14.5px]" role="status" data-testid="pull-request-menu-loading">
+                {flow.error !== null ? (
+                    <>
+                        <span className="flex-1">The details could not be loaded.</span>
+                        <ActionButton size="sm" disabled={flow.isLoading} onClick={flow.reload} data-testid="pull-request-menu-retry">
+                            {flow.isLoading && <Spinner size={12} />}
+                            {flow.isLoading ? 'Trying again…' : 'Try again'}
+                        </ActionButton>
+                    </>
+                ) : (
+                    <>
+                        <Spinner size={13} />
+                        Loading #{pullRequest.number}
+                    </>
+                )}
+            </div>
+            {/* The phone's sheet stands on the bottom edge, so it keeps the height it will have. */}
+            {flow.error === null && (
+                <div aria-hidden className="hidden flex-col gap-4 px-5 pt-2 pb-4 max-lg:flex">
+                    {['w-2/5', 'w-1/2', 'w-1/3'].map((width) => <Skeleton key={width} className={`h-4 ${width}`} />)}
+                    <Skeleton className="h-11 w-full" />
+                </div>
+            )}
+            <div className="border-t border-hair py-1">
+                {children}
+                {canRecord && (
+                    <MenuLine icon={<Video size={14} aria-hidden />} disabled={isRecording || thread.runnerState === 'busy'} onClick={recordWalkthrough} testId="record-walkthrough">
+                        {isRecording ? 'Recording walkthrough' : 'Record walkthrough'}
+                    </MenuLine>
+                )}
+                <MenuLine icon={<ExternalLink size={14} aria-hidden />} href={pullRequest.url} testId="open-on-github">
+                    Open on GitHub
+                </MenuLine>
+            </div>
+        </>
+    );
+}
+
 /** The header action once a PR exists: the PR link, and the arrow that opens the menu to merge, draft, record a walkthrough or open it on GitHub. */
 export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === MENU_ID;
-    const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
     const prefetch = () => void prefetchJson(showPullRequests.url(thread.id));
 
     return (
@@ -181,30 +236,7 @@ export function ViewPullRequestButton({ thread, pullRequest, review = null, isRe
                     <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                         <Popover.Popup className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
                             <Popover.Title className="sr-only">Pull request #{pullRequest.number}</Popover.Title>
-                            {row !== null ? (
-                                <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={() => { flow.setOpenMenu(null); requestWalkthrough(thread.id, 'record_walkthrough', false); }} />
-                            ) : (
-                                <>
-                                    <div className="flex items-center gap-2 px-3.5 py-3 text-[12.5px] text-muted" role="status" data-testid="pull-request-menu-loading">
-                                        {flow.error !== null && !flow.isLoading ? (
-                                            'The details could not be loaded.'
-                                        ) : (
-                                            <>
-                                                <Spinner size={13} />
-                                                Loading #{pullRequest.number}
-                                            </>
-                                        )}
-                                    </div>
-                                    <div className="border-t border-hair py-1">
-                                        <MenuLine icon={<Video size={14} aria-hidden />} disabled={isRecording || thread.runnerState === 'busy'} onClick={() => { flow.setOpenMenu(null); requestWalkthrough(thread.id, 'record_walkthrough', false); }} testId="record-walkthrough">
-                                            {isRecording ? 'Recording walkthrough' : 'Record walkthrough'}
-                                        </MenuLine>
-                                        <MenuLine icon={<ExternalLink size={14} aria-hidden />} href={pullRequest.url} testId="open-on-github">
-                                            Open on GitHub
-                                        </MenuLine>
-                                    </div>
-                                </>
-                            )}
+                            <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
                         </Popover.Popup>
                     </Popover.Positioner>
                 </Popover.Portal>

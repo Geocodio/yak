@@ -22,10 +22,10 @@ async function seriousFaults(page: Page): Promise<string[]> {
     });
 }
 
-/** What is wider than the phone. Code, the findings table and the review graph scroll on purpose. */
+/** What is wider than the phone. Code, the findings table, the review graph and the tabs of a thread scroll on purpose. */
 function whatIsTooWide(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-        const scrollsOnPurpose = '[data-testid="findings-table"], [data-pipeline-scroller]';
+        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="thread-phone-tabs"], [data-pipeline-scroller]';
         const describe = (element: Element): string => `${element.tagName} in [${element.closest<HTMLElement>('[data-testid]')?.dataset.testid}] "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const isClipped = (element: Element): boolean => {
             for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {

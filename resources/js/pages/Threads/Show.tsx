@@ -68,6 +68,7 @@ import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/p
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
 import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
+import { PHONE_PULL_REQUEST_MENU } from '@/components/threads/header/PhonePullRequestRow';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -426,8 +427,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         selectDock('review');
         setPhoneTab('review');
     };
-    // The header's own pull request menu merges; a phone and a viewer have none.
-    const mergeMenuId = !isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request';
+    // The header's own pull request menu merges; a viewer has none.
+    const mergeMenuId = !showsChrome || !canDrive ? null : !isDesktop ? PHONE_PULL_REQUEST_MENU : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request';
     const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);

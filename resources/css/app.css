@@ -506,6 +506,14 @@
     }
 }
 
+/* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
+@media (width < 900px) and (pointer: coarse) {
+    .ui-floating[role='menu'] > [role^='menuitem'] {
+        min-height: 44px;
+        font-size: 15px;
+    }
+}
+
 @media (hover: none) and (prefers-reduced-motion: no-preference) {
     button:not(:disabled),
     .ui-tab-bar a,

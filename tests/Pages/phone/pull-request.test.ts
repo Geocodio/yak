@@ -1,0 +1,105 @@
+import { expect, test, type Yak } from '../support/yak.ts';
+import { boxOf, expectTouchTarget, phone } from './helpers.ts';
+
+const MENU = '/threads/thread01/pull-requests';
+const never = () => new Promise<undefined>(() => {});
+
+/** Opens a saved page after a change to the answer about its pull requests. */
+const openWith = (yak: Yak, name: string, edit: (data: any) => void, change?: (props: Yak['props']) => void) => yak.open(name, change as never, undefined, (saved) => edit(saved.answers![MENU]));
+
+for (const [name, viewport] of [['a phone', phone.viewport], ['an upright fold', { width: 669, height: 951 }]] as const) {
+    test.describe(`the pull request of a thread on ${name}`, () => {
+        test.use({ ...phone, viewport });
+
+        test('merges from the panel, and says so in the row', async ({ yak, page }) => {
+            await yak.open('thread/pull-request-menu/one-clean');
+            const running = { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null };
+            yak.answer('POST', `${MENU}/*/merge`, () => {
+                yak.answers[MENU].pullRequests[0].actionRuns = { merge: running };
+
+                return { status: 202, json: running };
+            });
+
+            await page.getByTestId('phone-pull-request').click();
+            const sheet = page.getByTestId('phone-pull-request-sheet');
+            await expect(sheet).toContainText('2 of 2 required');
+            await expect(page.getByTestId('phone-pull-request-state')).toHaveText('Ready to merge');
+            await expect.poll(async () => { const { y, height } = await boxOf(sheet); return Math.round(y + height); }).toBe(viewport.height);
+            await expectTouchTarget(sheet.locator('[data-testid="merge-button"], [data-testid="merge-button-method"], [data-testid="convert-to-draft"], [data-testid="open-on-github"]'));
+
+            await sheet.getByTestId('merge-button').click();
+            expect((await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/)).body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash' });
+            await expect(page.getByTestId('merge-running')).toBeVisible();
+            await expect(page.getByTestId('phone-pull-request-state')).toHaveText('Merging');
+        });
+    });
+}
+
+test.describe('the panel of a pull request on a phone', () => {
+    test.use(phone);
+
+    test('merges one of several, in the same list as the desktop menu', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/several');
+        const row = page.getByTestId('phone-pull-request');
+        await expect(row).toContainText('3 pull requests');
+        await row.click();
+
+        yak.answer('POST', `${MENU}/*/merge`, { status: 202, json: { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } });
+        await page.getByTestId('phone-pull-request-sheet').getByTestId('merge-row-418').click();
+        await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/);
+    });
+
+    test('has the links while it loads, and says when the details do not load', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        yak.answer('GET', MENU, never);
+        await page.getByTestId('phone-pull-request').click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+        await expect(sheet.getByTestId('pull-request-menu-loading')).toContainText('Loading #418');
+        await expect(sheet.getByTestId('open-on-github')).toBeVisible();
+
+        await yak.open('thread/pull-request-menu/one-clean');
+        yak.answer('GET', MENU, { status: 404, body: 'Not Found' });
+        await page.getByTestId('phone-pull-request').click();
+        await expect(sheet).toContainText('The details could not be loaded.');
+
+        yak.answer('GET', MENU, () => ({ json: yak.answers[MENU] }));
+        await sheet.getByTestId('pull-request-menu-retry').click();
+        await expect(sheet.getByTestId('merge-button')).toBeVisible();
+    });
+
+    test('tells a viewer who can merge, and offers no action that would fail', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => { data.canDrive = false; }, (props) => { props.canDrive = false; });
+        await page.getByTestId('phone-pull-request').click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+
+        await expect(sheet.getByTestId('merge-viewer-note')).toBeVisible();
+        for (const action of ['merge-button', 'convert-to-draft', 'record-walkthrough']) {
+            await expect(sheet.getByTestId(action)).toHaveCount(0);
+        }
+    });
+
+    test('sends a person without GitHub to the browser in the app, which cannot connect accounts', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/no-token', (props) => {
+            props.isDesktopSession = true;
+        });
+        await page.getByTestId('phone-pull-request').click();
+        await page.getByTestId('merge-button').click();
+
+        await expect(page.getByTestId('merge-dialog-no-token')).toContainText('Open Yak in your browser');
+        await expect(page.getByTestId('continue-with-github')).toHaveCount(0);
+    });
+
+    test('leads to the review, whose tab comes into view', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-ready');
+        const tab = page.getByTestId('thread-phone-tab-review');
+        await expect(tab).not.toBeInViewport({ ratio: 0.97 });
+
+        await page.getByTestId('phone-pull-request').click();
+        await page.getByTestId('see-review').click();
+
+        await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
+        // The line under the row covers one pixel of a tab.
+        await expect(tab).toBeInViewport({ ratio: 0.97 });
+    });
+});
