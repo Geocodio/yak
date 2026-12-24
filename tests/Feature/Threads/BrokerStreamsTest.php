@@ -165,3 +165,33 @@ test('a real redis dead-letters a malformed entry on read', function () {
         ->and($client->xLen('threads:1:dead'))->toBe(1)
         ->and($client->xLen('threads:1:out'))->toBe(1);
 });
+
+test('a channel of a runner server uses the keys of that server', function () {
+    $client = localRedisClient();
+    $streams = new RedisBrokerStreams('streams_test', null, fn (): array => ['local', 'runner-1']);
+
+    expect($streams->register('threads:5@runner-1'))->toBeTrue()
+        ->and($streams->register('threads:5@runner-1'))->toBeFalse()
+        ->and($client->sMembers('broker:channels@runner-1'))->toBe(['threads:5'])
+        ->and($client->sMembers('broker:channels'))->toBe([]);
+
+    $streams->register('threads:6');
+    $streams->command('threads:5@runner-1', ['type' => 'end']);
+    $client->xAdd('threads:5:out@runner-1', '*', ['generation' => '1', 'sequence' => '1', 'line' => json_encode(['type' => 'x']), 'origin' => '']);
+
+    $entries = $streams->read(['threads:5@runner-1'], 'driver-a', 10, 10);
+
+    expect($client->xLen('threads:5:in@runner-1'))->toBe(1)
+        ->and($entries)->toHaveCount(1)
+        ->and($entries[0]->channel)->toBe('threads:5@runner-1')
+        ->and($streams->channels('threads:'))->toBe(['threads:5@runner-1', 'threads:6']);
+
+    $streams->command('threads:5', ['type' => 'end']);
+    $streams->delete('threads:5@runner-1');
+
+    expect($client->exists('threads:5:in@runner-1', 'threads:5:out@runner-1'))->toBe(0)
+        ->and($client->xLen('threads:5:in'))->toBe(1);
+
+    $streams->unregister('threads:5@runner-1');
+    expect($client->sMembers('broker:channels@runner-1'))->toBe([]);
+});

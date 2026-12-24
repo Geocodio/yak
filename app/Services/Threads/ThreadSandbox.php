@@ -173,7 +173,7 @@ class ThreadSandbox
             return;
         }
 
-        $this->streams->command("threads:{$thread->id}", ['type' => 'end']);
+        $this->streams->command(ThreadChannel::for($thread), ['type' => 'end']);
         $this->waitForRunnerExit($thread, (int) config('yak.threads.stop_timeout_seconds'));
         $thread->forceFill(['runner_state' => RunnerState::None])->save();
     }
@@ -381,7 +381,7 @@ class ThreadSandbox
     {
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
-        $this->streams->command("threads:{$child->id}", ['type' => 'kill']);
+        $this->streams->command(ThreadChannel::for($child), ['type' => 'kill']);
 
         if (in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
             try {
@@ -694,7 +694,7 @@ class ThreadSandbox
 
         $timeout = (int) config('yak.threads.stop_timeout_seconds');
         $this->storeDestroyDelay($thread);
-        $this->streams->command("threads:{$thread->id}", ['type' => 'end']);
+        $this->streams->command(ThreadChannel::for($thread), ['type' => 'end']);
         $this->waitForRunnerExit($thread, $timeout);
 
         try {

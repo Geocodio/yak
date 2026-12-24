@@ -79,7 +79,7 @@ class AppServiceProvider extends ServiceProvider
         // One per request and job, so the many checks of one page share a single read.
         $this->app->scoped(RepositoryPeople::class);
         $this->app->singleton(EditableSettings::class);
-        $this->app->singleton(BrokerStreams::class, fn (): BrokerStreams => new RedisBrokerStreams('threads', 'threads-commands'));
+        $this->app->singleton(BrokerStreams::class, fn (): BrokerStreams => new RedisBrokerStreams('threads', 'threads-commands', static fn (): array => app(SandboxServers::class)->names()));
         $this->app->singleton(SandboxServers::class);
 
         $this->app->bind(AgentRunner::class, BrokerAgentRunner::class);

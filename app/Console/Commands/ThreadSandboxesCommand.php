@@ -14,6 +14,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\ThreadChannel;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
@@ -96,8 +97,8 @@ class ThreadSandboxesCommand extends Command
                 $sandboxes->destroy($thread);
                 // Ending the work opened the channel again.
                 $streams = app(BrokerStreams::class);
-                $streams->unregister("threads:{$thread->id}");
-                $streams->delete("threads:{$thread->id}");
+                $streams->unregister(ThreadChannel::for($thread));
+                $streams->delete(ThreadChannel::for($thread));
             }));
     }
 

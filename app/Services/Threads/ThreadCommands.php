@@ -46,7 +46,7 @@ class ThreadCommands
 
     public function channel(Thread $thread): string
     {
-        return 'threads:' . $thread->id;
+        return ThreadChannel::for($thread);
     }
 
     /**
