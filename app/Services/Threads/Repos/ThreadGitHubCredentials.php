@@ -239,8 +239,8 @@ class ThreadGitHubCredentials
 
     private function writeTokens(Thread $thread): void
     {
-        // Every repository of a thread is in one GitHub account, see RepositoryMix::otherAccount().
-        $installationId = Repository::installationIdFor($thread->repo);
+        // Every repository of a thread is in one GitHub account, see RepositoryMix::otherAccountInThread().
+        $installationId = Repository::installationIdFor($thread->repo === Repository::WORKSPACE_SLUG ? ($this->repositorySlugs($thread)[0] ?? $thread->repo) : $thread->repo);
 
         if ($installationId === 0) {
             return;

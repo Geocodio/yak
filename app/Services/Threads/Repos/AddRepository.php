@@ -52,7 +52,7 @@ class AddRepository
             return new AddRepositoryOutcome('no_access', message: $refusal);
         }
 
-        $otherAccount = $this->mix->otherAccount($thread->repo, $slug);
+        $otherAccount = $this->mix->otherAccountInThread($thread, $slug);
 
         if ($otherAccount !== null) {
             return new AddRepositoryOutcome('invalid', message: $otherAccount);

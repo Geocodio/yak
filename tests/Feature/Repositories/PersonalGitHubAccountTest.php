@@ -226,6 +226,22 @@ it('keeps a thread in one GitHub account', function (string $primary, string $ex
         ->and(fn () => app(StackRules::class)->resolveChildRepo($thread, ThreadKind::Research, $extra))->toThrow(StackRuleViolation::class, $refusal);
 })->with([['acme/site', 'jane-cooper/trail-maps'], ['jane-cooper/trail-maps', 'acme/site']]);
 
+it('lets a thread without a repository take a personal one, and then no company one', function (): void {
+    personalRepository();
+    Repository::factory()->create(['slug' => 'acme/site']);
+    $mix = app(RepositoryMix::class);
+    $thread = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG]);
+    $thread->repositories()->create(['repo' => Repository::WORKSPACE_SLUG, 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
+
+    expect($mix->otherAccountInThread($thread, 'jane-cooper/trail-maps'))->toBeNull()
+        ->and($mix->otherAccountInThread($thread, 'acme/site'))->toBeNull()
+        ->and($mix->otherAccount(Repository::WORKSPACE_SLUG, 'jane-cooper/trail-maps', 'acme/site'))->not->toBeNull();
+
+    $thread->repositories()->create(['repo' => 'jane-cooper/trail-maps', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/trail-maps']);
+
+    expect(app(AddRepository::class)->add($thread, 'acme/site', RepositoryRole::Context, '')->message)->toBe('acme/site belongs to another GitHub account. Start a new thread for it.');
+});
+
 it('knows the account of a repository whose name is typed in another case', function (): void {
     personalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
@@ -265,7 +281,8 @@ it('still lists the company pull requests when a personal account no longer answ
     expect(array_column(app(OpenWorkList::class)->fetchMine($this->jane), 'number'))->toBe([5]);
 });
 
-it('gives a thread in a personal repository tokens of that account only', function (): void {
+it('gives a thread with a personal repository tokens of that account only', function (string $primary): void {
+    Repository::workspace();
     personalRepository();
     Repository::factory()->create(['slug' => 'acme/secret']);
     Http::fake([
@@ -275,8 +292,13 @@ it('gives a thread in a personal repository tokens of that account only', functi
     ]);
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
-    $thread = Thread::factory()->create(['repo' => 'jane-cooper/trail-maps']);
-    $thread->repositories()->create(['repo' => 'jane-cooper/trail-maps', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
+    $thread = Thread::factory()->create(['repo' => $primary]);
+    $thread->repositories()->create(['repo' => $primary, 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
+
+    if ($primary === Repository::WORKSPACE_SLUG) {
+        $thread->repositories()->create(['repo' => 'jane-cooper/trail-maps', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/trail-maps']);
+    }
+
     $sandbox->create($thread);
     $sandbox->start($thread);
 
@@ -285,4 +307,4 @@ it('gives a thread in a personal repository tokens of that account only', functi
     $tokens = Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/access_tokens') && isset($request['repositories']));
     expect($tokens)->not->toBeEmpty();
     $tokens->each(fn (array $pair) => expect($pair[0]->url())->toContain('/installations/7/')->and($pair[0]['repositories'])->toBe(['trail-maps']));
-});
+})->with(['as the primary' => 'jane-cooper/trail-maps', 'in a thread that started without a repository' => Repository::WORKSPACE_SLUG]);

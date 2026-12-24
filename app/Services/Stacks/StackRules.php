@@ -149,7 +149,7 @@ class StackRules
         }
 
         // Research works in the sandbox of its parent; an implement sub-thread has a sandbox and tokens of its own.
-        $otherAccount = $kind === ThreadKind::Research ? app(RepositoryMix::class)->otherAccount($parent->repo, $slug) : null;
+        $otherAccount = $kind === ThreadKind::Research ? app(RepositoryMix::class)->otherAccountInThread($parent, $slug) : null;
 
         if ($otherAccount !== null) {
             throw new StackRuleViolation($otherAccount, personMessage: $otherAccount, field: 'repo');
