@@ -305,3 +305,15 @@ it('has the server of the parent on the child before the copy, and drops it when
     expect($hostDuringCopy)->toBe('runner-1')
         ->and($this->child->fresh()->sandbox_host)->toBeNull();
 });
+
+it('keeps the server of the parent on a copied child', function () {
+    $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+    Process::swap(new ProcessFactory);
+    Process::fake(fn () => Process::result(errorOutput: 'Error: Instance not found', exitCode: 1));
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
+    expect($this->child->fresh()->sandbox_host)->toBe('runner-1')
+        ->and($operations)->toBe(['copyFrom', 'start', 'exec']);
+});
