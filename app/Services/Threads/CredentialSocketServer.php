@@ -137,7 +137,11 @@ class CredentialSocketServer
 
     private function respond(Socket $connection): void
     {
+        // PHP can hand over a connection that does not wait, like its listener. A peer that writes a moment after it
+        // connected would then be sent away before its question arrives.
+        socket_set_block($connection);
         socket_set_option($connection, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 2, 'usec' => 0]);
+        socket_set_option($connection, SOL_SOCKET, SO_SNDTIMEO, ['sec' => 2, 'usec' => 0]);
 
         if (defined('SO_PASSCRED')) {
             socket_set_option($connection, SOL_SOCKET, SO_PASSCRED, 1);

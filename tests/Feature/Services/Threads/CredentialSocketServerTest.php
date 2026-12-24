@@ -10,6 +10,7 @@ use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\CredentialSocketServer;
 use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -69,6 +70,30 @@ it('returns kind, secret and account id to the allowed peer', function () {
     expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.5')))
         ->toBe(['kind' => 'setup_token', 'secret' => 'sk-ant-secret-value', 'account_id' => $this->account->id]);
 
+    $server->close();
+});
+
+it('waits for a peer that writes a moment after it connected', function () {
+    $server = allowedServer($this->path);
+    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
+    $peer = Process::start([PHP_BINARY, '-r', '$s = stream_socket_client("unix://" . $argv[1]); usleep(200_000); fwrite($s, $argv[2] . "\n"); echo fgets($s);', $this->path, redeemRequest($placeholder, '172.20.0.5')]);
+
+    $server->serve(5_000_000);
+
+    expect(json_decode($peer->wait()->output(), true))->toMatchArray(['kind' => 'setup_token', 'account_id' => $this->account->id]);
+    $server->close();
+});
+
+it('gives up on a peer that never writes', function () {
+    $server = allowedServer($this->path);
+    $peer = stream_socket_client('unix://' . $this->path);
+    $startedAt = microtime(true);
+
+    $server->serve(500_000);
+
+    expect(microtime(true) - $startedAt)->toBeLessThan(4.0)
+        ->and(json_decode((string) fgets($peer), true))->toBe(['error' => 'unknown']);
+    fclose($peer);
     $server->close();
 });
 
