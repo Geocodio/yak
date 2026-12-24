@@ -250,7 +250,7 @@ class SandboxSecrets
             all=("\$@")
             while [ \$# -gt 0 ]; do
                 case "\$1" in
-                    -C | -c | --git-dir | --work-tree | --namespace | --config-env) shift 2 || break ;;
+                    -C | -c | --git-dir | --work-tree | --namespace | --config-env | --attr-source) shift 2 || break ;;
                     -*) shift ;;
                     *) break ;;
                 esac

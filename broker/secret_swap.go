@@ -60,8 +60,9 @@ var (
 	maySignIn = regexp.MustCompile(`auth|key|token|secret|pass|pwd|credential|session|jwt|bearer|signature|^sig$|sid$|^appid$`)
 	// neverSignsIn matches the names of pages, sorting and searches among those.
 	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)?(?:page|sync|continuation)token|nexttoken|(?:sort|order|start|end)key|keywords?|authors?(?:id)?)$`)
-	// botToken matches a token such as in /bot123456:abc/send, but not a call such as model-2.0:streamAnswer.
-	botToken = regexp.MustCompile(`^[a-z]*\d{6,}:[\w-]{20,}$`)
+	// botToken matches a token such as in /bot123456:abc/send. modelCall matches what looks alike, such as model-2.0:streamAnswer.
+	botToken  = regexp.MustCompile(`^[^:]*\d:[\w-]{16,}$`)
+	modelCall = regexp.MustCompile(`:[A-Za-z]+$`)
 	// longID matches a part of a path that could be a token: long, and with letters and digits.
 	longID = regexp.MustCompile(`^[\w.~-]{16,}$`)
 )
@@ -79,6 +80,8 @@ func couldPublishPlaceholder(request *http.Request) bool {
 	if inQuery+inPath != 1 {
 		return inQuery+inPath > 1
 	}
+	// Reading a file or a record by its long id is common with a key in the query.
+	onlyReads := inQuery == 1 && (request.Method == http.MethodGet || request.Method == http.MethodHead)
 	for name := range request.Header {
 		lowered := strings.ToLower(name)
 		for _, part := range []string{"auth", "cookie", "key", "token"} {
@@ -86,6 +89,8 @@ func couldPublishPlaceholder(request *http.Request) bool {
 				return true
 			}
 		}
+		// Such as X-HTTP-Method-Override, which makes a write of it.
+		onlyReads = onlyReads && !strings.Contains(lowered, "method")
 	}
 	// Some websites also split a query there.
 	if strings.Contains(request.URL.RawQuery, ";") {
@@ -99,6 +104,7 @@ func couldPublishPlaceholder(request *http.Request) bool {
 			return true
 		}
 		name := plainName(decoded)
+		onlyReads = onlyReads && !strings.Contains(name, "method")
 		if strings.Contains(pair, secretPlaceholderPrefix) {
 			if !signInParameters[name] || !strings.Contains(value, secretPlaceholderPrefix) {
 				return true
@@ -107,11 +113,9 @@ func couldPublishPlaceholder(request *http.Request) bool {
 			return true
 		}
 	}
-	// Reading a file or a record by its long id is common with a key in the query.
-	onlyReads := inQuery == 1 && (request.Method == http.MethodGet || request.Method == http.MethodHead)
 	for _, part := range strings.Split(request.URL.Path, "/") {
 		isLongID := longID.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ContainsAny(strings.ToLower(part), "abcdefghijklmnopqrstuvwxyz")
-		if !strings.Contains(part, secretPlaceholderPrefix) && (botToken.MatchString(part) || (isLongID && !onlyReads)) {
+		if !strings.Contains(part, secretPlaceholderPrefix) && ((botToken.MatchString(part) && !modelCall.MatchString(part)) || (isLongID && !onlyReads)) {
 			return true
 		}
 	}

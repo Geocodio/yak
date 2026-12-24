@@ -120,6 +120,9 @@ func newSecretProxy(source SecretSource, authority *secretAuthority, logger *slo
 				r.Out.Header.Del("Range")
 				r.Out.Header.Del("If-Range")
 			}
+			// ReverseProxy writes a query with a fault in it anew, which decodes an encoded stand-in. What goes
+			// out is the query that was checked.
+			r.Out.URL.RawQuery = r.In.URL.RawQuery
 			swapRequest(r.Out, secrets)
 		},
 		Transport:      transport,

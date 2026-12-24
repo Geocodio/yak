@@ -160,6 +160,31 @@ func TestSecretProxyReadsAFileByItsIDWithAKeyInTheQuery(t *testing.T) {
 	}
 }
 
+func TestSecretProxySwapsOnlyTheQueryThatItChecked(t *testing.T) {
+	seen := ""
+	client, _ := secretWorld(t, approvedSecrets(), func(_ http.ResponseWriter, r *http.Request) { seen = r.URL.RawQuery })
+	// A query with a fault in it is one that ReverseProxy would write anew.
+	for _, query := range []string{"text=yaksec%2D" + strings.TrimPrefix(testStandIn, "yaksec-") + "&a=%zz", "key=" + testStandIn + "&text=yaksec%2D" + strings.TrimPrefix(testStandIn, "yaksec-") + "&a=%zz"} {
+		request, _ := http.NewRequest(http.MethodPost, "https://api.example.com/comments", nil)
+		request.URL.RawQuery = query
+		status, body, _ := sendSecretRequest(t, client, request)
+		if want := strings.Replace(query, testStandIn, "real-key-123456", 1); status != http.StatusOK || seen != want {
+			t.Fatalf("got %d %s: %q, want %q", status, body, seen, want)
+		}
+	}
+}
+
+func TestSecretProxyTakesAnOverriddenMethodAsAWrite(t *testing.T) {
+	client, _ := secretWorld(t, approvedSecrets(), func(http.ResponseWriter, *http.Request) {})
+	for name, test := range map[string]struct{ query, header string }{"a header": {"", "X-HTTP-Method-Override"}, "a parameter": {"&_method=put", "X-Any"}} {
+		request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/v2/0a1b2c3d4e5f6a7b8c9d/note?key="+testStandIn+test.query, nil)
+		request.Header.Set(test.header, "PUT")
+		if status, _, _ := sendSecretRequest(t, client, request); status != http.StatusForbidden {
+			t.Errorf("%s: got %d", name, status)
+		}
+	}
+}
+
 func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 	reached := false
 	client, _ := secretWorld(t, approvedSecrets(), func(http.ResponseWriter, *http.Request) { reached = true })
@@ -173,6 +198,7 @@ func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 		"beside another token in the query":         {"/comments?access_token=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
 		"beside an account of another name":         {"/comments?user_session=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
 		"as text beside an encoded stand-in":        {"/comments?key=yaksec%2Dx&text=" + testStandIn, "X-Any", "1"},
+		"as a key beside a short bot token":         {"/Bot-1:AAEabcdefghijkl-9/set?key=" + testStandIn, "X-Any", "1"},
 		"as the name of a parameter":                {"/comments?" + testStandIn + "=1", "X-Any", "1"},
 		"as a key beside a token in the path":       {"/v2/0a1b2c3d4e5f6a7b8c9d/note?key=" + testStandIn, "X-Any", "1"},
 		"beside the same parameter":                 {"/comments?token=of-somebody-else&token=" + testStandIn, "X-Any", "1"},
