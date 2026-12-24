@@ -161,6 +161,39 @@ it('reads each repository with the token of its own account', function (): void 
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), 'acme/site') && $request->hasHeader('Authorization', 'Bearer token-of-99999'));
 });
 
+it('never uses the company token in a call about a personal repository', function (): void {
+    personalRepository();
+    Http::fake([...gitHubTokensByInstallation(), 'api.github.com/*' => Http::response([])]);
+    $service = app(AppService::class);
+    $called = 0;
+
+    foreach ((new ReflectionClass(AppService::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
+        $parameters = $method->getParameters();
+        $names = array_map(fn (ReflectionParameter $parameter): string => $parameter->getName(), $parameters);
+
+        if (($names[0] ?? null) !== 'installationId' || array_intersect(['repoSlug', 'repoFullName'], $names) === []) {
+            continue;
+        }
+
+        $arguments = array_map(fn (ReflectionParameter $parameter): mixed => match (true) {
+            $parameter->getName() === 'installationId' => 99999,
+            in_array($parameter->getName(), ['repoSlug', 'repoFullName'], true) => 'jane-cooper/trail-maps',
+            $parameter->isDefaultValueAvailable() => $parameter->getDefaultValue(),
+            $parameter->allowsNull() => null,
+            default => match ((string) $parameter->getType()) {
+                'int' => 1, 'bool' => false, 'array' => ['x' => 'x'], default => 'x',
+            },
+        }, $parameters);
+
+        // An empty answer from GitHub is wrong for many calls; which token asked is all that counts here.
+        rescue(fn (): mixed => $method->invokeArgs($service, $arguments), report: false);
+        $called++;
+    }
+
+    $companyCalls = Http::recorded(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token-of-99999'))->map(fn (array $pair): string => $pair[0]->method() . ' ' . $pair[0]->url())->values()->all();
+    expect($called)->toBeGreaterThan(80)->and($companyCalls)->toBe([]);
+});
+
 it('gives the sandbox of a personal repository a token that names no company repository', function (): void {
     $repository = personalRepository();
     Repository::factory()->create(['slug' => 'acme/secret']);

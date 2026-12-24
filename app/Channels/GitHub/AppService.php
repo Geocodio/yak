@@ -1852,7 +1852,7 @@ GRAPHQL;
         array $comments,
         ?string $commitSha = null,
     ): array {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2664,7 +2664,7 @@ GRAPHQL;
         int $parentCommentId,
         string $body,
     ): array {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2713,7 +2713,7 @@ GRAPHQL;
         int $reviewId,
         string $message,
     ): void {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2734,7 +2734,7 @@ GRAPHQL;
         int $reviewId,
         string $message,
     ): void {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2777,7 +2777,7 @@ GRAPHQL;
         string $environment,
         string $description = '',
     ): int {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $response = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
@@ -2803,7 +2803,7 @@ GRAPHQL;
         ?string $logUrl = null,
         string $description = '',
     ): void {
-        $token = $this->getInstallationToken($installationId);
+        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
 
         $payload = array_filter([
             'state' => $state,
