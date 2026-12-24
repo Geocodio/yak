@@ -309,6 +309,10 @@ it('checks the commits that a push of Claude names, whatever is checked out and 
             ->and(file_get_contents("{$root}/pushed"))->toContain('refs/heads/main')
             ->and($claude('git push origin feature')->errorOutput())->toContain('A commit holds a key');
 
+        $pushed = file_get_contents("{$root}/pushed");
+        expect($claude('git push origin main')->successful())->toBeTrue()
+            ->and(file_get_contents("{$root}/pushed"))->toBe($pushed, 'Git sends no line when there is nothing to push');
+
         $yak('switch', '-q', 'main')->throw();
         expect($check())->toBe(0)->and($check('feature'))->toBe(SandboxSecrets::KEY_IN_COMMIT)
             ->and($claude('git push origin feature')->successful())->toBeFalse()

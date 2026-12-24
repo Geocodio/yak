@@ -229,7 +229,8 @@ class SandboxSecrets
             commits=\$(printf '%s\n' "\$pushed" | while read -r localRef commit remote; do case "\$commit" in *[!0]*) echo "\$commit" ;; esac; done)
             [ -z "\$commits" ] || bash {$directory}/check-commits \$commits || exit 1
             [ -x "\$own" ] && [ -z "\${YAK_SKIP_OWN_HOOK-}" ] || exit 0
-            printf '%s\n' "\$pushed" | "\$own" "\$@"
+            # Git sends no line at all when there is nothing to push.
+            { [ -z "\$pushed" ] || printf '%s\n' "\$pushed"; } | "\$own" "\$@"
 
             SH;
     }
