@@ -5,6 +5,7 @@ import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-
 import { useEffect, useState, type ReactNode } from 'react';
 import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
+import { OWN_MENU } from '@/components/threads/header/pullRequestFamily';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
 import { ActionButton, Spinner } from '@/components/threads/header/merge/ui';
@@ -56,7 +57,6 @@ export function HeldPullRequestButton() {
     );
 }
 
-const MENU_ID = 'view-pull-request';
 const chevronClass = 'h-8 w-8 shrink-0 justify-center rounded-l-none rounded-r-[8px] p-0';
 
 /**
@@ -228,13 +228,13 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
 /** The header action once a PR exists: the PR link, and the arrow that opens the menu to merge, draft, record a walkthrough or open it on GitHub. */
 export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
     const flow = usePullRequestFlow();
-    const isOpenMenu = flow.openMenu === MENU_ID;
+    const isOpenMenu = flow.openMenu === OWN_MENU;
     const prefetch = () => void prefetchJson(showPullRequests.url(thread.id));
 
     return (
         <span className="inline-flex" data-testid="view-pull-request-split">
             <PullRequestPill pullRequest={pullRequest} review={review} className="rounded-l-[8px]" />
-            <Popover.Root open={isOpenMenu} onOpenChange={(open) => flow.setOpenMenu(open ? MENU_ID : null)}>
+            <Popover.Root open={isOpenMenu} onOpenChange={(open) => flow.setOpenMenu(open ? OWN_MENU : null)}>
                 <Popover.Trigger
                     aria-label="Pull request actions"
                     data-testid="view-pull-request-menu"

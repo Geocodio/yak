@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pullRequestFamily } from './pullRequestFamily.ts';
+import { mergeMenuOf, pullRequestFamily } from './pullRequestFamily.ts';
 
 const link = (number, state = 'open') => ({ number, url: `https://github.com/acme/app/pull/${number}`, state });
 const page = (over) => pullRequestFamily({ isSubThread: false, familyPullRequests: [], pullRequest: null, rows: [], ...over });
@@ -20,7 +20,34 @@ test('work that has no pull request yet makes a list of one', () => {
     assert.deepEqual([isFamily, only, withoutPullRequest.length], [true, null, 1]);
 });
 
+test('a pull request leads to the sub-thread that has it', () => {
+    const { threadIdOf } = page({ familyPullRequests: [link(7), link(12)], rows: [{ pullRequest: link(7), state: 'ready', threadId: 'cd000001' }] });
+    assert.equal(threadIdOf(link(7).url), 'cd000001');
+    assert.equal(threadIdOf(link(12).url), null);
+});
+
 test('a sub-thread speaks for itself only', () => {
-    assert.deepEqual(page({ isSubThread: true, familyPullRequests: [link(7), link(12)], pullRequest: link(7) }), { withoutPullRequest: [], isFamily: false, only: link(7) });
+    const { withoutPullRequest, isFamily, only } = page({ isSubThread: true, familyPullRequests: [link(7), link(12)], pullRequest: link(7) });
+    assert.deepEqual({ withoutPullRequest, isFamily, only }, { withoutPullRequest: [], isFamily: false, only: link(7) });
     assert.equal(page({ isSubThread: true, familyPullRequests: [link(12)] }).only, null);
+});
+
+test('Merge elsewhere on the page opens the menu that the header has', () => {
+    const menu = (family, over) => mergeMenuOf({ isFamily: false, only: null, ...family }, { isDesktop: true, canDrive: true, isThreadOpen: true, pullRequest: null, ...over });
+    const own = { pullRequest: link(7) };
+
+    assert.equal(menu({ isFamily: true }), 'thread-header-pull-requests');
+    assert.equal(menu({ only: link(7) }, own), 'view-pull-request');
+    assert.equal(menu({ only: link(7) }, { ...own, isDesktop: false }), 'phone-pull-request');
+    assert.equal(menu({ isFamily: true }, { isDesktop: false }), 'phone-pull-request');
+});
+
+test('there is no menu to open for a viewer, nor on a desktop in a closed thread or for the pull request of a sub-thread alone', () => {
+    const menu = (over) => mergeMenuOf({ isFamily: false, only: link(7) }, { isDesktop: true, canDrive: true, isThreadOpen: true, pullRequest: link(7), ...over });
+
+    assert.equal(menu({ canDrive: false }), null);
+    assert.equal(menu({ isThreadOpen: false }), null);
+    assert.equal(menu({ isThreadOpen: false, isDesktop: false }), 'phone-pull-request');
+    assert.equal(menu({ pullRequest: null }), null);
+    assert.equal(menu({ pullRequest: link(7, 'closed') }), null);
 });

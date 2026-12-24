@@ -12,7 +12,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton, LinearTicketsSheet } from '@/components/threads/header/LinearTicketsButton';
 import { PhonePullRequestRow } from '@/components/threads/header/PhonePullRequestRow';
-import { pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
+import { hasOwnMenu, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
@@ -366,7 +366,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                    canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
+                    hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
                         <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
                     ) : (
                         <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />

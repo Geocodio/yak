@@ -6,6 +6,7 @@ import { useState, type ElementType, type ReactNode } from 'react';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
 import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
+import { FAMILY_MENU } from '@/components/threads/header/pullRequestFamily';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { show } from '@/routes/threads';
@@ -202,7 +203,7 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, threadIdOf, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; threadIdOf: DetailsProps['threadIdOf']; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, threadIdOf, className, testId = FAMILY_MENU }: { pullRequests: PullRequestLink[]; threadIdOf: DetailsProps['threadIdOf']; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === testId;
 

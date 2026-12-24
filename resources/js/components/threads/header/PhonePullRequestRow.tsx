@@ -1,6 +1,7 @@
 import { Sheet, cn } from '@geocodio/console-ui';
 import { ChevronDown, GitMerge, GitPullRequest, ScanSearch } from 'lucide-react';
 import { useEffect, type ComponentProps } from 'react';
+import { PHONE_PULL_REQUEST_MENU } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestsDetails } from '@/components/threads/header/PullRequestsButton';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine } from '@/components/threads/header/merge/PullRequestMenu';
@@ -14,9 +15,6 @@ import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
 import type { PullRequestReview, ReviewAddress } from '@/types/reviews';
 import type { ThreadData } from '@/types/threads';
-
-/** The menu of this row, for whoever else opens it, such as Merge in the Review tab. */
-export const PHONE_PULL_REQUEST_MENU = 'phone-pull-request';
 
 const TONE: Record<PullRequestWords['tone'], string> = { ok: 'text-ok', warn: 'text-warn', fail: 'text-fail', info: 'text-info', accent: 'text-accent-text', merged: 'text-merged', muted: 'text-muted' };
 
