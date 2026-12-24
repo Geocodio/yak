@@ -56,6 +56,17 @@ test('a desktop says when the form did not load, and Retry loads it', async ({ y
     await expect(dialog.getByTestId('start-thread-description')).toBeVisible();
 });
 
+test('New thread opens also when the answer carries the errors of an earlier form', async ({ yak, page }) => {
+    await yak.open('home/start');
+    yak.answer('GET', '/', () => {
+        dialogData(yak.props);
+        yak.props.errors = { name: 'The name is taken.' };
+    });
+    await page.keyboard.press('Meta+Shift+o');
+
+    await expect(page.getByTestId('new-thread-dialog').getByTestId('start-thread-description')).toBeVisible();
+});
+
 test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => {
     await yak.open('home/start', dialogData);
     await page.keyboard.press('Meta+Shift+o');

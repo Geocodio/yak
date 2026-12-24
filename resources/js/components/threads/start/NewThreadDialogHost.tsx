@@ -39,7 +39,8 @@ export function NewThreadDialogHost() {
             }
         };
         setLoading('loading');
-        router.reload({ only: ['newThread'], onSuccess: () => void answer(null), onNetworkError: fail, onHttpException: fail, onFinish: finish });
+        // Errors of an earlier form can come with the answer; the data for this one is there all the same.
+        router.reload({ only: ['newThread'], onSuccess: () => void answer(null), onError: () => void answer(null), onNetworkError: fail, onHttpException: fail, onFinish: finish });
     };
 
     useEffect(() => {
