@@ -29,8 +29,8 @@ import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { log as threadLog } from '@/routes/threads';
 import { ShellSidebar } from '@/components/shell/ShellSidebar';
-import { logOut } from '@/threads/outbox/useOutbox';
 import type { StartMode } from '@/components/threads/start/startDraft';
+import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
 export type NavItem = {
