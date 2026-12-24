@@ -2,6 +2,7 @@ import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { useReportWriting } from '@/threads/output/pageWriting';
 
 /** The most characters a note body may hold; the notes route refuses more. */
 const MAX_BODY_CHARACTERS = 2000;
@@ -33,6 +34,7 @@ export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabe
     const canSave = body.trim() !== '' && saving === null;
 
     useEffect(() => field.current?.focus(), []);
+    useReportWriting(true);
 
     const save = async (isSentNow = false): Promise<void> => {
         if (!canSave) {

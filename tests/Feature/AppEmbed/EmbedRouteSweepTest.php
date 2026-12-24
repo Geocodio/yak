@@ -53,7 +53,7 @@ function embedSweepRoutes(): array
 {
     return array_values(array_filter(
         Route::getRoutes()->getRoutes(),
-        fn (LaravelRoute $route): bool => ! in_array($route->getName(), [...AppEmbedRoutes::ALLOWED, 'app.embed.session'], true)
+        fn (LaravelRoute $route): bool => ! in_array($route->getName(), [...AppEmbedRoutes::ALLOWED, 'app.embed.session', 'desktop.session'], true)
             && $route->uri() !== AppEmbedRoutes::BROADCAST_AUTH_URI,
     ));
 }

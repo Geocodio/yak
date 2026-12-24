@@ -48,7 +48,7 @@ class SessionCodes
      */
     public function redeem(Request $request, SessionCodePurpose $purpose): array|string
     {
-        if (! str_contains((string) $request->userAgent(), $purpose->userAgentMark())) {
+        if (! Str::contains((string) $request->userAgent(), $purpose->userAgentMarks())) {
             return 'agent';
         }
 
@@ -83,7 +83,7 @@ class SessionCodes
 
         $device = Device::query()->find($payload['device_id']);
 
-        if (! $device instanceof Device || $device->kind !== $purpose->kind() || $device->isRevoked()) {
+        if (! $device instanceof Device || ! $purpose->admits($device->kind) || $device->isRevoked()) {
             return 'revoked';
         }
 

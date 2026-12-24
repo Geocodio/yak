@@ -5,7 +5,7 @@ export const PANEL_FRAME_QUERY = 'panel=1';
 export const PANEL_FRAME_NAME = 'yak-sub-thread';
 
 /** A sub-thread opens beside its parent from this width; below it the page opens in full. */
-export const PANEL_FRAME_MIN_WIDTH = 1024;
+export const PANEL_FRAME_MIN_WIDTH = 900;
 
 const SUB_THREAD_PANEL_PREFIX = 'thread:';
 

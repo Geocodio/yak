@@ -326,11 +326,13 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
-            // The steps belong to one request. A retry, the checks, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // The steps belong to one request. A retry, an answer to a held step, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // An event on the pull request and a button such as "Address the feedback" are new work: the steps of the finished work would read as if it started again.
             $isConnectionReady = $request !== null && (ConnectionReadyTurn::isFor($request) || RepositoryConnection::isFor($request));
 
-            // A recording keeps its own list of checks, so it starts from an empty list.
-            if ($thread->steps !== null && ! $isConnectionReady && (in_array($intent, WalkthroughTurn::INTENTS, true) || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+            $isNewWork = $kind === TaskRunKind::RepositoryEvent || ! in_array($intent, [null, StepHolds::ANSWER_INTENT, HoldAnswerers::NARROWING_INTENT], true);
+
+            if ($thread->steps !== null && ! $isConnectionReady && ($isNewWork || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
                 $thread->steps = null;
                 $thread->page_revision++;
                 ThreadShowChanged::publish($thread->id);

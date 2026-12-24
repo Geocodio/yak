@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createOutbox } from './outbox.ts';
+import { createOutbox, SESSION_ENDED } from './outbox.ts';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -101,4 +101,90 @@ test('sends a comment with its kind and keeps the kind on a retry', async () => 
 
     assert.deepEqual(posted, ['k1:for the team', 'k1:for the team', 'k2:ask']);
     assert.deepEqual(kinds, ['comment', 'comment', 'ask']);
+});
+
+const kept = (over = {}) => ({ key: 'old', text: 'left behind', model: null, effort: null, files: [], refs: [], kind: 'ask', status: 'sending', reason: null, createdAt: '2026-01-02T10:00:00Z', ...over });
+
+function keeping(outcomes = [], now = '2026-01-02T10:05:00Z') {
+    const posted = [];
+    const saves = [];
+    const outbox = createOutbox({
+        post: async (threadId, message) => {
+            posted.push(message.key);
+
+            return outcomes.shift() ?? { kind: 'sent' };
+        },
+        onDelivered: async () => {},
+        newKey: () => 'new',
+        now: () => Date.parse(now),
+        schedule: () => {},
+        save: (threadId, messages) => saves.push(messages.map((message) => `${message.key}:${message.status}`)),
+    });
+
+    return { outbox, posted, saves };
+}
+
+test('saves a message when it is added and when it is gone, not for each step of a send', async () => {
+    const { outbox, saves } = keeping();
+    outbox.enqueue(1, 'hello', null);
+    await settle();
+
+    assert.deepEqual(saves, [['new:queued'], []]);
+});
+
+test('saves that a message was refused', async () => {
+    const { outbox, saves } = keeping([{ kind: 'refused', reason: 'This thread is closed.' }]);
+    outbox.enqueue(1, 'hello', null);
+    await settle();
+
+    assert.deepEqual(saves, [['new:queued'], ['new:refused']]);
+});
+
+test('sends what an earlier page left behind, with its own key, for its own thread', async () => {
+    const { outbox, posted } = keeping([{ kind: 'unreachable' }]);
+    outbox.enqueue(1, 'newer', null);
+    outbox.restore(2, [kept()]);
+    await settle();
+
+    assert.deepEqual(posted, ['new', 'old']);
+    assert.deepEqual(outbox.messages(2), []);
+});
+
+test('does not send a restored message by itself when it is old or the server refused it', async () => {
+    const old = keeping([], '2026-01-04T10:00:00Z');
+    old.outbox.restore(1, [kept()]);
+    const refused = keeping();
+    refused.outbox.restore(1, [kept({ status: 'refused', reason: 'This thread is closed.' })]);
+    await settle();
+
+    assert.deepEqual([old.posted, refused.posted], [[], []]);
+    assert.equal(old.outbox.messages(1)[0].status, 'refused');
+    assert.equal(refused.outbox.messages(1)[0].reason, 'This thread is closed.');
+});
+
+test('sends a restored message that failed only because the session had ended', async () => {
+    const { outbox, posted } = keeping();
+    outbox.restore(1, [kept({ status: 'refused', reason: SESSION_ENDED })]);
+    await settle();
+
+    assert.deepEqual(posted, ['old']);
+});
+
+test('takes a message once when it was left behind twice', async () => {
+    const { outbox, posted } = keeping([{ kind: 'unreachable' }]);
+    outbox.restore(1, [kept()]);
+    outbox.restore(1, [kept()]);
+    await settle();
+
+    assert.deepEqual(posted, ['old']);
+    assert.equal(outbox.messages(1).length, 1);
+});
+
+test('releases a thread without a change to what is kept', () => {
+    const { outbox, saves } = keeping([], '2026-01-04T10:00:00Z');
+    outbox.restore(1, [kept()]);
+    outbox.release(1);
+
+    assert.deepEqual(outbox.messages(1), []);
+    assert.deepEqual(saves, [['old:refused']]);
 });

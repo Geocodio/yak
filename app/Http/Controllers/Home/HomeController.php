@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Home;
 
+use App\Enums\SessionCodePurpose;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\WelcomeData;
@@ -9,11 +10,12 @@ use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Guests get the landing page; the desktop app is sent to the login page. Signed-in people always land on the Welcome page:
+ * Guests get the landing page; the Mac and iPhone apps are sent to the login page. Signed-in people always land on the Welcome page:
  * the setup checklist until a repository and a Claude account exist, then the
  * start screen. Their threads are one click away in the sidebar.
  */
@@ -29,8 +31,8 @@ class HomeController extends Controller
                 return redirect()->route('letmein');
             }
 
-            // The desktop app has no use for the landing page: /login starts its sign-in.
-            if (str_contains((string) $request->userAgent(), ' YakDesktop/')) {
+            // The apps have no use for the landing page: /login starts their sign-in.
+            if (Str::contains((string) $request->userAgent(), SessionCodePurpose::Desktop->userAgentMarks())) {
                 return redirect()->route('login');
             }
 

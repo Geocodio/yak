@@ -9,9 +9,11 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Models\Device;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Support\PublicId;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -53,6 +55,32 @@ class ThreadFactory extends Factory
             'visibility' => ThreadVisibility::Private,
             'owner_user_id' => $owner->id ?? User::factory()->create()->id,
         ]);
+    }
+
+    /**
+     * An idea as the start form makes it: private, and in the empty workspace.
+     */
+    public function idea(?User $owner = null): static
+    {
+        return $this->private($owner)->state(fn (array $attributes): array => ['is_idea' => true, 'repo' => Repository::WORKSPACE_SLUG, 'created_by_user_id' => $attributes['owner_user_id']]);
+    }
+
+    /**
+     * An idea that rests, without a day or until the start of `$day` in `$timezone`.
+     */
+    public function resting(?User $by = null, ?string $day = null, string $timezone = 'UTC'): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'idea_rested_at' => now(),
+            'idea_rested_by_user_id' => $by->id ?? $attributes['owner_user_id'] ?? null,
+            'idea_rests_until' => $day,
+            'idea_wakes_at' => $day === null ? null : CarbonImmutable::parse($day, $timezone)->utc(),
+        ]);
+    }
+
+    public function letGo(): static
+    {
+        return $this->state(['idea_let_go_at' => now()]);
     }
 
     public function closed(): static

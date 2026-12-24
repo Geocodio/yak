@@ -34,9 +34,12 @@ const SAID_BY_GROUP = { repo: "repo", source: "source", starter: "starter" } as 
 export function ThreadListPanel({
     onCollapse,
     touch = false,
+    isPage = false,
 }: {
     onCollapse?: () => void;
     touch?: boolean;
+    /** The list is the page itself, above the tab bar of a phone, which has New thread. */
+    isPage?: boolean;
 }) {
     const { props, url, component } = usePage<SharedProps>();
     const activeThreadId = threadIdOfUrl(url);
@@ -140,7 +143,15 @@ export function ThreadListPanel({
             data-testid="thread-list-panel"
         >
             {/* The phone's drawer names the section in its own tabs. */}
-            {touch ? null : (
+            {isPage ? (
+                <header className="flex h-[57px] shrink-0 items-center gap-1 border-b border-hair pr-2 pl-3 [&_[data-testid=thread-view-menu]]:text-[17px]">
+                    <h1 className="sr-only">Threads</h1>
+                    {title}
+                    <button type="button" onClick={openPalette} aria-label="Search" className="ml-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="thread-search-button">
+                        <Search size={20} aria-hidden />
+                    </button>
+                </header>
+            ) : touch ? null : (
                 <div className="flex h-12 items-center justify-between gap-1 pr-3 pl-1.5">
                     {title}
                     {onCollapse ? (
@@ -155,9 +166,9 @@ export function ThreadListPanel({
                 </div>
             )}
             {viewActions.dialogs}
-            <div className="flex flex-col gap-2 px-3 pb-2">
+            <div className={cn('flex flex-col gap-2 px-3', isPage ? 'not-empty:pt-2' : 'pb-2')}>
                 {touch ? <div className="-mx-1.5 flex items-center">{title}</div> : null}
-                <div className="flex gap-2">
+                {isPage ? null : <div className="flex gap-2">
                     <Tooltip
                         label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
                     >
@@ -186,7 +197,7 @@ export function ThreadListPanel({
                             data-testid="thread-search-button"
                         />
                     </Tooltip>
-                </div>
+                </div>}
                 {hasNoThreadsAtAll ? (
                     <p
                         className="px-1 pt-1 text-[12px] text-muted"

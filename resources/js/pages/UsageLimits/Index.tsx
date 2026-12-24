@@ -33,7 +33,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
     usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds', 'breakdown'] });
 
     const now = useNow();
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
     const [threshold, setThreshold] = useState<Threshold>(DEFAULT_THRESHOLD);
     const [pickedId, setPickedId] = useState<number | null>(null);
     const selected = accounts.find((account) => account.id === pickedId) ?? accounts.find((account) => account.weeks.length > 0) ?? accounts[0] ?? null;

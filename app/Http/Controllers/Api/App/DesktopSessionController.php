@@ -12,7 +12,7 @@ use App\Support\DesktopPaths;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Mints the single-use code that a Mac's main window trades for a full web session (POST /desktop/session).
+ * Mints the single-use code that the web view of a Mac or a phone trades for a full web session (POST /desktop/session).
  * Only a hash of the code is stored, and the code never reaches a log.
  */
 class DesktopSessionController extends Controller

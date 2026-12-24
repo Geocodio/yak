@@ -32,7 +32,7 @@ function writeCollapsed(isCollapsed: boolean): void {
     }
 }
 
-/** Icon rail plus the panel of the active section, which Automations and Observations have none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
+/** Icon rail plus the panel of the active section, which Ideas, Automations and Observations have none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
 export function ShellSidebar() {
     const { url } = usePage();
     const [picked, setPicked] = useState<RailSection | null>(null);
@@ -42,7 +42,7 @@ export function ShellSidebar() {
     // A thread panel that leaves no room folds the list until the person asks for it with the rail.
     const [isOpenedOverDock, setIsOpenedOverDock] = useState(false);
     const active = picked ?? sectionForUrl(url);
-    // Automations and Observations are single pages with their own rail entries, so they open without a section panel.
+    // Ideas, Automations and Observations are single pages with their own rail entries, so they open without a section panel.
     const railPage = picked === null ? railPageForUrl(url) : null;
     const isPanelHidden = railPage !== null || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
 
@@ -95,12 +95,12 @@ export function ShellSidebar() {
     const togglePanelRef = useRef(togglePanel);
     togglePanelRef.current = togglePanel;
 
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
     const actions = useMemo<PaletteAction[]>(() => (!isDesktop ? [] : [{ id: 'toggle-sidebar', label: 'Toggle the sidebar', keywords: ['sidebar', 'collapse', 'hide', 'show', 'threads', 'panel'], shortcut: 'toggleSidebar', run: () => togglePanelRef.current() }]), [isDesktop]);
     useCommandPaletteActions('View', actions);
 
     return (
-        <aside className="hidden shrink-0 border-r border-hair bg-sidebar lg:flex" data-testid="sidebar">
+        <aside className="hidden shrink-0 border-r border-hair bg-sidebar pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] lg:flex" data-testid="sidebar">
             <IconRail active={railPage === null ? active : null} railPage={railPage} onSelect={select} onShowThreads={isPanelHidden && railPage === null ? open : undefined} />
             <div
                 className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px]')}

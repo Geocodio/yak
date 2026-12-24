@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { ThreadReviews } from '@/types/reviews';
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 /* The words of each status are checked in reviewStatus.test.mjs, the groups and buttons in reviewTab.test.mjs, what the server sends in tests/Feature/Threads/Reviews. Here: what the screens show and what a press does. */
 
@@ -294,6 +294,24 @@ test.describe('the whole review', () => {
         await openTab(page);
         await page.getByTestId('review-status-action').click();
         await expect(page.getByTestId('pull-request-popup')).toBeVisible();
+    });
+
+    test('Merge opens the list of the header while other work has no pull request yet', async ({ yak, page }) => {
+        const { board } = savedPage('thread/families/pull-requests').props;
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.board = { ...board!, rows: [{ ...board!.rows[1], pullRequest: null }] };
+        });
+        await page.getByTestId('thread-dock-toggle-review').click();
+        await page.getByTestId('review-status-action').click();
+        await expect(page.getByTestId('thread-header-pull-requests-popup')).toBeVisible();
+    });
+
+    test('Merge leads to GitHub in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.thread.status = 'closed';
+        });
+        await openTab(page);
+        await expect(page.getByTestId('review-status-action')).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
     });
 
     test('a merged pull request has no bar', async ({ yak, page }) => {
