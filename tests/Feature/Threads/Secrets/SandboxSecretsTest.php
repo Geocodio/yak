@@ -119,6 +119,15 @@ it('finds the login in an address', function (string $value, array $secrets, boo
     'no login' => ['https://api-server-01.example.com:8443/users', [], false],
 ]);
 
+it('finds a password behind an address with a port', function (string $value) {
+    expect(SecretValue::secretsInAddresses($value))->toContain('second-pass-2');
+})->with([
+    'in JSON' => ['{"api":"https://api.example.com:8443","db":"mysql://app:second-pass-2@db"}'],
+    'in a list' => ['http://one.example.com:9200,http://app:second-pass-2@two.example.com:9200'],
+    'in a query' => ['https://example.com:8443?next=https://app:second-pass-2@example.com'],
+    'behind a user without a password' => ['amqp://guest@mq:5672,redis://:second-pass-2@cache'],
+]);
+
 it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {
     ($this->sandbox)();
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);

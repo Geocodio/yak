@@ -42,7 +42,8 @@ final class SecretValue
      */
     public static function secretsInAddresses(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('~://[^/\s:]*:(?!\d{1,5}/(?:\S*/)?@)(?=(\S+)@)(@?[^\s@]+)@~', $value, $passwords);
+        // It only looks ahead, so an address never takes the start of the next one along.
+        preg_match_all('~://(?=[^/\s:]*:(?!\d{1,5}/(?:\S*/)?@)(?=(\S+)@)(@?[^\s@]+)@)~', $value, $passwords);
         preg_match_all('~://((?=[^/\s:@]*\d)[^/\s:@]{16,})(?::[^\s/]*)?@~', $value, $tokens);
 
         return array_values(array_unique([...$passwords[1], ...$passwords[2], ...$tokens[1]]));
