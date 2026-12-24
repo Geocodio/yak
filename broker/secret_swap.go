@@ -47,28 +47,33 @@ func swapText(text string, secrets []HostSecret) string {
 	return text
 }
 
-// signInParameters are the names under which websites read a key from a query,
-// without their separators. A name of a page, such as pageToken, is not one.
+// signInParameters are the names under which websites read a key from a query, as
+// plainName writes them. A stand-in goes out under these only.
 var signInParameters = map[string]bool{
 	"key": true, "apikey": true, "xapikey": true, "hapikey": true, "appkey": true, "authkey": true, "accesskey": true, "userkey": true,
 	"licensekey": true, "subscriptionkey": true, "token": true, "apitoken": true, "accesstoken": true, "authtoken": true, "usertoken": true,
 	"auth": true, "authorization": true, "appid": true, "apisecret": true, "secret": true, "password": true, "pass": true, "pwd": true,
 }
 
-func isSignInParameter(name string) bool {
-	return signInParameters[strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(name))]
+var (
+	// maySignIn matches every name that can sign in, for the parameters beside a stand-in.
+	maySignIn = regexp.MustCompile(`auth|key|token|secret|pass|pwd|credential|session|jwt|bearer|signature|^sig$|sid$|^appid$`)
+	// neverSignsIn matches the names of pages, sorting and searches among those.
+	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)?(?:page|sync|continuation)token|nexttoken|(?:sort|order|start|end)key|keywords?|authors?(?:id)?)$`)
+	// botToken matches a token such as in /bot123456:abc/send, but not a call such as model-2.0:streamAnswer.
+	botToken = regexp.MustCompile(`^[a-z]*\d{6,}:[\w-]{20,}$`)
+	// longID matches a part of a path that could be a token: long, and with letters and digits.
+	longID = regexp.MustCompile(`^[\w.~-]{16,}$`)
+)
+
+func plainName(name string) string {
+	return strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(name))
 }
-
-// looksLikeToken matches a part of a path that could be the token of an account,
-// such as in /bot123456:abc/send. A version, a name or a number is not one.
-var looksLikeToken = regexp.MustCompile(`^(?:[^:]*\d:[\w-]{16,}|[\w.~-]*\d[\w.~-]*[A-Za-z][\w.~-]*|[\w.~-]*[A-Za-z][\w.~-]*\d[\w.~-]*)$`)
-
-// minimumPathToken keeps a word with a digit, such as v2 or eu-west-1, from counting as a token.
-const minimumPathToken = 16
 
 // couldPublishPlaceholder reports whether a stand-in stands in an address where the
 // website may not read a key from. When the request signs in elsewhere, or the address
 // has a stand-in twice, one of them is content, such as the text of a public comment.
+// It does not read the body.
 func couldPublishPlaceholder(request *http.Request) bool {
 	inQuery, inPath := strings.Count(request.URL.RawQuery, secretPlaceholderPrefix), strings.Count(request.URL.Path, secretPlaceholderPrefix)
 	if inQuery+inPath != 1 {
@@ -82,27 +87,31 @@ func couldPublishPlaceholder(request *http.Request) bool {
 			}
 		}
 	}
-	query, err := url.ParseQuery(request.URL.RawQuery)
-	if err != nil {
+	// Some websites also split a query there.
+	if strings.Contains(request.URL.RawQuery, ";") {
 		return true
 	}
-	signIns, holdsStandIn := 0, false
-	for name, values := range query {
-		if isSignInParameter(name) {
-			signIns += len(values)
-			holdsStandIn = holdsStandIn || strings.Contains(strings.Join(values, " "), secretPlaceholderPrefix)
+	// As swapRequest does, it looks for the stand-in in the query as it was sent: an encoded one stays as it is.
+	for _, pair := range strings.Split(request.URL.RawQuery, "&") {
+		sent, value, _ := strings.Cut(pair, "=")
+		decoded, err := url.QueryUnescape(sent)
+		if err != nil {
+			return true
+		}
+		name := plainName(decoded)
+		if strings.Contains(pair, secretPlaceholderPrefix) {
+			if !signInParameters[name] || !strings.Contains(value, secretPlaceholderPrefix) {
+				return true
+			}
+		} else if maySignIn.MatchString(name) && !neverSignsIn.MatchString(name) {
+			return true
 		}
 	}
-	if inQuery == 1 {
-		// A path often has the id of a file or a record, so only the form of a bot token counts there.
-		return !holdsStandIn || signIns > 1 || hasPathToken(request.URL.Path, func(part string) bool { return strings.Contains(part, ":") })
-	}
-	return signIns > 0 || hasPathToken(request.URL.Path, func(string) bool { return true })
-}
-
-func hasPathToken(path string, counts func(string) bool) bool {
-	for _, part := range strings.Split(path, "/") {
-		if len(part) >= minimumPathToken && !strings.Contains(part, secretPlaceholderPrefix) && looksLikeToken.MatchString(part) && counts(part) {
+	// Reading a file or a record by its long id is common with a key in the query.
+	onlyReads := inQuery == 1 && (request.Method == http.MethodGet || request.Method == http.MethodHead)
+	for _, part := range strings.Split(request.URL.Path, "/") {
+		isLongID := longID.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ContainsAny(strings.ToLower(part), "abcdefghijklmnopqrstuvwxyz")
+		if !strings.Contains(part, secretPlaceholderPrefix) && (botToken.MatchString(part) || (isLongID && !onlyReads)) {
 			return true
 		}
 	}

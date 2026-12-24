@@ -138,9 +138,9 @@ func TestSecretProxySwapsTheKeyWhereAWebsiteReadsIt(t *testing.T) {
 			r.Header.Set("X-Api-Key", testStandIn)
 			r.SetBasicAuth("user", testStandIn)
 		}, "api.example.com|/send||real-key-123456|real-key-123456|text=" + testStandIn + "|"},
-		"path":                      {"/bot" + testStandIn + "/send", func(*http.Request) {}, "api.example.com|/botreal-key-123456/send||||text=" + testStandIn + "|"},
-		"query":                     {"/send?key=" + testStandIn, func(*http.Request) {}, "api.example.com|/send|real-key-123456|||text=" + testStandIn + "|"},
-		"query of a page of a file": {"/files/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?pageToken=2&key=" + testStandIn, func(*http.Request) {}, "api.example.com|/files/1AbCdEfGhIjKlMnOpQrStUvWxYz012345|real-key-123456|||text=" + testStandIn + "|"},
+		"path":                       {"/bot" + testStandIn + "/send", func(*http.Request) {}, "api.example.com|/botreal-key-123456/send||||text=" + testStandIn + "|"},
+		"query":                      {"/send?key=" + testStandIn, func(*http.Request) {}, "api.example.com|/send|real-key-123456|||text=" + testStandIn + "|"},
+		"query of a call of a model": {"/models/model-2.0-preview-09:streamAnswerInParts?alt=sse&key=" + testStandIn, func(*http.Request) {}, "api.example.com|/models/model-2.0-preview-09:streamAnswerInParts|real-key-123456|||text=" + testStandIn + "|"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request, _ := http.NewRequest(http.MethodPost, "https://api.example.com"+test.address, strings.NewReader("text="+testStandIn))
@@ -149,6 +149,14 @@ func TestSecretProxySwapsTheKeyWhereAWebsiteReadsIt(t *testing.T) {
 				t.Fatalf("status %d: %s\n got %s\nwant %s", status, body, seen, test.want)
 			}
 		})
+	}
+}
+
+func TestSecretProxyReadsAFileByItsIDWithAKeyInTheQuery(t *testing.T) {
+	client, _ := secretWorld(t, approvedSecrets(), func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, r.URL.Query().Get("pageToken")) })
+	request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/files/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?pageToken=2&author=sam&key="+testStandIn, nil)
+	if status, body, _ := sendSecretRequest(t, client, request); status != http.StatusOK || body != "2" {
+		t.Fatalf("got %d %s", status, body)
 	}
 }
 
@@ -163,6 +171,10 @@ func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 		"in the path and query":                     {"/bot" + testStandIn + "/send?text=" + testStandIn, "X-Any", "1"},
 		"as text without a login":                   {"/comments?text=" + testStandIn, "X-Any", "1"},
 		"beside another token in the query":         {"/comments?access_token=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
+		"beside an account of another name":         {"/comments?user_session=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
+		"as text beside an encoded stand-in":        {"/comments?key=yaksec%2Dx&text=" + testStandIn, "X-Any", "1"},
+		"as the name of a parameter":                {"/comments?" + testStandIn + "=1", "X-Any", "1"},
+		"as a key beside a token in the path":       {"/v2/0a1b2c3d4e5f6a7b8c9d/note?key=" + testStandIn, "X-Any", "1"},
 		"beside the same parameter":                 {"/comments?token=of-somebody-else&token=" + testStandIn, "X-Any", "1"},
 		"in a path beside a token in the query":     {"/pages/" + testStandIn + "?api-key=of-somebody-else", "X-Any", "1"},
 		"as text beside a token in the path":        {"/bot123456:AAEabcdefghijklmnop_1/send?text=" + testStandIn, "X-Any", "1"},
