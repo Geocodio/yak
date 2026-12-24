@@ -73,8 +73,9 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;
-    const richRows = data !== null && data.pullRequests.length > 0 ? data.pullRequests : null;
-    // The server merges the pull requests of one set together. A sub-thread that works in the same repository is not in it.
+    // The server merges the pull requests of one set together. A sub-thread that works in the same repository is not in it, so
+    // the set can also be empty.
+    const richRows = data !== null && (data.pullRequests.length > 0 || pullRequests.some(({ url }) => threadIdOf(url) !== null)) ? data.pullRequests : null;
     const apart = richRows === null ? [] : pullRequests.filter((pullRequest) => !richRows.some((row) => row.url === pullRequest.url));
     const liveCount = pullRequests.filter(isPullRequestLive).length;
     const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
@@ -101,9 +102,9 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
                 <Title className="m-0 text-[13px] font-semibold" data-testid="pull-requests-heading">
                     {richRows !== null ? (isAllMerged ? 'All pull requests are merged' : `${total} ${total === 1 ? 'pull request' : 'pull requests'}`) : isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
                 </Title>
-                <span className="ml-auto text-[11px] font-medium text-muted">In merge order</span>
+                {richRows?.length !== 0 && <span className="ml-auto text-[11px] font-medium text-muted">In merge order</span>}
             </div>
-            {richRows !== null ? (
+            {richRows !== null ? richRows.length > 0 && (
                 <SeveralPullRequestsList rows={richRows} canDrive={data?.canDrive ?? false} showRepository={repositories.size > 1} />
             ) : (
             <ol className="m-0 flex list-none flex-col px-1.5 pb-1.5">

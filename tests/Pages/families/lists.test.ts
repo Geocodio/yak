@@ -23,6 +23,18 @@ for (const [name, viewport, button] of [['the header', { width: 1280, height: 80
         await expect(page.getByTestId('merge-row-7')).toBeVisible();
         await expect(page.getByTestId('pull-requests-apart').getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
     });
+
+    test(`${name} leads to each sub-thread when all of them merge on their own`, async ({ yak, page }) => {
+        await page.setViewportSize(viewport);
+        await yak.open('thread/families/pull-requests');
+        yak.answer('GET', '/threads/thread01/pull-requests', { json: { ...savedPage('thread/pull-request-menu/one-clean').answers!['/threads/thread01/pull-requests'], pullRequests: [] } });
+        await page.getByTestId(button).click();
+
+        const apart = page.getByTestId('pull-requests-apart');
+        await expect(apart.getByTestId('pull-request-line-7')).toHaveAttribute('href', '/threads/cd000001');
+        await expect(apart.getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
+        await expect(page.getByText('In merge order', { exact: true })).toHaveCount(0);
+    });
 }
 
 test('the header names each sub-thread without its own pull request with its state, and counts only real pull requests', async ({ yak, page }) => {
