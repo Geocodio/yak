@@ -1,6 +1,6 @@
 import { Sheet, cn } from '@geocodio/console-ui';
 import { ChevronDown, GitMerge, GitPullRequest, ScanSearch } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, type ComponentProps } from 'react';
 import { PullRequestsDetails } from '@/components/threads/header/PullRequestsButton';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine } from '@/components/threads/header/merge/PullRequestMenu';
@@ -21,7 +21,8 @@ const TONE: Record<PullRequestWords['tone'], string> = { ok: 'text-ok', warn: 't
 
 type Props = {
     thread: ThreadData;
-    canDrive: boolean;
+    /** Whether the person can ask this thread for a walkthrough of the pull request. */
+    canRecord: boolean;
     isRecording: boolean;
     pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
     review: PullRequestReview | null;
@@ -32,15 +33,15 @@ type Props = {
 };
 
 /** The heading of a sheet is its accessible name; this one is only what the eye reads. */
-function Heading({ className, children }: { className?: string; children?: ReactNode }) {
-    return <h2 className={cn(className, 'text-[16px]')}>{children}</h2>;
+function Heading({ className, ...rest }: ComponentProps<'h2'>) {
+    return <h2 {...rest} className={cn(className, 'text-[16px]')} />;
 }
 
 /**
  * Below `lg`: how the pull request is doing, in one line under the title, and a sheet with its facts, its merge and its
  * actions after a tap. The desktop header has the same content in a popover.
  */
-export function PhonePullRequestRow({ thread, canDrive, isRecording, pullRequest, review, family, link }: Props) {
+export function PhonePullRequestRow({ thread, canRecord, isRecording, pullRequest, review, family, link }: Props) {
     const flow = usePullRequestFlow();
     const codeActions = useReviewCodeActions();
     const { openMenu, setOpenMenu } = flow;
@@ -97,7 +98,7 @@ export function PhonePullRequestRow({ thread, canDrive, isRecording, pullRequest
                     {family !== null ? (
                         <PullRequestsDetails {...family} Title={Heading} />
                     ) : (
-                        <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canDrive}>
+                        <PullRequestDetails thread={thread} pullRequest={pullRequest!} isRecording={isRecording} canRecord={canRecord}>
                             {review !== null && codeActions !== null && (
                                 <MenuLine
                                     icon={<ScanSearch size={14} aria-hidden />}

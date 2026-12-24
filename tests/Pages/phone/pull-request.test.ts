@@ -1,4 +1,4 @@
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { boxOf, expectTouchTarget, phone } from './helpers.ts';
 
 const MENU = '/threads/thread01/pull-requests';
@@ -87,6 +87,30 @@ test.describe('the panel of a pull request on a phone', () => {
 
         await expect(page.getByTestId('merge-dialog-no-token')).toContainText('Open Yak in your browser');
         await expect(page.getByTestId('continue-with-github')).toHaveCount(0);
+    });
+
+    test('merges the pull request of a sub-thread, also from the Review tab', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.pullRequest = null;
+        });
+        yak.answer('GET', MENU, { json: savedPage('thread/pull-request-menu/one-clean').answers![MENU] });
+        await expect(page.getByTestId('phone-pull-request')).toContainText('#214');
+
+        await page.getByTestId('thread-phone-tab-review').click();
+        await page.getByTestId('review-tab').getByRole('button', { name: 'Merge', exact: true }).first().click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+        await expect(sheet).toBeVisible();
+        await expect(sheet.getByTestId('record-walkthrough')).toHaveCount(0);
+    });
+
+    test('has a Merge button in a list of one, while other work has no pull request yet', async ({ yak, page }) => {
+        await yak.open('thread/families/board');
+        const [row] = savedPage('thread/pull-request-menu/one-clean').answers![MENU].pullRequests;
+        yak.answer('GET', MENU, { json: { ...savedPage('thread/pull-request-menu/one-clean').answers![MENU], pullRequests: [{ ...row, number: 12 }] } });
+        await page.getByTestId('phone-pull-request').click();
+
+        await expect(page.getByTestId('pull-requests-heading')).toHaveText('1 pull request');
+        await expect(page.getByTestId('merge-row-12')).toBeVisible();
     });
 
     test('leads to the review, whose tab comes into view', async ({ yak, page }) => {

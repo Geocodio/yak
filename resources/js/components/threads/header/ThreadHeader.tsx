@@ -12,6 +12,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton, LinearTicketsSheet } from '@/components/threads/header/LinearTicketsButton';
 import { PhonePullRequestRow } from '@/components/threads/header/PhonePullRequestRow';
+import { pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
@@ -90,12 +91,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
-    // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
-    const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
+    const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
     const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
     const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
-    // A sub-thread shows its own pull request; the whole family stands on the main thread.
-    const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
     const [isLinkingTicket, setIsLinkingTicket] = useState(false);
@@ -406,11 +404,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {!isDesktop && (
                 <PhonePullRequestRow
                     thread={thread}
-                    canDrive={canDrive}
+                    canRecord={canDrive && pullRequest !== null}
                     isRecording={isRecording}
-                    pullRequest={pullRequest}
-                    review={pullRequest === null ? null : reviewOf(pullRequest.url)}
-                    link={familyPullRequests.find((link) => link.url === pullRequest?.url) ?? null}
+                    pullRequest={onlyPullRequest}
+                    review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
+                    link={familyPullRequests.find((link) => link.url === onlyPullRequest?.url) ?? null}
                     family={hasPullRequestFamily ? { pullRequests: familyPullRequests, withoutPullRequest, address: reviews?.address } : null}
                 />
             )}

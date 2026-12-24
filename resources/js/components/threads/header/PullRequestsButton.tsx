@@ -51,7 +51,7 @@ export function PullRequestsDetails({ pullRequests, withoutPullRequest, address,
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;
-    const richRows = data !== null && data.pullRequests.length > 1 ? data.pullRequests : null;
+    const richRows = data !== null && data.pullRequests.length > 0 ? data.pullRequests : null;
     const liveCount = pullRequests.filter(isPullRequestLive).length;
     const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
     const firstLiveUrl = pullRequests.find(isPullRequestLive)?.url ?? null;
@@ -75,7 +75,7 @@ export function PullRequestsDetails({ pullRequests, withoutPullRequest, address,
         <>
             <div className="flex items-baseline gap-2 px-3.5 max-lg:px-5 pb-2 pt-3">
                 <Title className="m-0 text-[13px] font-semibold" data-testid="pull-requests-heading">
-                    {richRows !== null ? (isAllMerged ? 'All pull requests are merged' : `${total} pull requests`) : isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
+                    {richRows !== null ? (isAllMerged ? 'All pull requests are merged' : `${total} ${total === 1 ? 'pull request' : 'pull requests'}`) : isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
                 </Title>
                 <span className="ml-auto text-[11px] font-medium text-muted">In merge order</span>
             </div>
