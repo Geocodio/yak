@@ -311,9 +311,9 @@ class SandboxSecrets
     }
 
     /**
-     * What identifies a value on one line, and the login in an address. Of several lines, such as a certificate or a
-     * kubeconfig, only the long parts that look random do, and what a name such as `password:` announces: the other lines
-     * also stand in files that hold no key. Without any of those, every line counts.
+     * What identifies a value: a value of one line itself, the login in an address, and what a name such as `password:`
+     * announces. Of several lines, such as a certificate or a kubeconfig, also the long parts that look random, but not
+     * the other lines: they also stand in files that hold no key. Without any of those, every line counts.
      *
      * @return list<string>
      */
@@ -323,20 +323,18 @@ class SandboxSecrets
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
 
-        if (! str_contains(trim($unescaped), "\n")) {
-            return [...(self::isRecognisable(trim($value)) ? [trim($value)] : []), ...$inAddresses];
-        }
-
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $unescaped, $long);
+        // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $unescaped : '', $long);
         // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
         // up to a separator, because a comment or another name can follow.
-        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))([^\s"\',;{}]*))/i', $value, $named);
+        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))([^\s"\',;&{}]*))/i', $value, $named);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5]]), self::isRecognisable(...));
 
-        $parts = $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : $parts;
+        $isOneLine = ! str_contains(trim($value), "\n");
+        $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        return [...array_values($parts), ...$inAddresses];
+        return [...$lines, ...$parts, ...$inAddresses];
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
