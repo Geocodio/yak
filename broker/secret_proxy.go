@@ -164,7 +164,8 @@ func (p *SecretProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		p.logger.Warn("secret lookup failed", "host", host)
+		// The text of a lookup error never holds a part of the reply.
+		p.logger.Warn("secret lookup failed", "host", host, "error", err)
 		deny(w, http.StatusServiceUnavailable, "Yak could not look up the key. Try again.")
 		return
 	}

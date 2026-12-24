@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +36,9 @@ type CredentialSource interface {
 // ErrUnknownPlaceholder means the app does not know the placeholder, or it is
 // not bound to the address it was presented from.
 var ErrUnknownPlaceholder = errors.New("unknown placeholder")
+
+// busySocketPatience is how long a lookup waits for a place in the socket's queue.
+const busySocketPatience = 5 * time.Second
 
 // maxReplyBytes caps the reply line read from the socket.
 const maxReplyBytes = 512 << 10
@@ -83,6 +87,12 @@ func (s SocketCredentialSource) Lookup(ctx context.Context, placeholder, contain
 func (s SocketCredentialSource) exchange(ctx context.Context, request any) ([]byte, error) {
 	dialer := net.Dialer{Timeout: 5 * time.Second}
 	connection, err := dialer.DialContext(ctx, "unix", s.Path)
+	// The kernel refuses at once while the queue of the socket is full. The app empties
+	// it one request after the other, so a burst only has to wait its turn.
+	for giveUp := time.Now().Add(busySocketPatience); errors.Is(err, syscall.EAGAIN) && time.Now().Before(giveUp); {
+		time.Sleep(10 * time.Millisecond)
+		connection, err = dialer.DialContext(ctx, "unix", s.Path)
+	}
 	if err != nil {
 		return nil, errors.New("connect to credential socket failed")
 	}
