@@ -318,6 +318,17 @@ it('says that a personal repository is not on Yak yet only where that gives noth
     'a stranger installed the app' => [8, 666, false, false, 'app_missing'],
 ]);
 
+it('keeps a private personal repository a secret in work that nobody asked for', function (): void {
+    Http::fake([
+        ...gitHubTokensByInstallation(),
+        'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
+        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+    ]);
+    $thread = Thread::factory()->create(['repo' => Repository::workspace()->slug, 'owner_user_id' => null, 'created_by_user_id' => null]);
+
+    expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps', $thread)->cause)->toBe('app_missing');
+});
+
 it('reaches a repository on Yak through its stored installation only, also when its owner disconnected GitHub', function (int $stored, bool $isOwnerConnected, bool $isAllowed): void {
     personalRepository(attributes: ['github_installation_id' => $stored]);
     $isOwnerConnected || $this->jane->forceFill(['github_id' => null])->save();
