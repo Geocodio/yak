@@ -110,6 +110,7 @@ class OneShotRuns
         $ended = false;
         $observerFailed = false;
         $lastHeartbeat = $startedAt;
+        $lastSequence = 0;
 
         while (! $ended) {
             if (CarbonImmutable::now() >= $deadline) {
@@ -126,7 +127,9 @@ class OneShotRuns
             $entries = $this->streams->read([$channel], $consumer, 1000, 100);
 
             foreach ($entries as $entry) {
-                $line = $this->lineOf($entry);
+                // The broker repeats a line whose answer from Redis got lost, so the same one can arrive twice.
+                $line = $entry->sequence > $lastSequence ? $this->lineOf($entry) : null;
+                $lastSequence = max($lastSequence, $entry->sequence);
 
                 if ($line !== null) {
                     if ($entry->fromBroker) {

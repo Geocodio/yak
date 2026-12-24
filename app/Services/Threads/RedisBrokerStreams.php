@@ -86,8 +86,8 @@ class RedisBrokerStreams implements BrokerStreams
 
     public function trimBefore(string $channel, string $entryId): void
     {
-        // MINID trim: the entry itself stays, because the broker reads the last
-        // entry to continue its generation and sequence after a restart.
+        // MINID trim: the entry itself stays, because a broker of the previous release
+        // reads the last entry to continue its generation and sequence after a restart.
         $this->client()->xTrim($channel . ':out', $entryId, false, true);
     }
 
