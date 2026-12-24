@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -396,5 +397,37 @@ func TestSecretProxyTakesNoPartsAndNoWebSockets(t *testing.T) {
 	newSecretProxy(approvedSecrets(), nil, slog.New(slog.NewTextHandler(io.Discard, nil)), nil).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusNotImplemented {
 		t.Errorf("an upgrade got %d", recorder.Code)
+	}
+}
+
+// flakyListener fails the first accept the way a host without free file handles does.
+type flakyListener struct {
+	net.Listener
+	failed bool
+}
+
+func (l *flakyListener) Accept() (net.Conn, error) {
+	if !l.failed {
+		l.failed = true
+		return nil, &net.OpError{Op: "accept", Err: syscall.EMFILE}
+	}
+	return l.Listener.Accept()
+}
+
+func TestSecretListenerSurvivesATemporaryError(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := splitListener(&flakyListener{Listener: listener})
+	t.Cleanup(func() { _ = plain.Close() })
+	client, err := net.Dial("tcp", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, _ = io.WriteString(client, "GET / HTTP/1.1\r\n")
+	if _, err := plain.Accept(); err != nil {
+		t.Fatalf("the listener ended: %v", err)
 	}
 }

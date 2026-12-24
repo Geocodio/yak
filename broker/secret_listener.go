@@ -24,6 +24,10 @@ func splitListener(source net.Listener) (plain, encrypted *branchListener) {
 		defer encrypted.end()
 		for {
 			connection, err := source.Accept()
+			if temporary, ok := err.(net.Error); ok && temporary.Temporary() {
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
 			if err != nil {
 				return
 			}
