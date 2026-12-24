@@ -219,7 +219,8 @@ it('a turn does not push a key that Claude could see', function (string $job, Ta
 
     rescue(fn () => runFinisher($run, $job), report: false);
 
-    expect($shell->commandsMatching('yak-check-commits'))->not->toBe([])
+    // It names the branch that is pushed: Claude can have left another one checked out.
+    expect($shell->commandsMatching("'yak-check-commits' '{$task->branch_name}'"))->not->toBe([])
         ->and($shell->commandsMatching('git push'))->toBe([])
         ->and($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($task->fresh()->error_log)->toContain('A commit holds a key');
