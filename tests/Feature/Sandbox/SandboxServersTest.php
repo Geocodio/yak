@@ -4,8 +4,11 @@ use App\DataTransferObjects\HostReading;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Models\SandboxServer;
 use App\Services\Sandboxes\SandboxServers;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Facades\Schema;
 
 function fakeHostReading(array $override = []): string
 {
@@ -110,4 +113,45 @@ test('a Redis error makes a runner not reachable and is logged once', function (
 
     expect($servers->isReachable('runner-1'))->toBeFalse()
         ->and($servers->isReachable('runner-1'))->toBeFalse();
+});
+
+test('a failing query gives the configured names, reports, and asks again only after the reading lifetime', function () {
+    Exceptions::fake();
+    config(['yak.sandbox.servers' => 'runner-1']);
+    Schema::drop('sandbox_servers');
+
+    $servers = app(SandboxServers::class);
+
+    expect($servers->names())->toBe(['local', 'runner-1']);
+    expect($servers->names())->toBe(['local', 'runner-1']);
+    Exceptions::assertReportedCount(1);
+});
+
+test('a failing query keeps the names known before', function () {
+    Exceptions::fake();
+    SandboxServer::factory()->create(['name' => 'runner-9']);
+    $servers = app(SandboxServers::class);
+    expect($servers->names())->toBe(['local', 'runner-9']);
+
+    Schema::drop('sandbox_servers');
+    $this->travel(31)->seconds();
+
+    expect($servers->names())->toBe(['local', 'runner-9']);
+    Exceptions::assertReportedCount(1);
+});
+
+test('row names that are not valid server names are left out', function () {
+    DB::table('sandbox_servers')->insert([
+        ['name' => 'x; touch y', 'created_at' => now(), 'updated_at' => now()],
+        ['name' => "runner-2\n", 'created_at' => now(), 'updated_at' => now()],
+        ['name' => 'runner-3', 'created_at' => now(), 'updated_at' => now()],
+    ]);
+
+    expect(app(SandboxServers::class)->names())->toBe(['local', 'runner-3']);
+});
+
+test('a reading from the future is not reachable', function () {
+    fakeRedisReturning(fakeHostReading(['at' => now()->getTimestamp() + 31]));
+
+    expect(app(SandboxServers::class)->isReachable('runner-1'))->toBeFalse();
 });

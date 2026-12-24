@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\SandboxServer;
+use App\Models\Thread;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -34,4 +35,14 @@ it('stores a sandbox host on tasks and warmups and indexes it on threads', funct
     expect(Schema::hasColumn('tasks', 'sandbox_host'))->toBeTrue()
         ->and(Schema::hasColumn('sandbox_warmups', 'sandbox_host'))->toBeTrue()
         ->and(Schema::hasIndex('threads', ['sandbox_host', 'sandbox_state']))->toBeTrue();
+});
+
+it('moves a thread with a free label to local when the migration runs again', function () {
+    $thread = Thread::factory()->create(['sandbox_host' => 'my-remote']);
+    $other = Thread::factory()->create(['sandbox_host' => null]);
+
+    (require database_path('migrations/2027_01_19_000001_create_sandbox_servers_table.php'))->up();
+
+    expect($thread->fresh()->sandbox_host)->toBe('local')
+        ->and($other->fresh()->sandbox_host)->toBeNull();
 });

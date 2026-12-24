@@ -16,7 +16,7 @@ use Throwable;
  */
 class SandboxServers
 {
-    private const string VALID_NAME = '/^[a-z][a-z0-9-]{0,30}$/';
+    private const string VALID_NAME = '/^[a-z][a-z0-9-]{0,30}$/D';
 
     private const int REDIS_ERROR_LOG_SECONDS = 60;
 
@@ -60,9 +60,18 @@ class SandboxServers
             $configured[] = $name;
         }
 
-        $rows = SandboxServer::query()->orderBy('id')->pluck('name')->all();
-
         $this->namesExpireAt = now()->getTimestamp() + $this->readingSeconds();
+
+        try {
+            $rows = array_filter(
+                SandboxServer::query()->orderBy('id')->pluck('name')->all(),
+                static fn (mixed $row): bool => is_string($row) && preg_match(self::VALID_NAME, $row) === 1,
+            );
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return $this->names ??= [SandboxReference::LOCAL, ...$configured];
+        }
 
         return $this->names = array_values(array_unique([SandboxReference::LOCAL, ...$configured, ...$rows]));
     }
@@ -88,7 +97,7 @@ class SandboxServers
 
         $reading = HostReading::fromJson($json);
 
-        if ($reading === null || now()->getTimestamp() - $reading->at > $this->readingSeconds()) {
+        if ($reading === null || abs(now()->getTimestamp() - $reading->at) > $this->readingSeconds()) {
             return null;
         }
 

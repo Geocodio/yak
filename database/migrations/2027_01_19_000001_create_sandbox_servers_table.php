@@ -55,6 +55,8 @@ return new class extends Migration
                 $table->index(['sandbox_host', 'sandbox_state']);
             });
         }
+
+        DB::table('threads')->whereNotNull('sandbox_host')->where('sandbox_host', '!=', 'local')->update(['sandbox_host' => 'local']);
     }
 
     public function down(): void
