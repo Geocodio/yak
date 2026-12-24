@@ -887,6 +887,7 @@ SH;
             TaskStatus::Success,
             TaskStatus::Failed,
             TaskStatus::Expired,
+            TaskStatus::Cancelled,
         ], true);
     }
 

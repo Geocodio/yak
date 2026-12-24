@@ -998,17 +998,19 @@ it('cleanupStale deletes stopped and orphaned task containers of a reachable run
     config()->set('yak.sandbox.servers', 'runner-1,runner-2');
     YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running]);
     YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed]);
+    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled]);
     Process::fake([
         'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
-        "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ntask-6,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
         '*' => Process::result(),
     ]);
 
     $deleted = app(IncusSandboxManager::class)->cleanupStale();
 
-    expect($deleted)->toBe(2);
+    expect($deleted)->toBe(3);
     Process::assertRan(['incus', 'delete', 'runner-1:task-9', '--force']);
     Process::assertRan(['incus', 'delete', 'runner-1:task-7', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-6', '--force']);
     Process::assertNotRan(['incus', 'delete', 'runner-1:task-8', '--force']);
     Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'deploy-1') && str_contains(implode(' ', (array) $process->command), 'delete'));
     Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-2'));
