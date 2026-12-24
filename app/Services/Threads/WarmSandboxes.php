@@ -411,7 +411,7 @@ class WarmSandboxes
     private function fetchDefaultBranch(IncusThreadSandboxManager $incus, SandboxWarmup $warmup, Repository $repository): void
     {
         $token = '';
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = Repository::installationIdFor($repository->slug);
         $github = app(AppService::class);
 
         try {

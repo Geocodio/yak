@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
+import githubAccounts from './github-accounts'
 import dataset from './dataset'
 import sentryAlerts from './sentry-alerts'
 import riskProfile from './risk-profile'
@@ -125,7 +126,7 @@ bulkStore.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:69
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 export const adding = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -140,7 +141,7 @@ adding.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:69
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.url = (options?: RouteQueryOptions) => {
@@ -149,7 +150,7 @@ adding.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:69
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -159,7 +160,7 @@ adding.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\BulkRepositoryController::adding
-* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:69
+* @see app/Http/Controllers/Repositories/BulkRepositoryController.php:70
 * @route '/repos/adding'
 */
 adding.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -257,7 +258,7 @@ githubDetect.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:96
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 export const edit = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -272,7 +273,7 @@ edit.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:96
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -305,7 +306,7 @@ edit.url = (args: { repository: string | number | { slug: string | number } } | 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:96
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.get = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -315,7 +316,7 @@ edit.get = (args: { repository: string | number | { slug: string | number } } | 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::edit
-* @see app/Http/Controllers/Repositories/RepositoryController.php:96
+* @see app/Http/Controllers/Repositories/RepositoryController.php:97
 * @route '/repos/{repository}/edit'
 */
 edit.head = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -325,7 +326,7 @@ edit.head = (args: { repository: string | number | { slug: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:101
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 export const update = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -340,7 +341,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:101
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 update.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -373,7 +374,7 @@ update.url = (args: { repository: string | number | { slug: string | number } } 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::update
-* @see app/Http/Controllers/Repositories/RepositoryController.php:101
+* @see app/Http/Controllers/Repositories/RepositoryController.php:102
 * @route '/repos/{repository}'
 */
 update.patch = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -383,7 +384,7 @@ update.patch = (args: { repository: string | number | { slug: string | number } 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:144
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 export const destroy = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -398,7 +399,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:144
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 destroy.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -431,7 +432,7 @@ destroy.url = (args: { repository: string | number | { slug: string | number } }
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::destroy
-* @see app/Http/Controllers/Repositories/RepositoryController.php:144
+* @see app/Http/Controllers/Repositories/RepositoryController.php:145
 * @route '/repos/{repository}'
 */
 destroy.delete = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -677,6 +678,7 @@ const repos = {
     bulkStore: Object.assign(bulkStore, bulkStore),
     adding: Object.assign(adding, adding),
     githubSearch: Object.assign(githubSearch, githubSearch),
+    githubAccounts: Object.assign(githubAccounts, githubAccounts),
     githubDetect: Object.assign(githubDetect, githubDetect),
     dataset: Object.assign(dataset, dataset),
     sentryAlerts: Object.assign(sentryAlerts, sentryAlerts),

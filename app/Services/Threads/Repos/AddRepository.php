@@ -56,6 +56,12 @@ class AddRepository
             return new AddRepositoryOutcome('no_access', message: $refusal);
         }
 
+        $otherAccount = $this->mix->otherAccountInThread($thread, $slug);
+
+        if ($otherAccount !== null) {
+            return new AddRepositoryOutcome('invalid', message: $otherAccount);
+        }
+
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
         if ($existing !== null && ! ($role === RepositoryRole::Changes && $existing->role === RepositoryRole::Context)) {
@@ -82,7 +88,7 @@ class AddRepository
 
         $path = ThreadRepository::sandboxPathFor($slug, $role, array_values($thread->repositories()->get()->map(fn (ThreadRepository $repository): string => $repository->sandbox_path)->all()));
 
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if (! $result->allowed) {
             $this->cards->publishDenied($thread->id, $slug, $role->value, $reason !== '' ? $reason : null, $result);

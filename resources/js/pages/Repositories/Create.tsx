@@ -3,6 +3,7 @@ import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, Text
 import { AlertTriangle, CircleCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
+import { GitHubAccountsCard } from '@/components/repositories/add/GitHubAccountsCard';
 import { isWaitingOn } from '@/components/async/asyncState';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
@@ -92,7 +93,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
     const connect: AccessView | null = connectView ?? (catalog.connect === 'reconnect' ? { kind: 'reconnect' } : null);
     const sentryOptions = sentryProjects.data ?? [];
 
-    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' });
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' || catalog.state === 'refreshing' });
 
     const [choices, setChoices] = useState<Record<string, RowChoice>>({});
     const [filter, setFilter] = useState<RepositoryFilter>('active');
@@ -384,7 +385,8 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                 </p>
                            </section>
 
-                            <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:self-start" aria-label="Settings for every repository">
+                            <aside className="flex flex-col gap-4 lg:sticky lg:top-0 lg:self-start" aria-label="GitHub accounts and settings for every repository">
+                                {(catalog.state === 'loading' || catalog.accounts.length > 0) && <GitHubAccountsCard catalog={catalog} />}
                                 <div className="rounded-card border border-hair bg-panel p-4">
                                     <h2 className="mb-3 text-[13px] font-semibold">For every repository you add</h2>
                                     <div className="flex flex-col gap-4">

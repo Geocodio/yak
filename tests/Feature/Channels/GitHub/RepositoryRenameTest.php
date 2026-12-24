@@ -2,6 +2,7 @@
 
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Jobs\Deployments\DeployBranchJob;
+use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -293,6 +294,36 @@ it('ignores a repository event for a repository Yak does not track', function ()
 
     expect(Repository::where('github_full_name', 'someone-else/unknown')->exists())->toBeFalse();
 });
+
+it('follows a repository that moves to another account with the installation there', function (?int $stored, int $installationId, int $ownerId, ?int $expected) {
+    config()->set('yak.channels.github.installation_id', 42);
+    User::factory()->create(['github_id' => 101]);
+    $repo = Repository::factory()->create(['slug' => 'old-owner/widgets', 'github_repo_id' => 555, 'github_full_name' => 'old-owner/widgets', 'github_installation_id' => $stored]);
+    $payload = renamePayload('new-owner/widgets');
+
+    postGitHubEvent([...$payload, 'action' => 'transferred', 'repository' => [...$payload['repository'], 'owner' => ['id' => $ownerId]], 'installation' => ['id' => $installationId]], 'repository')->assertOk();
+
+    expect($repo->refresh()->github_installation_id)->toBe($expected)->and($repo->github_full_name)->toBe('new-owner/widgets');
+})->with([
+    'a person to the company' => [7, 42, 50, null],
+    'the company to a person on Yak' => [null, 7, 101, 7],
+    'the company to a stranger' => [null, 8, 666, null],
+    'a person to a stranger' => [7, 8, 666, 7],
+]);
+
+it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, bool $isHandled) {
+    config()->set('yak.channels.github.installation_id', 42);
+    Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
+
+    $response = postGitHubEvent([...pullRequestOpenedPayload($fullName, $fullName === 'jane/widgets' ? 555 : 666), 'installation' => ['id' => $installationId]], 'pull_request')->assertOk();
+
+    if ($isHandled) {
+        Bus::assertDispatched(RefreshPullRequestMergeabilityJob::class);
+    } else {
+        Bus::assertNothingDispatched();
+        $response->assertJsonPath('skipped', 'account not on Yak');
+    }
+})->with(['a stranger' => [8, 'stranger/widgets', false], 'a personal repository on Yak' => [7, 'jane/widgets', true], 'the company' => [42, 'acme/new', true]]);
 
 it('ignores repository events other than renamed and transferred', function () {
     $repo = Repository::factory()->create([

@@ -5,6 +5,7 @@ namespace App\Services\Threads\PublicRepos;
 use App\Enums\RepositoryRole;
 use App\Models\Repository;
 use App\Models\Thread;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -69,6 +70,42 @@ class RepositoryMix
     }
 
     /**
+     * The refusal for the first repository in another GitHub account than `$primary`, or null. A sandbox holds the git
+     * token of one installation, so work in a personal account and in the company's each get their own thread. A
+     * repository that is not on Yak has no known account and is not refused here, and the workspace belongs to no
+     * account. Names are compared without regard to case, and found with one query.
+     */
+    public function otherAccount(string $primary, string ...$slugs): ?string
+    {
+        if ($primary === Repository::WORKSPACE_SLUG && $slugs !== []) {
+            return $this->otherAccount(...$slugs);
+        }
+
+        if ($slugs === []) {
+            return null;
+        }
+
+        $installations = Repository::query()->withoutVisibilityScope()
+            ->whereIn(DB::raw('lower(slug)'), array_map(mb_strtolower(...), [$primary, ...$slugs]))
+            ->get(['slug', 'github_installation_id'])
+            ->mapWithKeys(fn (Repository $repository): array => [mb_strtolower($repository->slug) => $repository->github_installation_id]);
+        $other = array_find($slugs, fn (string $slug): bool => $installations->has(mb_strtolower($slug)) && $installations->get(mb_strtolower($slug)) !== $installations->get(mb_strtolower($primary)));
+
+        return $other === null ? null : "{$other} belongs to another GitHub account. Start a new thread for it.";
+    }
+
+    /**
+     * {@see otherAccount()} for repositories that join a thread. One that started without a repository takes the account
+     * of the first one that joined.
+     */
+    public function otherAccountInThread(Thread $thread, string ...$slugs): ?string
+    {
+        $held = array_find([$thread->repo, ...$thread->repositories()->orderBy('id')->pluck('repo')->all()], fn (string $slug): bool => $slug !== Repository::WORKSPACE_SLUG);
+
+        return $this->otherAccount($held ?? Repository::WORKSPACE_SLUG, ...$slugs);
+    }
+
+    /**
      * The refusal for an automation that reads a connection and works in a public repository, or null.
      */
     public function automationCheckRefusal(?string $repository, bool $hasCheck): ?string
@@ -79,7 +116,7 @@ class RepositoryMix
     /**
      * One public repository alone is a limited thread. A public repository with private ones joins as context, and the
      * first private one in the order given becomes the primary; the rest keep their order and roles. Two public
-     * repositories never share a thread.
+     * repositories never share a thread, and neither do two GitHub accounts.
      *
      * @param  list<array{repo: string, role: string}>  $extras
      * @return array{primary: string, extras: list<array{repo: string, role: string}>}
@@ -88,6 +125,12 @@ class RepositoryMix
      */
     public function arrange(string $primary, array $extras): array
     {
+        $otherAccount = $this->otherAccount($primary, ...array_column($extras, 'repo'));
+
+        if ($otherAccount !== null) {
+            throw ValidationException::withMessages(['repos' => $otherAccount]);
+        }
+
         $entries = [['repo' => $primary, 'role' => RepositoryRole::Primary->value], ...$extras];
         $publicSlugs = $this->publicOf(array_column($entries, 'repo'));
         $isPublic = [];

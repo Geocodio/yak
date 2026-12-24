@@ -266,7 +266,7 @@ class VisibilityRoutes
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
-            'repository-access.check', 'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
+            'repository-access.check', 'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-accounts.check', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
             'repos.config.migrate', 'repos.review-open-prs', 'repos.review-deep.update', 'repos.concerns.draft', 'repos.risk-profile.show',
             'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',

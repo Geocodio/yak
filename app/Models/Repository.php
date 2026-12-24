@@ -45,6 +45,7 @@ use InvalidArgumentException;
  * @property int $tasks_recent_count
  * @property int|null $github_repo_id
  * @property string $github_full_name
+ * @property int|null $github_installation_id the installation of the GitHub App on a personal account; null for the one in the config
  * @property array<string, mixed>|null $preview_manifest
  * @property array<string, mixed>|null $preview_env_overrides
  * @property int $current_template_version
@@ -231,6 +232,7 @@ class Repository extends Model
     {
         return [
             'build_credentials' => 'encrypted:array',
+            'github_installation_id' => 'integer',
             'approval_checked_at' => 'immutable_datetime',
             'people_read_at' => 'immutable_datetime',
             'github_visibility' => GitHubVisibility::class,
@@ -463,6 +465,20 @@ class Repository extends Model
         }
 
         return $byName;
+    }
+
+    /**
+     * The installation of the GitHub App that reaches this repository, by its GitHub name or slug: the one of a personal
+     * account, or `$default`, which is the one in the config.
+     */
+    public static function installationIdFor(string $fullName, ?int $default = null): int
+    {
+        $personal = self::query()->withoutVisibilityScope()
+            ->whereNotNull('github_installation_id')
+            ->where(fn (Builder $match) => $match->where('github_full_name', $fullName)->orWhere('slug', $fullName))
+            ->value('github_installation_id');
+
+        return (int) ($personal ?? $default ?? config('yak.channels.github.installation_id'));
     }
 
     /**

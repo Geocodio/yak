@@ -87,10 +87,15 @@ class RepositoryConnection
 
     /**
      * Does nothing unless the newest card for the repository in this thread says Yak could not reach it, so a thread
-     * is continued once however often this runs.
+     * is continued once however often this runs. The card also stays as it is while somebody who asked cannot open the
+     * repository: "connected" would tell them that it is on Yak, and Yak could not bring it in.
      */
     public function continueThread(Thread $thread, string $slug): void
     {
+        if ($this->access->refusalForThread($thread, $slug) !== null) {
+            return;
+        }
+
         $person = $this->requesters->ofLastTurn($thread);
         $person = $person !== null && $this->threadAccess->canDrive($person, $thread) ? $person : null;
         $active = null;

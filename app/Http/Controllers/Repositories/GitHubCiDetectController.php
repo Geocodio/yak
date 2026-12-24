@@ -19,17 +19,22 @@ class GitHubCiDetectController extends Controller
      */
     public function __invoke(Request $request, InstallationRepositories $installation): JsonResponse
     {
+        $user = $request->user() ?? abort(401);
         $fullName = $request->string('full_name')->toString();
 
-        if (preg_match('#^[A-Za-z0-9-]+/[\w.-]+$#', $fullName) !== 1 || $installation->offeredTo($request->user() ?? abort(401), $fullName) === null) {
+        $offered = preg_match('#^[A-Za-z0-9-]+/[\w.-]+$#', $fullName) === 1 ? $installation->offeredTo($user, $fullName) : null;
+
+        if ($offered === null) {
             return response()->json(['ciSystem' => 'none', 'state' => 'ready']);
         }
 
+        // The repository is not on Yak yet, so only the offer knows which installation reaches it.
+        $installationId = $offered['installation_id'] ?? (int) config('yak.channels.github.installation_id');
         $fetched = RemoteRead::read(
             "github-ci-detect:{$fullName}",
             300,
-            static fn (): array => ['ciSystem' => app(GitHubAppService::class)->detectCiSystem((int) config('yak.channels.github.installation_id'), $fullName)],
-            RemoteAudience::forUser($request->user()),
+            static fn (): array => ['ciSystem' => app(GitHubAppService::class)->detectCiSystem($installationId, $fullName)],
+            RemoteAudience::forUser($user),
         );
 
         return response()->json([

@@ -197,6 +197,29 @@ it('names and asks only the admins who can open a repository that is switched of
     expect($asked)->toBe(['Bo Admin']);
 });
 
+it('does not show a repository as connected to people who cannot open it', function (string $trigger) {
+    askGitHubWhoOpensRepositories();
+    $docs = Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'setup_status' => 'running']);
+    letOpen($docs, RepositoryPermission::Write, $this->otherAdmin);
+    letOpen(Repository::query()->where('slug', $this->thread->repo)->firstOr(fn () => Repository::factory()->create(['slug' => $this->thread->repo])), RepositoryPermission::Write, $this->priya);
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+    $act = fn () => match ($trigger) {
+        'check' => app(RepositoryAccessRequests::class)->check($this->thread, 'acme/docs'),
+        'ask' => app(RepositoryAccessRequests::class)->ask($this->thread, $this->priya, 'acme/docs'),
+        'setup' => $docs->refresh()->update(['setup_status' => $docs->setup_status === 'ready' ? 'running' : 'ready']),
+    };
+
+    $act();
+    expect(($this->cards)())->toHaveCount(1)->and(($this->cards)()[0]['state'])->toBe('no_access');
+
+    letOpen($docs, RepositoryPermission::Read, ...User::query()->get());
+    app()->forgetScopedInstances();
+    $docs->update(['setup_status' => 'running']);
+    $act();
+    expect(collect(($this->cards)())->last()['state'])->toBe('connected');
+})->with(['check', 'ask', 'setup']);
+
 it('keeps who asked on a repeated denial, so the ask does not show again', function () {
     ($this->denied)();
     app(RepositoryCardPublisher::class)->publishDenied($this->thread->id, 'acme/docs', 'changes', null, new RepositoryAccessResult(false, 'x', 'not_in_yak'), ['id' => $this->priya->id, 'name' => 'Priya Nair'], now()->toIso8601String(), [['id' => $this->admin->id, 'name' => 'Ada Admin']]);

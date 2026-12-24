@@ -41,6 +41,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
@@ -99,9 +100,11 @@ class WebhookController extends Controller
         $response = $this->recordWebhook(
             'github',
             $action !== '' ? "{$event}.{$action}" : $event,
-            fn (): JsonResponse => $isResent && in_array($event, self::EVENTS_THAT_AGE, true)
-                ? $this->queue($request, 'runLateEvent', [$event], $event === 'pull_request_review' ? $this->pullRequestLockKey($request) : null, isIdempotent: true)
-                : $this->route($request, $github, $event),
+            fn (): JsonResponse => match (true) {
+                $this->isFromUnknownAccount($request) => response()->json(['ok' => true, 'skipped' => 'account not on Yak']),
+                $isResent && in_array($event, self::EVENTS_THAT_AGE, true) => $this->queue($request, 'runLateEvent', [$event], $event === 'pull_request_review' ? $this->pullRequestLockKey($request) : null, isIdempotent: true),
+                default => $this->route($request, $github, $event),
+            },
             ['repo' => (string) $request->input('repository.full_name', '')],
         );
 
@@ -110,6 +113,19 @@ class WebhookController extends Controller
         }
 
         return $response;
+    }
+
+    /**
+     * Whether the event comes from another account than the company's, about a repository that is not on Yak. Anyone on
+     * GitHub can install a public app, and what they do there must cost Yak no job and no call.
+     */
+    private function isFromUnknownAccount(Request $request): bool
+    {
+        $installationId = (int) $request->input('installation.id');
+        $companyInstallationId = (int) config('yak.channels.github.installation_id');
+
+        return $installationId > 0 && $companyInstallationId > 0 && $installationId !== $companyInstallationId
+            && $this->resolveRepositoryFromPayload($request) === null;
     }
 
     /**
@@ -1917,6 +1933,16 @@ class WebhookController extends Controller
             if ($repoId > 0) {
                 $updates['github_repo_id'] = $repoId;
             }
+        }
+
+        // A transfer changes which installation reaches the repository: the one in the config for the company's account, and
+        // their own for a person on Yak. Any other account is a stranger's, and Yak does not follow the repository there.
+        $installationId = (int) $request->input('installation.id');
+
+        if ($installationId === (int) config('yak.channels.github.installation_id')) {
+            $updates['github_installation_id'] = null;
+        } elseif ($installationId > 0 && User::query()->where('github_id', (int) $request->input('repository.owner.id'))->exists()) {
+            $updates['github_installation_id'] = $installationId;
         }
 
         $repository->update($updates);

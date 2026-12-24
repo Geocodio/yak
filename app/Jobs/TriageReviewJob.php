@@ -84,7 +84,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         $reactions = $this->reactWithEyes($github, $installationId, $repoSlug, $comments);
-        $reactedOnBody = $this->reactToReviewBody($github, $installationId);
+        $reactedOnBody = $this->reactToReviewBody($github, Repository::installationIdFor($repoSlug, $installationId));
 
         $instructions = app(ReviewFeedbackFormatter::class)->format(
             $this->reviewState,
@@ -241,8 +241,9 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
     private function acknowledge(AppService $github, int $installationId, string $repoSlug, array $reactions, bool $reactedOnBody): void
     {
         if ($reactedOnBody && $this->reviewNodeId !== null) {
-            $github->addNodeReaction($installationId, $this->reviewNodeId, 'THUMBS_UP');
-            $github->removeNodeReaction($installationId, $this->reviewNodeId, 'EYES');
+            $repositoryInstallationId = Repository::installationIdFor($repoSlug, $installationId);
+            $github->addNodeReaction($repositoryInstallationId, $this->reviewNodeId, 'THUMBS_UP');
+            $github->removeNodeReaction($repositoryInstallationId, $this->reviewNodeId, 'EYES');
         }
 
         foreach ($reactions as $commentId => $reactionId) {

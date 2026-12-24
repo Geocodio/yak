@@ -71,6 +71,9 @@ class ThreadDriver
     /** @var array<int, int> thread id => when a stream line last wrote its activity time */
     private array $activityWrittenAtMs = [];
 
+    /** @var array<int, array{int, int}> thread id => generation and sequence of its current runner's last streamed line, which can arrive twice */
+    private array $lastStreamed = [];
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly YakToolRouter $tools,
@@ -129,6 +132,10 @@ class ThreadDriver
             return;
         }
 
+        if (isset($this->lastStreamed[$threadId]) && [$entry->generation, $entry->sequence] <= $this->lastStreamed[$threadId]) {
+            return;
+        }
+
         $nowMs = now()->getTimestampMs();
 
         if ($nowMs - ($this->activityWrittenAtMs[$threadId] ?? 0) >= self::ACTIVITY_WRITE_INTERVAL_MS) {
@@ -137,6 +144,7 @@ class ThreadDriver
         }
 
         event(new ThreadActivity($thread, $entry->generation, $entry->sequence, $this->redacted($entry->line)));
+        $this->lastStreamed[$threadId] = [$entry->generation, $entry->sequence];
     }
 
     /**
@@ -337,6 +345,8 @@ class ThreadDriver
         $run = ThreadTurns::activeTurn($thread);
 
         if ($isStarted) {
+            // A reopened thread numbers its lines from the start again.
+            unset($this->lastStreamed[$thread->id]);
             $thread->forceFill([
                 'runner_state' => $run === null ? RunnerState::Idle : RunnerState::Busy,
                 'runner_generation' => $entry->generation,
