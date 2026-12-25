@@ -5,6 +5,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\ChangePullRequestJob;
+use App\Jobs\Threads\CheckArmedMergeJob;
 use App\Jobs\Threads\CloseEndedThreadJob;
 use App\Jobs\Threads\FixMergeConflictsJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
@@ -20,6 +21,7 @@ use App\Models\User;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
+use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
 use App\Services\Threads\ThreadAccess;
@@ -164,21 +166,50 @@ it('forgets the choice when GitHub refuses the merge', function () {
         ->and($world['row']->refresh()->merge_keeps_open)->toBeNull();
 });
 
-it('keeps the choice when the answer of GitHub is lost, because the merge can have gone through', function (Closure $answer) {
-    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
+it('keeps the choice after a lost answer of GitHub unless the pull request turns out to be open still', function (Closure $answer, Closure $secondRead, ?bool $expected) {
+    Sleep::fake();
     $world = mergeWorld();
-    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => $answer]);
+    Http::fake([
+        'api.github.com/graphql' => Http::sequence()->push(githubPullRequest())->pushResponse($secondRead()),
+        'api.github.com/repos/acme/api/pulls/7/merge' => $answer,
+    ]);
     $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
 
-    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, true))->handle();
-    expect($run->refresh()->result['outcome'])->toBe('refused');
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, false))->handle();
 
-    app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
-    expect($world['thread']->refresh()->status)->toBe(ThreadStatus::Open);
+    expect($run->refresh()->result['outcome'])->toBe('refused')
+        ->and($world['row']->refresh()->merge_keeps_open)->toBe($expected);
 })->with([
     'no answer in time' => [fn () => throw new ConnectionException('timed out')],
     'a gateway error' => [fn () => Http::response('', 502)],
+])->with([
+    'it merged' => [fn () => Http::response(githubPullRequest(['state' => 'MERGED'])), false],
+    'it is still open' => [fn () => Http::response(githubPullRequest()), null],
+    'GitHub does not answer again' => [fn () => Http::response('', 502), false],
 ]);
+
+it('keeps the thread open for work named after a merge that failed, and for a merge armed after it', function (bool $isArmed) {
+    Sleep::fake();
+    Queue::fake([CheckArmedMergeJob::class, RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
+    $world = mergeWorld();
+    // GitHub is down for the second read too when a merge is armed, so the old choice is still on the row then.
+    Http::fake([
+        'api.github.com/graphql' => Http::sequence()->push(githubPullRequest())->pushResponse($isArmed ? Http::response('', 502) : Http::response(githubPullRequest())),
+        'api.github.com/repos/acme/api/pulls/7/merge' => Http::response('', 502),
+    ]);
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, false))->handle();
+
+    if ($isArmed) {
+        app(ArmedMerges::class)->arm($world['thread'], $world['row']->refresh(), $world['user'], 'abc123def', null, 'menu', keepsOpen: true);
+    } else {
+        $world['thread']->forceFill(['remaining_work' => 'the docs'])->save();
+    }
+
+    app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
+
+    expect($world['thread']->refresh()->status)->toBe(ThreadStatus::Open);
+})->with(['work named later' => [false], 'a merge armed later' => [true]]);
 
 it('passes the choice from the request to the merge jobs', function (array $payload, ?bool $keepsOpen) {
     $world = mergeWorld();

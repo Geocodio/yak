@@ -114,7 +114,7 @@ class PullRequestMerger
 
         if (! $merge['ok']) {
             // A 5xx can hide a merge that went through: the webhook then still needs the choice.
-            if ($merge['status'] < 500) {
+            if ($merge['status'] < 500 || $this->isStillOpen($user, $repoName, $number)) {
                 $row->forceFill(['merge_keeps_open' => null])->save();
             }
 
@@ -135,6 +135,20 @@ class PullRequestMerger
         RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * Whether GitHub says, a moment after an answer that was lost, that the pull request did not merge. False when it does not answer.
+     */
+    private function isStillOpen(User $user, string $repoName, int $number): bool
+    {
+        Sleep::sleep(2);
+
+        try {
+            return ($this->github->pullRequest($user, $repoName, $number)['state'] ?? null) === 'OPEN';
+        } catch (GitHubNeedsToken|GitHubRequestFailed) {
+            return false;
+        }
     }
 
     /**
