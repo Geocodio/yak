@@ -58,8 +58,8 @@ export function placeSharedFiles(entries: ReadonlyArray<{ type: string; item?: {
 export type FileUpdate = { file: SharedFile; version: SharedFile['versions'][number] };
 
 /**
- * Where each later version of a shared file shows: an "Updated" row with the file card after the last event entry at or
- * before the event it changed after. A version with no anchor, or none of whose events are loaded, goes at the end.
+ * Where each later version of a shared file shows: in the "Updated" row after the last event entry at or before the
+ * event it changed after. A version with no anchor, or none of whose events are loaded, goes at the end.
  */
 export function placeFileUpdates(entries: ReadonlyArray<{ type: string; item?: { sequence: number } }>, files: SharedFile[]): { after: Map<number, FileUpdate[]>; trailing: FileUpdate[] } {
     const after = new Map<number, FileUpdate[]>();
@@ -83,6 +83,11 @@ export function placeFileUpdates(entries: ReadonlyArray<{ type: string; item?: {
     });
 
     return { after, trailing };
+}
+
+/** One update per file, the newest version of each, in the order the files first changed. */
+export function newestUpdates(updates: FileUpdate[]): FileUpdate[] {
+    return [...new Map(updates.map((update) => [update.file.id, update])).values()];
 }
 
 /**
