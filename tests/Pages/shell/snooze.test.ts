@@ -137,6 +137,21 @@ test('a row goes to the folded Snoozed group at the bottom, and wakes from there
     await expect(page.getByTestId('thread-row-unread01')).toBeVisible();
 });
 
+test('a turn that ends in the open snoozed thread is marked as seen', async ({ yak, page }) => {
+    await yak.open('thread/working', (props) => {
+        const list = props.threadList!;
+        const row = list.threads.find(({ id }) => id === 'thread01')!;
+        list.threads = list.threads.filter(({ id }) => id !== 'thread01');
+        list.snoozed = [{ ...row, isUnread: true, snoozedUntil: '2030-01-01T09:00:00Z' }];
+        yak.answer('GET', '/threads/list', () => ({ json: list }));
+    });
+    await yak.waitForSent('POST', '/threads/thread01/seen');
+    await page.evaluate(() => window.dispatchEvent(new Event('yak:thread-list-refresh')));
+
+    // The first post says that the page opened; the one for the unread row does not.
+    await expect.poll(() => yak.sentTo('POST', '/threads/thread01/seen').some(({ query }) => query.opened === undefined)).toBe(true);
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
