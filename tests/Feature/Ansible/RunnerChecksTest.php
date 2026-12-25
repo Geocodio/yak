@@ -40,6 +40,7 @@ it('refuses a wrong runner inventory with one sentence', function (array $change
 })->with([
     'bad name' => [['runners' => ['runner-1', 'Runner_2']], "The server name 'Runner_2' must match ^[a-z][a-z0-9-]{0,30}$ and must not be local."],
     'local' => [['runners' => ['runner-1', 'local']], "The server name 'local' must match ^[a-z][a-z0-9-]{0,30}$ and must not be local."],
+    'default' => [['runners' => ['runner-1', 'default']], 'A runner server must not be named default.'],
     'equal link addresses' => [['addresses' => ['10.90.0.2', '10.90.0.2']], 'The servers runner-1 and runner-2 have the same link address 10.90.0.2.'],
     'address of the main server' => [['addresses' => ['10.90.0.2', '10.90.0.1']], 'The servers yak and runner-2 have the same link address 10.90.0.1.'],
     'address outside the link' => [['addresses' => ['10.90.0.2', '10.91.0.3']], "The yak_link_address '10.91.0.3' of runner-2 is not an address in the link network 10.90.0.0/24."],

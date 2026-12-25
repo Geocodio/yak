@@ -1,0 +1,11 @@
+# Managed by Ansible (roles/redis). Redis for the brokers of the runner servers, on the link only.
+[Unit]
+Description=Redis on the link to the runners
+
+[Socket]
+ListenStream={{ yak_link_main_address }}:6379
+# The link may come up after this socket.
+FreeBind=true
+
+[Install]
+WantedBy=sockets.target

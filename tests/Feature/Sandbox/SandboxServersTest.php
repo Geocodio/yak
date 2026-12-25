@@ -21,7 +21,8 @@ function fakeHostReading(array $override = []): string
 function fakeRedisReturning(mixed $value): void
 {
     $connection = Mockery::mock();
-    $connection->shouldReceive('get')->with('broker:host@runner-1')->andReturn($value);
+    $connection->shouldReceive('getrange')->with('broker:host@runner-1', 0, 4096)
+        ->andReturn(is_string($value) ? substr($value, 0, 4097) : $value);
     Redis::shouldReceive('connection')->with('threads-commands')->andReturn($connection);
 }
 
@@ -78,11 +79,19 @@ test('unusable readings are not reachable', function (mixed $value) {
     expect(app(SandboxServers::class)->isReachable('runner-1'))->toBeFalse();
 })->with([
     'missing' => [null],
+    'empty' => [''],
+    'longer than 4096 bytes' => [fn () => str_pad(fakeHostReading(), 4097)],
     'broken json' => ['{nope'],
     'not an object' => ['5'],
     'missing field' => [json_encode(['at' => time()])],
     'wrong type' => ['{"at":1,"memory_total":1,"memory_available":1,"load1":1,"cpu_threads":"8","pool_used":null,"pool_total":null}'],
 ]);
+
+test('a reading of 4096 bytes is still read', function () {
+    fakeRedisReturning(str_pad(fakeHostReading(), 4096));
+
+    expect(app(SandboxServers::class)->isReachable('runner-1'))->toBeTrue();
+});
 
 test('pool sizes may be null', function () {
     $reading = HostReading::fromJson(fakeHostReading(['pool_used' => null, 'pool_total' => null]));

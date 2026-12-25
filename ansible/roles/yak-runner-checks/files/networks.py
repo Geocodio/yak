@@ -40,6 +40,9 @@ def problems(data):
     for name, own_address, subnet in zip(data["runners"], data["addresses"], data["subnets"]):
         if not re.fullmatch(r"[a-z][a-z0-9-]{0,30}", name) or name == "local":
             found.append(f"The server name {name!r} must match ^[a-z][a-z0-9-]{{0,30}}$ and must not be local.")
+        # A Redis user per runner has its name, and Redis has its own user "default".
+        if name == "default":
+            found.append("A runner server must not be named default.")
 
         if not own_address:
             found.append(f"The runner {name} has no yak_link_address.")

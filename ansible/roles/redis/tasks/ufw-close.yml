@@ -1,0 +1,19 @@
+---
+- name: Read the firewall rules of the Redis link
+  ansible.builtin.command: ufw show added
+  register: yak_redis_link_ufw
+  changed_when: false
+  check_mode: false
+
+# Only the rules from yak_redis_link_sources to the current link address stay.
+- name: Close the Redis link to addresses that are gone
+  ansible.builtin.command:
+    argv: "{{ ['ufw', 'delete'] + (item | regex_replace('^ufw | comment .*$', '')).split() }}"
+  loop: >-
+    {{ yak_redis_link_ufw.stdout_lines | select('search', "comment 'Yak Redis link'$") | difference(wanted) | list }}
+  vars:
+    # The rules to keep, as ufw writes them.
+    wanted: >-
+      {{ yak_redis_link_sources | map('regex_replace', '^(.*)$',
+         'ufw allow in on ' ~ yak_link_interface ~ ' from \1 to ' ~ yak_link_main_address ~ " port 6379 proto tcp comment 'Yak Redis link'") | list }}
+  changed_when: true

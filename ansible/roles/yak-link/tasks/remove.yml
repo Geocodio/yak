@@ -30,6 +30,25 @@
   vars:
     yak_link_sources: []
 
+# The Redis of the main server is offered to runners only, see roles/redis.
+- name: Stop the Redis link
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    state: stopped
+  loop:
+    - { name: yak-redis-link.socket, enabled: false }
+    - { name: yak-redis-link.service }
+  register: yak_redis_link_stop
+  failed_when: yak_redis_link_stop is failed and 'Could not find' not in yak_redis_link_stop.msg | default('')
+
+- name: Close Redis to the runners
+  ansible.builtin.include_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_redis_link_sources: []
+
 - name: Remove the files of the link
   ansible.builtin.file:
     path: "{{ item }}"
@@ -42,6 +61,9 @@
     - "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d"
     - /etc/systemd/system/yak-link-firewall.service
     - /usr/local/sbin/yak-link
+    - /etc/systemd/system/yak-redis-link.socket
+    - /etc/systemd/system/yak-redis-link.service
+    - /usr/local/sbin/yak-redis-check
     # The key and certificate that the runners trusted.
     - "{{ yak_incus_client_path }}"
     - "/etc/wireguard/{{ yak_link_interface }}.conf"

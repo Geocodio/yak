@@ -1,0 +1,34 @@
+#!/bin/sh
+# Usage: yak-redis-check CONFIG. Succeeds when a Redis starts with CONFIG and answers. That Redis is a
+# throwaway container without a network and without the real data.
+set -eu
+
+image=redis:7-alpine
+name=yak-redis-check
+log=$(mktemp)
+remove() { docker rm -f -v "$name" >/dev/null 2>&1 || true; }
+trap 'remove; rm -f "$log"' EXIT
+
+remove
+docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
+
+# The config goes in on stdin, so the passwords are in no other file, argument or container log.
+docker run --rm -i --network none --log-driver none --name "$name" "$image" \
+    redis-server - --port 6390 <"$1" >"$log" 2>&1 &
+run=$!
+
+tries=0
+while [ "$tries" -lt 100 ] && kill -0 "$run" 2>/dev/null; do
+    # NOAUTH is an answer too: the config asks for a password.
+    case $(docker exec "$name" redis-cli -p 6390 ping 2>/dev/null) in
+        PONG* | NOAUTH*) exit 0 ;;
+    esac
+    tries=$((tries + 1))
+    sleep 0.2
+done
+
+# Redis quotes the bad line, password included, after ">>>".
+echo "Redis did not start with the new config:" >&2
+grep -v -e '^>>>' -e '^$' -e 'Memory overcommit' "$log" |
+    sed -E 's/#[0-9A-Za-z]{8,}/#.../g; s/[0-9A-Fa-f]{64}/.../g' | tail -n 6 >&2
+exit 1

@@ -13,3 +13,6 @@ maxmemory-policy noeviction
 # Queue payloads are serialized PHP that the workers run, and sandboxes
 # share the host's network path to the Docker bridge.
 requirepass {{ redis_password }}
+{% for name in yak_runner_names %}
+user {{ name }} on #{{ yak_runner_redis_passwords[name] | hash('sha256') }} ~*@{{ name }} resetchannels -@all +ping +hello +client|setinfo +client|setname +smembers +sismember +set +hget +hset +hdel +del +xgroup|create +xreadgroup +xrange +xadd +xack +xdel
+{% endfor %}
