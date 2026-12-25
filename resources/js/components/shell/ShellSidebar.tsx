@@ -34,7 +34,7 @@ function writeCollapsed(isCollapsed: boolean): void {
 
 /** Icon rail plus the panel of the active section, which Ideas, Automations and Observations have none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
 export function ShellSidebar() {
-    const { url } = usePage();
+    const { url, props } = usePage<{ idea?: object }>();
     const [picked, setPicked] = useState<RailSection | null>(null);
     const [isCollapsed, setIsCollapsed] = useState(readCollapsed);
     const isDocked = useThreadDocked();
@@ -43,7 +43,8 @@ export function ShellSidebar() {
     const [isOpenedOverDock, setIsOpenedOverDock] = useState(false);
     const active = picked ?? sectionForUrl(url);
     // Ideas, Automations and Observations are single pages with their own rail entries, so they open without a section panel.
-    const railPage = picked === null ? railPageForUrl(url) : null;
+    // The thread page of an idea belongs to Ideas.
+    const railPage = picked !== null ? null : props.idea !== undefined ? 'ideas' : railPageForUrl(url);
     const isPanelHidden = railPage !== null || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
 
     useMarkThreadSeen(url);

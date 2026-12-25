@@ -330,7 +330,7 @@ class ThreadMessageSender
                     'add_preview_manifest' => YakPromptBuilder::previewSetupPrompt('missing'),
                     'fix_preview' => YakPromptBuilder::previewSetupPrompt('failing'),
                     WalkthroughTurn::INTENTS[0], WalkthroughTurn::INTENTS[1] => YakPromptBuilder::recordWalkthroughPrompt(),
-                    default => $input->text,
+                    default => $input->prompt ?? $input->text,
                 };
 
                 if (! $input->isHoldAnswer && in_array($input->intent, WalkthroughTurn::INTENTS, true)) {

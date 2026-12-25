@@ -15,6 +15,7 @@ use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
+use App\Support\TerminalText;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -491,7 +492,7 @@ class DeploymentContainerManager
         ]);
 
         if ($result->exitCode() !== 0) {
-            $message = "Command failed in container {$container} (phase={$phase}): {$result->errorOutput()}";
+            $message = "Command failed in container {$container} (phase={$phase}): " . TerminalText::plain($result->errorOutput());
 
             throw in_array($phase, ['cold_start', 'refresh'], true)
                 ? new PreviewCommandFailed($message)

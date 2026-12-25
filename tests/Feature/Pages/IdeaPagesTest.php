@@ -7,6 +7,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\SavedPage;
 
 /*
@@ -52,12 +53,25 @@ it('saves the thread page of an idea', function (): void {
 });
 
 it('saves the thread page of an idea with a page, and leaves its cover out of the files', function (): void {
+    Storage::fake('artifacts');
     $idea = Thread::factory()->idea($this->jane)->create(['public_id' => 'dream011', 'title' => 'Dark invoices', 'last_activity_at' => now()]);
     $task = YakTask::factory()->success()->create(['thread_id' => $idea->id, 'repo' => $idea->repo, 'description' => 'What if an invoice follows the theme of the reader?', 'started_by_user_id' => $this->jane->id, 'pr_url' => null]);
 
-    foreach (['first-sketch.html' => 10, 'dark-invoices.html' => 5, 'where-are-we.html' => 4, 'idea-cover.png' => 3] as $name => $minutesAgo) {
-        $file = Artifact::factory()->shared($name)->create(['yak_task_id' => $task->id, 'created_at' => now()->subMinutes($minutesAgo)]);
+    $html = fn (string $title, string $body = ''): string => "<!doctype html><html><head><title>{$title}</title></head><body><h1>{$title}</h1>{$body}</body></html>";
+    $parts = '<section data-yak-part="decided"><h2>You decided</h2><ul><li>The invoice follows the theme of the reader (Jane)</li></ul></section>'
+        . '<section data-yak-part="open"><h2>Still open</h2><ul><li>What does a printed invoice look like?</li></ul></section>'
+        . '<section data-yak-part="looked"><h2>Looked at</h2><ul><li><a href="https://example.com/print">How print styles work</a></li></ul></section>'
+        . '<section data-yak-part="tested"><h2>Tested</h2><ul></ul></section>';
+    $files = ['first-sketch.html' => [10, ''], 'dark-invoices.html' => [5, $html('One invoice, two themes')], 'where-are-we.html' => [4, $html('Where we are', $parts)], 'idea-cover.png' => [3, 'png'], 'build.md' => [2, "# Dark invoices\n\nNeeds acme/app."]];
+
+    foreach ($files as $name => [$minutesAgo, $content]) {
+        $file = Artifact::factory()->shared($name)->create(['yak_task_id' => $task->id, 'kept_from_version' => 1, 'created_at' => now()->subMinutes($minutesAgo)]);
         $file->forceFill(['public_id' => str_pad(strtoupper((string) preg_replace('/[^a-z]/', '', $name)), 26, '0')])->save();
+        Storage::disk('artifacts')->put((string) $file->disk_path, $content);
+
+        if ($name === 'dark-invoices.html') {
+            $file->versions()->create(['version' => 2, 'size_bytes' => 2048, 'content_hash' => 'a', 'created_at' => now()->subMinutes(4)]);
+        }
     }
 
     SavedPage::thread('ideas/thread-with-page', $idea);

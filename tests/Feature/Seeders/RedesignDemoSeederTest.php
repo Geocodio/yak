@@ -127,7 +127,9 @@ it('shows an idea in every state on the Ideas page, also just after midnight', f
         ->and($ideas->firstWhere('ownerName', 'Priya Shah')['title'])->toBe('Bulk rename');
     $invoices = Thread::query()->withoutGlobalScopes()->where('public_id', $ideas->firstWhere('title', 'Dark invoices')['id'])->firstOrFail();
     $files = collect($this->get(route('threads.show', $invoices))->viewData('page')['props']['sharedFiles'])->keyBy('name');
-    expect($files->keys()->all())->toBe(['dark-invoices.html', 'where-are-we.html']);
+    expect($files->keys()->all())->toBe(['dark-invoices.html', 'where-are-we.html', 'build.md'])
+        ->and($files['dark-invoices.html']['versions'])->toHaveCount(2)
+        ->and($files['where-are-we.html']['page']['parts']['open'])->toHaveCount(2);
     expect($this->get(route('shared-files.raw', ['publicId' => $files['dark-invoices.html']['id'], 'notes' => 1]))->assertOk()->streamedContent())->toContain('One invoice, two themes');
     $this->get($page['awake'][0]['coverUrl'])->assertOk()->assertHeader('Content-Type', 'image/png');
 });

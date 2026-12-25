@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Enums\TurnMessageKind;
 use App\Mcp\ToolCaller;
+use App\Mcp\Tools\ThreadOnlyTool;
 use App\Mcp\Tools\YakTool;
 use App\Mcp\YakToolCatalog;
 use App\Models\Thread;
@@ -29,18 +30,7 @@ class WhoAmITestTool extends YakTool
 }
 
 #[Name('thread_only_test')]
-class ThreadOnlyTestTool extends YakTool
-{
-    public function threadOnly(): bool
-    {
-        return true;
-    }
-
-    protected function run(Request $request, ToolCaller $caller): Response
-    {
-        return Response::text('ran in the catalog');
-    }
-}
+class ThreadOnlyTestTool extends ThreadOnlyTool {}
 
 beforeEach(fn () => YakToolCatalog::fake([WhoAmITestTool::class, ThreadOnlyTestTool::class]));
 
@@ -65,7 +55,7 @@ it('passes a tool it does not know to the inner router', function () {
     expect($result->content)->toBe('The x tool is not available yet.');
 });
 
-it('passes a thread-only tool to the inner router', function () {
+it('passes a tool without code of its own to the inner router', function () {
     $result = mcpCall(Thread::factory()->create(), 'thread_only_test');
 
     expect($result->content)->toBe('The thread_only_test tool is not available yet.');

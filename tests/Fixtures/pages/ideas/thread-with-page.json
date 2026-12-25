@@ -364,10 +364,15 @@
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:20:00+00:00",
                 "updatedAt": null,
-                "keptFromVersion": null,
+                "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
-                "versions": []
+                "versions": [],
+                "page": {
+                    "title": null,
+                    "parts": null,
+                    "isGone": false
+                }
             },
             {
                 "id": "DARKINVOICESHTML0000000000",
@@ -378,11 +383,24 @@
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:25:00+00:00",
-                "updatedAt": null,
-                "keptFromVersion": null,
+                "updatedAt": "2026-03-02T09:26:00+00:00",
+                "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
-                "versions": []
+                "versions": [
+                    {
+                        "version": 2,
+                        "anchorSequence": null,
+                        "createdAt": "2026-03-02T09:26:00+00:00",
+                        "sizeBytes": 2048,
+                        "askedBy": []
+                    }
+                ],
+                "page": {
+                    "title": "One invoice, two themes",
+                    "parts": null,
+                    "isGone": false
+                }
             },
             {
                 "id": "WHEREAREWEHTML000000000000",
@@ -394,10 +412,55 @@
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:26:00+00:00",
                 "updatedAt": null,
-                "keptFromVersion": null,
+                "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
-                "versions": []
+                "versions": [],
+                "page": {
+                    "title": "Where we are",
+                    "parts": {
+                        "decided": [
+                            {
+                                "text": "The invoice follows the theme of the reader (Jane)",
+                                "url": null
+                            }
+                        ],
+                        "open": [
+                            {
+                                "text": "What does a printed invoice look like?",
+                                "url": null
+                            }
+                        ],
+                        "looked": [
+                            {
+                                "text": "How print styles work",
+                                "url": "https://example.com/print"
+                            }
+                        ],
+                        "tested": []
+                    },
+                    "isGone": false
+                }
+            },
+            {
+                "id": "BUILDMD0000000000000000000",
+                "name": "build.md",
+                "kind": "report",
+                "sizeBytes": 2048,
+                "url": "/files/BUILDMD0000000000000000000",
+                "sharedWithTeam": false,
+                "anchorSequence": null,
+                "createdAt": "2026-03-02T09:28:00+00:00",
+                "updatedAt": null,
+                "keptFromVersion": 1,
+                "askedBy": [],
+                "firstAskedBy": [],
+                "versions": [],
+                "page": {
+                    "title": null,
+                    "parts": null,
+                    "isGone": false
+                }
             }
         ],
         "composer": {
@@ -612,13 +675,15 @@
         },
         "linearIssueCheck": null,
         "idea": {
-            "rest": null
+            "rest": null,
+            "tickets": [],
+            "isLimited": false
         },
         "isWithoutRepository": true,
         "openLog": null
     },
     "url": "/threads/dream011",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "23aa9d4eccdbf70d12bf974767f7987a",
     "sharedProps": [
         "errors",
         "userActionRuns",

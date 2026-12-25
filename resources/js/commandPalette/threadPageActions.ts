@@ -25,6 +25,8 @@ export type ShowActionOptions = {
     parent: { id: string; title: string } | null;
     canAddSubThread: boolean;
     teleportLabel: string | null;
+    /** False on an idea, which has no overview. */
+    hasOverview?: boolean;
     handlers: {
         selectView: (id: string) => void;
         openChanges: () => void;
@@ -36,7 +38,7 @@ export type ShowActionOptions = {
     };
 };
 
-export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAddSubThread, teleportLabel, handlers }: ShowActionOptions): PaletteAction[] {
+export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAddSubThread, teleportLabel, hasOverview = true, handlers }: ShowActionOptions): PaletteAction[] {
     const panel = (id: string, label: string, keywords: string[], extras: Pick<PaletteAction, 'shortcut'> = {}): PaletteAction[] =>
         dockPanelIds.includes(id) ? [{ id: `thread-show-${id}`, label, keywords: ['show', 'open', 'panel', ...keywords], ...extras, run: () => handlers.selectView(id) }] : [];
 
@@ -52,7 +54,7 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
         ...panel('terminal', 'Show terminal', ['shell', 'console', 'command line'], { shortcut: 'showTerminal' }),
         ...panel('preview', 'Show preview panel', ['site', 'app', 'browser']),
         { id: 'thread-show-conversation', label: 'Show conversation', keywords: ['chat', 'messages', 'close panel'], shortcut: 'showConversation', run: () => handlers.showConversation() },
-        { id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() },
+        ...(hasOverview ? [{ id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() }] : []),
         ...(canAddSubThread ? [{ id: 'thread-add-sub-thread', label: 'Add a sub-thread', keywords: ['stack', 'child', 'split', 'new'], run: () => handlers.addSubThread() }] : []),
         ...(teleportLabel === null ? [] : [{ id: 'thread-teleport', label: teleportLabel, keywords: ['teleport', 'computer', 'device', 'local', 'hand over'], run: () => handlers.teleport() }]),
         ...(parent === null ? [] : [{ id: 'thread-go-to-parent', label: 'Go to the main thread', keywords: ['up', 'back', 'stack', parent.title], hint: parent.title, run: () => router.visit(showThread.url(parent.id)) }]),

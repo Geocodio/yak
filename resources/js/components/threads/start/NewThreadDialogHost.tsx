@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import type { SharedProps } from '@/types/shared';
+import type { SharedFile } from '@/types/threads';
 
-type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number } };
+type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: { isPrivate: boolean; files: SharedFile[] } };
 
 /**
  * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload.
@@ -45,8 +46,9 @@ export function NewThreadDialogHost() {
 
     useEffect(() => {
         const show = (event: Event) => {
-            setInitial((event as CustomEvent<OpenOptions | null>).detail ?? {});
-            // A second press of the shortcut leaves the form, and what is typed in it, as it is.
+            // A second press of the shortcut leaves the form, and what is typed in it, as it is. A form with the text of
+            // an idea stays one, so that text is never kept as a draft.
+            setInitial((current) => (open && current.idea !== undefined ? current : ((event as CustomEvent<OpenOptions | null>).detail ?? {})));
             if (!open) {
                 setOpen(true);
                 load();
@@ -57,5 +59,5 @@ export function NewThreadDialogHost() {
         return () => window.removeEventListener('yak:open-new-thread', show);
     }, [open]);
 
-    return <NewThreadDialog open={open} onOpenChange={setOpen} loading={loading} onRetry={load} initialPrompt={initial.prompt} initialMode={initial.mode} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} data={newThread} />;
+    return <NewThreadDialog open={open} onOpenChange={setOpen} loading={loading} onRetry={load} initialPrompt={initial.prompt} initialMode={initial.mode} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} idea={initial.idea} data={newThread} />;
 }

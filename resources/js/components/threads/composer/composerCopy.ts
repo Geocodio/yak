@@ -13,7 +13,7 @@ const savedFor = (when: string) => ({
 });
 
 /** The composer placeholder and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
-export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
+export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false, isIdea = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
     if (teleportState === 'waiting') {
         return { ...DEFAULT, hint: TELEPORT_WAITING_HINT, isDefaultHint: false };
     }
@@ -39,7 +39,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
     if (state === 'working') {
         return { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' };
     }
-    return DEFAULT;
+    return isIdea ? { ...DEFAULT, placeholder: 'Say anything about this idea' } : DEFAULT;
 }
 
 /**

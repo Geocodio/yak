@@ -53,18 +53,25 @@ Choose **None, added when needed** under Repositories to start a thread that has
 An idea is a thread for something you do not know enough about to ask for as a change. Pick **Idea** in the start form, or write one sentence on the [Ideas page](dashboard.md#ideas). An idea starts without a repository and only you can see it. Switch it to **Team** before you start, or share it later (see [Private threads](#sharing-and-private-threads)). Starting an idea does not change your default visibility or the repositories the form remembers.
 
 - Yak answers your first message with a page: a sample table, a before and after, a prototype you can click, a small calculator. The data is made up, and the page says so.
-- The newest page stands beside the conversation. An idea opens with it in Preview, and a page that Yak saves later shows there without a click. `where-are-we.html` opens only while there is no other page.
-- What you open yourself stays. After you choose another panel or another file, or close Preview, a new page is only a card in the conversation. Open Preview again, or pick the newest page, and new pages show by themselves again. A new page also waits while you write a note or fill in a field on the page.
-- On a phone you stay in Chat. A dot on the **Preview** tab says that there is a new page.
+- An idea has a screen of its own: the talk on the left, one big picture on the right, and **Everything so far** under it. The light bulb in the icon rail leads back to all ideas.
+- The picture is the newest page, and a page that Yak saves later shows there without a click. `where-are-we.html` shows by itself only while there is no other page.
+- What you open yourself stays. After you pick another page or an earlier version, a new page is only a line in the talk and an item in the row. Pick the newest page, and new pages show by themselves again. A new page also waits while you write a note or fill in a field on the page.
+- Each page Yak makes is one line in the talk, with its version. Click it to see that version. **Before and after** puts a version beside the one before it, and **Point at something** pins a note on the page.
+- Under the picture is every page and file, then what runs now. A small picture runs no script, so a page that draws itself with a script can look empty there.
+- Yak can end a reply with up to three next moves. A click puts the words in the message box, and you send them.
+- On a phone the screen has two tabs, **Talk** and **Picture**. A dot on **Picture** says that there is a new page.
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
-- Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
+- Ask Yak to grill the idea and it asks you one question at a time. **Where we are**, the first page in the row, shows what you decided, what is still open, what Yak looked at and what it tested. **Answer** beside an open question starts a message about it.
 - Yak picks the repositories that the idea is about by itself, from those that everyone who asked in the idea can open on GitHub. It draws the first page at once, says what it is looking at, and then changes the page to show the real names, fields and screens.
-- An idea never becomes a pull request. Yak only reads the repositories it adds, and it pushes nothing from an idea.
-- When the idea is ready, ask for a ticket or a build. For a build, Yak writes the whole request as a shared file, `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. Read it, copy it into **New thread** and start it there. Anybody who can write in the idea can do that. The new thread sees nothing else of the idea, and it works like any other thread.
+- An idea never becomes a pull request. Yak only reads the repositories it adds, and it pushes nothing from an idea. A build is always a thread of its own.
+- When the idea is ready, use **Linear ticket** or **Build it** at the top. They show once the idea has a page. Both start from the same text, the shared file `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. While there is no text, **Write the text** asks Yak for it. An idea that needs more than one build has a text for each, `build-<name>.md`, and both buttons list them.
+- **Linear ticket** shows the text first. **Create ticket** then has Yak make the ticket from exactly that text. When no ticket comes back, **Try again** first looks for one that the last try made. Where Yak cannot create tickets, you can copy the text.
+- **Build it** opens the **New thread** form with the text and the repository it names. Nothing starts until you start it, and the build of a private idea is private unless you change that. A thread starts with at most 10,000 characters, so the form asks you to shorten a longer text. The shared files that the text names, such as a page to follow, come along as attachments, and the form names each file that cannot. The new thread sees nothing else of the idea, and it works like any other thread.
+- You can also ask in the talk: "build this". Yak then starts a [sub-thread](sub-threads.md) for each build, in the repository it belongs to. It does that only when a person in the idea asks for it. Each sub-thread opens its own pull request, and people review and merge it.
 
 ### Let an idea rest
 
-Choose **Let it rest** in the thread's menu or on the card of the Ideas page: next week, next month, a day you pick, or until you open it. A resting idea leaves the thread list. A search still finds it, and it shows under **Needs you** when Yak asks you something in it.
+Choose **Let it rest** at the top of the idea (on a phone in its menu) or on the card of the Ideas page: next week, next month, a day you pick, or until you open it. A resting idea leaves the thread list. A search still finds it, and it shows under **Needs you** when Yak asks you something in it.
 
 When the day comes, in the time zone you were in when you picked it, the idea is at the top of the Ideas page and the light bulb in the icon rail gets a dot. Yak sends no push, email or Slack message. **Open it** ends the rest, and **Not now** lets you pick another day. A message, an answer or a comment also ends it. The rest belongs to the idea: everybody who can write in the thread can change it.
 
@@ -319,6 +326,8 @@ There are two ways to arm it:
 
 - **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
 - **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
+
+A merge you arm never bypasses the rules of the repository. When someone still has to approve the pull request, Yak holds the merge, also when you are an admin on GitHub. Yak does not bypass a rule for you, even if you ask. Only you do that, with **Bypass and merge** in the pull request menu, when GitHub gives you that right.
 
 An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
 

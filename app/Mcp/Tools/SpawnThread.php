@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Models\Thread;
+use App\Services\Stacks\BriefFiles;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -29,6 +30,7 @@ class SpawnThread extends ThreadOnlyTool
             'model' => $schema->string(),
             'effort' => $schema->string()->enum(['low', 'medium', 'high', 'xhigh', 'max']),
             'repo' => $schema->string(),
+            'files' => $schema->array()->items($schema->string())->description(BriefFiles::DESCRIPTION),
         ];
     }
 }
