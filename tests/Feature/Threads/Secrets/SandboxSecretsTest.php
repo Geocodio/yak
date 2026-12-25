@@ -309,6 +309,12 @@ it('leaves out the ordinary lines of a .netrc but takes a short password with th
     expect($patterns)->toBe("password abc\n");
 });
 
+it('recognises a token that a .netrc holds as the login', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine git.example.com login 0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 password x\nmachine b.example.com login sam-the-second-user password x\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9')->not->toContain('sam-the-second-user');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');

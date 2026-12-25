@@ -430,7 +430,9 @@ class SandboxSecrets
         // Not every program knows quotes, so the first word counts too. A short password counts with the word before it.
         // In a comment that word before it is ordinary text.
         $withoutComments = (string) preg_replace('/(?:^[ \t]*#|(?<=\s)(?<!password\s)#(?=\s)).*$/m', '', $value);
-        $passwords = [...self::allMatches('/(?<=\s)password[ \t]+\S+/', $withoutComments)[0], ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]];
+        // Some services take a token as the login: long, with letters and digits.
+        $tokens = self::allMatches('/\slogin\s+"?((?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,})/i', $value)[1];
+        $passwords = [...$tokens, ...self::allMatches('/(?<=\s)password[ \t]+\S+/', $withoutComments)[0], ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]];
 
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
     }
