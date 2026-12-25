@@ -301,3 +301,83 @@ it('keeps a rule for the sandbox network of a runner, once, and follows a change
     'link removed' => [['down', 'wg-yak', '10.101.0.0/24'], '5100:\tfrom all to 10.101.0.0/24 lookup main\n', ['rule del priority 5100 to 10.101.0.0/24 lookup main']],
     'main server' => [['up', 'wg-yak'], '5100:\tfrom all to 10.101.0.0/24 lookup main\n', []],
 ]);
+
+it('keeps a runner whose network is taken out of the peers, also with a stored key', function () use ($ansible, $local, $tasks) {
+    $play = [
+        'hosts' => 'all',
+        'gather_facts' => false,
+        'vars' => [
+            'yak_runner_names' => ['runner-1', 'runner-2'],
+            'yak_servers' => [
+                'runner-1' => ['link' => '10.90.0.2', 'subnet' => '10.101.0.0/24', 'public' => '198.51.100.12'],
+                'runner-2' => ['link' => '10.90.0.3', 'subnet' => '10.102.0.0/24', 'public' => '198.51.100.13'],
+            ],
+            'yak_link_free' => ['results' => [['item' => 'runner-1', 'rc' => 1], ['item' => 'runner-2', 'rc' => 0]]],
+            'yak_link_stored' => ['results' => [
+                ['item' => 'runner-1', 'content' => base64_encode("KEY1\n")],
+                ['item' => 'runner-2', 'content' => base64_encode("KEY2\n")],
+            ]],
+            // Yaml writes an empty PHP array as a map.
+            'yak_link_peers' => '{{ [] }}',
+        ],
+        'tasks' => [
+            $tasks()['Add a peer per runner with a stored key'],
+            ['name' => 'Show', 'ansible.builtin.debug' => ['msg' => 'PEERS {{ yak_link_peers | map(attribute="name") | join(",") }}']],
+        ],
+    ];
+
+    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $play, function (string $dir, string $output) {
+        expect($output)->toContain('"msg": "PEERS runner-2"');
+    });
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('reloads the peers with the private key of this server, and not at all without it', function (bool $hasKey) use ($rolePath) {
+    $dir = storage_path('framework/testing/link-reload-' . uniqid());
+    File::ensureDirectoryExists($dir);
+    $commands = [
+        'wg' => "case \$1 in syncconf) cat \"\$3\" > {$dir}/synced ;; esac",
+        'wg-quick' => "printf '[Interface]\\nListenPort = 51820\\n\\n[Peer]\\nPublicKey = KEY1\\n'",
+        'ip' => 'true',
+    ];
+    foreach ($commands as $name => $body) {
+        File::put("{$dir}/{$name}", "#!/bin/sh\n{$body}\n");
+        chmod("{$dir}/{$name}", 0755);
+    }
+    if ($hasKey) {
+        File::put("{$dir}/wg-yak.key", "PRIVATE\n");
+    }
+
+    try {
+        $result = Process::env(['PATH' => "{$dir}:" . getenv('PATH'), 'YAK_LINK_DIR' => $dir])
+            ->run(['sh', $rolePath('files/yak-link'), 'reload', 'wg-yak']);
+
+        expect($result->successful())->toBe($hasKey, $result->errorOutput())
+            ->and(File::exists("{$dir}/synced"))->toBe($hasKey);
+        if ($hasKey) {
+            expect(File::get("{$dir}/synced"))->toBe("[Interface]\nPrivateKey = PRIVATE\nListenPort = 51820\n\n[Peer]\nPublicKey = KEY1\n");
+        }
+    } finally {
+        File::deleteDirectory($dir);
+    }
+})->with(['with the key' => true, 'without the key file' => false]);
+
+it('lets the link of the main server start only with its firewall, and that of a runner without one', function () use ($ansible, $local, $rolePath) {
+    $play = [
+        'hosts' => 'all',
+        'gather_facts' => false,
+        'vars_files' => [base_path('ansible/group_vars/yak.yml')],
+        'tasks' => [['name' => 'Drop-in', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-quick-override.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.service']]],
+    ];
+    $inventory = [
+        'all' => ['hosts' => ['yak' => $local()]],
+        'yak_runners' => ['hosts' => ['runner-1' => $local() + ['yak_link_own_network' => '10.101.0.0/24']]],
+    ];
+
+    $ansible($inventory, $play, function (string $dir) {
+        expect(file_get_contents("{$dir}/yak.service"))
+            ->toContain("Requires=yak-link-firewall.service\nAfter=yak-link-firewall.service\n", "ExecReload=/usr/local/sbin/yak-link reload %i\n")
+            ->and(file_get_contents("{$dir}/runner-1.service"))
+            ->not->toContain('Requires=', 'After=', 'yak-link-firewall')
+            ->toContain("ExecReload=/usr/local/sbin/yak-link reload %i 10.101.0.0/24\n");
+    });
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
