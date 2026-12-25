@@ -212,6 +212,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
     'XML with CDATA' => ['settings.xml', "<a>\n  <password><![CDATA[hunter<&222!]]></password>\n  <token>\n    <![CDATA[second-pass-2]]>\n  </token>\n  <secret>\n    third-pass-3\n  </secret>\n</a>\n", ['hunter<&222!', 'second-pass-2', 'third-pass-3']],
     'a call with the name in another place' => ['settings.py', "config.set(section, 'DB_PASSWORD', 'hunter222!')\npairs = [('user', 'sam'), ['api_token', \"second-pass-2\"]]\n", ['hunter222!', 'second-pass-2']],
+    'a list of arguments' => ['compose.yaml', "environment:\n  DB_PASSWORD: second-pass-2\ncommand: [\"redis-server\", \"--requirepass\", \"hunter222!\"]\n", ['hunter222!', 'second-pass-2']],
     'a call with two names' => ['settings.py', "config.set('credentials', 'password', 'hunter222!')\nport = 5432\n", ['hunter222!']],
     'XML with an element named key' => ['settings.xml', "<a>\n  <key>hunter222!</key>\n  <string>note</string>\n</a>\n", ['hunter222!']],
     'a login of two lines' => ['login', "sam-the-user\nhunter222!\n", ['hunter222!']],
