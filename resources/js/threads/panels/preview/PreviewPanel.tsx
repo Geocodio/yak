@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { EverythingSoFar } from '@/components/ideas/screen/EverythingSoFar';
+import { FirstPicture } from '@/components/ideas/screen/FirstPicture';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
@@ -77,7 +79,7 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak, isIdea = false }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
@@ -144,13 +146,15 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const listed = pickerTargets(targets, choiceFileIds);
     const choiceTarget = listed.find((entry) => entry.kind === 'choice');
     const isChoiceSelected = selected.file !== null && choiceFileIds.includes(selected.file.id);
-    const picker = listed.length >= 2 ? <TargetSwitcher targets={listed} selectedId={isChoiceSelected && choiceTarget !== undefined ? choiceTarget.id : selected.id} onSelect={(id) => {
+    const selectTarget = (id: string): void => {
         onPersonNavigate?.(id);
         pathsByApp.current[`${target.threadId}:${app?.name}`] = path;
         const next = preview.targets.find((candidate) => candidate.threadId === (targets.find((entry) => entry.id === id)?.threadId ?? thread.id));
         setPath(next === undefined ? '/' : pathOn(next));
         setSelectedId(id);
-    }} openNoteCounts={choiceTarget === undefined ? openNoteCounts : { ...openNoteCounts, [choiceTarget.id]: choiceFileIds.reduce((sum, id) => sum + (openNoteCounts[`file:${id}`] ?? 0), 0) }} /> : null;
+    };
+    // The row under the picture of an idea lists the same things with their pictures.
+    const picker = !isIdea && listed.length >= 2 ? <TargetSwitcher targets={listed} selectedId={isChoiceSelected && choiceTarget !== undefined ? choiceTarget.id : selected.id} onSelect={selectTarget} openNoteCounts={choiceTarget === undefined ? openNoteCounts : { ...openNoteCounts, [choiceTarget.id]: choiceFileIds.reduce((sum, id) => sum + (openNoteCounts[`file:${id}`] ?? 0), 0) }} /> : null;
     // While a decision waits for a pick, the file it is about shows both variants instead of itself.
     const selectedFile = selected.kind === 'file' ? selected.file : null;
     const variantsDecision = selectedFile === null ? undefined : decisions?.find((decision) => showsVariantsFor(decision, selectedFile));
@@ -201,7 +205,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     };
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
-    const isEmpty = !hasRepository && selected.kind === 'app';
+    const isEmpty = selected.kind === 'app' && (!hasRepository || (isIdea && preview.targets.every(({ state }) => state === 'no_manifest')));
     // The API view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
     // An app without an API has no API view: the browser shows instead, and the choice returns with an app that has one.
     const isRequestsShown = view === 'requests' && app?.hasApi === true && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
@@ -293,7 +297,10 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
                     focusToken={previewRequest?.id ?? 0}
                     follow={follow}
+                    idea={isIdea ? { version: previewRequest?.target === selected.id ? (previewRequest.version ?? null) : null, onVersionPick: () => onPersonNavigate?.(selected.id, true), onAskYak } : null}
                 />
+            ) : isEmpty && isIdea ? (
+                <FirstPicture />
             ) : isEmpty ? (
                 <PreviewCard testId="preview-empty" icon={<FileText size={17} aria-hidden="true" />} title="No page yet" subtitle="Pages that Yak shares here open in this panel." />
             ) : isRequestsShown ? (
@@ -374,7 +381,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             )}
                 </>
             )}
-
+            {isIdea && (sharedFiles ?? []).length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={targets} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
         </div>
     );
 }

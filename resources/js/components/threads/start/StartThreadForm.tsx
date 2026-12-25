@@ -33,6 +33,9 @@ import type { NewThreadPageData } from '@/types/threads';
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
 
+/** Mirrors the limit in `StoreThreadRequest`. */
+const MAX_DESCRIPTION = 10_000;
+
 const MODES: ({ mode: StartMode } & (typeof WORK_TYPES)['change'])[] = [
     { mode: 'fix', ...WORK_TYPES.change },
     { mode: 'research', ...WORK_TYPES.research },
@@ -63,9 +66,12 @@ export function StartThreadForm({
     initialPullRequest,
     isEmbedded = false,
     isSheet = false,
+    isFromIdea = false,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
     isSheet?: boolean;
+    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. */
+    isFromIdea?: boolean;
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -89,7 +95,7 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
-    const [savedDraft] = useState(() => withLastPicks(readStartDraft(), lastPicks));
+    const [savedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
     const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         ...restoreStartDraft(savedDraft, {
             repos: repos.map((repo) => repo.slug),
@@ -171,7 +177,9 @@ export function StartThreadForm({
     const mix = repositoryMix([activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
-    const canSubmit = !noAccounts && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
+    const characters = [...form.data.description].length;
+    const isTooLong = characters > MAX_DESCRIPTION;
+    const canSubmit = !noAccounts && !isTooLong && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -181,10 +189,10 @@ export function StartThreadForm({
     const [hasSent, setHasSent] = useState(false);
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
-        if (!hasSent) {
+        if (!hasSent && !isFromIdea) {
             saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
     useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {
@@ -359,7 +367,9 @@ export function StartThreadForm({
         form.post(store.url(), {
             onSuccess: () => {
                 setHasSent(true);
-                saveStartDraft(EMPTY_DRAFT);
+                if (!isFromIdea) {
+                    saveStartDraft(EMPTY_DRAFT);
+                }
                 onStarted?.();
             },
         });
@@ -536,6 +546,7 @@ export function StartThreadForm({
                 {work !== null && existingThread !== null && (
                     <ExistingThreadPanel key={existingThread.id} work={work} thread={existingThread} text={form.data.description} hasFiles={draft.items.length > 0} onStartAnyway={() => setIsStartingAnyway(true)} onOpened={onStarted} />
                 )}
+                {isTooLong && <p id="start-too-long" role="alert" className="border-t border-hair bg-warn-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-body" data-testid="start-too-long">The text has {characters.toLocaleString('en-US')} characters. A thread starts with at most {MAX_DESCRIPTION.toLocaleString('en-US')}. Shorten it to start.</p>}
                 {error && <StartErrorBanner message={error} />}
             </div>
 

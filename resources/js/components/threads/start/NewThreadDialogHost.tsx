@@ -4,7 +4,7 @@ import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import type { SharedProps } from '@/types/shared';
 
-type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number } };
+type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: { isPrivate: boolean } };
 
 /**
  * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload.
@@ -57,5 +57,5 @@ export function NewThreadDialogHost() {
         return () => window.removeEventListener('yak:open-new-thread', show);
     }, [open]);
 
-    return <NewThreadDialog open={open} onOpenChange={setOpen} loading={loading} onRetry={load} initialPrompt={initial.prompt} initialMode={initial.mode} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} data={newThread} />;
+    return <NewThreadDialog open={open} onOpenChange={setOpen} loading={loading} onRetry={load} initialPrompt={initial.prompt} initialMode={initial.mode} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} idea={initial.idea} data={newThread} />;
 }

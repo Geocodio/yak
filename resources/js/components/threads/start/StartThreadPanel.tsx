@@ -39,6 +39,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialPullRequest?: { repo: string; number: number };
     /** The repository the composer opened for; it wins over the saved draft's repository. */
     initialRepository?: string;
+    /** The description is the text of an idea. */
+    isFromIdea?: boolean;
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null; failure: string | null };

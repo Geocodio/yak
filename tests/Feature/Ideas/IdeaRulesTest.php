@@ -56,8 +56,8 @@ it('has the agent write the request of a build, which a person starts', function
 
     expect(YakToolCatalog::hiddenFor($this->idea))->toContain('create_thread')
         ->and(array_column(YakToolCatalog::forThread($this->idea), 'name'))->not->toContain('create_thread')
-        ->and(IdeaRules::text($this->idea))->toContain('a shared file named build.md', 'under 10,000 characters', 'start it with New thread')
-        ->not->toContain('create_thread')
+        ->and(IdeaRules::text($this->idea))->toContain('a shared file named build.md', 'under 10,000 characters', 'Build it opens the start form', 'data-yak-part="decided"', 'a line with only "Next:"')
+        ->not->toContain('create_thread', 'New thread')
         ->and(str_contains((string) IdeaRules::text($this->idea), 'Offer a ticket, or a build.'))->toBe(! $isLimited)
         ->and(str_contains((string) IdeaRules::text($this->idea), 'Offer the text of a ticket'))->toBe($isLimited)
         ->and(str_contains((string) IdeaRules::text($this->idea), 'When a connection holds requests'))->toBe(! $isLimited);
