@@ -2,12 +2,13 @@ import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
 import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
 import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
-import { threadDataActions } from '@/commandPalette/threadDataActions';
+import { BOARD_COMMAND_EVENT, threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { ThreadCards, isQuestionShown } from '@/components/threads/cards/ThreadCards';
 import { hasPictures } from '@/components/tasks/questions/answers';
@@ -285,6 +286,14 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isThreadHidden = isDesktop && activeDock !== null && hidesThread;
     const isViewOpen = activeDock !== null;
     useEffect(() => setHidesThread(false), [thread.id, isViewOpen]);
+    // A command that puts the focus in the thread needs it on the page at once: nothing hidden takes the focus.
+    const revealThread = useCallback(() => flushSync(() => setHidesThread(false)), []);
+    useEffect(() => {
+        // Capturing comes before the board's own listener.
+        window.addEventListener(BOARD_COMMAND_EVENT, revealThread, true);
+
+        return () => window.removeEventListener(BOARD_COMMAND_EVENT, revealThread, true);
+    }, [revealThread]);
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);
     const [phoneTab, setPhoneTab] = useState<PhoneTabId>(() => (ideaOpening.address === 'nothing' ? 'chat' : phoneTabIdFor(activeDock?.id ?? null)));
@@ -579,7 +588,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const workCards = (
         <>
             {composer.state === 'working' && steps.length > 0 && walkthrough?.isRecording !== true && <StepsCard steps={steps} />}
-            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} onOpenQuestion={() => { setHidesThread(false); setIsQuestionFolded(false); }} />
+            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} onOpenQuestion={() => setIsQuestionFolded(false)} />
         </>
     );
 
@@ -851,10 +860,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     <div className="mx-auto w-full max-w-[884px] px-4 pb-2 empty:hidden max-lg:px-3.5 lg:px-8">
                         <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setIsTeleportOpen(true)} />
                     </div>
-                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={() => selectDock(null)} isThreadHidden={isThreadHidden} onHideThread={setHidesThread} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={() => selectDock(null)} isThreadHidden={isThreadHidden} needsYou={request.status.key === 'needs_you' || question !== null || openQuestions.length > 0} onHideThread={setHidesThread} />}
 
                 {showsChrome && <aside
                     aria-label="Overview"

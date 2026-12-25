@@ -60,6 +60,41 @@ test.describe('a thread on a phone that folds', () => {
         await expect.poll(splitWidth).toBeLessThan(600);
     });
 
+    test('brings the hidden thread back for a command that goes to it', async ({ yak, page }) => {
+        await yak.open('thread/families/board');
+        const hide = async () => {
+            await page.getByTestId('thread-dock-hide-thread').click();
+            await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
+        };
+        await page.getByTestId('thread-dock-toggles').getByRole('button').first().click();
+        await hide();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:board-command', { detail: { command: 'next' } })));
+        await expect(page.locator('[data-board-row-button]').first()).toBeFocused();
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
+
+        await hide();
+        await page.keyboard.press('ControlOrMeta+k');
+        await page.getByTestId('app-palette').fill('focus the composer');
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('thread-composer-input')).toBeFocused();
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
+    });
+
+    test('marks the arrow that brings the thread back once Yak needs the person', async ({ yak, page }) => {
+        await yak.open('thread/questions/clarification', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+        await page.getByRole('button', { name: 'Show thread, Yak needs you' }).click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
+    test('shows no mark on that arrow while Yak needs nothing', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
     test('keeps the whole title beside the thread list', async ({ yak, page }) => {
         await yak.open('thread/phone/changes');
         const title = page.getByTestId('thread-title-edit');
