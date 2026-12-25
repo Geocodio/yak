@@ -308,7 +308,7 @@ A merge of the last open pull request closes the thread, unless more is to do. T
 - Otherwise the green button is the usual merge, which also closes the thread, and **Merge and keep open** is below it.
 - When other work holds the thread open, for example another open pull request or a sub-thread that works, there is one button and the menu names the reason.
 
-Your click counts more than what Claude says. When nobody chooses, for example for a merge on GitHub or one that Yak makes because you asked in the thread, Claude's word decides. Claude records the work with the `set_remaining_work` tool and clears it when nothing is left. You can also ask for it: "keep this thread open after the merge". A thread that stays open does not start the next work by itself. It waits for your message.
+Your click counts more than what Claude says. It also counts when you chose with **Merge when ready** and somebody merges on GitHub first. When nobody chooses, for example for a merge on GitHub or one that Yak makes because you asked in the thread, Claude's word decides. Claude records the work with the `set_remaining_work` tool and clears it when nothing is left. You can also ask for it: "keep this thread open after the merge". A thread that stays open does not start the next work by itself. It waits for your message.
 
 ### Merge when ready
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\Channels\Slack\UserLookup;
 use App\Console\Commands\CheckArmedMergesCommand;
 use App\DataTransferObjects\ThreadMessageInput;
@@ -291,6 +292,24 @@ it('cancels when the pull request is closed or merged elsewhere, and gives up af
 
     expect(runArmedCheck($expired)->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'expired']);
 });
+
+it('keeps the thread open when somebody merges on GitHub before the armed merge that chose so', function (bool $isCheckedFirst, ?bool $keepsOpen, bool $isOpen) {
+    $world = armedMergeWorld();
+    $armed = app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], 'abc123def', null, 'menu', keepsOpen: $keepsOpen);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['state' => 'MERGED']))]);
+
+    if ($isCheckedFirst) {
+        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere');
+    }
+
+    app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
+
+    expect($world['thread']->refresh()->isOpen())->toBe($isOpen);
+})->with([
+    'the webhook comes first' => [false, true, true],
+    'the check comes first' => [true, true, true],
+    'no choice' => [false, null, false],
+]);
 
 it('cancels from the menu and re-arms with Merge anyway on the commit the person saw', function () {
     $world = armedMergeWorld();

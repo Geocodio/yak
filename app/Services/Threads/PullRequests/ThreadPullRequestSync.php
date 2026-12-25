@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\SyncLinearIssuesJob;
+use App\Models\ArmedMerge;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -97,6 +98,8 @@ class ThreadPullRequestSync
     public function recordOutcome(ThreadRepository $row, bool $merged, ?CarbonInterface $at = null): void
     {
         $row->forceFill([
+            // Merged on GitHub before Yak did it: what the person chose with their waiting merge still counts.
+            'merge_keeps_open' => $merged ? $row->merge_keeps_open ?? ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->latest('id')->first()?->keeps_open : null,
             'pull_request_state' => $merged ? 'merged' : 'closed',
             'pull_request_closed_at' => $row->pull_request_closed_at ?? $at ?? now(),
             'waiting_on_default_branch_at' => null,
