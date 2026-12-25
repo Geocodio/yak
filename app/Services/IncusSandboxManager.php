@@ -375,8 +375,8 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals and
-     * deletes. The refusal only guards against honest mistakes, because the token file is readable. A person's own
+     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals,
+     * deletes and changes to the rules of a branch. The refusal only guards against honest mistakes, because the token file is readable. A person's own
      * shell user gets the token Yak placed in their home (see ShellGitHubCredentials) and no refusal: they act as themselves.
      */
     public static function ghWrapperScript(): string
@@ -392,22 +392,41 @@ refuse() {
     echo "Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu." >&2
     exit 2
 }
-case "$1 $2" in
-    "pr merge" | "repo delete") refuse ;;
-    "pr review")
+refuse_approval() {
+    echo "Yak does not approve pull requests. A person reviews and approves." >&2
+    exit 2
+}
+refuse_rules() {
+    echo "Yak does not change branch rules or dismiss reviews. A person does that on GitHub." >&2
+    exit 2
+}
+command=
+previous=
+for argument in "$@"; do
+    case "$previous" in
+        -R | --repo) previous= ; continue ;;
+    esac
+    previous="$argument"
+    case "$argument" in
+        -*) ;;
+        *) command="$command $argument" ;;
+    esac
+done
+case "$command " in
+    " pr merge "* | " repo delete "*) refuse ;;
+    " pr review "*)
         for argument in "$@"; do
             case "$argument" in
-                --approve | --approve=* | -a)
-                    echo "Yak does not approve pull requests. A person reviews and approves." >&2
-                    exit 2
-                    ;;
+                --approve | --approve=* | -a) refuse_approval ;;
             esac
         done
         ;;
 esac
 if [ "$1" = "api" ]; then
-    isDelete=
+    method=
+    hasFields=
     hasRefsPath=
+    hasRulesPath=
     previous=
     for argument in "$@"; do
         case "$argument" in
@@ -415,16 +434,31 @@ if [ "$1" = "api" ]; then
             */git/refs/*) hasRefsPath=1 ;;
         esac
         upper="$(printf '%s' "$argument" | tr '[:lower:]' '[:upper:]')"
-        case "$previous:$upper" in
-            -X:DELETE | --METHOD:DELETE) isDelete=1 ;;
+        case "$upper" in
+            QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
+            EVENT=APPROVE | QUERY=*ADDPULLREQUESTREVIEW*APPROVE* | QUERY=*SUBMITPULLREQUESTREVIEW*APPROVE*) refuse_approval ;;
+            QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
+            REPOS/*/PROTECTION* | /REPOS/*/PROTECTION* | HTTPS://*/PROTECTION*) hasRulesPath=1 ;;
+            REPOS/*/RULESETS* | /REPOS/*/RULESETS* | ORGS/*/RULESETS* | /ORGS/*/RULESETS* | HTTPS://*/RULESETS*) hasRulesPath=1 ;;
+            REPOS/*/DISMISSALS | /REPOS/*/DISMISSALS | HTTPS://*/DISMISSALS) hasRulesPath=1 ;;
+        esac
+        case "$previous" in
+            -X | --METHOD) method="$upper" ;;
         esac
         case "$upper" in
-            -XDELETE | --METHOD=DELETE) isDelete=1 ;;
+            --METHOD=*) method="${upper#--METHOD=}" ;;
+            -X?*) method="${upper#-X}" ;;
+            -F* | --FIELD* | --RAW-FIELD* | --INPUT*) hasFields=1 ;;
         esac
         previous="$upper"
     done
-    if [ -n "$isDelete" ] && [ -n "$hasRefsPath" ]; then
+    # gh sends a POST when it gets fields and no method.
+    [ -n "$method" ] || method="${hasFields:+POST}"
+    if [ "$method" = DELETE ] && [ -n "$hasRefsPath" ]; then
         refuse
+    fi
+    if [ -n "$hasRulesPath" ] && [ -n "$method" ] && [ "$method" != GET ]; then
+        refuse_rules
     fi
 fi
 GH_TOKEN="$(cat /home/yak/.config/yak/gh-token 2>/dev/null)" exec "${YAK_REAL_GH:-/usr/bin/gh}" "$@"

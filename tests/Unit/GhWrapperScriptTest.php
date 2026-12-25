@@ -24,6 +24,11 @@ it('passes ordinary commands to the real gh', function (array $arguments) {
     'pr view' => [['pr', 'view', '1']],
     'run rerun' => [['run', 'rerun', '123', '--failed']],
     'api read' => [['api', 'repos/o/r/pulls']],
+    'protection read' => [['api', 'repos/o/r/branches/main/protection', '--jq', '.required_pull_request_reviews']],
+    'rules read' => [['api', '-X', 'GET', 'repos/o/r/rulesets', '-f', 'per_page=100']],
+    'graphql read' => [['api', 'graphql', '-f', 'query=query { repository(owner: "o", name: "r") { pullRequest(number: 1) { reviews(states: APPROVED) { totalCount } } } }']],
+    'review with comments' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT']],
+    'repo flag first' => [['pr', '-R', 'o/r', 'view', '1']],
 ]);
 
 it('refuses merges and deletes', function (array $arguments) {
@@ -34,6 +39,12 @@ it('refuses merges and deletes', function (array $arguments) {
         ->and($error)->toBe('Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu.');
 })->with([
     'pr merge' => [['pr', 'merge', '1']],
+    'admin merge' => [['pr', 'merge', '1', '--admin']],
+    'merge after a repo flag' => [['pr', '-R', 'o/r', 'merge', '1', '--admin']],
+    'merge after a long repo flag' => [['--repo=o/r', 'pr', 'merge', '1']],
+    'graphql merge' => [['api', 'graphql', '-f', 'query=mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }']],
+    'graphql auto-merge' => [['api', 'graphql', '-f', 'query=mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }']],
+    'graphql merge queue' => [['api', 'graphql', '-f', 'query=mutation { enqueuePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }']],
     'repo delete' => [['repo', 'delete', 'o/r']],
     'merge endpoint' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/merge']],
     'merges endpoint' => [['api', 'repos/o/r/merges', '-f', 'base=main']],
@@ -41,6 +52,22 @@ it('refuses merges and deletes', function (array $arguments) {
     'joined -XDELETE' => [['api', '-XDELETE', 'repos/o/r/git/refs/heads/x']],
     'lowercase -X delete' => [['api', '-X', 'delete', 'repos/o/r/git/refs/heads/x']],
     'lowercase --method=delete' => [['api', '--method=delete', 'repos/o/r/git/refs/heads/x']],
+]);
+
+it('refuses to change the rules of a branch or to dismiss a review', function (array $arguments) {
+    [$exitCode, $output, $error] = runGhWrapper($arguments);
+
+    expect($exitCode)->toBe(2)
+        ->and($output)->toBe('')
+        ->and($error)->toBe('Yak does not change branch rules or dismiss reviews. A person does that on GitHub.');
+})->with([
+    'protection delete' => [['api', '-X', 'DELETE', 'repos/o/r/branches/main/protection']],
+    'review rule patch' => [['api', '--method=PATCH', 'repos/o/r/branches/main/protection/required_pull_request_reviews', '-F', 'required_approving_review_count=0']],
+    'ruleset update from a file' => [['api', '-XPUT', 'repos/o/r/rulesets/7', '--input', 'rules.json']],
+    'ruleset create without a method' => [['api', 'repos/o/r/rulesets', '-f', 'name=x']],
+    'review dismissal' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/reviews/9/dismissals', '-f', 'message=x']],
+    'graphql protection' => [['api', 'graphql', '-f', 'query=mutation { updateBranchProtectionRule(input: {}) { clientMutationId } }']],
+    'graphql dismissal' => [['api', 'graphql', '-f', 'query=mutation { dismissPullRequestReview(input: {}) { clientMutationId } }']],
 ]);
 
 it('refuses an approving review but passes other reviews', function (array $arguments, int $expected) {
@@ -55,6 +82,9 @@ it('refuses an approving review but passes other reviews', function (array $argu
     'approve' => [['pr', 'review', '1', '--approve'], 2],
     'short approve' => [['pr', 'review', '1', '-a'], 2],
     'approve with body' => [['pr', 'review', '1', '--approve', '-b', 'ok'], 2],
+    'approve after a repo flag' => [['pr', '-R', 'o/r', 'review', '1', '--approve'], 2],
+    'approve through the api' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=APPROVE'], 2],
+    'approve through graphql' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'], 2],
     'comment' => [['pr', 'review', '1', '--comment', '-b', 'looks off'], 0],
     'request changes' => [['pr', 'review', '1', '-r', '-b', 'no'], 0],
 ]);

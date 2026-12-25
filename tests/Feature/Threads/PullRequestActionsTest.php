@@ -22,6 +22,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\PullRequests\ArmedMerges;
+use App\Services\Threads\PullRequests\PullRequestMerger;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
 use App\Services\Threads\ThreadAccess;
@@ -815,6 +816,20 @@ it('blocks a red pull request on a base without required checks, and merges it a
 
     expect($run->refresh()->result['outcome'])->toBe('merged');
 });
+
+it('asks for the missing approval even when GitHub would let an admin merge at once', function (array $checks, bool $force) {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'CLEAN', 'reviewDecision' => 'REVIEW_REQUIRED', 'viewerCanMergeAsAdmin' => true], 'ADMIN', $checks))]);
+
+    $result = app(PullRequestMerger::class)->attempt($world['user'], $world['row'], 'abc123def', null, false, $force);
+
+    expect($result)->toMatchArray(['outcome' => 'blocked', 'canMergeAnyway' => false])
+        ->and(array_column($result['blockers'], 'kind'))->toContain('missing_approval');
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
+})->with([
+    'a merge' => [[], false],
+    'a forced merge past a failing check' => [fn (): array => [failedCheck('lint', false)], true],
+]);
 
 it('does not let force skip what GitHub enforces', function () {
     $world = mergeWorld();
