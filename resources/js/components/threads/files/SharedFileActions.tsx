@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Button, Dialog, Toggle, cn, toast } from '@geocodio/console-ui';
 import { Check, Download, ExternalLink, Eye, Link as LinkIcon, PanelRight, Play, Users } from 'lucide-react';
-import { useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { postQuickLook, useEmbed } from '@/embed/useEmbed';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { csrfToken } from '@/lib/csrfToken';
@@ -12,10 +12,11 @@ import { fileLink, isViewable, openAction } from './sharedFiles';
 const BUTTON = 'inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-hair bg-panel px-2.5 py-1 text-[12.5px] text-body no-underline hover:bg-panel-2';
 
 /** Open for a report (the viewer in a new tab, or the Preview tab when `onOpenInDock` is given, with an icon link to the new tab beside it), View or Play for an image, video, PDF or text file (the lightbox, with a download icon beside it), Download for the rest. */
-export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = true }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string; onOpenInDock?: () => void; /** False where a menu next to it already opens the new tab. */ hasTabLink?: boolean }) {
+export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = true, label }: { file: Pick<SharedFile, 'name' | 'kind' | 'url'>; className?: string; onOpenInDock?: () => void; /** False where a menu next to it already opens the new tab. */ hasTabLink?: boolean; /** Shown in place of the action word, on a button with no icon link beside it. */ label?: ReactNode }) {
     const [isViewing, setIsViewing] = useState(false);
     const embed = useEmbed();
     const action = openAction(file);
+    const labelFor = (word: string): ReactNode => (label === undefined ? word : <><span className="sr-only">{word}</span>{label}</>);
     // A download in the app opens in the system's quick look, which fetches with the session.
     const onDownload = (event: MouseEvent) => {
         if (postQuickLook(embed, file.url, file.name)) {
@@ -28,11 +29,13 @@ export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = tru
             <>
                 <button type="button" onClick={() => setIsViewing(true)} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
                     {file.kind === 'video' ? <Play size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
-                    {file.kind === 'video' ? 'Play' : 'View'}
+                    {labelFor(file.kind === 'video' ? 'Play' : 'View')}
                 </button>
-                <a href={file.url} download={file.name} onClick={onDownload} aria-label="Download" title="Download" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-download">
-                    <Download size={14} aria-hidden />
-                </a>
+                {label === undefined && (
+                    <a href={file.url} download={file.name} onClick={onDownload} aria-label="Download" title="Download" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-download">
+                        <Download size={14} aria-hidden />
+                    </a>
+                )}
                 <MediaLightbox
                     media={isViewing ? [{ id: 0, kind: file.kind, url: file.url, thumbUrl: null, caption: file.name, downloadUrl: file.url, fileName: file.name }] : null}
                     index={0}
@@ -48,9 +51,9 @@ export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = tru
             <>
                 <button type="button" onClick={onOpenInDock} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
                     <PanelRight size={14} aria-hidden />
-                    Open
+                    {labelFor('Open')}
                 </button>
-                {hasTabLink && (
+                {hasTabLink && label === undefined && (
                     <a href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab" className="inline-flex size-[30px] items-center justify-center rounded-[8px] text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-open-tab">
                         <ExternalLink size={14} aria-hidden />
                     </a>
@@ -65,7 +68,7 @@ export function OpenFileButton({ file, className, onOpenInDock, hasTabLink = tru
             {...(action === 'open' ? { target: '_blank', rel: 'noopener noreferrer' } : { download: file.name })}
             onClick={action === 'open' ? undefined : onDownload} className={cn(BUTTON, 'font-medium', className)} data-testid="shared-file-open">
             {action === 'open' ? <ExternalLink size={14} aria-hidden /> : <Download size={14} aria-hidden />}
-            {action === 'open' ? 'Open' : 'Download'}
+            {labelFor(action === 'open' ? 'Open' : 'Download')}
         </a>
     );
 }

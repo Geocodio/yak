@@ -117,13 +117,14 @@ function FittedPage({ attachment, onLoad }: { attachment: QuestionAttachmentData
     // Another width lays the page out again, with another height.
     useEffect(() => setMeasure(UNMEASURED), [layoutWidth]);
     // A report can arrive after the frame got another size; only one about the frame as it is now counts.
+    // A new box can clear the measure and keep the frame height, and then the page does not report again: the last report is read once more.
     useEffect(() => {
         const { maxY, pageHeight } = scroll;
 
         if (maxY !== null && pageHeight !== null && pageHeight - maxY === frameHeight) {
             setMeasure((current) => measurePage(current, { pageHeight, cutOff: maxY }));
         }
-    }, [scroll, frameHeight]);
+    }, [scroll, frameHeight, box]);
 
     return (
         <div ref={measureBox} className="absolute inset-0 flex justify-center">

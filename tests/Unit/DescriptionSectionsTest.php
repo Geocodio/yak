@@ -468,3 +468,20 @@ it('never turns a sender\'s name that is a bare URL into a link', function (): v
 
     expect($header)->toContain('Requested by **Priya Nair** and **`https://example.test/x`**.');
 });
+
+it('names a failed preview by its error in plain text, or by its branch when the output ends in a dot line', function (string $excerpt, string $title): void {
+    $task = descriptionTask([
+        'source' => 'preview-repair',
+        'external_url' => 'https://yak.test/deployments/7',
+        'context' => json_encode(['branch_name' => 'feature/map', 'error_excerpt' => $excerpt]),
+    ]);
+
+    expect(DescriptionSections::header($task))->toContain("started by a failed preview: [`{$title}`](https://yak.test/deployments/7).")
+        ->and(DescriptionSections::headerCardText($task)['subtitle'])->toBe($title);
+})->with([
+    'colored error' => ["building\n\e[31mnpm error\e[0m Exit handler never called!\n\e[0m\n", 'npm error Exit handler never called!'],
+    'finished step' => ['  spatie/laravel-ray ' . str_repeat("\e[90m.\e[39m", 20) . " \e[32;1mDONE\e[39;22m", 'feature/map'],
+    'dot line cut inside a color code' => ['  spatie/laravel-ray ' . str_repeat("\e[90m.\e[39m", 20) . "\e[9", 'feature/map'],
+    'failed step' => ["  create_maps_table \e[90m........\e[39m 12ms \e[31;1mFAIL\e[39;22m", 'create_maps_table ........ 12ms FAIL'],
+    'no output' => ['', 'feature/map'],
+]);

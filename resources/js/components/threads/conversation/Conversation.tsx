@@ -82,10 +82,10 @@ import { ToolSteps } from './ToolSteps';
 import { EarlierWalkthroughCard, WalkthroughCard, WalkthroughRecordingRow } from './WalkthroughCard';
 import { placeWalkthroughs } from './placeWalkthroughs';
 import { ResearchReportCard } from './ResearchReportCard';
-import { SharedFilesCard, SharedFileUpdate } from './SharedFilesCard';
+import { SharedFilesCard, SharedFileUpdates } from './SharedFilesCard';
 import { IdeaPageLine } from '@/components/ideas/screen/IdeaPageLine';
 import { suggestionsOf } from '@/components/ideas/screen/ideaScreen';
-import { placeFileUpdates, placeSharedFiles } from '@/components/threads/files/sharedFiles';
+import { placeFileUpdates, placeSharedFiles, type FileUpdate } from '@/components/threads/files/sharedFiles';
 import type { ConversationItem } from './conversationItem';
 import { placeContinuedRows } from './placeContinuedRows';
 import type { AgentFeed } from '@/threads/panels/agents/buildAgentConversation';
@@ -310,9 +310,10 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const renderFiles = (group: SharedFile[]) => onOpenIdeaPage !== undefined
         ? group.map((file) => <IdeaPageLine key={file.id} file={file} version={1} onOpen={onOpenIdeaPage} />)
         : <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />;
-    const renderUpdate = ({ file, version }: { file: SharedFile; version: SharedFile['versions'][number] }) => onOpenIdeaPage !== undefined ? <IdeaPageLine key={`${file.id}-v${version.version}`} file={file} version={version.version} onOpen={onOpenIdeaPage} /> : (
-        <SharedFileUpdate key={`${file.id}-v${version.version}`} file={file} version={version} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
-    );
+    // The compact row names only the newest version of a file, and the talk about an idea opens each version by itself.
+    const renderUpdates = (updates: FileUpdate[]) => onOpenIdeaPage !== undefined
+        ? updates.map(({ file, version }) => <IdeaPageLine key={`${file.id}-v${version.version}`} file={file} version={version.version} onOpen={onOpenIdeaPage} />)
+        : <SharedFileUpdates updates={updates} onOpenSharedFile={onOpenSharedFile} />;
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [...researchReport.earlier, researchReport].map((report) => ({ report, anchorSequence: report.afterSequence })));
     // The wrapper is where "Show in thread" scrolls to, so it opens the newest report.
@@ -623,7 +624,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                                     );
                                 })}
                                 {(filesAfter.get(index) ?? []).map(renderFiles)}
-                                {(updatesAfter.get(index) ?? []).map(renderUpdate)}
+                                {updatesAfter.has(index) && renderUpdates(updatesAfter.get(index)!)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
                                 {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
@@ -681,7 +682,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow walkthrough={walkthrough} threadId={threadId} canDrive={!readonly} />}
                 {trailingFiles.length > 0 && renderFiles(trailingFiles)}
-                {trailingUpdates.map(renderUpdate)}
+                {trailingUpdates.length > 0 && renderUpdates(trailingUpdates)}
                 {work}
                 <CollapsingWaitingRow waiting={sendStatus === 'failed' ? null : waiting} />
                 {!entries.some(isLiveLine) && runningLog}
