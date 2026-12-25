@@ -28,6 +28,7 @@ it('passes ordinary commands to the real gh', function (array $arguments) {
     'rules read' => [['api', '-X', 'GET', 'repos/o/r/rulesets', '-f', 'per_page=100']],
     'graphql read' => [['api', 'graphql', '-f', 'query=query { repository(owner: "o", name: "r") { pullRequest(number: 1) { reviews(states: APPROVED) { totalCount } } } }']],
     'review with comments' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT']],
+    'review that names a person' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT', '-f', 'body=@ana please look']],
     'comment from a file' => [['api', 'repos/o/r/issues/1/comments', '--input', 'body.json']],
     'repo flag first' => [['pr', '-R', 'o/r', 'view', '1']],
 ]);
@@ -45,6 +46,8 @@ it('refuses merges and deletes', function (array $arguments) {
     'merge after a long repo flag' => [['--repo=o/r', 'pr', 'merge', '1']],
     'graphql merge' => [['api', 'graphql', '-f', 'query=mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }']],
     'graphql merge in an attached field' => [['api', 'graphql', '-fquery=mutation { mergePullRequest(input: {}) { clientMutationId } }']],
+    'graphql merge that ends like an endpoint' => [['api', 'graphql', '-f', 'query=mutation { mergePullRequest(input: {}) { clientMutationId } } # /reviews']],
+    'merge endpoint with a query string' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/merge?x=1']],
     'graphql auto-merge' => [['api', 'graphql', '-f', 'query=mutation { enablePullRequestAutoMerge(input: {pullRequestId: "x"}) { clientMutationId } }']],
     'graphql merge queue' => [['api', 'graphql', '-f', 'query=mutation { enqueuePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }']],
     'repo delete' => [['repo', 'delete', 'o/r']],
@@ -81,6 +84,8 @@ it('refuses a body it cannot read where one can merge or approve', function (arr
 })->with([
     'graphql input' => [['api', 'graphql', '--input', 'body.json']],
     'graphql query file' => [['api', 'graphql', '-F', 'query=@merge.graphql']],
+    'query variable from a file' => [['api', 'graphql', '-f', 'query=mutation($e: X!) { a(e: $e) }', '-F', 'e=@event.txt']],
+    'review input with a slash' => [['api', 'repos/o/r/pulls/1/reviews/?x=1', '--input', 'body.json']],
     'review input' => [['api', 'repos/o/r/pulls/1/reviews', '--input=-']],
 ]);
 
@@ -100,6 +105,7 @@ it('refuses an approving review but passes other reviews', function (array $argu
     'approve through the api' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=APPROVE'], 2],
     'approve with an attached field' => [['api', 'repos/o/r/pulls/1/reviews', '-fevent=APPROVE'], 2],
     'approve with a long attached field' => [['api', 'repos/o/r/pulls/1/reviews', '--raw-field=event=APPROVE'], 2],
+    'approve through a query variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent!) { addPullRequestReview(input: {event: $e}) { clientMutationId } }', '-f', 'e=APPROVE'], 2],
     'approve through graphql' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'], 2],
     'comment' => [['pr', 'review', '1', '--comment', '-b', 'looks off'], 0],
     'request changes' => [['pr', 'review', '1', '-r', '-b', 'no'], 0],

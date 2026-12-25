@@ -447,15 +447,32 @@ if [ "$1" = "api" ]; then
             -IF?*) field="${upper#-IF}" ;;
             --FIELD=* | --RAW-FIELD=*) field="${upper#*=}" ;;
         esac
-        case "${field#=}" in
-            GRAPHQL | /GRAPHQL | HTTPS://*/GRAPHQL | */REVIEWS | */REVIEWS/*/EVENTS) takesInlineBody=1 ;;
-            QUERY=@* | EVENT=@*) hasFileBody=1 ;;
+        field="${field#=}"
+        endpoint="${upper%%\?*}"
+        case "${endpoint%/}" in
+            GRAPHQL | /GRAPHQL | HTTPS://*/GRAPHQL) takesInlineBody=1 ;;
+            REPOS/*/REVIEWS | /REPOS/*/REVIEWS | HTTPS://*/REVIEWS) takesInlineBody=1 ;;
+            REPOS/*/REVIEWS/*/EVENTS | /REPOS/*/REVIEWS/*/EVENTS | HTTPS://*/REVIEWS/*/EVENTS) takesInlineBody=1 ;;
+            REPOS/*/DISMISSALS | /REPOS/*/DISMISSALS | HTTPS://*/DISMISSALS) hasRulesPath=1 ;;
+            REPOS/*/MERGE | /REPOS/*/MERGE | HTTPS://*/MERGE) refuse ;;
+            REPOS/*/MERGES | /REPOS/*/MERGES | HTTPS://*/MERGES) refuse ;;
+        esac
+        # Any variable of a query can hold the verdict or a file. A body can start with an @name.
+        case "$field" in
+            BODY=*) ;;
+            [A-Z_]*=@*)
+                case "${field#*=}" in
+                    @*) hasFileBody=1 ;;
+                esac
+                ;;
+        esac
+        case "$field" in
             QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
-            EVENT=APPROVE | QUERY=*ADDPULLREQUESTREVIEW*APPROVE* | QUERY=*SUBMITPULLREQUESTREVIEW*APPROVE*) refuse_approval ;;
+            BODY=*) ;;
+            [A-Z_]*=APPROVE | QUERY=*ADDPULLREQUESTREVIEW*APPROVE* | QUERY=*SUBMITPULLREQUESTREVIEW*APPROVE*) refuse_approval ;;
             QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
             REPOS/*/PROTECTION* | /REPOS/*/PROTECTION* | HTTPS://*/PROTECTION*) hasRulesPath=1 ;;
             REPOS/*/RULESETS* | /REPOS/*/RULESETS* | ORGS/*/RULESETS* | /ORGS/*/RULESETS* | HTTPS://*/RULESETS*) hasRulesPath=1 ;;
-            REPOS/*/DISMISSALS | /REPOS/*/DISMISSALS | HTTPS://*/DISMISSALS) hasRulesPath=1 ;;
         esac
         case "$previous" in
             -X | -IX | --METHOD) method="$upper" ;;
