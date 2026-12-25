@@ -327,11 +327,12 @@ class SandboxSecrets
     /**
      * What identifies a value: a value of one line itself, the login in an address, and what a name such as `password:`
      * announces. Of several lines, such as a certificate or a kubeconfig, also the long parts that look random, but not
-     * the other lines: they also stand in files that hold no key. Without any of those, every line counts.
+     * the other lines: they also stand in files that hold no key. Without any of those, every line counts, except in a
+     * file that only stands beside the key, such as the config.yaml in a Secret of Kubernetes.
      *
      * @return list<string>
      */
-    private static function parts(#[\SensitiveParameter] string $value, int $levels = self::BASE64_LEVELS): array
+    private static function parts(#[\SensitiveParameter] string $value, int $levels = self::BASE64_LEVELS, bool $isKey = true): array
     {
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
@@ -350,9 +351,9 @@ class SandboxSecrets
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
-        $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
+        $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter($longValues[0], $isRandom), ...$auth, ...self::inBase64([...$announced, ...$auth, ...self::filesInBase64($bothForms)], $levels)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter($longValues[0], $isRandom), ...$auth, ...self::inBase64([...$announced, ...$auth, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -384,7 +385,7 @@ class SandboxSecrets
      * @param  list<string>  $values
      * @return list<string>
      */
-    private static function inBase64(#[\SensitiveParameter] array $values, int $levels): array
+    private static function inBase64(#[\SensitiveParameter] array $values, int $levels, bool $isKey): array
     {
         $texts = [];
 
@@ -393,7 +394,7 @@ class SandboxSecrets
 
             // Bytes that are no text come from a value that only looks like base64.
             if (preg_match('/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]++$/u', $text) === 1) {
-                array_push($texts, ...self::parts($text, $levels - 1), ...(preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
+                array_push($texts, ...self::parts($text, $levels - 1, $isKey), ...(preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
             }
         }
 

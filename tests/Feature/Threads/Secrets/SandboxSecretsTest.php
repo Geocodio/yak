@@ -167,13 +167,33 @@ it('recognises a file that a key holds in base64', function (string $name) {
         ->and(array_diff($expected, json_decode(($this->file)($script, 'values.json'))))->toBe([]);
 })->with(['a Secret' => ['tls.key'], 'a kubeconfig' => ['client-key-data']]);
 
+it('leaves out the ordinary lines of a file beside a key', function () {
+    $files = array_map(base64_encode(...), ["listen 80;\nserver_name example.com;\n", "debug: true\nlog_level: info\n", '{"debug":true,"level":"info"}']);
+    $value = "kind: Secret\ndata:\n  nginx.conf: {$files[0]}\n  config.yaml: {$files[1]}\n  config.json: {$files[2]}\n  password: " . base64_encode('hunter222!') . "\n";
+
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect(array_intersect($patterns, ['listen 80;', 'server_name example.com;', 'debug: true', 'log_level: info', '{"debug":true,"level":"info"}']))->toBe([])
+        ->and($patterns)->toContain('hunter222!');
+});
+
+it('recognises every line of a file that is the key itself, or that a name announces', function (string $value) {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-half-1', 'second-half-2');
+})->with([
+    'the key itself' => [base64_encode("first-half-1\nsecond-half-2\n")],
+    'the key itself on several lines' => [chunk_split(base64_encode("first-half-1\nsecond-half-2\n"), 20, "\n")],
+    'a name' => ["kind: Secret\ndata:\n  app.key: " . base64_encode("first-half-1\nsecond-half-2\n")],
+]);
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
-    $account = base64_encode('{"type":"service_account","private_key_id":"0a1b2c3d4e5f"}');
+    $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
 
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  .dockerconfigjson: {$config}\n  account.json: {$account}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('hunter222', '{"type":"service_account","private_key_id":"0a1b2c3d4e5f"}');
+    expect($patterns)->toContain('hunter222', 'short-key-1');
 });
 
 it('reads the largest key that holds base64 in base64 without trouble', function () {
