@@ -144,6 +144,50 @@ test.describe('merge when ready', () => {
         expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false });
     });
 
+    test('Merge anyway and Merge now keep the choice that the person made for the thread', async ({ yak, page }) => {
+        await openWith(yak, (row) => {
+            row.armedMerge = armed({ keepsOpen: true, state: 'paused', reason: 'comment', detail: { author: 'sam', excerpt: 'Wait', url: null, reviewState: null, count: 1 } });
+        });
+        yak.answer('POST', '/threads/thread01/pull-requests/1/armed-merge', () => {
+            yak.answers[MENU].pullRequests[0].armedMerge = armed({ keepsOpen: true });
+
+            return { status: 201, json: armed({ keepsOpen: true }) };
+        });
+        yak.answer('POST', '/threads/thread01/pull-requests/1/merge', { status: 202, json: { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } });
+        await page.getByTestId('view-pull-request-menu').click();
+
+        await page.getByTestId('armed-merge-merge_anyway').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge')).body).toMatchObject({ keep_open: true });
+
+        await page.getByTestId('armed-merge-now').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/merge')).body).toMatchObject({ keep_open: true });
+    });
+
+    test('Merge now out of order keeps the choice for every pull request that it merges, also the last one', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean', undefined, undefined, (saved) => {
+            const rows = saved.answers![MENU].pullRequests;
+            rows[0].armedMerge = armed({ keepsOpen: true });
+            rows[0].merge.position = 2;
+            rows.unshift({ ...structuredClone(rows[0]), rowId: 2, number: 417, armedMerge: null, merge: { ...rows[0].merge, position: 1 } });
+        });
+        const menu = yak.answers[MENU];
+        yak.answer('POST', '/threads/thread01/pull-requests/2/merge', () => {
+            const run = { id: 92, kind: 'pull-request.merge:2', status: 'done', message: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), startedBy: { name: 'Jane Cooper', isYou: true }, result: { outcome: 'merged', rowId: 2, number: 417, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, canMergeAnyway: false, bypassRole: null, url: null, closesThread: false } };
+            Object.assign(menu.pullRequests[0], { state: 'merged', actionRuns: { merge: run } });
+
+            return { status: 202, json: { ...run, status: 'pending', result: null } };
+        });
+        yak.answer('POST', '/threads/thread01/pull-requests/1/merge', { status: 202, json: { id: 93, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } });
+        await page.getByTestId('view-pull-request-menu').click();
+        await page.getByTestId('armed-merge-now').click();
+
+        await expect(page.getByTestId('merge-in-order')).toHaveText('Merge #417, then #418');
+        await page.getByTestId('merge-in-order').click();
+
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/2/merge')).body).toMatchObject({ keep_open: true });
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/merge')).body).toMatchObject({ keep_open: true });
+    });
+
     test('a held merge asks to fix it first, and the card in the thread follows each change live', async ({ yak, page }) => {
         await yak.open('thread/pull-request-menu/one-clean');
         yak.answer('POST', '/threads/thread01/pull-requests/1/armed-merge/address', () => ({ status: 201, json: armed({ id: 6, headSha: null, waitsForPush: true }) }));
