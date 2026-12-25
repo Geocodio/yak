@@ -339,10 +339,13 @@ class SandboxSecrets
         $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses($bothForms), self::isRecognisable(...)));
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $bothForms : '', $long);
+        $severalLines = str_contains(trim($unescaped), "\n") ? $bothForms : '';
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', $severalLines, $long);
+        // A program shows a value without the name that stands before it in a file: DEPLOY=aB3...
+        preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
-        $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
+        $parts = array_filter([...array_filter([...$long[0], ...$longValues[0]], $isRandom), ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
