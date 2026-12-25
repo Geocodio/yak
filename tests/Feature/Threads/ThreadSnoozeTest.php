@@ -28,7 +28,7 @@ beforeEach(function () {
     $this->thread = Thread::factory()->create(['created_by_user_id' => $this->user->id, 'last_activity_at' => now()]);
 });
 
-function sidebarOf(User $user, ThreadListFilter $filter = ThreadListFilter::Mine): array
+function snoozeSidebarOf(User $user, ThreadListFilter $filter = ThreadListFilter::Mine): array
 {
     return ThreadList::for($user, $filter, withSidebarExtras: true);
 }
@@ -56,12 +56,12 @@ it('moves a thread to the snoozed rows of the person who snoozed it, and of nobo
 
     $this->actingAs($this->user)->post(route('threads.snooze.store', $this->thread), ['until' => $until->toIso8601String()])->assertRedirect();
 
-    $mine = sidebarOf($this->user);
+    $mine = snoozeSidebarOf($this->user);
     expect(array_column($mine['snoozed'], 'id'))->toBe([$this->thread->public_id])
         ->and($mine['snoozed'][0]['snoozedUntil'])->toBe($until->toIso8601String())
         ->and([...$mine['starred'], ...$mine['needsYou'], ...$mine['threads']])->toBe([]);
 
-    $theirs = sidebarOf(User::factory()->create(), ThreadListFilter::Everyone);
+    $theirs = snoozeSidebarOf(User::factory()->create(), ThreadListFilter::Everyone);
     expect($theirs)->not->toHaveKey('snoozed')
         ->and(array_column($theirs['threads'], 'id'))->toBe([$this->thread->public_id]);
 });
@@ -84,7 +84,7 @@ it('keeps one snooze when the day changes, and wakes at once', function () {
     $this->delete(route('threads.snooze.destroy', $this->thread))->assertRedirect();
 
     expect(ThreadSnooze::query()->count())->toBe(0)
-        ->and(sidebarOf($this->user))->not->toHaveKey('snoozed');
+        ->and(snoozeSidebarOf($this->user))->not->toHaveKey('snoozed');
 });
 
 it('refuses a day that is not ahead, and one too far ahead', function (?string $until) {
@@ -106,18 +106,18 @@ it('sorts the snoozed rows by the day they come back', function () {
     ThreadSnooze::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id, 'snoozed_until' => now()->addWeek()]);
     ThreadSnooze::factory()->create(['user_id' => $this->user->id, 'thread_id' => $soon->id, 'snoozed_until' => now()->addDay()]);
 
-    expect(array_column(sidebarOf($this->user)['snoozed'], 'id'))->toBe([$soon->public_id, $this->thread->public_id]);
+    expect(array_column(snoozeSidebarOf($this->user)['snoozed'], 'id'))->toBe([$soon->public_id, $this->thread->public_id]);
 });
 
 it('leaves a snoozed thread out of the badge on every tab of the sidebar, and in the lists of the apps', function () {
     asksForReview($this->thread);
-    expect(sidebarOf($this->user)['attentionCount'])->toBe(1);
+    expect(snoozeSidebarOf($this->user)['attentionCount'])->toBe(1);
 
     ThreadSnooze::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id]);
 
-    expect(sidebarOf($this->user)['attentionCount'])->toBe(0)
-        ->and(sidebarOf($this->user, ThreadListFilter::Everyone)['attentionCount'])->toBe(0)
-        ->and(sidebarOf($this->user, ThreadListFilter::Closed)['attentionCount'])->toBe(0);
+    expect(snoozeSidebarOf($this->user)['attentionCount'])->toBe(0)
+        ->and(snoozeSidebarOf($this->user, ThreadListFilter::Everyone)['attentionCount'])->toBe(0)
+        ->and(snoozeSidebarOf($this->user, ThreadListFilter::Closed)['attentionCount'])->toBe(0);
 
     $app = ThreadList::for($this->user);
     expect($app['attentionCount'])->toBe(1)
@@ -130,7 +130,7 @@ it('does not count a snoozed failure with the others of its title', function () 
     $threads->each(fn (Thread $thread) => YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Failed]));
     ThreadSnooze::factory()->create(['user_id' => $this->user->id, 'thread_id' => $threads[0]->id]);
 
-    $list = sidebarOf($this->user);
+    $list = snoozeSidebarOf($this->user);
 
     expect(array_column($list['snoozed'], 'id'))->toBe([$threads[0]->public_id])
         ->and(collect([...$list['needsYou'], ...$list['threads']])->firstWhere('id', $threads[1]->public_id)['failureCount'])->toBe(1);
@@ -142,14 +142,14 @@ it('comes back unread on the day, and says so until the person has looked', func
 
     $this->travel(4)->days();
 
-    $list = sidebarOf($this->user);
+    $list = snoozeSidebarOf($this->user);
     expect($list)->not->toHaveKey('snoozed')
         ->and($list['threads'][0])->toMatchArray(['isUnread' => true, 'stateLine' => 'Back from snooze'])
         ->and($list['threads'][0])->not->toHaveKey('snoozedUntil');
 
     ThreadView::markSeen($this->user, $this->thread);
 
-    expect(sidebarOf($this->user)['threads'][0])->toMatchArray(['isUnread' => false, 'stateLine' => null]);
+    expect(snoozeSidebarOf($this->user)['threads'][0])->toMatchArray(['isUnread' => false, 'stateLine' => null]);
 });
 
 it('wakes early when the thread newly needs the person, and stays awake', function () {
