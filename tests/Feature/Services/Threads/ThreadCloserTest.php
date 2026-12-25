@@ -54,6 +54,31 @@ it('destroys the sandbox, marks the thread closed and forgets its channel', func
         ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$thread->id}");
 });
 
+it('stops, closes and deletes a thread of another server on the channel of that server', function () {
+    $streams = app(BrokerStreams::class);
+    [$stopped, $closed, $deleted] = array_map(function () use ($streams): Thread {
+        $thread = openThreadWithSandbox(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+        $streams->register("threads:{$thread->id}@runner-1");
+
+        return $thread;
+    }, range(1, 3));
+
+    app(ThreadSandbox::class)->stop($stopped, false);
+
+    expect(array_column($streams->commands("threads:{$stopped->id}@runner-1"), 'type'))->toContain('end')
+        ->and($streams->commands("threads:{$stopped->id}"))->toBe([]);
+
+    app(ThreadCloser::class)->close($closed, 'manual');
+    app(ThreadDeleter::class)->delete($deleted);
+
+    // The plain channels stand for threads of the main server that have the same number.
+    expect($streams->channels('threads:'))
+        ->not->toContain("threads:{$closed->id}@runner-1")
+        ->not->toContain("threads:{$deleted->id}@runner-1")
+        ->toContain("threads:{$closed->id}")
+        ->toContain("threads:{$deleted->id}");
+});
+
 it('is idempotent', function () {
     $thread = openThreadWithSandbox();
     $closer = app(ThreadCloser::class);
