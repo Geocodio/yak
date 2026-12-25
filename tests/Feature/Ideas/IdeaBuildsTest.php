@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadSandboxState;
 use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Artifact;
@@ -11,6 +12,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
@@ -19,8 +21,11 @@ use App\Models\YakTask;
 use App\Prompts\IdeaRules;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Stacks\ChildSpawner;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\FakeSessionFileSync;
@@ -110,9 +115,36 @@ it('gives the sub-thread a copy of each named file with its first message, and s
     expect($copy->original_name)->toBe('Mockup_v2.html')
         ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
         ->and($copy->thread_turn_message_id)->toBe($message->id)
-        ->and(BriefFiles::withNames($child))->toEndWith("\n\nFiles: Mockup_v2.html, images.zip, gone.png")
+        ->and(BriefFiles::withNames($child))->toStartWith("Files: Mockup_v2.html, images.zip, gone.png\n\n")
         ->and(Storage::disk('artifacts')->get($copy->disk_path))->toBe('<h1>Mockup</h1>')
         ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder).')->not->toContain('private-notes');
+});
+
+it('names the files in the record of the main thread, also with a long brief', function (): void {
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    fakeSettingsBaselineGitHub();
+    ($this->build)(['brief' => str_repeat('A long brief. ', 60), 'files' => ['mockup.html']]);
+    (new StartChildThreadJob(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole()->id))->handle(app(ChildSpawner::class));
+
+    $record = ThreadEvent::query()->where('thread_id', $this->idea->id)->get()->first(fn (ThreadEvent $event): bool => ($event->payload['kind'] ?? null) === 'brief');
+    expect($record?->payload['text'])->toStartWith("Files: mockup.html\n\nA long brief.");
+});
+
+it('copies a file that is still in the running sandbox of the parent only', function (): void {
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    fakeSettingsBaselineGitHub();
+    ($this->build)(['files' => ['mockup.html']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+    $this->idea->update(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test']);
+    $sandboxes = new FakeSandboxManager;
+    $sandboxes->queueExecResult(Process::result("15\n/tmp/yak-pull.test"));
+    $sandboxes->queueExecResult(Process::result(base64_encode('<h1>Mockup</h1>')));
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    $copied = app(BriefFiles::class)->copyTo($child, $this->idea->refresh(), $child->tasks()->sole());
+
+    expect($copied['missing'])->toBe([])
+        ->and(Storage::disk('artifacts')->get(TaskAttachment::query()->withoutGlobalScopes()->findOrFail($copied['attachmentIds'][0])->disk_path))->toBe('<h1>Mockup</h1>');
 });
 
 it('takes single file names only', function (mixed $files): void {

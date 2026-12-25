@@ -53,12 +53,12 @@ final class BriefFiles
         return $names;
     }
 
-    /** The brief with the files that went with it, for the records of what a thread sent. */
+    /** The brief with the files that went with it, for the records of what a thread sent. The files stand first: a record can cut a long text. */
     public static function withNames(Thread $child): string
     {
         $names = $child->brief_files ?? [];
 
-        return $child->brief . ($names === [] ? '' : "\n\nFiles: " . implode(', ', $names));
+        return ($names === [] ? '' : 'Files: ' . implode(', ', $names) . "\n\n") . $child->brief;
     }
 
     /**
