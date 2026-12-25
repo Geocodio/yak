@@ -46,6 +46,14 @@ class FinishStoppedRecordingJob implements ShouldQueue
             $walkthrough->afterStop($thread);
         }
 
+        $task = $run->task;
+
+        // The same turns push nothing here that push nothing when they end by themselves: work that only answers, a pull
+        // request of somebody else, a task that moved to another thread.
+        if ($task === null || $task->thread_id !== $thread->id || $task->answer_only || $task->targets_external_pr || $thread->lostPrivateAccess()) {
+            return;
+        }
+
         // A turn that never reached Claude committed nothing, and a thread that works again pushes at the end of its turn.
         if ($run->agent_started_at === null || ThreadTurns::activeTurn($thread) !== null) {
             return;

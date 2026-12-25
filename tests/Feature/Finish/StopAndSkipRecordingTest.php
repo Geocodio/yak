@@ -12,6 +12,7 @@ use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -117,14 +118,19 @@ it('keeps a recording due that was lost with its worker', function () {
     Queue::assertNotPushed(FinishStoppedRecordingJob::class);
 });
 
-it('pushes nothing when Claude never started', function () {
+it('pushes nothing that the end of the turn would not push', function (Closure $change) {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));
-    $this->recording->refresh()->update(['agent_started_at' => null]);
+    $change->call($this);
     $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
     $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
-});
+})->with([
+    'Claude never started' => [fn () => $this->recording->refresh()->update(['agent_started_at' => null])],
+    'work that only answers' => [fn () => $this->task->update(['answer_only' => true])],
+    'a pull request of somebody else' => [fn () => $this->task->update(['targets_external_pr' => true])],
+    'a task that moved away' => [fn () => $this->task->update(['thread_id' => Thread::factory()->create()->id])],
+]);
 
 it('tells the running recording to skip the filming and shows it on the page', function () {
     $this->fakes['commands']->shouldReceive('steer')->once()->withArgs(fn ($thread, string $uuid, string $text): bool => str_contains($text, 'SKIP THE FILMING') && str_contains($text, '.yak-artifacts/screenshots/<id>.png'));
