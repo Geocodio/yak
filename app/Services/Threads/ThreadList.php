@@ -35,6 +35,7 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadAgent;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadStar;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
@@ -48,6 +49,7 @@ use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -64,6 +66,8 @@ use Illuminate\Support\Str;
  *
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
  * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
+ *
+ * An open root row the viewer snoozed also has `snoozedUntil: string`. With `withSidebarExtras` those rows are in `snoozed`, soonest back first, instead of the other lists, and the badge leaves them out; elsewhere they stay where they were.
  *
  * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
@@ -112,7 +116,7 @@ class ThreadList
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, snoozed?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
@@ -155,11 +159,13 @@ class ThreadList
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
         $needsYouCount = count(array_filter($rows, fn (array $row): bool => $row['needsYouReason'] !== null));
+        // Only the web sidebar has a place for snoozed threads, so only there they leave the lists and the badge.
+        $isAwake = fn (array $row): bool => ! $withSidebarExtras || ! isset($row['snoozedUntil']);
         // The badge counts the viewer's whole Mine set, whatever tab, search or filter is showing.
         $attentionCount = match (true) {
-            ! $isOtherTab => self::attentionCountOf($rows),
-            $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots))),
-            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user))),
+            ! $isOtherTab => self::attentionCountOf($rows, $isAwake),
+            $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots)), $isAwake),
+            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user)), $isAwake),
         };
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
@@ -174,6 +180,10 @@ class ThreadList
             && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []);
         $rows = array_map(self::withoutListKeys(...), array_filter($rows, $isPicked));
         $needsOwner = array_values(array_map(self::withoutListKeys(...), array_filter($needsOwner, $isPicked)));
+        $snoozed = array_values(array_filter([...$rows, ...$needsOwner], fn (array $row): bool => ! $isAwake($row)));
+        usort($snoozed, fn (array $a, array $b): int => $a['snoozedUntil'] <=> $b['snoozedUntil']);
+        $rows = array_filter($rows, $isAwake);
+        $needsOwner = array_values(array_filter($needsOwner, $isAwake));
 
         $reviewCountFromSummaries = count(array_filter($summaries, fn (array $summary): bool => in_array($summary['state'], [ReviewState::BackToYou->value, ReviewState::NotReviewed->value], true)));
         $starred = [];
@@ -231,6 +241,10 @@ class ThreadList
 
         if ($needsOwner !== []) {
             $response['needsOwner'] = $needsOwner;
+        }
+
+        if ($snoozed !== []) {
+            $response['snoozed'] = $snoozed;
         }
 
         if ($review !== null) {
@@ -345,10 +359,11 @@ class ThreadList
 
     /**
      * @param  list<array<string, mixed>>  $rows
+     * @param  Closure(array<string, mixed>): bool  $isAwake
      */
-    private static function attentionCountOf(array $rows): int
+    private static function attentionCountOf(array $rows, Closure $isAwake): int
     {
-        return count(array_filter($rows, fn (array $row): bool => ThreadState::from($row['viewerState'])->countsTowardBadge()));
+        return count(array_filter($rows, fn (array $row): bool => $isAwake($row) && ThreadState::from($row['viewerState'])->countsTowardBadge()));
     }
 
     /**
@@ -578,6 +593,11 @@ class ThreadList
             ->pluck('thread_id')
             ->all();
 
+        $snoozes = ThreadSnooze::query()
+            ->where('user_id', $user->id)
+            ->whereIn('thread_id', $roots->pluck('id')->all())
+            ->pluck('snoozed_until', 'thread_id');
+
         $startOfDay = now()->startOfDay();
         $startOfWeek = now()->startOfWeek();
         $waits = ThreadWaits::for($all, $user);
@@ -632,6 +652,15 @@ class ThreadList
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
             $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+
+            $snoozedUntil = $root->isOpen() ? $snoozes->get($root->id) : null;
+
+            if ($snoozedUntil?->greaterThan($now)) {
+                $row['snoozedUntil'] = $snoozedUntil->toIso8601String();
+            } elseif ($snoozedUntil !== null && ! $seen->get($root->id)?->greaterThanOrEqualTo($snoozedUntil)) {
+                $row['isUnread'] = true;
+                $row['stateLine'] = $row['needsYouReason'] === null ? 'Back from snooze' : $row['stateLine'];
+            }
 
             if ($withSidebarExtras && $root->isOpen()) {
                 $row['startedAt'] = $root->created_at?->toIso8601String();
@@ -1461,7 +1490,8 @@ class ThreadList
         $groups = [];
 
         foreach ($rows as $index => $row) {
-            if ($row['isFailed'] === true) {
+            // A snoozed thread has a place of its own, so it never stands for the others.
+            if ($row['isFailed'] === true && ! isset($row['snoozedUntil'])) {
                 $groups[Str::lower(trim((string) $row['title']))][] = $index;
             }
         }

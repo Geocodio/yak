@@ -174,6 +174,7 @@ use App\Http\Controllers\Threads\ThreadSettingsAcceptController;
 use App\Http\Controllers\Threads\ThreadSettingsResetController;
 use App\Http\Controllers\Threads\ThreadShareController;
 use App\Http\Controllers\Threads\ThreadSharedFileController;
+use App\Http\Controllers\Threads\ThreadSnoozeController;
 use App\Http\Controllers\Threads\ThreadStarController;
 use App\Http\Controllers\Threads\ThreadStepImageController;
 use App\Http\Controllers\Threads\ThreadStepLimitController;
@@ -584,6 +585,10 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.seen');
     Route::post('threads/{thread}/star', ThreadStarController::class)
         ->name('threads.star');
+    Route::post('threads/{thread}/snooze', [ThreadSnoozeController::class, 'store'])
+        ->name('threads.snooze.store');
+    Route::delete('threads/{thread}/snooze', [ThreadSnoozeController::class, 'destroy'])
+        ->name('threads.snooze.destroy');
     Route::post('threads/{thread}/claim', ThreadClaimController::class)
         ->name('threads.claim');
     Route::put('threads/{thread}/draft', ThreadDraftController::class)

@@ -7,6 +7,7 @@ use App\Enums\ThreadState;
 use App\Events\ThreadListChanged;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Services\Push\PushEvent;
@@ -22,7 +23,8 @@ use Illuminate\Support\Facades\DB;
 /**
  * Works out the state of a root thread for each person involved and keeps the change record. When a person's state or
  * dust flag differs from the record, their open sidebars are told and the push the new state calls for goes out. The
- * first time a person is seen only records, so nothing pushes for a state that was already there.
+ * first time a person is seen only records, so nothing pushes for a state that was already there. A thread that newly
+ * needs a person also ends their snooze.
  */
 class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -77,6 +79,10 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $state = ThreadState::from($row['viewerState']);
             $isDusty = (bool) $row['isDusty'];
+
+            if ($state->countsTowardBadge() && $record?->state !== $state) {
+                ThreadSnooze::wake($user, $root->id);
+            }
 
             if ($record === null) {
                 ThreadViewerState::query()->create(['thread_id' => $root->id, 'user_id' => $user->id, 'state' => $state, 'is_dusty' => $isDusty, 'state_since' => now()]);
@@ -173,8 +179,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             }
         }
 
-        // An idea may stay quiet for weeks, so its dust is no news.
-        if ($isNewlyDusty && ! $root->is_idea) {
+        // An idea may stay quiet for weeks, and a snoozed thread is quiet on purpose, so their dust is no news.
+        if ($isNewlyDusty && ! $root->is_idea && ! ThreadSnooze::isAsleepFor($user, $root->id)) {
             $push->send(PushEvent::CollectingDust, $root, [$user], "{$root->title} · idle {$idleDays} days", "thread-{$root->id}-collecting_dust", null, 'Collecting dust');
         }
     }
