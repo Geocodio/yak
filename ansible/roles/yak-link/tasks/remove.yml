@@ -80,9 +80,17 @@
     - /etc/systemd/system/yak-redis-link.socket
     - /etc/systemd/system/yak-redis-link.service
     - /usr/local/sbin/yak-redis-check
-    # The key and certificate that the runners trusted.
-    - "{{ yak_incus_client_path }}"
     - "/etc/wireguard/{{ yak_link_interface }}.conf"
+
+# The key and certificate that the runners trusted. config.yml stays: a container that still mounts
+# this folder read-only cannot run incus without it.
+- name: Remove the key and certificates of the Incus client
+  ansible.builtin.file:
+    path: "{{ client }}/{{ item }}"
+    state: absent
+  vars:
+    client: "{{ yak_incus_client_path }}"
+  loop: [client.key, client.crt, client.key.new, client.crt.new, servercerts]
 
 - name: Forget the units of the link
   ansible.builtin.systemd:

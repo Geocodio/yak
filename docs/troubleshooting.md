@@ -135,6 +135,20 @@ journalctl -u yak-broker --no-pager | grep "start refused"
 
 No process is started in either case.
 
+## A sandbox server does not work
+
+Run the full playbook first: its message names the runner and the step. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+
+| Symptom | Cause and fix |
+|---|---|
+| `... does not answer over wg-yak` | UDP 51820 does not get through. Open it in every firewall between the two servers. `wg show wg-yak` shows the last handshake. |
+| `The clock of ... is not synchronised` | Run `timedatectl set-ntp true` on that server. |
+| `... has the WireGuard key of ...` | The server comes from a cloned image. Delete `/etc/wireguard/wg-yak.key` on it and run again. |
+| The broker `writes no reading` or does not stay up | `journalctl -u yak-broker` on the runner. Check the link and `yak_runner_redis_passwords`. |
+| `... is left out of the app` | The main server holds no certificate of the runner. Run the full playbook and read the first failure of that runner. |
+| `The Yak container does not reach the Incus of ...` | Run the full playbook. On the runner, check `systemctl status incus` and `ufw status` for port 8443. |
+| `The network ... already has a route` | Choose another `yak_runner_subnet`. |
+
 ## Redis memory is full
 
 Redis runs with `maxmemory-policy noeviction`. When it reaches `maxmemory` (1gb by default, `redis_maxmemory` in Ansible) it refuses writes instead of dropping keys, so queued jobs are safe but new jobs and stream writes fail. Symptoms: `OOM command not allowed` in `docker logs yak`, thread output stops, jobs are not queued.

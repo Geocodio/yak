@@ -29,6 +29,11 @@
   failed_when: false
   check_mode: false
 
+# Before the env file and the containers, which use what it finds.
+- name: Set up the Incus client for the runners
+  ansible.builtin.import_tasks: incus-client.yml
+  when: yak_runner_names | length > 0
+
 - name: Template env file
   ansible.builtin.template:
     src: env.j2

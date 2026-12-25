@@ -1,0 +1,16 @@
+---
+# Runs as a runner, after the main play gave the containers their Incus client.
+- name: List the sandboxes of the runner from the Yak container
+  ansible.builtin.command:
+    argv: [timeout, "30", docker, exec, -u, www-data, "{{ yak_container_name }}", timeout, "20", incus, list, "{{ inventory_hostname }}:", --format, csv, -c, "n"]
+  delegate_to: "{{ yak_link_main }}"
+  register: yak_app_runner_list
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check that the app reaches the runner
+  ansible.builtin.assert:
+    that: yak_app_runner_list.rc == 0
+    fail_msg: "The Yak container does not reach the Incus of {{ inventory_hostname }}. Run the full playbook, and see docs/troubleshooting.md."
+    quiet: true

@@ -353,6 +353,8 @@ The playbook runs these roles in this order:
 | 14 | `yak-ssh` | Builds the SSH host binaries, installs the jump `sshd`, wake proxy and terminal bridge, and opens port 2222. |
 | 15 | `claude-code-config` | Installs the `yak-claude-login` and `yak-mcp` helpers. |
 
+With servers in the inventory group `yak_runners`, more roles run for them. See [Add a sandbox server](#add-a-sandbox-server).
+
 The first run is slow: the `incus` role builds the sandbox base image from scratch. Later runs skip it until `yak_sandbox_base_version` changes.
 
 Two things you will notice in the output:
@@ -439,6 +441,8 @@ ansible-playbook ansible/playbook.yml --tags yak-container -e yak_image_tag=abc1
 
 The `yak-container` tag also runs the `redis` and `telemetryd` roles and the `claude-code-config` helpers. It does not rebuild the broker or the SSH host binaries. After you pull changes under `broker/`, or change a role, run the full playbook, or `--tags yak-broker,yak-ssh` for those two. Before it recreates the container, the playbook runs `yak:drain`, so in-flight work finishes or is force-failed and resumed. See [Deploys and draining](operations.md#deploys-and-draining).
 
+Both `ansible.cfg` files set `inject_facts_as_vars = False`. In your own roles, inventory and vault values, read facts as `ansible_facts['...']`, not as `ansible_<name>`.
+
 ### Adding a channel
 
 1. Add the channel's credentials to `ansible/vault/secrets.yml`.
@@ -468,6 +472,78 @@ docker exec -u www-data yak php artisan yak:setup-repo acme-storefront
 ```
 
 See [Repositories](repositories.md#re-running-setup).
+
+## Add a sandbox server
+
+An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. The current version links a runner and lets the app reach it, but does not place new sandboxes there yet.
+
+### What it needs
+
+| Requirement | Notes |
+|---|---|
+| Debian | Like the main server, x86-64. |
+| Disk | A disk or partition of its own for sandboxes is recommended. Without one the runner uses a file pool. |
+| SSH | As `root`. |
+| Network | A public IPv4 address. UDP 51820 gets through in both directions between the two servers. The playbook opens it in UFW; open it in your provider's firewall too. |
+| Clock | Time synchronisation is on (`timedatectl set-ntp true`). |
+
+### Steps
+
+1. Add the runner to `ansible/inventory/hosts.yml`, under a group `yak_runners`. `ansible/inventory/hosts.example.yml` shows every option. The name, the link address and the sandbox network must each be new.
+
+   ```yaml
+   yak_runners:
+     hosts:
+       runner-1:
+         ansible_host: 203.0.113.11
+         ansible_user: root
+         ansible_python_interpreter: /usr/bin/python3
+         yak_link_address: 10.90.0.2
+         yak_runner_subnet: 10.101.0.0/24
+         yak_runner_zfs_device: /dev/disk/by-partlabel/incus
+   ```
+
+   A name matches `^[a-z][a-z0-9-]{0,30}$` and is not `local` or `default`.
+
+2. Give it a Redis password in the vault (`openssl rand -hex 32`):
+
+   ```yaml
+   yak_runner_redis_passwords:
+     runner-1: "..."
+   ```
+
+3. Run the full playbook. It needs Go on your machine.
+
+   ```bash
+   ansible-playbook ansible/playbook.yml
+   ```
+
+   When the settings of a release that already runs change, its worker container is replaced, and the run waits for the jobs that container runs.
+
+### Check that it works
+
+The run ends by checking that the broker of the runner reports to the main server, and that the Yak container reaches the Incus of the runner. To look again, on the main server:
+
+```bash
+docker exec -u www-data yak incus list runner-1: --format csv -c n   # empty, or its sandboxes
+wg show wg-yak                                                        # a recent handshake per runner
+```
+
+A runner that fails is left out of the rest of the run; the main server and the other runners go on. The app is not told about a runner whose certificate the main server does not hold, and the run names it.
+
+### Change or remove a runner
+
+- Change: edit the inventory or the vault and run the full playbook. A new `yak_runner_subnet` needs a new sandbox network: remove the sandboxes and the network `yak-sandbox` on the runner first.
+- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up.
+- After you remove the last runner, the worker container of the running release keeps the old settings until the next release replaces it.
+
+### Deploying with tags
+
+| Command | What it updates |
+|---|---|
+| `--tags yak-container` | The app only, not the runners. |
+| `--tags yak-runner` | The link, Incus and broker of the runners. Not enough for a new runner. |
+| `--tags incus` or `--tags sandbox` | Incus, and also the broker of the runners, so they need Go. |
 
 ## Previews
 

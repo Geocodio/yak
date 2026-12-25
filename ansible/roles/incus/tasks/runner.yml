@@ -128,3 +128,48 @@
     to_port: "{{ yak_incus_port }}"
     proto: tcp
     comment: Yak Incus API
+
+# The main server pins this certificate for the Incus API of the runner. The connection of Ansible
+# vouches for it.
+- name: Read the Incus certificate of the runner
+  ansible.builtin.slurp:
+    src: /var/lib/incus/server.crt
+  register: incus_server_certificate
+
+# What a runner returns is hostile: one certificate and nothing else, of limited size.
+- name: Check the Incus certificate of the runner
+  ansible.builtin.assert:
+    that:
+      - incus_server_certificate.content | length < 11000
+      - incus_server_certificate.content | b64decode is match('-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n?\Z')
+    fail_msg: "{{ inventory_hostname }} did not return one certificate."
+    quiet: true
+
+# Only what OpenSSL writes from it is stored.
+- name: Encode the Incus certificate of the runner again
+  ansible.builtin.command:
+    argv: [openssl, x509, -outform, PEM]
+    stdin: "{{ incus_server_certificate.content | b64decode }}"
+  register: incus_server_certificate_pem
+  changed_when: false
+  check_mode: false
+  delegate_to: "{{ yak_link_main }}"
+
+- name: Create the folder of the runner certificates on the main server
+  ansible.builtin.file:
+    path: "{{ yak_incus_client_path }}/servercerts"
+    state: directory
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0750"
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+
+- name: Store the Incus certificate of the runner on the main server
+  ansible.builtin.copy:
+    content: "{{ incus_server_certificate_pem.stdout }}\n"
+    dest: "{{ yak_incus_client_path }}/servercerts/{{ inventory_hostname }}.crt"
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0640"
+  delegate_to: "{{ yak_link_main }}"

@@ -282,3 +282,8 @@
       ansible.builtin.import_role:
         name: yak-broker
         tasks_from: check
+
+    - name: Check that the app reaches the runner
+      ansible.builtin.import_role:
+        name: yak-container
+        tasks_from: runner-check
