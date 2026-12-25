@@ -354,10 +354,9 @@ class SandboxSecrets
         preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced(self::NAMES_OF_SECRETS, $bothForms));
-        $inNetrc = self::passwordsOfNetrc($bothForms);
         // A long value under an ordinary name, such as DEPLOY=aB3..., says nothing about the lines beside it.
         $isNamed = fn (string $part): bool => preg_match('/=[^=]/', $part) === 1;
-        $parts = array_filter([...array_filter($long[0], fn (string $part): bool => $isRandom($part) && ! $isNamed($part)), ...$announced, ...$inNetrc], self::isRecognisable(...));
+        $parts = array_filter([...array_filter($long[0], fn (string $part): bool => $isRandom($part) && ! $isNamed($part)), ...$announced, ...self::passwordsOfNetrc($bothForms), ...self::passwordsOfXml($bothForms)], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
@@ -435,8 +434,27 @@ class SandboxSecrets
     }
 
     /**
+     * What the elements of XML and the names in a plist announce.
+     *
+     * @return list<string>
+     */
+    private static function passwordsOfXml(#[\SensitiveParameter] string $value): array
+    {
+        $names = self::NAMES_OF_SECRETS . '|salt';
+        // In a plist <key> holds the name, and the element behind it the value.
+        $isPlist = self::allMatches('/<(?:plist|dict)\b/i', $value)[0] !== [];
+        $behind = $isPlist ? '(?!\/key>\s*<(?:string|data|date|integer|real|true|false|array|dict)\b)' : '';
+        $inXml = [
+            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<{$behind}/i", $value)[1],
+            ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
+        ];
+
+        return array_map(trim(...), [...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml)]);
+    }
+
+    /**
      * The passwords in files that announce them in another way than `password:`. In a redis.conf a space does
-     * it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and XML and PHP have their own signs.
+     * it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and PHP has its own signs.
      *
      * @return list<string>
      */
@@ -454,14 +472,6 @@ class SandboxSecrets
 
         array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
         $names = self::NAMES_OF_SECRETS . '|salt';
-        // In a plist <key> holds the name, and the element behind it the value.
-        $isPlist = self::allMatches('/<(?:plist|dict)\b/i', $value)[0] !== [];
-        $behind = $isPlist ? '(?!\/key>\s*<(?:string|data|date|integer|real|true|false|array|dict)\b)' : '';
-        $inXml = [
-            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<{$behind}/i", $value)[1],
-            ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
-        ];
-        array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
         // define('DB_PASSWORD', '...') and ['password' => '...'], but not the next name in JSON. It only looks
         // ahead, because the value can be the name of the next one: set('credentials', 'password', '...')
         array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?=(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:))/i", $value)[1]);

@@ -275,7 +275,8 @@ it('recognises one line that a Secret holds in base64', function (string $name, 
 it('recognises the values in a plist, but not their names', function () {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["<dict>\n  <key>GOOGLE_APP_KEY</key>\n  <string>hunter222!</string>\n  <key>CFBundleIdentifier</key>\n  <string>com.example.app</string>\n  <key>DEBUG_MODE</key><true/>\n</dict>"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('hunter222!')->not->toContain('GOOGLE_APP_KEY')->not->toContain('CFBundleIdentifier')->not->toContain('com.example.app');
+    expect($patterns)->toContain('hunter222!')->not->toContain('GOOGLE_APP_KEY')->not->toContain('CFBundleIdentifier')->not->toContain('com.example.app')
+        ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '<')))->toBe([], 'the lines are ordinary');
 });
 
 it('takes the next name in JSON for no password', function () {
