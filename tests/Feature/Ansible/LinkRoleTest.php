@@ -14,7 +14,7 @@ it('links the servers after the runner checks and before the main play', functio
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')));
     $link = $plays->firstWhere('name', 'Link the servers');
 
-    expect($plays->pluck('name')->all())->toBe(['Forget the stored facts of the runners', 'Check the inventory', 'Check the runners', 'Link the servers', 'Provision Yak server'])
+    expect($plays->pluck('name')->all())->toBe(['Check the inventory', 'Check the runners', 'Link the servers', 'Provision Yak server'])
         ->and($link)->toMatchArray(['hosts' => 'all', 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-link', 'yak-runner']])
         ->and($link)->not->toHaveKey('any_errors_fatal')
         ->and($link['roles'])->toBe([['role' => 'yak-link']]);
@@ -66,7 +66,6 @@ $ansible = function (array $inventory, array $play, Closure $then): void {
             'ANSIBLE_CONFIG' => "{$dir}/ansible.cfg",
             'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),
             'ANSIBLE_HOME' => "{$dir}/home",
-            'ANSIBLE_REMOTE_TMP' => "{$dir}/tmp",
         ])->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
 
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
@@ -79,7 +78,7 @@ $ansible = function (array $inventory, array $play, Closure $then): void {
 
 $withoutAnsible = fn () => Process::run('command -v ansible-playbook')->failed();
 
-$local = fn () => ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output())];
+$local = fn () => ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => storage_path('framework/testing/link-role-tmp')];
 
 it('only looks for a leftover link without runners', function () use ($ansible, $local) {
     $link = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Link the servers');

@@ -8,7 +8,7 @@
 - name: Install ZFS kernel module and utilities
   ansible.builtin.apt:
     name:
-      - "linux-headers-{{ ansible_kernel }}"
+      - "linux-headers-{{ ansible_facts['kernel'] }}"
       - zfs-dkms
       - zfsutils-linux
     state: present
@@ -91,7 +91,7 @@
 
 - name: Add Incus (Zabbly) repository
   ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/zabbly.gpg] https://pkgs.zabbly.com/incus/stable {{ ansible_distribution_release }} main"
+    repo: "deb [signed-by=/etc/apt/keyrings/zabbly.gpg] https://pkgs.zabbly.com/incus/stable {{ ansible_facts['distribution_release'] }} main"
     state: present
 
 - name: Pin Incus to the 7.x series
@@ -188,7 +188,7 @@
   ansible.builtin.set_fact:
     yak_sandbox_bridge_host: 10.100.0.1
     yak_host_public_cidrs: >-
-      {{ ansible_all_ipv4_addresses | reject('equalto', '10.100.0.1') | map('regex_replace', '$', '/32') | join(',') }}
+      {{ ansible_facts['all_ipv4_addresses'] | reject('equalto', '10.100.0.1') | map('regex_replace', '$', '/32') | join(',') }}
 
 - name: Compute the private ranges without the bridge host address
   ansible.builtin.script: private_ranges.py {{ yak_sandbox_bridge_host }}

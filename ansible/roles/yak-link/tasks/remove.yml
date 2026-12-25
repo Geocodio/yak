@@ -1,5 +1,6 @@
 ---
 # The last runner left the inventory, so its machine must not reach this server any more.
+# Every step also works after a run that stopped half way: a unit or a file may be gone already.
 - name: Stop the link and its firewall
   ansible.builtin.systemd:
     name: "{{ item }}"
@@ -8,10 +9,14 @@
   loop:
     - "wg-quick@{{ yak_link_interface }}"
     - yak-link-firewall
+  register: yak_link_stop
+  failed_when: yak_link_stop is failed and 'Could not find' not in yak_link_stop.msg | default('')
 
-# Also when the unit was not running. The config file goes last, so a run that stops here tries again.
+# Also when the unit was not running, and from here, since the installed script may be gone. The
+# config file goes last, so a run that stops before that tries again.
 - name: Remove the routes and route rules of the link
-  ansible.builtin.command: /usr/local/sbin/yak-link down {{ yak_link_interface }}
+  ansible.builtin.script:
+    cmd: yak-link down {{ yak_link_interface }}
   changed_when: false
 
 - name: Check that no route rule of the link stays

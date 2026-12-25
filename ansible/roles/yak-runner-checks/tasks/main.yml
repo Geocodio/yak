@@ -1,17 +1,13 @@
 ---
-# --limit leaves runners out of the play that clears their facts.
-- name: Refuse stored facts that override the inventory
+# The ansible.cfg files of this repository turn it off; a person may run with their own.
+- name: Check that reported facts cannot replace inventory values
   ansible.builtin.assert:
-    that: >-
-      hostvars[item].ansible_facts | default({}) | list
-      | intersect(['yak_link_address', 'yak_runner_subnet', 'yak_link_public_address']) | length == 0
-    fail_msg: "Stored facts of {{ item }} override the inventory. Run again with --flush-cache."
+    that: not lookup('ansible.builtin.config', 'INJECT_FACTS_AS_VARS')
+    fail_msg: "Set inject_facts_as_vars = False under [defaults] in your ansible.cfg. With runners, what a server reports must not replace inventory values."
     quiet: true
-  loop: "{{ yak_runner_names }}"
   run_once: true
 
-# The only values about a server that later plays may use: read before any contact with a runner, and
-# set_fact beats whatever a runner returns afterwards.
+# Later plays read what the inventory says about a server from here, as it was checked.
 - name: Pin what the inventory says about every server
   ansible.builtin.set_fact:
     yak_link_main: "{{ groups['all'] | difference(yak_runner_names) | first | default('') }}"
@@ -31,6 +27,8 @@
       - "{{ role_path }}/files/networks.py"
     stdin: "{{ yak_runner_inventory | to_json }}"
   vars:
+    # No temporary folder: on this machine Ansible would make it under the home of the servers' ansible_user.
+    ansible_pipelining: true
     yak_runner_inventory:
       main: "{{ groups['all'] | difference(yak_runner_names) }}"
       runners: "{{ yak_runner_names }}"

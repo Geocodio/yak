@@ -79,7 +79,7 @@ it('checks the clocks only when the run sets up runners, and drops only the serv
         ->and($clock['Check that the clock is synchronised'])->not->toHaveKey('run_once');
 });
 
-$play = function (array $runners, array $passwords, string $clock = 'yes', array $options = [], ?string $cache = null, string $forget = 'Forget the stored facts of the runners') {
+$play = function (array $runners, array $passwords, string $clock = 'yes', array $options = [], array $env = [], bool $checked = true) {
     $dir = storage_path('framework/testing/runner-checks-' . uniqid());
     File::ensureDirectoryExists("{$dir}/bin");
     File::put("{$dir}/bin/timedatectl", "#!/bin/sh\necho {$clock}\n");
@@ -92,10 +92,13 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     $main = ['hosts' => $real['Provision Yak server']['hosts'], 'gather_facts' => false, 'tasks' => [
         ['name' => 'Stand-in main play', 'ansible.builtin.command' => 'true', 'tags' => ['yak-container']],
     ]];
-    $plays = [$checks, $vars + $real['Check the runners'], $main];
-    if (isset($real[$forget])) {
-        array_unshift($plays, $real[$forget]);
-    }
+    // What a later play sees of a runner, after that runner answered a module.
+    $later = ['hosts' => 'all', 'gather_facts' => false, 'tasks' => [
+        ['name' => 'Answer', 'ansible.builtin.command' => 'true', 'changed_when' => false],
+        ['name' => 'Show', 'ansible.builtin.debug' => ['msg' => "seen {{ inventory_hostname }} {{ yak_link_address | default('-') }} {{ groups['all'] | length }}{{ (' ' ~ yak_servers[inventory_hostname].subnet) if yak_servers | default('') is mapping else '' }}"]],
+    ]];
+    $plays = $checked ? [$checks, $vars + $real['Check the runners'], $main] : [];
+    $plays[] = $vars + $later;
     File::put("{$dir}/play.yml", Yaml::dump($plays, 6));
 
     // A runner marked `drift` runs its modules where timedatectl reports a wrong clock.
@@ -108,7 +111,7 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     $runners = array_map(fn (?array $host) => isset($host['drift']) ? ['ansible_python_interpreter' => "{$dir}/drift/python3"] + $host : $host, $runners);
 
     // A runner marked `lies` adds facts of its own to every module result.
-    $lies = json_encode(array_fill_keys(['yak_link_address', 'yak_runner_subnet', 'yak_link_public_address', 'yak_link_main', 'yak_servers'], "10.55.0.0/24\nPostUp = id"));
+    $lies = json_encode(array_fill_keys(['inventory_hostname', 'groups', 'yak_link_address', 'yak_runner_subnet', 'yak_link_public_address', 'yak_link_main', 'yak_servers'], 'faked'));
     File::put("{$dir}/lies.py", <<<PYTHON
         #!{$python}
         import json, subprocess, sys
@@ -125,21 +128,21 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     chmod("{$dir}/lies.py", 0755);
     $runners = array_map(fn (?array $host) => isset($host['lies']) ? ['ansible_python_interpreter' => "{$dir}/lies.py"] + $host : $host, $runners);
 
-    $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => $python];
+    // As in a real inventory: root on the servers, while the person who deploys is not root here.
+    $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => $python, 'ansible_user' => 'root', 'ansible_remote_tmp' => "{$dir}/tmp"];
     File::put("{$dir}/hosts.yml", Yaml::dump(array_filter([
         'all' => ['hosts' => ['yak' => null], 'vars' => $local + ['yak_runner_redis_passwords' => $passwords, 'yak_link_public_address' => '198.51.100.1']],
         'yak_runners' => $runners === [] ? null : ['hosts' => $runners],
     ]), 6));
-    File::put("{$dir}/ansible.cfg", "[defaults]\n");
 
     try {
         return Process::env([
             'PATH' => "{$dir}/bin:" . getenv('PATH'),
-            'ANSIBLE_CONFIG' => "{$dir}/ansible.cfg",
+            'ANSIBLE_CONFIG' => base_path('ansible/ansible.cfg'),
+            'ANSIBLE_CACHE_PLUGIN_CONNECTION' => "{$dir}/facts",
             'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),
             'ANSIBLE_HOME' => "{$dir}/home",
-            'ANSIBLE_REMOTE_TMP' => "{$dir}/tmp",
-        ] + ($cache === null ? [] : ['ANSIBLE_GATHERING' => 'smart', 'ANSIBLE_CACHE_PLUGIN' => 'jsonfile', 'ANSIBLE_CACHE_PLUGIN_CONNECTION' => $cache]))->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", ...$options]);
+        ] + $env)->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", ...$options]);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -160,8 +163,8 @@ it('runs the real checks', function () use ($play) {
     expect($limited->successful())->toBeTrue($limited->output());
 
     $none = $play([], [], clock: 'no');
-    expect($none->successful())->toBeTrue($none->output())
-        ->and($none->output())->toMatch('/ok=1 +changed=1/');
+    expect($none->successful())->toBeTrue($none->output() . $none->errorOutput())
+        ->and($none->output())->toMatch('/ok=3 +changed=1/');
 
     $overlap = $play(['runner-1' => ['yak_runner_subnet' => '10.100.0.0/24'] + $runner], $passwords);
     expect($overlap->failed())->toBeTrue()
@@ -205,26 +208,40 @@ it('reaches the main play without an offline runner or one with a wrong clock', 
         ->and($app->output())->toContain('Stand-in main play');
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('keeps what a runner reports about itself out of the next runs', function () use ($play) {
+it('keeps what a runner reports about itself away from the inventory values', function () use ($play) {
     $runner = ['yak_link_address' => '10.90.0.2', 'yak_runner_subnet' => '10.101.0.0/24', 'lies' => true];
     $passwords = ['runner-1' => 'not-a-real-password'];
-    $cache = storage_path('framework/testing/runner-facts-' . uniqid());
 
-    try {
-        foreach ([[], [], ['--tags', 'yak-container']] as $options) {
-            $run = $play(['runner-1' => $runner], $passwords, options: $options, cache: $cache);
-            expect($run->successful())->toBeTrue($run->output());
+    $run = $play(['runner-1' => $runner], $passwords);
+    expect($run->successful())->toBeTrue($run->output())
+        ->and($run->output())->toContain('seen runner-1 10.90.0.2 2 10.101.0.0/24');
+
+    // With the setting on, the same runner does replace them, and the check stops the run.
+    $injected = ['ANSIBLE_INJECT_FACT_VARS' => 'true'];
+    expect($play(['runner-1' => $runner], $passwords, env: $injected, checked: false)->output() . '')->toContain('seen faked faked 2');
+
+    $refused = $play(['runner-1' => $runner], $passwords, env: $injected);
+    expect($refused->failed())->toBeTrue()
+        ->and($refused->output())->toContain('Set inject_facts_as_vars = False under [defaults] in your ansible.cfg.')
+        ->not->toContain('Stand-in main play');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('turns off injected facts and reads none', function () {
+    foreach (['ansible.cfg', 'ansible/ansible.cfg'] as $config) {
+        expect(file_get_contents(base_path($config)))->toContain("\ninject_facts_as_vars = False\n");
+    }
+
+    // Every other name with this prefix would be a fact read the old way.
+    $allowed = ['ansible_connection', 'ansible_facts', 'ansible_failed_task', 'ansible_host', 'ansible_pipelining', 'ansible_playbook_python', 'ansible_python_interpreter', 'ansible_user'];
+
+    foreach (File::allFiles(base_path('ansible')) as $file) {
+        if (! in_array($file->getExtension(), ['yml', 'yaml', 'j2'], true)) {
+            continue;
         }
 
-        // --limit leaves the runner out of the clearing play, so the run refuses what is stored.
-        $play(['runner-1' => $runner], $passwords, cache: $cache);
-        $limited = $play(['runner-1' => $runner], $passwords, options: ['--limit', 'yak'], cache: $cache);
-        expect($limited->output())->toContain('Stored facts of runner-1 override the inventory. Run again with --flush-cache.');
-
-        // Without the clearing play the stored facts reach the next run.
-        $kept = $play(['runner-1' => $runner], $passwords, cache: $cache, forget: 'none');
-        expect($kept->failed())->toBeTrue($kept->output());
-    } finally {
-        File::deleteDirectory($cache);
+        preg_match_all('/\bansible_[a-z0-9_]+/', $file->getContents(), $names);
+        expect(array_values(array_diff($names[0], $allowed)))->toBe([], $file->getRelativePathname())
+            // Modules also inject facts without the prefix.
+            ->and($file->getContents())->not->toMatch('/(?<!ansible_facts\.)\bgetent_passwd\[/');
     }
-})->skip($withoutAnsible, 'ansible-playbook is not installed');
+});
