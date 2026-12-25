@@ -1003,6 +1003,11 @@
                 }
             ],
             "mergeAllRun": null,
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null,
+                "otherOpenPullRequests": 0
+            },
             "pullRequests": [
                 {
                     "rowId": 1,
