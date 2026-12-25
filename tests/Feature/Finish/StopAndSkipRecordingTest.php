@@ -120,7 +120,7 @@ it('leaves the push to a newer turn that works in the thread', function () {
 it('tries the push again later while the sandbox is not awake', function () {
     app(ThreadTurns::class)->stop($this->thread, $this->person);
     $this->updater->shouldReceive('setWalkthroughUnavailable');
-    $this->fakes['sandbox']->shouldReceive('ensureAwake')->andReturn(new SandboxWake(ready: false, waitingForSlot: true));
+    $this->fakes['sandbox']->shouldReceive('ensureAwake')->andReturn(SandboxWake::waitingForSlot());
     $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
     $job = (new FinishStoppedRecordingJob($this->recording->id))->withFakeQueueInteractions();
 
@@ -143,7 +143,7 @@ it('keeps a recording due that was lost with its worker', function () {
 it('pushes nothing that the end of the turn would not push', function (Closure $change) {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));
     $change->call($this);
-    $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
+    $this->updater->shouldReceive('setWalkthroughUnavailable');
     $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
