@@ -160,6 +160,34 @@ func TestSecretProxyReadsAFileByItsIDWithAKeyInTheQuery(t *testing.T) {
 	}
 }
 
+func TestSecretProxySendsOrdinaryCallsWithAKeyInTheQuery(t *testing.T) {
+	seen := ""
+	client, _ := secretWorld(t, approvedSecrets(), func(_ http.ResponseWriter, r *http.Request) { seen = r.URL.RawQuery })
+	for _, query := range []string{
+		"access_token=KEY", "api_key=KEY", "api-key=KEY", "apiKey=KEY", "auth.token=KEY", "appid=KEY",
+		"app_id=1a2b&app_key=KEY", "session_token=0b-1c&access_token=KEY", "sessiontoken=1&key=KEY",
+		"series_id=GDP&api_key=KEY", "business_id=7&key=KEY", "with_keywords=12&keyword=a&api_key=KEY", "author_id=3&authuser=0&key=KEY",
+		"pageToken=a&nextPageToken=b&sort_key=c&key=KEY", "max_tokens=5&key=KEY", "session_date=2026-01-01&key=KEY",
+	} {
+		request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/v1/search?"+strings.Replace(query, "KEY", testStandIn, 1), nil)
+		status, body, _ := sendSecretRequest(t, client, request)
+		if want := strings.Replace(query, "KEY", "real-key-123456", 1); status != http.StatusOK || seen != want {
+			t.Errorf("%s: got %d %s", query, status, body)
+		}
+	}
+}
+
+func TestSecretProxyKnowsAnotherSignInByItsName(t *testing.T) {
+	for _, name := range []string{"key", "apikey", "API_KEY", "APIKey", "x-api-key", "client_secret", "accessToken", "authtoken", "oauth_token", "auth", "password", "user_pass", "pwd", "jwt", "sig", "X-Amz-Signature", "X-Amz-Credential", "session", "user_session", "session_id", "sessionId", "PHPSESSID", "_sid", "sid"} {
+		if !signsIn(name, true) {
+			t.Errorf("%s was taken for something else", name)
+		}
+	}
+	if !signsIn("session_token", false) {
+		t.Error("a session token beside a key in the path was let through")
+	}
+}
+
 func TestSecretProxySwapsOnlyTheQueryThatItChecked(t *testing.T) {
 	seen := ""
 	client, _ := secretWorld(t, approvedSecrets(), func(_ http.ResponseWriter, r *http.Request) { seen = r.URL.RawQuery })
