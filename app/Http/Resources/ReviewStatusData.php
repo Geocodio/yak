@@ -315,6 +315,7 @@ final class ReviewStatusData
             return false;
         }
 
+        // An empty Eloquent collection stays one after map(), and its diff() takes models only.
         $open = app(ThreadReviews::class)->openFindings((string) $row->pull_request_url)->toBase()->reject(fn (PrReviewFinding $finding): bool => $finding->isNit())->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id}");
         $settled = self::latestItems((string) $row->pull_request_url)
             ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
