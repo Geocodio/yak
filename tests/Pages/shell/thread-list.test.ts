@@ -88,21 +88,36 @@ test('a row shows its type, source, repository and state in short, and names the
     await expect(page.getByTestId('thread-title-child001')).toContainText('Move the tests');
 });
 
-test('the repository gives way to the state of a row, which is never cut', async ({ yak, page }) => {
+for (const [stateLine, short, viewerState] of [['Checks passed · your review', 'Review', 'review_for_you'], ['Waiting on Priya Shah', 'Priya’s turn', 'waiting_on_others']]) {
+    for (const isPublic of [false, true]) {
+        test(`the repository gives way to "${short}" on a teammate's ${isPublic ? 'public' : 'private'} row with a pull request and its review`, async ({ yak, page }) => {
+            await yak.open('threads/new', (props) => {
+                const pullRequest = { number: 1826, url: 'https://github.com/acme/app/pull/1826', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1, review: { tone: 'ok', mustFix: 0, activity: null } };
+                Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo: 'acme/customer-notifications-service', isPublic, viewerState, stateLine, pullRequests: [pullRequest], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null } });
+            });
+            const state = page.getByTestId('thread-state-line-unread01');
+
+            await expect(page.getByTestId('thread-starter-unread01')).toBeVisible();
+            await expect(state).toHaveText(short);
+            // The text's own right edge against every box that could cut it.
+            expect(await state.evaluate((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+
+                return range.getBoundingClientRect().right - Math.min(element.getBoundingClientRect().right, element.parentElement!.getBoundingClientRect().right);
+            })).toBeLessThanOrEqual(0.01);
+        });
+    }
+}
+
+test('a state that is wider than its row ends in an ellipsis', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
-        const pullRequest = { number: 1826, url: 'https://github.com/acme/app/pull/1826', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1, review: { tone: 'ok', mustFix: 0, activity: null } };
-        Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo: 'acme/customer-notifications-service', isPublic: true, viewerState: 'review_for_you', stateLine: 'Checks passed · your review', pullRequests: [pullRequest] });
-    });
-    const missing = (testId: string) => page.getByTestId(testId).evaluate((element) => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-
-        return range.getBoundingClientRect().right - Math.min(element.getBoundingClientRect().right, element.parentElement!.getBoundingClientRect().right);
+        Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { viewerState: 'needs_you', stateLine: 'Step held · push the release branch of the customer notifications service' });
     });
 
-    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
-    expect(await missing('thread-state-line-unread01')).toBeLessThanOrEqual(0.01);
-    expect(await page.getByTestId('thread-repo-unread01').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    const state = page.getByTestId('thread-state-line-unread01');
+    await expect(state).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await state.evaluate((element) => element.scrollWidth > element.clientWidth && element.getBoundingClientRect().right <= element.parentElement!.getBoundingClientRect().right + 0.01)).toBe(true);
 });
 
 test('sub-threads nest under their parent and fold away', async ({ yak, page }) => {
