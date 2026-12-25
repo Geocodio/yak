@@ -263,6 +263,12 @@ it('recognises one line that a Secret holds in base64', function (string $name, 
     'a .netrc under another name' => ['config', 'machine git.example.com login sam password hunter222!', 'hunter222!'],
 ]);
 
+it('recognises the values in a plist, but not their names', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["<dict>\n  <key>GOOGLE_APP_KEY</key>\n  <string>hunter222!</string>\n  <key>CFBundleIdentifier</key>\n  <string>com.example.app</string>\n  <key>DEBUG_MODE</key><true/>\n</dict>"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222!')->not->toContain('GOOGLE_APP_KEY')->not->toContain('CFBundleIdentifier')->not->toContain('com.example.app');
+});
+
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 

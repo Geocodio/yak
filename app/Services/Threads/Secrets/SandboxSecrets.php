@@ -450,7 +450,11 @@ class SandboxSecrets
 
         array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
         $names = self::NAMES_OF_SECRETS . '|salt';
-        $inXml = self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)</i", $value)[1];
+        // In a plist <key> holds the name, and the element behind it the value.
+        $inXml = [
+            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)<(?!\\/key>\\s*<(?:string|data|date|integer|real|true|false|array|dict)\\b)/i", $value)[1],
+            ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>([^<\r\n]+)</i", $value)[1],
+        ];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
         // define('DB_PASSWORD', '...') and ['password' => '...']
         array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")/i", $value)[1]);
