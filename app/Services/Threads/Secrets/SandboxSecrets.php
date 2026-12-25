@@ -366,8 +366,12 @@ class SandboxSecrets
         // They only count here when they are in base64.
         $keyFiles = [
             ...self::announced(self::NAMES_OF_KEY_FILES, $bothForms),
-            // A login of one word is the name of a user.
-            ...array_filter(self::announced('login(?:-[\w-]+)?', $bothForms), fn (string $text): bool => preg_match('/[:\n]/', trim((string) base64_decode($text, true))) === 1),
+            // A login of one word is the name of a user, and an address without a login is no key.
+            ...array_filter(self::announced('login(?:-[\w-]+)?', $bothForms), function (string $text): bool {
+                $login = trim((string) base64_decode($text, true));
+
+                return preg_match('/[:\n]/', $login) === 1 && (SecretValue::hasLogin($login) || preg_match('~^(?:[a-z][\w+.-]*://\S*|[\w.-]+:\d{1,5})$~i', $login) !== 1);
+            }),
         ];
 
         $isOneLine = ! str_contains(trim($value), "\n");

@@ -347,6 +347,12 @@ it('takes the name before a value in XML for no password', function () {
     expect($patterns)->toContain('hunter222!')->not->toContain('db_password');
 });
 
+it('takes an ordinary address of a Secret for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  login-url: " . base64_encode('https://login.example.com/start') . "\n  login-host: " . base64_encode('login.example.com:8443') . "\n  login-db: " . base64_encode('https://sam:second-pass-2@example.com') . "\n  password: " . base64_encode('hunter222!') . "\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222!', 'second-pass-2')->not->toContain('https://login.example.com/start')->not->toContain('login.example.com:8443');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
