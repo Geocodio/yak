@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
 use Illuminate\Support\Facades\Cache;
@@ -94,7 +95,7 @@ class RunnerDelivery
      */
     public static function forget(Thread $thread): void
     {
-        Cache::forget("runner-delivery:{$thread->sandbox_container}");
+        Cache::forget('runner-delivery:' . SandboxReference::of($thread));
     }
 
     private function installedRunnerIsWhole(string $container): bool

@@ -106,6 +106,28 @@ it('returns the result of a natural turn end and writes only start, turn and end
         ->and($this->streams->channels('runs:'))->toBe([]);
 });
 
+it('runs on the channel of the sandbox server and gives its broker the plain container name', function () {
+    $this->channel = "runs:{$this->run->id}@runner-1";
+    ($this->feed)('natural-turn-end');
+    $request = new AgentRunRequest(
+        prompt: 'Review this pull request',
+        systemPrompt: 'You are Yak',
+        containerName: 'runner-1:task-5',
+        timeoutSeconds: 60,
+        maxBudgetUsd: 5.0,
+        maxTurns: 50,
+        model: 'sonnet',
+        task: $this->task,
+        account: $this->account,
+    );
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeFalse()
+        ->and(array_unique(array_column($this->streams->sent, 'channel')))->toBe([$this->channel])
+        ->and(($this->sentTo)($this->channel)[0]['container'])->toBe('task-5');
+});
+
 it('handles a runner line that arrives twice once', function () {
     $sequence = 0;
 
