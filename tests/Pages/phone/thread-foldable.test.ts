@@ -9,6 +9,9 @@ const sideways = { width: 951, height: 620 };
 test.describe('a thread on a phone that folds', () => {
     test.use({ viewport: sideways, isMobile: true, hasTouch: true });
 
+    // Without motion the arrows on the divider are at their place at once, so a click cannot land where they were.
+    test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
+
     test('shows the conversation beside the files when it is unfolded on its side', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
         await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();

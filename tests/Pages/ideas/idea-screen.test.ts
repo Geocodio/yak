@@ -45,6 +45,8 @@ test.describe('with room for both', () => {
     });
 
     test('the picture can take the whole page, and the talk comes back with one arrow', async ({ yak, page }) => {
+        // Without motion the arrow is at its place at once, so a click cannot land where it was.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
         await open(yak);
         await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
         await page.getByTestId('thread-dock-hide-thread').click();
