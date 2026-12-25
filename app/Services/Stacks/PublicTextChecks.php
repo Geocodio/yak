@@ -95,11 +95,15 @@ class PublicTextChecks
         $check->forceFill(['delivered_at' => now()])->save();
     }
 
-    /** Marks the text as sent, unless a press on the old page decided it in the meantime. A later press is refused. */
+    /**
+     * Marks a waiting text as sent, unless a press on the old page decided it in the meantime. A later press is refused.
+     * A sent text is not written again: MariaDB counts a row that keeps its values as not updated.
+     */
     private function claim(PublicTextCheck $check): bool
     {
-        return PublicTextCheck::query()->whereKey($check->id)->where('state', $check->state)
-            ->update(['state' => PublicTextCheckState::Sent, 'sent_text' => $check->sent_text ?? $check->text, 'decided_at' => $check->decided_at ?? now()]) === 1;
+        return $check->state === PublicTextCheckState::Sent
+            || PublicTextCheck::query()->whereKey($check->id)->where('state', PublicTextCheckState::Waiting)
+                ->update(['state' => PublicTextCheckState::Sent, 'sent_text' => $check->text, 'decided_at' => now()]) === 1;
     }
 
     /** The key that the previous release gives the request of a check too. */
