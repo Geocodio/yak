@@ -41,7 +41,10 @@ class FinishStoppedRecordingJob implements ShouldQueue
             return;
         }
 
-        $walkthrough->afterStop($thread);
+        // A newer turn may have asked for a recording of its own by now.
+        if ($walkthrough->isStoppedForGood($run)) {
+            $walkthrough->afterStop($thread);
+        }
 
         // A turn that never reached Claude committed nothing, and a thread that works again pushes at the end of its turn.
         if ($run->agent_started_at === null || ThreadTurns::activeTurn($thread) !== null) {

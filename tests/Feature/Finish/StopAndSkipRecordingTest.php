@@ -95,6 +95,17 @@ it('queues the push after the artifacts were copied out of the sandbox, whoever 
     'the whole stack' => [fn () => app(StopStack::class)->stop($this->thread)],
 ]);
 
+it('leaves a recording alone that a newer turn asked for before the job ran', function () {
+    app(ThreadTurns::class)->stop($this->thread, $this->person);
+    $this->walkthrough->request($this->thread);
+    $this->updater->shouldNotReceive('setWalkthroughUnavailable');
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn')->once();
+
+    app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
+
+    expect($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
+});
+
 it('keeps a recording due that was lost with its worker', function () {
     $this->task->update(['status' => TaskStatus::Running]);
     YakTask::query()->whereKey($this->task->id)->toBase()->update(['updated_at' => now()->subMinutes(30)]);
