@@ -166,7 +166,7 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
-        $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false);
+        $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false, keepsOpen: $armed->keeps_open);
 
         match ($result['outcome']) {
             'merged' => $armedMerges->move($armed, 'merged', 'merged', ['sha' => $armed->head_sha, 'branchDeleted' => $result['branchDeleted']]),

@@ -11,13 +11,14 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSteps;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Str;
 
 /**
- * Serves the plan, steps, checklist, joint test and choice tools and passes every other tool to the router it wraps.
+ * Serves the plan, steps, checklist, remaining work, joint test and choice tools and passes every other tool to the router it wraps.
  */
 class PlanToolRouter implements YakToolRouter
 {
@@ -39,6 +40,7 @@ class PlanToolRouter implements YakToolRouter
                 'propose_plan' => $this->proposePlan($thread, $call->input),
                 'update_steps' => $this->updateSteps($thread, $call->input),
                 'set_checklist' => $this->setChecklist($thread, $call->input),
+                'set_remaining_work' => $this->setRemainingWork($thread, $call->input),
                 'report_joint_test' => $this->reportJointTest($thread, $call->input),
                 'offer_choice' => $this->offerChoice($thread, $call),
                 default => $this->inner->handle($thread, $call),
@@ -98,6 +100,26 @@ class PlanToolRouter implements YakToolRouter
         $stored = $this->checklist->set($thread, $input);
 
         return new YakToolResult(false, $stored === 0 ? 'The checklist is empty.' : "Checklist saved with {$stored} " . ($stored === 1 ? 'item' : 'items') . '. A person ticks them off.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function setRemainingWork(Thread $thread, array $input): YakToolResult
+    {
+        if ($thread->isChild()) {
+            return new YakToolResult(true, 'Only the main thread says what is still to do. Put what is left in your result.');
+        }
+
+        if (! is_string($input['text'] ?? null)) {
+            return new YakToolResult(true, 'set_remaining_work needs a text. Send an empty one when nothing is left.');
+        }
+
+        $text = Str::limit(Str::squish($input['text']), 200);
+        $thread->forceFill(['remaining_work' => $text === '' ? null : $text])->saveQuietly();
+        ThreadPageRevision::bump($thread->id);
+
+        return new YakToolResult(false, $text === '' ? 'Nothing is left. The thread closes after its last merge.' : 'Saved. A merge keeps the thread open, unless the person who merges chooses to close it.');
     }
 
     /**

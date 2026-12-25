@@ -22,6 +22,13 @@ class MergePullRequestRequest extends FormRequest
             'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
             'bypass' => ['nullable', 'boolean'],
             'force' => ['nullable', 'boolean'],
+            'keep_open' => ['nullable', 'boolean'],
         ];
+    }
+
+    /** Whether the person wants the thread open after the merge; null when they did not say. */
+    public function keepsOpen(): ?bool
+    {
+        return $this->validated('keep_open') === null ? null : $this->boolean('keep_open');
     }
 }

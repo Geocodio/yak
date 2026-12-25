@@ -22,14 +22,32 @@ use Illuminate\Support\Collection;
 class ThreadFamilyWork
 {
     /**
-     * A sentence that names the work, or null when nothing keeps the family open.
+     * Whether a merge leaves the family open although no work is under way: the person who merged last chose so, or
+     * chose nothing and the agent says that more is to do.
      */
-    public function reasonToStayOpen(Thread $thread): ?string
+    public function isKeptOpenAfterMerge(Thread $thread): bool
+    {
+        $lastMerged = ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('pull_request_state', 'merged')
+            ->orderByDesc('pull_request_closed_at')
+            ->orderByDesc('id')
+            ->first();
+
+        return $lastMerged->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
+    }
+
+    /**
+     * A sentence that names the work, or null when nothing keeps the family open.
+     *
+     * @param  list<string>  $mergingUrls  pull requests to leave out, for what still holds once they are merged
+     */
+    public function reasonToStayOpen(Thread $thread, array $mergingUrls = []): ?string
     {
         $family = $this->family($thread);
         $familyIds = array_values(array_map('intval', $family->pluck('id')->all()));
 
-        $openPullRequests = $this->openPullRequestUrls($familyIds)->count();
+        $openPullRequests = $this->openPullRequestUrls($familyIds)->diff($mergingUrls)->count();
 
         if ($openPullRequests > 0) {
             return $openPullRequests === 1 ? 'A pull request is still open.' : "{$openPullRequests} pull requests are still open.";
@@ -68,7 +86,7 @@ class ThreadFamilyWork
             return 'A part of the plan has not started yet.';
         }
 
-        if ($this->hasUnfinishedTask($openMembers)) {
+        if ($this->hasUnfinishedTask($openMembers, $mergingUrls)) {
             return 'The work of a turn is not finished yet.';
         }
 
@@ -153,8 +171,9 @@ class ThreadFamilyWork
      * still counts as running, so only a sub-thread's running task holds the family.
      *
      * @param  Collection<int, Thread>  $threads
+     * @param  list<string>  $mergingUrls
      */
-    private function hasUnfinishedTask(Collection $threads): bool
+    private function hasUnfinishedTask(Collection $threads, array $mergingUrls): bool
     {
         $waiting = [TaskStatus::AwaitingCi, TaskStatus::Retrying, TaskStatus::AwaitingCoOwner, TaskStatus::AwaitingClarification];
 
@@ -162,6 +181,7 @@ class ThreadFamilyWork
             ->whereIn('thread_id', $threads->pluck('id'))
             ->whereNull('pr_merged_at')
             ->whereNull('pr_closed_at')
+            ->where(fn (Builder $query) => $query->whereNull('pr_url')->orWhereNotIn('pr_url', $mergingUrls))
             ->where(fn (Builder $query) => $query->whereIn('status', $waiting)
                 ->orWhere(fn (Builder $ended) => $ended
                     ->whereIn('thread_id', $threads->filter(fn (Thread $member): bool => $member->isChild())->pluck('id'))

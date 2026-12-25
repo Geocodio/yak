@@ -114,6 +114,29 @@ it('arms from the menu without calling GitHub, posts the card and queues the fir
     expect(ThreadEvent::query()->where('thread_id', $world['thread']->id)->where('type', 'armed_merge')->sole()->payload['state'])->toBe('armed');
 });
 
+it('keeps the thread open after an armed merge when the person chose so, also after Yak addressed what stopped it', function () {
+    [$thread, $priya] = recapWorld();
+    $priya->forceFill(['github_id' => 7, 'github_login' => 'priya', 'github_access_token' => 'gho_priya'])->save();
+    $row = ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->andReturn(new ThreadMessageResult('sent', 'uuid-1', null));
+    $url = fn (string $name): string => route("threads.pull-requests.armed-merge.{$name}", ['thread' => $thread, 'row' => $row->id]);
+
+    $this->actingAs($priya)->postJson($url('store'), ['head_sha' => 'abc123def', 'keep_open' => true])->assertCreated()->assertJsonPath('keepsOpen', true);
+    app(ArmedMerges::class)->move(ArmedMerge::query()->sole(), 'paused', 'comment', ['author' => 'sam'], notify: false);
+    $this->actingAs($priya)->postJson($url('address'))->assertCreated()->assertJsonPath('keepsOpen', true);
+
+    $armed = ArmedMerge::query()->open()->sole();
+    app(ArmedMerges::class)->pin($armed, 'abc123def');
+    Http::fake([
+        'api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')])),
+        'api.github.com/repos/acme/api/pulls/598/merge' => Http::response(['merged' => true]),
+    ]);
+
+    expect(runArmedCheck($armed)->state)->toBe('merged')
+        ->and($row->refresh()->merge_keeps_open)->toBeTrue()
+        ->and($thread->refresh()->isOpen())->toBeTrue();
+});
+
 it('refuses to arm for a person without a GitHub token, or one who cannot drive the thread', function () {
     $world = armedMergeWorld();
     $url = route('threads.pull-requests.armed-merge.store', ['thread' => $world['thread'], 'row' => $world['row']->id]);

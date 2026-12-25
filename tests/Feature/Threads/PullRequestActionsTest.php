@@ -129,6 +129,54 @@ it('says that merging a closed sub-thread leaves the thread open while its main 
     expect(runMerge($world)->result['closesThread'])->toBeFalse();
 });
 
+it('keeps the choice of the person who merges before GitHub hears of the merge, and says what it does to the thread', function (?bool $keepsOpen, ?string $remainingWork, bool $closesThread) {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
+    $world = mergeWorld();
+    $world['thread']->forceFill(['remaining_work' => $remainingWork])->save();
+    $choiceAtMerge = 'not merged';
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => function () use ($world, &$choiceAtMerge) {
+        $choiceAtMerge = $world['row']->fresh()->merge_keeps_open;
+
+        return Http::response(['merged' => true]);
+    }]);
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, $keepsOpen))->handle();
+
+    expect($choiceAtMerge)->toBe($keepsOpen)
+        ->and($run->refresh()->result['closesThread'])->toBe($closesThread);
+})->with([
+    'keep open' => [true, null, false],
+    'close although more is left' => [false, 'the docs', true],
+    'no choice, more is left' => [null, 'the docs', false],
+]);
+
+it('forgets the choice when GitHub refuses the merge', function () {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['message' => 'Repository rule violations found'], 405)]);
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, true))->handle();
+
+    expect($run->refresh()->result['outcome'])->toBe('refused')
+        ->and($world['row']->refresh()->merge_keeps_open)->toBeNull();
+});
+
+it('passes the choice from the request to the merge jobs', function (array $payload, ?bool $keepsOpen) {
+    $world = mergeWorld();
+    Queue::fake();
+
+    $this->actingAs($world['user'])->postJson(route('threads.pull-requests.merge', ['thread' => $world['thread'], 'row' => $world['row']->id]), ['head_sha' => 'abc123def', ...$payload])->assertStatus(202);
+    $this->actingAs($world['user'])->postJson(route('threads.pull-requests.merge-all', $world['thread']), ['heads' => [(string) $world['row']->id => 'abc123def'], ...$payload])->assertStatus(202);
+
+    Queue::assertPushed(MergePullRequestJob::class, fn (MergePullRequestJob $job): bool => $job->keepsOpen === $keepsOpen);
+    Queue::assertPushed(MergeAllPullRequestsJob::class, fn (MergeAllPullRequestsJob $job): bool => $job->keepsOpen === $keepsOpen);
+})->with([
+    'keep open' => [['keep_open' => true], true],
+    'close' => [['keep_open' => false], false],
+    'not said' => [[], null],
+]);
+
 it('merges an unstable pull request when only optional checks fail', function () {
     $world = mergeWorld();
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [passedCheck('tests', true), failedCheck('lint', false)])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
@@ -378,20 +426,20 @@ it('merges all in the stored order and stops at the first pull request that cann
     expect($third->refresh()->pull_request_state)->toBe('open');
 });
 
-it('merges all when every pull request is clean', function () {
+it('merges all when every pull request is clean', function (?bool $keepsOpen) {
     $world = mergeWorld();
     $second = ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
     RemoteRead::put('merge-settings:acme/web', ['squash' => true, 'merge' => true, 'rebase' => true, 'deletesBranchOnMerge' => false]);
     Http::fake(['api.github.com/graphql' => Http::sequence()->push(githubPullRequest())->push(githubPullRequest(['headRefOid' => 'bbb222'])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
 
     $run = ActionRuns::start($world['thread'], MergeAllPullRequestsJob::KIND, $world['user']);
-    (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$world['row']->id => 'abc123def', $second->id => 'bbb222'], null))->handle();
+    (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$world['row']->id => 'abc123def', $second->id => 'bbb222'], null, $keepsOpen))->handle();
 
     expect($run->refresh()->result['outcome'])->toBe('merged')
         ->and($run->result['merged'])->toHaveCount(2)
         ->and($run->result['stoppedAt'])->toBeNull()
-        ->and($run->result['closesThread'])->toBeTrue();
-});
+        ->and($run->result['closesThread'])->toBe($keepsOpen !== true);
+})->with(['no choice' => [null], 'keep open' => [true]]);
 
 it('queues each action from its request and makes no outside call', function (string $route, array $payload) {
     $world = mergeWorld();

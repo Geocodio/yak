@@ -61,9 +61,10 @@ class PullRequestMerger
     ) {}
 
     /**
+     * @param  bool|null  $keepsOpen  whether the thread stays open after the merge; null leaves it to what the agent says is left
      * @return MergeResult
      */
-    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass, bool $force = false): array
+    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass, bool $force = false, ?bool $keepsOpen = null): array
     {
         $repoName = Repository::githubNameFor($row->repo);
         $number = (int) $row->pull_request_number;
@@ -107,9 +108,13 @@ class PullRequestMerger
 
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
+        // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
+        $row->forceFill(['merge_keeps_open' => $keepsOpen])->save();
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
+            $row->forceFill(['merge_keeps_open' => null])->save();
+
             // GitHub answers 409 when the head commit is no longer the one sent.
             return $merge['status'] === 409
                 ? $this->result($row, 'head_moved')
@@ -143,14 +148,14 @@ class PullRequestMerger
     }
 
     /**
-     * Whether the merge ends the thread: nothing keeps its family open, so the queued close goes through. A closed
+     * Whether the merge ends the thread: nothing and nobody keeps its family open, so the queued close goes through. A closed
      * sub-thread whose main thread still has work does not count. The page then leaves the thread at once instead of waiting for the sandbox to stop.
      */
     private function closesThread(ThreadRepository $row): bool
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null;
+        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null && ! $this->familyWork->isKeptOpenAfterMerge($thread);
     }
 
     /**
