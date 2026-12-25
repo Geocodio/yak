@@ -375,8 +375,8 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals and
-     * deletes. The refusal only guards against honest mistakes, because the token file is readable. A person's own
+     * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals,
+     * deletes and changes to the rules of a branch. The refusal only guards against honest mistakes, because the token file is readable. A person's own
      * shell user gets the token Yak placed in their home (see ShellGitHubCredentials) and no refusal: they act as themselves.
      */
     public static function ghWrapperScript(): string
@@ -392,39 +392,122 @@ refuse() {
     echo "Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu." >&2
     exit 2
 }
-case "$1 $2" in
-    "pr merge" | "repo delete") refuse ;;
-    "pr review")
+refuse_approval() {
+    echo "Yak does not approve pull requests. A person reviews and approves." >&2
+    exit 2
+}
+refuse_rules() {
+    echo "Yak does not change branch rules or dismiss reviews. A person does that on GitHub." >&2
+    exit 2
+}
+refuse_unread() {
+    echo "Yak does not send this request with a body from a file. Pass the query or the fields inline." >&2
+    exit 2
+}
+command=
+previous=
+for argument in "$@"; do
+    case "$previous" in
+        -R | --repo) previous= ; continue ;;
+    esac
+    previous="$argument"
+    case "$argument" in
+        -*) ;;
+        *) command="$command $argument" ;;
+    esac
+done
+case "$command " in
+    " pr merge "* | " repo delete "*) refuse ;;
+    " pr review "*)
         for argument in "$@"; do
             case "$argument" in
-                --approve | --approve=* | -a)
-                    echo "Yak does not approve pull requests. A person reviews and approves." >&2
-                    exit 2
-                    ;;
+                --approve | --approve=* | -a*) refuse_approval ;;
             esac
         done
         ;;
 esac
 if [ "$1" = "api" ]; then
-    isDelete=
+    method=
+    hasFields=
     hasRefsPath=
+    hasRulesPath=
+    hasFileBody=
+    takesInlineBody=
+    hasApproval=
     previous=
+    previousArgument=
     for argument in "$@"; do
         case "$argument" in
             */merge | */merges) refuse ;;
             */git/refs/*) hasRefsPath=1 ;;
         esac
         upper="$(printf '%s' "$argument" | tr '[:lower:]' '[:upper:]')"
-        case "$previous:$upper" in
-            -X:DELETE | --METHOD:DELETE) isDelete=1 ;;
+        # A field can be attached to its flag, as in -fevent=APPROVE.
+        field="$upper"
+        case "$upper" in
+            -F?*) field="${upper#-F}" ;;
+            -IF?*) field="${upper#-IF}" ;;
+            --FIELD=* | --RAW-FIELD=*) field="${upper#*=}" ;;
+        esac
+        field="${field#=}"
+        endpoint="${upper%%\?*}"
+        case "${endpoint%/}" in
+            GRAPHQL | /GRAPHQL | HTTPS://*/GRAPHQL) takesInlineBody=1 ;;
+            REPOS/*/REVIEWS | /REPOS/*/REVIEWS | HTTPS://*/REVIEWS) takesInlineBody=1 ;;
+            REPOS/*/REVIEWS/*/EVENTS | /REPOS/*/REVIEWS/*/EVENTS | HTTPS://*/REVIEWS/*/EVENTS) takesInlineBody=1 ;;
+            REPOS/*/DISMISSALS | /REPOS/*/DISMISSALS | HTTPS://*/DISMISSALS) hasRulesPath=1 ;;
+            REPOS/*/MERGE | /REPOS/*/MERGE | HTTPS://*/MERGE) refuse ;;
+            REPOS/*/MERGES | /REPOS/*/MERGES | HTTPS://*/MERGES) refuse ;;
+        esac
+        # Only -F and --field read a file for a value that starts with @. After -f it is text, such as an @name.
+        case "$argument" in
+            -F?* | -iF?* | --field=*) flag=-F ;;
+            *) flag="$previousArgument" ;;
+        esac
+        case "$flag:${field#*=}" in
+            -F:@* | -iF:@* | --field:@*) hasFileBody=1 ;;
+        esac
+        previousArgument="$argument"
+        case "$field" in
+            QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
+            BODY=*) ;;
+            EVENT=APPROVE) refuse_approval ;;
+            # Any variable of a query can hold the verdict.
+            [A-Z_]*=APPROVE) hasApproval=1 ;;
+            QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
+            QUERY=*ADDPULLREQUESTREVIEW* | QUERY=*SUBMITPULLREQUESTREVIEW*)
+                # Only the verdict counts: the text of a review or a reply can say "approve" too.
+                case "$(printf '%s' "$field" | tr -d '[:space:]')" in
+                    *EVENT:APPROVE* | *EVENT=APPROVE* | *EVENT!=APPROVE*) refuse_approval ;;
+                esac
+                ;;
+            REPOS/*/PROTECTION* | /REPOS/*/PROTECTION* | HTTPS://*/PROTECTION*) hasRulesPath=1 ;;
+            REPOS/*/RULESETS* | /REPOS/*/RULESETS* | ORGS/*/RULESETS* | /ORGS/*/RULESETS* | HTTPS://*/RULESETS*) hasRulesPath=1 ;;
+        esac
+        case "$previous" in
+            -X | -IX | --METHOD) method="$upper" ;;
         esac
         case "$upper" in
-            -XDELETE | --METHOD=DELETE) isDelete=1 ;;
+            --METHOD=*) method="${upper#--METHOD=}" ;;
+            -X?* | -IX?*) method="${upper#*X}" ; method="${method#=}" ;;
+            --INPUT*) hasFields=1 ; hasFileBody=1 ;;
+            -F* | -IF* | --FIELD* | --RAW-FIELD*) hasFields=1 ;;
         esac
         previous="$upper"
     done
-    if [ -n "$isDelete" ] && [ -n "$hasRefsPath" ]; then
+    # gh sends a POST when it gets fields and no method.
+    [ -n "$method" ] || method="${hasFields:+POST}"
+    if [ -n "$takesInlineBody" ] && [ -n "$hasApproval" ]; then
+        refuse_approval
+    fi
+    if [ -n "$takesInlineBody" ] && [ -n "$hasFileBody" ]; then
+        refuse_unread
+    fi
+    if [ "$method" = DELETE ] && [ -n "$hasRefsPath" ]; then
         refuse
+    fi
+    if [ -n "$hasRulesPath" ] && [ -n "$method" ] && [ "$method" != GET ]; then
+        refuse_rules
     fi
 fi
 GH_TOKEN="$(cat /home/yak/.config/yak/gh-token 2>/dev/null)" exec "${YAK_REAL_GH:-/usr/bin/gh}" "$@"

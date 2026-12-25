@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\ToolSource;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
@@ -13,6 +14,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Request;
@@ -48,6 +50,16 @@ beforeEach(function () {
         $this->actingAs($person)->get(route('settings.github.connect'));
         $this->withSession(['state' => 'state-1'])->get(route('settings.github.callback', ['state' => 'state-1', 'code' => 'the-code']));
     };
+});
+
+it('opens the card when the runner of a thread calls the tool', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
+
+    $result = app(YakToolRouter::class)->handle($this->thread, new YakToolCall('c1', 'request_github_link', ['reason' => 're-run the failed lint job on #412']));
+
+    expect($result->content)->toContain('Connect GitHub card for Priya Nair')
+        ->and($result->isError)->toBeFalse()
+        ->and(ThreadGitHubLinkRequest::query()->sole()->user_id)->toBe($this->priya->id);
 });
 
 it('the tool opens one card for the turn\'s unlinked person and a second call updates the reason', function () {
