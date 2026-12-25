@@ -291,3 +291,21 @@ it('never follows a link of the sandbox to other files on the host', function (s
     expect($disk->get('999/shots/other.webm'))->toBe('of another thread')
         ->and($this->task->artifacts()->role('shot')->count())->toBe(0);
 })->with(['shots', 'stills', 'screenshots/more', '.yak-artifacts']);
+
+it('keeps nothing that the archive holds beside the artifacts folder', function () {
+    $disk = Storage::disk('artifacts');
+    $disk->put('999/shots/other.webm', 'of another thread');
+    $source = sys_get_temp_dir() . '/yak-beside-' . uniqid();
+    File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
+    File::put("{$source}/.yak-artifacts/screenshots/form.png", 'png');
+    symlink($disk->path('999/shots'), "{$source}/screenshots");
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, 'screenshots', '.yak-artifacts'])->output();
+    queueRecording($this->sandboxes, [], $archive);
+
+    app(ThreadArtifacts::class)->collect($this->thread);
+
+    expect($disk->allFiles('999'))->toBe(['999/shots/other.webm'])
+        ->and(is_link($disk->path("{$this->task->id}/screenshots")))->toBeFalse()
+        ->and($this->task->artifacts()->role('screenshot')->count())->toBe(1)
+        ->and(glob($disk->path("{$this->task->id}/.pull-*")))->toBe([]);
+});

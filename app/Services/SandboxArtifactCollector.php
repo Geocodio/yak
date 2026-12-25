@@ -66,8 +66,13 @@ class SandboxArtifactCollector
             File::deleteDirectory($staleDir);
         }
 
+        // The agent controls what the archive holds, so it is unpacked in an empty folder of its own, and only the
+        // folder that was asked for moves on, without its links.
+        $staging = $localDir . '/.pull-' . bin2hex(random_bytes(8));
+        mkdir($staging, 0755);
+
         try {
-            $sandbox->pullDirectory($containerName, $remotePath, $localDir);
+            $sandbox->pullDirectory($containerName, $remotePath, $staging);
 
             Log::channel('yak')->info('Artifacts collected from sandbox', [
                 'task_id' => $task->id,
@@ -81,7 +86,14 @@ class SandboxArtifactCollector
                 'error' => $e->getMessage(),
             ]);
         } finally {
-            self::removeLinks($staleDir);
+            $pulled = $staging . '/.yak-artifacts';
+            self::removeLinks($pulled);
+
+            if (is_dir($pulled)) {
+                rename($pulled, $staleDir);
+            }
+
+            File::deleteDirectory($staging);
         }
     }
 
