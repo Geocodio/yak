@@ -179,7 +179,7 @@ func TestSecretProxySendsOrdinaryCallsWithAKeyInTheQuery(t *testing.T) {
 }
 
 func TestSecretProxyKnowsAnotherSignInByItsName(t *testing.T) {
-	for _, name := range []string{"key", "apikey", "API_KEY", "APIKey", "x-api-key", "client_secret", "accessToken", "authtoken", "oauth_token", "auth", "password", "user_pass", "pwd", "jwt", "sig", "X-Amz-Signature", "X-Amz-Credential", "session", "user_session", "session_id", "sessionId", "PHPSESSID", "_sid", "sid", "connect.sid", "toKen", "seCret", "kEy", "access_toKen", "token2", "dbpass", "mykey", "usersession", "appid", "hapikey"} {
+	for _, name := range []string{"key", "apikey", "API_KEY", "APIKey", "x-api-key", "client_secret", "accessToken", "authtoken", "oauth_token", "auth", "password", "user_pass", "pwd", "jwt", "sig", "X-Amz-Signature", "X-Amz-Credential", "session", "user_session", "session_id", "sessionId", "PHPSESSID", "_sid", "sid", "connect.sid", "userSid", "requestSig", "client_seCret", "toKen", "seCret", "kEy", "access_toKen", "token2", "dbpass", "mykey", "usersession", "appid", "hapikey"} {
 		if !signsIn(name) {
 			t.Errorf("%s was taken for something else", name)
 		}
