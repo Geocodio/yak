@@ -2,28 +2,42 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\WalkthroughTimeline;
+use App\Enums\ThreadSandboxState;
+use App\Enums\TurnState;
+use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\RenderWalkthroughJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\ThreadWalkthrough;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\Mp4ChapterWriter;
 use App\Services\PreviewGifGenerator;
+use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\RenderQaCheck;
 use App\Services\RenderQaFailure;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Services\VoiceoverGenerator;
 use App\Services\WalkthroughPrSection;
 use App\Support\Tasks\VideoRenderStatus;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     Storage::fake('artifacts');
@@ -615,3 +629,71 @@ it('passes the public site URL from .yak/config.yml to the renderer', function (
 
     expect($capturedOrigin)->toBe('https://file.example.com');
 });
+
+/** Collects a walkthrough of screenshots only, as a recording whose filming was skipped leaves it. */
+function collectScreenshotsOnly(YakTask $task): void
+{
+    $thread = $task->thread;
+    $thread->update(['walkthrough_filming_skipped_at' => now()]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record', 'intent' => 'record_walkthrough']);
+    $source = sys_get_temp_dir() . '/yak-late-' . uniqid();
+    File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
+    File::put("{$source}/.yak-artifacts/screenshots/new.png", 'png');
+    $box = new LocalFolderSandbox($source);
+    app()->instance(SandboxManager::class, $box);
+
+    app(ThreadArtifacts::class)->collect($thread, $run);
+}
+
+/** Runs its commands in a local folder instead of /workspace. */
+class LocalFolderSandbox extends FakeSandboxManager
+{
+    public function __construct(private readonly string $folder) {}
+
+    public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
+    {
+        return Process::run(str_replace('/workspace', $this->folder, $command));
+    }
+}
+
+it('gives a video that is ready late to the walkthrough it was filmed for', function (bool $isRunning) {
+    Queue::fake();
+    $task = walkthroughTaskFixture();
+    $task->thread->update(['sandbox_state' => ThreadSandboxState::Running]);
+    $first = ThreadWalkthrough::factory()->create(['thread_id' => $task->thread_id, 'yak_task_id' => $task->id, 'number' => 1, 'anchor_sequence' => 1]);
+    $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughMedia');
+    $this->mock(RenderQaCheck::class)->shouldReceive('assertPasses')->once();
+    $this->mock(PreviewGifGenerator::class)->shouldReceive('generate')->andReturnUsing(fn (string $mp4, string $output): string => tap($output, fn () => File::put($output, 'gif')));
+    $this->mock(VideoThumbnailer::class)->shouldReceive('generate')->andReturnUsing(fn (string $video, string $output): string => tap($output, fn () => File::put($output, 'jpg')));
+    $this->mock(Mp4ChapterWriter::class)->shouldReceive('write');
+    $renderer = $this->mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeSize')->andReturn(['width' => 1280, 'height' => 720]);
+    $renderer->shouldReceive('timeline')->andReturn(walkthroughTimelineFixture());
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn(60.0);
+    $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(function (string $script, string $manifest, array $clips, ?array $voiceover, array $theme, ?string $origin, string $output) use ($task, $isRunning): string {
+        if ($isRunning) {
+            collectScreenshotsOnly($task);
+        }
+
+        expect(File::exists($script))->toBeTrue()->and($clips)->toHaveCount(2)->and(File::exists($clips['a']))->toBeTrue();
+        File::put($output, 'mp4-bytes');
+
+        return $output;
+    });
+
+    if (! $isRunning) {
+        collectScreenshotsOnly($task);
+    }
+
+    runRenderWalkthroughJob($task);
+
+    $thread = $task->thread->refresh();
+    $earlier = ThreadWalkthroughData::earlier($thread);
+    expect($earlier)->toHaveCount(1)
+        ->and($earlier[0])->toMatchArray(['number' => $first->number])
+        ->and($earlier[0]['video'])->toMatchArray(['durationSeconds' => 60.0, 'chapters' => [['title' => 'Setting up', 'startSeconds' => 1.5], ['title' => 'The fix', 'startSeconds' => 21.5]]])
+        ->and(Storage::disk('artifacts')->get("{$task->id}/walkthroughs/1/walkthrough.mp4"))->toBe('mp4-bytes')
+        ->and(ThreadWalkthroughData::for($thread))->toMatchArray(['number' => 2, 'video' => null, 'isRendering' => false, 'isRenderFailed' => false])
+        ->and($task->artifacts()->whereNull('thread_walkthrough_id')->pluck('role')->all())->toBe(['screenshot']);
+})->with(['the render waits' => false, 'the render runs' => true]);

@@ -32,9 +32,6 @@ class ThreadArtifacts
     /** Roles that make up one recording; a newer recording archives what it shows and replaces all of them. */
     private const array RECORDING_ROLES = ['script', 'manifest', 'shot', 'still', 'voiceover', 'screenshot'];
 
-    /** What a render makes of a recording. */
-    private const array RENDERED_ROLES = ['cut', 'thumbnail', 'chapters', 'preview'];
-
     public function collect(Thread $thread, ?TaskRun $run = null): void
     {
         if ($thread->sharesParentSandbox()) {
@@ -247,19 +244,32 @@ class ThreadArtifacts
             return;
         }
 
-        app(ThreadWalkthroughs::class)->beginRecording($thread, $task);
+        $walkthroughs = app(ThreadWalkthroughs::class);
+        // A video that is still on its way belongs to the walkthrough before this one, so its footage waits for the render.
+        $isRenderDue = $hasOnlyScreenshots && $walkthroughs->isRenderDue($task);
+        $walkthroughs->beginRecording($thread, $task, keepsFootage: $isRenderDue);
 
-        // No render comes to replace the earlier video, which plays on from its archived copy.
-        $this->delete($task, $hasOnlyScreenshots ? [...self::RECORDING_ROLES, ...self::RENDERED_ROLES] : self::RECORDING_ROLES);
+        if (! $hasOnlyScreenshots) {
+            $this->delete($task, [...self::RECORDING_ROLES, ...array_values(ThreadWalkthroughs::WAITING_ROLES)]);
+
+            return;
+        }
+
+        $this->delete($task, self::RECORDING_ROLES);
+        // No render comes to replace the earlier video, which plays on from its archived copy. A running render writes to the same files.
+        $this->delete($task, ThreadWalkthroughs::RENDERED_ROLES, keepsFiles: $isRenderDue);
     }
 
     /**
      * @param  list<string>  $roles
      */
-    private function delete(YakTask $task, array $roles): void
+    private function delete(YakTask $task, array $roles, bool $keepsFiles = false): void
     {
         foreach ($task->artifacts()->whereIn('role', $roles)->get() as $artifact) {
-            Storage::disk('artifacts')->delete((string) $artifact->disk_path);
+            if (! $keepsFiles) {
+                Storage::disk('artifacts')->delete((string) $artifact->disk_path);
+            }
+
             $artifact->delete();
         }
     }

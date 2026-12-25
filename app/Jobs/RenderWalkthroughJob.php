@@ -7,6 +7,7 @@ use App\Enums\NotificationType;
 use App\Jobs\Concerns\RendersWalkthroughs;
 use App\Models\Artifact;
 use App\Models\Repository;
+use App\Models\ThreadWalkthrough;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\Mp4ChapterWriter;
@@ -15,10 +16,13 @@ use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\DescriptionImages;
 use App\Services\RenderQaCheck;
 use App\Services\RenderQaFailure;
+use App\Services\SandboxArtifactCollector;
+use App\Services\Threads\ThreadWalkthroughs;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Services\VoiceoverGenerator;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -73,8 +77,9 @@ class RenderWalkthroughJob implements ShouldQueue
             return;
         }
 
-        $script = $task->artifacts()->role('script')->latest('id')->first();
-        $manifest = $task->artifacts()->role('manifest')->latest('id')->first();
+        // Footage that waits for its render has its own roles; it goes when a new recording with footage comes, so there is never both.
+        $script = $this->footage($task, 'script')->latest('id')->first();
+        $manifest = $this->footage($task, 'manifest')->latest('id')->first();
 
         if ($script === null || $manifest === null) {
             Log::channel('yak')->info('RenderWalkthroughJob: no script or manifest artifact to render from', [
@@ -90,7 +95,7 @@ class RenderWalkthroughJob implements ShouldQueue
         $manifestPath = $disk->path((string) $manifest->disk_path);
 
         $clipPaths = [];
-        foreach ($task->artifacts()->role('shot')->get() as $shot) {
+        foreach ($this->footage($task, 'shot')->get() as $shot) {
             $clipPaths[pathinfo((string) $shot->filename, PATHINFO_FILENAME)] = $disk->path((string) $shot->disk_path);
         }
 
@@ -132,19 +137,29 @@ class RenderWalkthroughJob implements ShouldQueue
 
             $size = $renderer->probeSize($outputPath);
 
-            $cutArtifact = $this->replaceArtifact($task, 'cut', [
-                'width' => $size['width'] ?? null,
-                'height' => $size['height'] ?? null,
-                'type' => 'video_cut',
-                'filename' => $outputFilename,
-                'disk_path' => $outputDiskPath,
-            ]);
-
             $durationSeconds = $renderer->probeDurationSeconds($outputPath) ?? $timeline->durationSeconds;
+
+            // The collection of a new recording takes the same lock, so the video never lands on the walkthrough after its own.
+            [$cutArtifact, $isLate] = SandboxArtifactCollector::exclusive($task, function () use ($task, $script, $size, $outputFilename, $outputDiskPath, $durationSeconds, $timeline): array {
+                $cutArtifact = $this->replaceArtifact($task, 'cut', [
+                    'width' => $size['width'] ?? null,
+                    'height' => $size['height'] ?? null,
+                    'type' => 'video_cut',
+                    'filename' => $outputFilename,
+                    'disk_path' => $outputDiskPath,
+                ]);
+                $walkthrough = ThreadWalkthrough::query()->find(Artifact::query()->whereKey($script->id)->value('thread_walkthrough_id'));
+
+                if ($walkthrough !== null) {
+                    app(ThreadWalkthroughs::class)->finishLateRender($walkthrough, $task, $durationSeconds, $timeline->chapters);
+                }
+
+                return [$cutArtifact, $walkthrough !== null];
+            });
 
             VideoMetric::create([
                 'yak_task_id' => $task->id,
-                'artifact_id' => $cutArtifact->id,
+                'artifact_id' => $isLate ? null : $cutArtifact->id,
                 'status' => VideoMetric::STATUS_RENDERED,
                 'render_ms' => $this->elapsedMs($startedAt),
                 'output_bytes' => $cutArtifact->size_bytes,
@@ -152,7 +167,9 @@ class RenderWalkthroughJob implements ShouldQueue
                 'tts_characters' => $this->ttsCharacters > 0 ? $this->ttsCharacters : null,
             ]);
 
-            $this->publishWalkthrough($task, $cutArtifact, $thumbnailArtifact, $durationSeconds);
+            if (! $isLate) {
+                $this->publishWalkthrough($task, $cutArtifact, $thumbnailArtifact, $durationSeconds);
+            }
         } catch (Throwable $e) {
             VideoMetric::create([
                 'yak_task_id' => $task->id,
@@ -175,6 +192,14 @@ class RenderWalkthroughJob implements ShouldQueue
     }
 
     /**
+     * @return HasMany<Artifact, YakTask>
+     */
+    private function footage(YakTask $task, string $role): HasMany
+    {
+        return $task->artifacts()->whereIn('role', [$role, ThreadWalkthroughs::WAITING_ROLES[$role]]);
+    }
+
+    /**
      * Narration is optional and best-effort (spec §6): generated only when
      * the script parses and the task has no voiceover artifacts yet, and
      * never allowed to fail the render. The generator itself swallows
@@ -182,7 +207,7 @@ class RenderWalkthroughJob implements ShouldQueue
      */
     private function generateVoiceover(YakTask $task, Artifact $script, VoiceoverGenerator $generator): void
     {
-        if ($task->artifacts()->role('voiceover')->exists()) {
+        if ($this->footage($task, 'voiceover')->exists()) {
             return;
         }
 
@@ -208,7 +233,7 @@ class RenderWalkthroughJob implements ShouldQueue
         $disk = Storage::disk('artifacts');
         $voiceover = [];
 
-        foreach ($task->artifacts()->role('voiceover')->get() as $clip) {
+        foreach ($this->footage($task, 'voiceover')->get() as $clip) {
             $path = $disk->path((string) $clip->disk_path);
 
             $voiceover[pathinfo((string) $clip->filename, PATHINFO_FILENAME)] = [
