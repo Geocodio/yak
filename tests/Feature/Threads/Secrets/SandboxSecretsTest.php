@@ -106,7 +106,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an .npmrc' => ["registry=https://npm.example.com/\n//npm.example.com/:username=sam\n//npm.example.com/:_password=aHVudGVyMjIyIQ==\n", ['aHVudGVyMjIyIQ==', 'hunter222!'], ['npm.example.com']],
     'a password under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=hunter22!\nGCP_AUTH=service_account\nSMTP_AUTH=cram-md5", ['short-key-1', 'hunter22!'], ['service_account', 'cram-md5']],
     'a token of three parts under the name auth' => ["APP_KEY=short-key-1\nauth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'short-key-1', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
-    'a key file in base64 that names its method' => ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9']],
+    'a key file in base64 that names its method' => ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', '{"alg":"HS256","kty":"oct","k":"c2VjcmV0"}']],
     'a password of words under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=correct-horse-battery \r", ['short-key-1', 'correct-horse-battery']],
     'a password under the name auth beside others' => ["APP_KEY=short-key-1\n{auth: hunter22!, db: 1}", ['short-key-1', 'hunter22!, db: 1}', 'hunter22!,', 'hunter22!']],
     'a quoted password under the name auth' => ["APP_KEY=short-key-1\n\"auth\": \"ab\\\"cd12345\"", ['short-key-1', 'ab\\"cd12345', 'ab"cd12345']],
@@ -162,6 +162,31 @@ it('recognises a file that a key holds in base64', function (string $name) {
     expect(array_diff($expected, explode("\n", ($this->file)($script, 'patterns'))))->toBe([])
         ->and(array_diff($expected, json_decode(($this->file)($script, 'values.json'))))->toBe([]);
 })->with(['a Secret' => ['tls.key'], 'a kubeconfig' => ['client-key-data']]);
+
+it('recognises the login in a Docker config inside a Secret', function () {
+    $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
+    $account = base64_encode('{"type":"service_account","private_key_id":"0a1b2c3d4e5f"}');
+
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  .dockerconfigjson: {$config}\n  account.json: {$account}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222', '{"type":"service_account","private_key_id":"0a1b2c3d4e5f"}');
+});
+
+it('reads the largest key that holds base64 in base64 without trouble', function () {
+    $value = 'APP_PASSWORD=hunter22!';
+
+    while (strlen($next = 'password: "' . base64_encode("{$value}\n") . '"') < SecretValue::MAX_LENGTH) {
+        $value = $next;
+    }
+
+    $file = base64_encode(str_repeat("line of a file\n", 780) . 'APP_PASSWORD=second-pass-2');
+    $started = hrtime(true);
+    $patterns = fn (string $key): array => explode("\n", ($this->file)(SandboxSecrets::script([], [$key], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns($value))->not->toBeEmpty()
+        ->and($patterns($file))->toContain('second-pass-2')
+        ->and((hrtime(true) - $started) / 1e9)->toBeLessThan(5);
+});
 
 it('knows by its name whether a variable can hold a secret', function (bool $isSecret, array $variables) {
     expect(array_filter($variables, fn (string $variable): bool => SecretValue::isSecretName($variable) !== $isSecret))->toBe([]);

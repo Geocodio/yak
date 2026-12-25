@@ -37,6 +37,9 @@ class SandboxSecrets
 
     private const int RECOGNISABLE_LETTERS = 12;
 
+    /** How often text in base64 can hold text in base64: a Secret of Kubernetes holds a Docker config, which holds a login. */
+    private const int BASE64_LEVELS = 3;
+
     /** Values of `auth` that are no secret, and long enough to be taken for one. */
     private const array WAYS_TO_SIGN_IN = ['application_default', 'authorization_code', 'caching_sha2_password', 'client_credentials', 'cram-md5', 'digest-md5', 'mysql_native_password', 'scram-sha-1', 'scram-sha-256', 'scram-sha-512', 'service_account', 'sha256_password'];
 
@@ -328,7 +331,7 @@ class SandboxSecrets
      *
      * @return list<string>
      */
-    private static function parts(#[\SensitiveParameter] string $value): array
+    private static function parts(#[\SensitiveParameter] string $value, int $levels = self::BASE64_LEVELS): array
     {
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
@@ -339,17 +342,14 @@ class SandboxSecrets
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $bothForms : '', $long);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
-        $random = array_filter($long[0], $isRandom);
-        // What no name announces is a file only when it holds several lines: the parts of a token hold ordinary words.
-        $files = array_filter($random, fn (string $part): bool => str_contains(trim((string) base64_decode($part, true)), "\n"));
-        $parts = array_filter([...$random, ...$announced], self::isRecognisable(...));
+        $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth, ...$files])], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth, ...self::filesInBase64($bothForms)], $levels)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -381,20 +381,37 @@ class SandboxSecrets
      * @param  list<string>  $values
      * @return list<string>
      */
-    private static function inBase64(#[\SensitiveParameter] array $values): array
+    private static function inBase64(#[\SensitiveParameter] array $values, int $levels): array
     {
         $texts = [];
 
-        foreach ($values as $value) {
+        foreach ($levels > 0 ? array_unique($values) : [] as $value) {
             $text = trim((string) base64_decode(stripslashes($value), true));
 
             // Bytes that are no text come from a value that only looks like base64.
-            if (preg_match('/^(?:[^\x00-\x1f\x7f]|[\r\n\t])+$/u', $text) === 1) {
-                array_push($texts, ...self::parts($text), ...(str_contains($text, "\n") ? [] : array_slice(explode(':', $text, 2), 1)));
+            if (preg_match('/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]++$/u', $text) === 1) {
+                array_push($texts, ...self::parts($text, $levels - 1), ...(preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
             }
         }
 
         return $texts;
+    }
+
+    /**
+     * Long texts in base64 that hold several lines or JSON, whatever their name is. The parts of a token also hold JSON,
+     * with ordinary words in it: they stand beside a dot.
+     *
+     * @return list<string>
+     */
+    private static function filesInBase64(#[\SensitiveParameter] string $value): array
+    {
+        preg_match_all('#(?<![\w+/.-])[A-Za-z0-9+/]{20,}+={0,2}+(?![\w+/=.-])#', $value, $found);
+
+        return array_values(array_filter($found[0], function (string $text): bool {
+            $decoded = trim((string) base64_decode($text, true));
+
+            return str_contains($decoded, "\n") || is_array(json_decode($decoded, true));
+        }));
     }
 
     /** A key file in JSON can name its `alg` too, so only the fields of a header count. */
