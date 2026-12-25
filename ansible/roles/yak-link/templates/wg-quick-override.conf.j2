@@ -1,0 +1,11 @@
+{% if inventory_hostname not in yak_runner_names %}
+[Unit]
+# The link never comes up without the firewall that limits it.
+Requires=yak-link-firewall.service
+After=yak-link-firewall.service
+
+{% endif %}
+[Service]
+# The stock reload would clear the private key, which is not in the config file.
+ExecReload=
+ExecReload=/usr/local/sbin/yak-link reload %i

@@ -1,0 +1,21 @@
+# Managed by Ansible. The private key stays in its own file, so this file holds no secret.
+[Interface]
+Address = {{ yak_link_own_address }}/32
+ListenPort = {{ yak_link_port }}
+MTU = 1420
+# yak-link sets the routes.
+Table = off
+PostUp = wg set %i private-key /etc/wireguard/%i.key
+PostUp = /usr/local/sbin/yak-link up %i
+PreDown = /usr/local/sbin/yak-link down %i
+{% for peer in yak_link_peers %}
+
+[Peer]
+# {{ peer.name }}
+PublicKey = {{ peer.key }}
+AllowedIPs = {{ peer.allowed | join(', ') }}
+Endpoint = {{ peer.endpoint }}:{{ yak_link_port }}
+{% if inventory_hostname in yak_runner_names %}
+PersistentKeepalive = 25
+{% endif %}
+{% endfor %}

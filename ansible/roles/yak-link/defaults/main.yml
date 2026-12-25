@@ -1,0 +1,3 @@
+---
+# A default, not a fact: Ansible reads delegate_to even of a task that it skips.
+yak_link_main: "{{ groups['all'] | difference(yak_runner_names) | first }}"

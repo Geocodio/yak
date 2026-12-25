@@ -1,0 +1,13 @@
+[Unit]
+Description=Yak link firewall
+After=nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/wireguard/yak-link.nft
+ExecReload=/usr/sbin/nft -f /etc/wireguard/yak-link.nft
+ExecStop=/usr/sbin/nft delete table inet yak_link
+
+[Install]
+WantedBy=multi-user.target

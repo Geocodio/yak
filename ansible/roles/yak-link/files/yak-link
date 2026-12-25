@@ -1,0 +1,63 @@
+#!/bin/sh
+# Usage: yak-link up|down|reload INTERFACE, or yak-link check INTERFACE LINK_ADDRESS [ADDRESS...]
+# wg-quick runs with Table = off, so the routes and route rules of the peers are set here. Safe to run again.
+set -eu
+
+action=$1
+dev=$2
+shift 2
+# Before the rules of Tailscale (5210 to 5270), which would otherwise take private addresses.
+priority=5000
+
+routes() {
+    wanted=$1
+    # One line, /32 written the way ip prints it.
+    listed=" $(printf '%s' "$wanted" | tr '\n' ' ' | sed 's|/32||g') "
+
+    for net in $wanted; do
+        ip route replace "$net" dev "$dev"
+        ip rule show priority "$priority" | grep -q "to ${net%/32} lookup main" || ip rule add priority "$priority" to "$net" lookup main
+    done
+
+    for net in $(ip rule show priority "$priority" | sed -n 's/.* to \([^ ]*\) lookup main.*/\1/p'); do
+        case $listed in
+            *" $net "*) ;;
+            *) ip rule del priority "$priority" to "$net" lookup main ;;
+        esac
+    done
+
+    for net in $(ip -4 route show dev "$dev" | cut -d' ' -f1); do
+        case $listed in
+            *" $net "*) ;;
+            *) ip route del "$net" dev "$dev" ;;
+        esac
+    done
+}
+
+peer_networks() {
+    wg show "$dev" allowed-ips | cut -f2- | tr ' ' '\n' | grep / || true
+}
+
+case $action in
+    up) routes "$(peer_networks)" ;;
+    down) routes "" ;;
+    reload)
+        # syncconf keeps the other peers up. It clears a private key that its input lacks, and the
+        # config file has none, so awk adds it from the key file without showing it to anyone.
+        config=$(wg-quick strip "$dev")
+        printf '%s\n' "$config" |
+            awk -v file="/etc/wireguard/$dev.key" '{ print } $0 == "[Interface]" { if ((getline key < file) != 1) exit 1; print "PrivateKey = " key }' |
+            wg syncconf "$dev" /dev/stdin
+        routes "$(peer_networks)"
+        ;;
+    check)
+        for address in "$@"; do
+            case $(ip route get "$address") in
+                *"dev $dev "*) ;;
+                *) echo "The route to $address does not go over $dev." >&2; exit 1 ;;
+            esac
+        done
+        ping -c 1 -w 10 -q "$1" >/dev/null || { echo "$1 does not answer over $dev. Check that UDP gets through between the two servers, and run without --limit." >&2; exit 1; }
+        ;;
+    *) echo "unknown action $action" >&2; exit 2 ;;
+esac

@@ -31,6 +31,21 @@
         tasks_from: clock
       when: yak_runner_names | length > 0
 
+- name: Link the servers
+  hosts: all
+  gather_facts: false
+  become: true
+  # A config that was written is also applied when a later task fails.
+  force_handlers: true
+  tags: [yak-link, yak-runner]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  roles:
+    - role: yak-link
+      when: yak_runner_names | length > 0
+
 - name: Provision Yak server
   hosts: all:!yak_runners
   become: true
