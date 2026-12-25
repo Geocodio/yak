@@ -1075,7 +1075,7 @@ class AppService
             return ($run['head_sha'] ?? '') === $headSha
                 && ($headRepository === null || strcasecmp($headRepository, $repoSlug) === 0);
         });
-        $ownRuns = $this->withCheckSuites($client, $repoSlug, $branch, $headSha, $ownRuns);
+        $ownRuns = $this->withCheckSuites($client, $repoSlug, $branch, $headSha, $ownRuns, array_column(array_diff_key($runs, $ownRuns), 'check_suite_id'));
         $runsWithoutApproval = array_filter($ownRuns, fn (array $run): bool => ($run['status'] ?? null) !== 'waiting');
 
         return array_values(array_map(
@@ -1094,13 +1094,16 @@ class AppService
 
     /**
      * GitHub's list of workflow runs can lag minutes behind: it leaves out runs of a new commit and shows finished ones
-     * as running. The check suites of the commit are current and each run has its own, so the newer answer counts. A run
-     * that only its suite shows has the workflow id 0, and the id 0 when no job of it names the run.
+     * as running. The check suites of the commit are current and each run has its own, so the newer answer counts.
+     *
+     * A suite does not say which repository its commit came from, so its run must: a fork can use the same branch name and
+     * commit. While no job names the run of a suite, the suite can only make the commit wait, with the run and workflow id 0.
      *
      * @param  array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, updated_at?: string|null}>  $runs
+     * @param  list<int>  $foreignSuiteIds  the suites of listed runs that are not about this branch of the repository
      * @return array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, updated_at?: string|null}>
      */
-    private function withCheckSuites(PendingRequest $client, string $repoSlug, string $branch, string $commitSha, array $runs): array
+    private function withCheckSuites(PendingRequest $client, string $repoSlug, string $branch, string $commitSha, array $runs, array $foreignSuiteIds): array
     {
         /** @var array<int, array{id: int, status?: string|null, conclusion?: string|null, head_branch?: string|null, created_at?: string|null, updated_at?: string|null, app?: array{slug?: string}|null}> $suites */
         $suites = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-suites", ['per_page' => 100])
@@ -1109,7 +1112,7 @@ class AppService
         $runIds = null;
 
         foreach ($suites as $suite) {
-            if (($suite['app']['slug'] ?? null) !== 'github-actions' || ($suite['head_branch'] ?? null) !== $branch) {
+            if (($suite['app']['slug'] ?? null) !== 'github-actions' || ($suite['head_branch'] ?? null) !== $branch || in_array($suite['id'], $foreignSuiteIds, true)) {
                 continue;
             }
 
@@ -1125,13 +1128,41 @@ class AppService
                 continue;
             }
 
-            // Only a failed run is started again by its id.
-            $needsId = $answer['conclusion'] !== null && ! in_array($answer['conclusion'], self::PASSING_CONCLUSIONS, true);
-            $runIds ??= $needsId ? $this->workflowRunIdsBySuite($client, $repoSlug, $commitSha) : null;
-            $runs[] = ['id' => $runIds[$suite['id']] ?? 0, 'check_suite_id' => $suite['id'], ...$answer, 'run_started_at' => $suite['created_at'] ?? null];
+            $origin = Cache::get("github-suite-origin:{$suite['id']}");
+
+            if ($origin === null) {
+                $runIds ??= $this->workflowRunIdsBySuite($client, $repoSlug, $commitSha);
+                $origin = isset($runIds[$suite['id']]) ? $this->workflowRunOrigin($client, $repoSlug, $suite['id'], $runIds[$suite['id']]) : null;
+            }
+
+            if ($origin === null && $answer['status'] === 'completed') {
+                if (in_array($answer['conclusion'], self::PASSING_CONCLUSIONS, true)) {
+                    continue;
+                }
+
+                throw new \RuntimeException("GitHub does not say which repository check suite {$suite['id']} of {$repoSlug} belongs to.");
+            }
+
+            if ($origin === null || strcasecmp($origin['repository'], $repoSlug) === 0) {
+                $runs[] = ['id' => $origin['id'] ?? 0, 'check_suite_id' => $suite['id'], 'workflow_id' => $origin['workflow_id'] ?? 0, ...$answer, 'run_started_at' => $suite['created_at'] ?? null];
+            }
         }
 
         return $runs;
+    }
+
+    /**
+     * The run of a check suite and the repository its commit came from, which never change.
+     *
+     * @return array{id: int, workflow_id: int, repository: string}
+     */
+    private function workflowRunOrigin(PendingRequest $client, string $repoSlug, int $suiteId, int $runId): array
+    {
+        $run = $client->get("https://api.github.com/repos/{$repoSlug}/actions/runs/{$runId}")->throw();
+        $origin = ['id' => $runId, 'workflow_id' => (int) $run->json('workflow_id'), 'repository' => (string) $run->json('head_repository.full_name')];
+        Cache::put("github-suite-origin:{$suiteId}", $origin, now()->addDay());
+
+        return $origin;
     }
 
     /**
@@ -1140,8 +1171,10 @@ class AppService
     private function workflowRunIdsBySuite(PendingRequest $client, string $repoSlug, string $commitSha): array
     {
         $ids = [];
+        // shortcut: one page of 100 jobs, the most GitHub gives; read more pages when a commit starts more jobs.
+        $jobs = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100])->throw()->json('check_runs', []);
 
-        foreach ((array) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100])->throw()->json('check_runs', []) as $job) {
+        foreach ((array) $jobs as $job) {
             if (preg_match('#/actions/runs/(\d+)#', (string) ($job['details_url'] ?? ''), $match) === 1) {
                 $ids[(int) ($job['check_suite']['id'] ?? 0)] = (int) $match[1];
             }

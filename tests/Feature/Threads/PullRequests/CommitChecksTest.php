@@ -258,6 +258,7 @@ it('waits for the workflows that the list of GitHub leaves out', function () {
             ['id' => 71, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'completed', 'conclusion' => 'success'],
             ['id' => 72, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'in_progress', 'conclusion' => null],
         ]]),
+        'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => []]),
     ]);
 
     expect(app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71))->toBe('running');

@@ -112,16 +112,29 @@ it('reads what Yak needs of a workflow run', function () {
     expect(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBe([$run]);
 });
 
-/** @param list<array<string, mixed>> $runs @param list<array<string, mixed>> $suites */
-function fakeWorkflowRunsAndSuites(array $runs, array $suites): void
+/**
+ * GitHub's list of runs next to the check suites of the commit. `$origins` names the repository each suite's run came from, by suite id.
+ *
+ * @param  list<array<string, mixed>>  $runs
+ * @param  list<array<string, mixed>>  $suites
+ * @param  array<int, string>  $origins
+ */
+function fakeWorkflowRunsAndSuites(array $runs, array $suites, array $origins = []): void
 {
-    Http::fake(gitHubTokenFake() + [
+    $runsById = [];
+    $jobs = [];
+
+    foreach ($origins as $suiteId => $repository) {
+        $runId = $suiteId + 1000;
+        $runsById["api.github.com/repos/acme/app/actions/runs/{$runId}"] = Http::response(['id' => $runId, 'workflow_id' => 5, 'head_repository' => ['full_name' => $repository]]);
+        $jobs[] = ['check_suite' => ['id' => $suiteId], 'details_url' => "https://github.com/acme/app/actions/runs/{$runId}/job/9"];
+    }
+
+    Http::fake(gitHubTokenFake() + $runsById + [
         'api.github.com/repos/acme/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
         'api.github.com/repos/acme/app/actions/runs*' => Http::response(['workflow_runs' => array_map(fn (array $run): array => ['id' => 11, 'workflow_id' => 5, 'head_sha' => 'abc', 'conclusion' => null, ...$run], $runs)]),
         'api.github.com/repos/acme/app/commits/abc/check-suites*' => Http::response(['check_suites' => array_map(fn (array $suite): array => ['head_branch' => 'yak/x', 'app' => ['slug' => 'github-actions'], 'conclusion' => null, 'created_at' => '2026-05-04T10:00:00Z', ...$suite], $suites)]),
-        'api.github.com/repos/acme/app/commits/abc/check-runs*' => Http::response(['check_runs' => [
-            ['check_suite' => ['id' => 72], 'details_url' => 'https://github.com/acme/app/actions/runs/12/job/9'],
-        ]]),
+        'api.github.com/repos/acme/app/commits/abc/check-runs*' => Http::response(['check_runs' => $jobs]),
     ]);
 }
 
@@ -131,13 +144,39 @@ it('adds the workflow runs that the list of GitHub leaves out', function () {
         ['id' => 72, 'status' => 'completed', 'conclusion' => 'failure'],
         ['id' => 73, 'status' => 'queued', 'app' => ['slug' => 'vercel']],
         ['id' => 74, 'status' => 'queued', 'head_branch' => 'yak/other'],
+    ], [71 => 'acme/app', 72 => 'Acme/App']);
+    $read = fn (): array => app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x');
+
+    expect($read())->toBe([
+        ['id' => 1071, 'check_suite_id' => 71, 'workflow_id' => 5, 'head_sha' => 'abc', 'status' => 'in_progress', 'conclusion' => null, 'run_started_at' => '2026-05-04T10:00:00Z'],
+        ['id' => 1072, 'check_suite_id' => 72, 'workflow_id' => 5, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure', 'run_started_at' => '2026-05-04T10:00:00Z'],
     ]);
 
-    expect(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toBe([
-        ['id' => 0, 'check_suite_id' => 71, 'workflow_id' => 0, 'head_sha' => 'abc', 'status' => 'in_progress', 'conclusion' => null, 'run_started_at' => '2026-05-04T10:00:00Z'],
-        ['id' => 12, 'check_suite_id' => 72, 'workflow_id' => 0, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure', 'run_started_at' => '2026-05-04T10:00:00Z'],
-    ]);
+    // Where a run came from never changes, so the next read does not ask again.
+    $read();
+    expect(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/actions/runs/1071')))->toHaveCount(1);
 });
+
+it('leaves out the run of a fork with the same branch name and commit', function (array $listed, array $origins) {
+    fakeWorkflowRunsAndSuites($listed, [['id' => 71, 'status' => 'completed', 'conclusion' => 'success'], ['id' => 72, 'status' => 'completed', 'conclusion' => 'failure']], $origins);
+
+    expect(array_column(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'), 'check_suite_id'))->toBe([71]);
+})->with([
+    'the list shows it' => [[['check_suite_id' => 72, 'status' => 'completed', 'head_repository' => ['full_name' => 'mallory/app']]], [71 => 'acme/app']],
+    'the list leaves it out' => [[], [71 => 'acme/app', 72 => 'mallory/app']],
+]);
+
+it('never takes a suite of unknown origin as an answer', function () {
+    fakeWorkflowRunsAndSuites([], [['id' => 71, 'status' => 'completed', 'conclusion' => 'success'], ['id' => 72, 'status' => 'queued']]);
+
+    expect(app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x'))->toHaveCount(1)->{0}->toMatchArray(['id' => 0, 'check_suite_id' => 72, 'status' => 'queued']);
+});
+
+it('cannot say how a commit did when a failed suite has an unknown origin', function () {
+    fakeWorkflowRunsAndSuites([], [['id' => 71, 'status' => 'completed', 'conclusion' => 'action_required']]);
+
+    app(AppService::class)->latestCommitWorkflowRunsForBranch(1, 'acme/app', 'yak/x');
+})->throws(RuntimeException::class);
 
 it('takes the newer answer of the list and the check suite', function (string $runStatus, string $suiteUpdatedAt, string $expected) {
     fakeWorkflowRunsAndSuites(
