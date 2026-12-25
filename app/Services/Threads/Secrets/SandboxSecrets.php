@@ -347,7 +347,7 @@ class SandboxSecrets
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::encodedLogins($unescaped), self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($unescaped), self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -357,25 +357,28 @@ class SandboxSecrets
     }
 
     /**
-     * The logins that a Docker config or an .npmrc holds as the base64 of user:password, and their passwords. A plain
-     * value such as `auth: required` is none.
+     * What `auth` announces. It is often a way to sign in, such as `auth: service_account` or `smtp_auth=cram-md5`, and
+     * these are left out. A Docker config or an .npmrc holds user:password in base64, so that password counts too.
      *
      * @return list<string>
      */
-    private static function encodedLogins(#[\SensitiveParameter] string $value): array
+    private static function authValues(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('#auth["\']?[ \t]*[:=][ \t]*["\']?([A-Za-z0-9+/]{8,}={0,2})#i', $value, $found);
-        $logins = [];
+        preg_match_all('/auth["\']?[ \t]*[:=][ \t]*(?|"([^"\n]+)"|\'([^\'\n]+)\'|(\S+))/i', $value, $found);
+        $values = [];
 
-        foreach ($found[1] as $encoded) {
-            $login = explode(':', (string) base64_decode($encoded, true), 2);
+        foreach ($found[1] as $text) {
+            $text = rtrim($text, ',;');
 
-            if (count($login) === 2 && preg_match('/[\x00-\x1f]/', $login[1]) !== 1) {
-                array_push($logins, $encoded, $login[1]);
+            if (preg_match('/^(?:[a-z]+(?:[-_ ][a-z]+)*|(?:cram|digest|scram|x?oauth|sha|md5|ntlm|tls)[a-z0-9-]*)$/i', $text) === 1) {
+                continue;
             }
+
+            $password = explode(':', (string) base64_decode($text, true), 2)[1] ?? '';
+            array_push($values, $text, ...(preg_match('/[\x00-\x1f]/', $password) === 1 ? [] : [$password]));
         }
 
-        return $logins;
+        return $values;
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool

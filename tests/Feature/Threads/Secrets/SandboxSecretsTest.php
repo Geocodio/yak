@@ -103,6 +103,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'other escaped signs in JSON' => ['{"password":"ab\"cd\u0026ef12"}', ['{"password":"ab\"cd\u0026ef12"}', 'ab\"cd\u0026ef12', 'ab"cd&ef12']],
     'an address in JSON' => ['{"url":"mysql:\/\/app:hunter2horse@db"}', ['{"url":"mysql:\/\/app:hunter2horse@db"}', 'hunter2horse']],
     'a Docker config' => ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', 'c2FtOmh1bnRlcjIyMg==', 'hunter222'], ['ghcr.io']],
+    'a password under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=hunter22!\nGCP_AUTH=service_account\nSMTP_AUTH=cram-md5", ['short-key-1', 'hunter22!'], ['service_account', 'cram-md5']],
     'a way to sign in above a password' => ["smtp_auth=cram-md5-long-name\nsecond-half-2", ['smtp_auth=cram-md5-long-name', 'second-half-2']],
     'a password with a backslash at the end' => ['{"password":"hunter22\\\\"}', ['{"password":"hunter22\\\\"}', 'hunter22\\\\', 'hunter22\\']],
     'a quoted password with a backslash at the end' => ['PASSWORD="hunter22\\"', ['PASSWORD="hunter22\\"', 'hunter22\\']],
