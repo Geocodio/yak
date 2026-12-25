@@ -108,6 +108,8 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a token of three parts under the name auth' => ["APP_KEY=short-key-1\nauth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'short-key-1', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
     'a key file in base64 that names its method' => ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', '{"alg":"HS256","kty":"oct","k":"c2VjcmV0"}']],
     'a long value under any name' => ["DEBUG=1\nDEPLOY=aB3dE5gH7jK9mN1pQ3sT5v==", ['DEPLOY=aB3dE5gH7jK9mN1pQ3sT5v==', 'aB3dE5gH7jK9mN1pQ3sT5v==']],
+    'a long value under a name in upper case' => ["DEPLOY=0a1b2c3d4e5f60718293a4b5c6d7e8f9\nsecond-half-2", ['DEPLOY=0a1b2c3d4e5f60718293a4b5c6d7e8f9', 'second-half-2', '0a1b2c3d4e5f60718293a4b5c6d7e8f9']],
+    'a long value with an ending under a name in upper case' => ["DEPLOY=aB3dE5gH7jK9mN1pQ3sT5v==\nsecond-half-2", ['DEPLOY=aB3dE5gH7jK9mN1pQ3sT5v==', 'second-half-2', 'aB3dE5gH7jK9mN1pQ3sT5v==']],
     'a long value above a line that nothing announces' => ["deploy=0a1b2c3d4e5f60718293a4b5c6d7e8f9\nsecond-half-2", ['deploy=0a1b2c3d4e5f60718293a4b5c6d7e8f9', 'second-half-2', '0a1b2c3d4e5f60718293a4b5c6d7e8f9']],
     'a token in an .env' => ["DEBUG=1\nJWT_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'JWT_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
     'a password of words under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=correct-horse-battery \r", ['short-key-1', 'correct-horse-battery']],
@@ -211,6 +213,12 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
 ]);
+
+it('leaves out the ordinary lines of a .netrc', function (string $password) {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain($password)->not->toContain('machine api.heroku.com')->not->toContain('login git-user');
+})->with(['a UUID' => ['0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9'], 'a short one' => ['hunter22!']]);
 
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
