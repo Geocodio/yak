@@ -339,14 +339,17 @@ class SandboxSecrets
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $bothForms : '', $long);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
-        $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
+        $random = array_filter($long[0], $isRandom);
+        // What no name announces is a file only when it holds several lines: the parts of a token hold ordinary words.
+        $files = array_filter($random, fn (string $part): bool => str_contains(trim((string) base64_decode($part, true)), "\n"));
+        $parts = array_filter([...$random, ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth])], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth, ...$files])], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -372,8 +375,8 @@ class SandboxSecrets
     }
 
     /**
-     * The text that a value holds in base64, such as `_password` in an .npmrc or a Secret of Kubernetes. A Docker config
-     * holds user:password, so the password alone counts as well.
+     * What identifies the text that a value holds in base64, such as `_password` in an .npmrc or a key file in a Secret of
+     * Kubernetes. A Docker config holds user:password, so the password alone counts as well.
      *
      * @param  list<string>  $values
      * @return list<string>
@@ -386,8 +389,8 @@ class SandboxSecrets
             $text = trim((string) base64_decode(stripslashes($value), true));
 
             // Bytes that are no text come from a value that only looks like base64.
-            if (preg_match('/^[^\x00-\x1f\x7f]+$/u', $text) === 1) {
-                array_push($texts, $text, ...array_slice(explode(':', $text, 2), 1));
+            if (preg_match('/^(?:[^\x00-\x1f\x7f]|[\r\n\t])+$/u', $text) === 1) {
+                array_push($texts, ...self::parts($text), ...(str_contains($text, "\n") ? [] : array_slice(explode(':', $text, 2), 1)));
             }
         }
 

@@ -152,6 +152,17 @@ it('recognises the longest key that a person can share', function () {
     expect(explode("\n", $patterns))->toContain($key, str_repeat('ab/', 4000));
 });
 
+it('recognises a file that a key holds in base64', function (string $name) {
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $pem);
+    $value = "kind: Secret\ndata:\n  {$name}: " . base64_encode($pem) . "\n  .env: " . base64_encode("DEBUG=1\nAPP_PASSWORD=hunter22!\nDB_URL=mysql://app:second-pass-2@db\n") . "\n";
+
+    $script = SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    $expected = [...array_slice(explode("\n", trim($pem)), 1, -2), 'hunter22!', 'second-pass-2'];
+
+    expect(array_diff($expected, explode("\n", ($this->file)($script, 'patterns'))))->toBe([])
+        ->and(array_diff($expected, json_decode(($this->file)($script, 'values.json'))))->toBe([]);
+})->with(['a Secret' => ['tls.key'], 'a kubeconfig' => ['client-key-data']]);
+
 it('knows by its name whether a variable can hold a secret', function (bool $isSecret, array $variables) {
     expect(array_filter($variables, fn (string $variable): bool => SecretValue::isSecretName($variable) !== $isSecret))->toBe([]);
 })->with([
