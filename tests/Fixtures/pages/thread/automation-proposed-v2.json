@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Keep an eye on CI",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

@@ -22,12 +22,16 @@ class MergeAllPullRequestsJob extends ThreadActionJob
 {
     public const KIND = 'pull-request.merge-all';
 
+    /** Not promoted: a job that an older release queued has no value for it. */
+    public ?bool $keepsOpen = null;
+
     /**
      * @param  array<int, string>  $seenHeadShas  head commit the person saw, by repository row id; only these pull requests merge
      */
-    public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly array $seenHeadShas, public readonly ?string $method)
+    public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly array $seenHeadShas, public readonly ?string $method, ?bool $keepsOpen = null)
     {
         parent::__construct($actionRunId);
+        $this->keepsOpen = $keepsOpen;
     }
 
     protected function failureMessage(): string
@@ -45,7 +49,7 @@ class MergeAllPullRequestsJob extends ThreadActionJob
 
         foreach ($rows as $row) {
             $run->heartbeat("Merging #{$row->pull_request_number}");
-            $result = app(PullRequestMerger::class)->attempt($user, $row, $this->seenHeadShas[$row->id] ?? '', $this->method, false);
+            $result = app(PullRequestMerger::class)->attempt($user, $row, $this->seenHeadShas[$row->id] ?? '', $this->method, false, keepsOpen: $this->keepsOpen);
 
             if ($result['outcome'] !== 'merged') {
                 $run->succeed([

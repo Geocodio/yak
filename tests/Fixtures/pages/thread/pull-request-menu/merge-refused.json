@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Move invoices to cursor pagination",
                     "repo": "acme/api",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -1068,6 +1069,11 @@
                 }
             ],
             "mergeAllRun": null,
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null,
+                "otherOpenPullRequests": 0
+            },
             "pullRequests": [
                 {
                     "rowId": 1,

@@ -21,6 +21,7 @@ import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimBut
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
+import { OnComputerBadge } from '@/components/threads/teleport/OnComputerBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
@@ -43,7 +44,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview' | 'teleport'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -321,6 +322,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 <span title={thread.title}>{thread.title}</span>
                             )}
                         </h1>
+                        <OnComputerBadge teleport={page.teleport} />
                         {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />

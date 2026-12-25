@@ -14,6 +14,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Support\Str;
 
 /**
  * The `teleport` block of the thread page. The shape is declared on ThreadPageData.
@@ -84,7 +85,7 @@ class TeleportPageState
             'failure' => $this->failure($thread, $open),
             'heldEvents' => $onDevice ? $this->heldEventList($thread) : [],
             'environmentNote' => $this->environmentNote($thread),
-            'environmentSwitches' => $switches = $this->environmentSwitches($thread),
+            'environmentSwitches' => $switches = $this->environmentSwitches($thread, $viewer),
             // The latest move alone, kept for app API protocol 1 clients.
             'environmentSwitch' => $switches === [] ? null : $switches[array_key_last($switches)],
             'accountName' => $thread->claudeAccount?->nameFor($viewer),
@@ -130,16 +131,22 @@ class TeleportPageState
     }
 
     /**
-     * Every completed side switch, oldest first; the conversation marks each with a divider.
+     * Every completed side switch, oldest first; the conversation marks each with a divider. A teammate reads whose
+     * computer it was, never its name.
      *
      * @return list<array{from: string, to: string, at: string}>
      */
-    private function environmentSwitches(Thread $thread): array
+    private function environmentSwitches(Thread $thread, ?User $viewer): array
     {
-        return array_values($thread->teleports()->where('state', TeleportState::Completed)->whereNotNull('completed_at')->oldest('completed_at')->oldest('id')->get()->map(function (Teleport $teleport): array {
+        return array_values($thread->teleports()->with('user')->where('state', TeleportState::Completed)->whereNotNull('completed_at')->oldest('completed_at')->oldest('id')->get()->map(function (Teleport $teleport) use ($viewer): array {
             $isUp = $teleport->direction === TeleportDirection::Up;
+            $computer = match (true) {
+                $teleport->user_id === $viewer?->id => 'your computer',
+                $teleport->user === null => 'a computer',
+                default => Str::before($teleport->user->name, ' ') . "'s computer",
+            };
 
-            return ['from' => $isUp ? 'your computer' : 'Yak', 'to' => $isUp ? 'Yak' : 'your computer', 'at' => (string) $teleport->completed_at?->toIso8601String()];
+            return ['from' => $isUp ? $computer : 'Yak', 'to' => $isUp ? 'Yak' : $computer, 'at' => (string) $teleport->completed_at?->toIso8601String()];
         })->all());
     }
 

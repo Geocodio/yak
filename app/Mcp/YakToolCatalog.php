@@ -47,6 +47,7 @@ use App\Mcp\Tools\SendApiRequest;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
 use App\Mcp\Tools\SetMergeOrder;
+use App\Mcp\Tools\SetRemainingWork;
 use App\Mcp\Tools\SpawnThread;
 use App\Mcp\Tools\StartThread;
 use App\Mcp\Tools\SuggestChange;
@@ -70,7 +71,7 @@ class YakToolCatalog
      * @var list<class-string<YakTool>>
      */
     private const array TOOLS = [
-        SpawnThread::class, ProposePlan::class, SetChecklist::class, ReportJointTest::class, FinishRun::class, RequestDetails::class, DescribeHeldStep::class,
+        SpawnThread::class, ProposePlan::class, SetChecklist::class, SetRemainingWork::class, ReportJointTest::class, FinishRun::class, RequestDetails::class, DescribeHeldStep::class,
         AddRepository::class, FindThreads::class, ProposeAutomation::class, ReadThread::class,
         SendMessage::class, ListThreads::class, SetMergeOrder::class, RequestRefresh::class, RaiseDecision::class,
         ReportNoteOutcome::class, UpdateSteps::class, RequestWalkthrough::class, OfferChoice::class,

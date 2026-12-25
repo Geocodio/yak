@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, mergeAllPlan, newlyMerged, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
 const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), ...overrides });
@@ -85,7 +85,8 @@ test('the button warns about the blockers it can see', () => {
 });
 
 test('a stored merge intent is read back, and rubbish is ignored', () => {
-    assert.deepEqual(parseIntent('{"rowId":3,"headSha":"abc","method":"merge"}'), { rowId: 3, headSha: 'abc', method: 'merge', action: 'merge' });
+    assert.deepEqual(parseIntent('{"rowId":3,"headSha":"abc","method":"merge"}'), { rowId: 3, headSha: 'abc', method: 'merge', keepsOpen: null, action: 'merge' });
+    assert.equal(parseIntent('{"rowId":3,"headSha":"abc","keepsOpen":true}').keepsOpen, true);
     assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"draft"}').action, 'draft');
     assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"nuke"}').action, 'merge');
     assert.equal(parseIntent('nope'), null);
@@ -112,4 +113,25 @@ test('newlyMerged names the pull requests that turned merged while the page was 
     assert.deepEqual(newlyMerged([open, other], [{ ...open, state: 'merged' }, other]), [open.url]);
     assert.deepEqual(newlyMerged([{ ...open, state: 'merged' }], [{ ...open, state: 'merged' }]), []);
     assert.deepEqual(newlyMerged([], [{ ...open, state: 'merged' }]), []);
+});
+
+test('Claude picks the first choice: keep the thread open while more is to do, else the usual merge that closes it', () => {
+    const labels = { usual: 'Squash and merge', keep: 'Merge and keep open', close: 'Merge and close thread' };
+
+    assert.deepEqual(mergeChoices(null, labels), [{ label: 'Squash and merge', keepsOpen: false }, { label: 'Merge and keep open', keepsOpen: true }]);
+    assert.deepEqual(mergeChoices('the docs', labels), [{ label: 'Merge and keep open', keepsOpen: true }, { label: 'Merge and close thread', keepsOpen: false }]);
+});
+
+test('other work holds the thread open: another open pull request first, then what the server names', () => {
+    const data = (staysOpenBecause, ...pullRequests) => ({ pullRequests, afterMerge: { remainingWork: null, staysOpenBecause, otherOpenPullRequests: 0 } });
+
+    assert.equal(holdReason(data(null, row(1)), [1]), null);
+    assert.equal(holdReason(data(null, row(1, { state: 'merged' }), row(2)), [2]), null);
+    assert.equal(holdReason(data('A question is waiting for an answer.', row(1), row(2)), [1]), 'a pull request is still open');
+    assert.equal(holdReason(data(null, row(1), row(2), row(3)), [1]), '2 pull requests are still open');
+    assert.equal(holdReason(data('A question is waiting for an answer.', row(1)), [1]), 'a question is waiting for an answer');
+
+    const withSiblings = (count, ...rows) => ({ pullRequests: rows, afterMerge: { remainingWork: null, staysOpenBecause: 'A pull request is still open.', otherOpenPullRequests: count } });
+    assert.equal(othersOpen(withSiblings(1, row(1)), [1]), 'a pull request is still open');
+    assert.equal(othersOpen(withSiblings(1, row(1), row(2)), [1]), '2 pull requests are still open');
 });

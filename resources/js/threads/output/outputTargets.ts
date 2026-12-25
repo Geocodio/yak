@@ -16,11 +16,9 @@ export function currentVersion(file: SharedFile): number {
     return file.versions.reduce((newest, entry) => Math.max(newest, entry.version), 1);
 }
 
-/** True when the version before the current one exists and Yak kept its bytes. */
-export function canCompare(file: SharedFile): boolean {
-    const current = currentVersion(file);
-
-    return current >= 2 && file.keptFromVersion !== null && current - 1 >= file.keptFromVersion;
+/** True for the current version, and for an earlier one whose bytes Yak kept. */
+export function isVersionKept(file: SharedFile, version: number): boolean {
+    return version === currentVersion(file) || (file.keptFromVersion !== null && version >= file.keptFromVersion);
 }
 
 function hostOf(url: string | null): string | null {

@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Fix the login redirect",
                     "repo": "acme/app",
+                    "workType": "research",
                     "step": null,
                     "status": "running",
                     "isQueued": false,

@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadState;
 use App\Events\ThreadListChanged;
 use App\Models\Thread;
@@ -96,10 +97,26 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
+            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record);
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
-            $this->pushFor($push, $user, $root, $state, $isNewState, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
+            $this->pushFor($push, $user, $root, $state, $isNews, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
             $this->broadcast($user, $root, $state);
         }
+    }
+
+    /**
+     * Whether the thread came back from a computer since the recorded state began, and no pull request in the family moved
+     * in the meantime. It then goes back to the state it left, which the person already heard about.
+     */
+    private function isOnlyBackFromComputer(Thread $root, ThreadViewerState $record): bool
+    {
+        return $root->owner_side === ThreadOwnerSide::Yak
+            && $root->owner_changed_at !== null
+            && $root->owner_changed_at->greaterThanOrEqualTo($record->state_since)
+            && ! Thread::query()->withoutGlobalScopes()
+                ->where(fn ($query) => $query->whereKey($root->id)->orWhere('parent_thread_id', $root->id))
+                ->where('last_pull_request_event_at', '>', $record->state_since)
+                ->exists();
     }
 
     /**
@@ -138,9 +155,9 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             ->get();
     }
 
-    private function pushFor(ThreadPush $push, User $user, Thread $root, ThreadState $state, bool $isNewState, bool $isNewlyDusty, int $idleDays): void
+    private function pushFor(ThreadPush $push, User $user, Thread $root, ThreadState $state, bool $isNews, bool $isNewlyDusty, int $idleDays): void
     {
-        if ($isNewState) {
+        if ($isNews) {
             $number = $this->pullRequestNumber($root, $state);
             $body = $number === null ? $root->title : "#{$number} {$root->title}";
 

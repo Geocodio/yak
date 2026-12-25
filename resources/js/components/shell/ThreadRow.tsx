@@ -1,10 +1,11 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Badge, ConfirmDialog, cn } from '@geocodio/console-ui';
-import { ChevronRight, CircleAlert, Eye, Lock, Star, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ConfirmDialog, cn } from '@geocodio/console-ui';
+import { ChevronRight, CircleAlert, Eye, Star, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
+import { shortLine } from '@/components/shell/shortLine';
 import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
 import { useArrival } from '@/components/shell/useListLayout';
@@ -14,11 +15,13 @@ import { ThreadTip } from '@/components/shell/ThreadTip';
 import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
+import { readableName } from '@/components/threads/conversation/stackLine';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
-import { WORKSPACE_SLUG, isRepositorySlug } from '@/threads/workspaceRepository';
+import { SMALL_MARK, WORK_TYPES, sourceIcon } from '@/components/threads/threadMarks';
+import { isRepositorySlug } from '@/threads/workspaceRepository';
 import { namesSentence, othersOf } from '@/threads/presence/people';
 import { useThreadPresence } from '@/threads/presence/threadPresence';
 import { pullRequestStateText } from '@/lib/pullRequests';
@@ -80,10 +83,9 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                     {isReviewing ? <Eye size={14} aria-hidden className="shrink-0 text-accent-text" data-testid={`thread-review-${row.id}`} /> : <StateIcon state={state} size={14} />}
                     {/* `relative` lets the cut-off title clip its screen-reader text too, which would make the list scroll sideways. */}
                     <span className={cn('relative truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
-                        {row.name ?? row.title}
+                        {row.name === undefined ? row.title : readableName(row.name)}
                         <span className="sr-only">, {isReviewing ? 'needs review' : word.toLowerCase()}</span>
                     </span>
-                    {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                     {isUnread ? <UnreadDot id={row.id} /> : null}
                     {isReviewing ? (
                         <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>Review</span>
@@ -104,55 +106,67 @@ function UnreadDot({ id }: { id: string }) {
     return <span role="img" aria-label="Unread" data-testid={`thread-unread-${id}`} className="size-1.5 shrink-0 rounded-full bg-info" />;
 }
 
-/** The second line of a main row: what it needs first, then what its family does, then where it works. */
-function StatusLine({ row, isQuiet = false }: { row: ThreadListRow; isQuiet?: boolean }) {
-    if (row.viewerState !== undefined && row.stateLine) {
-        const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : isQuiet ? null : STATE_LINE_TONE[row.viewerState];
+/** What a main row says about its state, in a word or two: what it needs first, then what its family does. Null when it has nothing to say. */
+function statusOf(row: ThreadListRow, isQuiet: boolean): ReactNode {
+    // It never shrinks beside the repository, and ends in an ellipsis only when it is wider than the whole space.
+    const line = (text: string, tone?: string | false | null, testId?: string) => <span className={cn('max-w-full shrink-0 truncate', tone)} data-testid={testId}>{shortLine(text)}</span>;
 
-        return (
-            <span className={cn('truncate', tone)} data-testid={`thread-state-line-${row.id}`}>
-                {row.stateLine}
-            </span>
-        );
+    if (row.viewerState !== undefined && row.stateLine) {
+        return line(row.stateLine, row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : !isQuiet && STATE_LINE_TONE[row.viewerState], `thread-state-line-${row.id}`);
     }
     if (row.needsYouLabel) {
-        return (
-            <span className={cn('truncate', row.needsYouReason === 'blocked' ? 'text-fail' : 'text-accent-text')}>
-                {row.needsYouLabel}
-            </span>
-        );
+        return line(row.needsYouLabel, row.needsYouReason === 'blocked' ? 'text-fail' : 'text-accent-text');
     }
     if (row.isFailed) {
         return (
-            <span className="inline-flex min-w-0 items-center gap-1 text-fail" data-testid={`thread-failed-${row.id}`}>
-                <CircleAlert size={11} className="shrink-0" aria-hidden />
-                <span className="truncate">Failed</span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-fail" data-testid={`thread-failed-${row.id}`}>
+                <CircleAlert size={11} aria-hidden />
+                Failed
             </span>
         );
     }
     if (row.isPausedForUpdate) {
-        return <span className="truncate text-warn" data-testid={`thread-paused-update-${row.id}`}>Paused for update</span>;
+        return line('Paused for update', 'text-warn', `thread-paused-update-${row.id}`);
     }
     if (row.status === 'waiting_for_repository') {
-        return <span className="truncate" data-testid={`thread-waiting-repository-${row.id}`}>{STATUS_TEXT[row.status]}</span>;
+        return line(STATUS_TEXT[row.status], null, `thread-waiting-repository-${row.id}`);
     }
     if (row.isQueued === true) {
-        return <span className="truncate">Waits for a free place</span>;
+        return line('Waits for a free place');
     }
 
     const family = familyState(row);
 
-    if (family !== null) {
-        return <span className={cn('truncate', family.tone === 'fail' && 'text-fail', family.tone === 'accent' && 'text-accent-text')}>{family.text}</span>;
-    }
-
-    return row.repo === WORKSPACE_SLUG ? <span className="truncate">No repository</span> : <span className={cn('truncate', row.repo !== '' && 'font-mono')}>{row.repo || STATUS_TEXT[row.status]}</span>;
+    return family === null ? null : line(family.text, family.tone === 'fail' ? 'text-fail' : family.tone === 'accent' && 'text-accent-text');
 }
 
-export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[] }) {
+/** The icons of what the thread is for and where it came from. The tooltip shows the same icons beside their names. */
+function RowMarks({ row, showsSource }: { row: ThreadListRow; showsSource: boolean }) {
+    const type = row.workType ? WORK_TYPES[row.workType] : null;
+    const Source = sourceIcon(row.source.key);
+
+    return (
+        <span className="flex shrink-0 items-center gap-1.5 empty:hidden">
+            {type === null ? null : (
+                <span className="relative inline-flex" data-testid={`thread-type-${row.id}`}>
+                    <type.icon {...SMALL_MARK} />
+                    <span className="sr-only">{type.label}</span>
+                </span>
+            )}
+            {showsSource ? (
+                <span className="relative inline-flex" data-testid={`thread-source-${row.id}`}>
+                    <Source {...SMALL_MARK} />
+                    <span className="sr-only">{row.source.label}</span>
+                </span>
+            ) : null}
+        </span>
+    );
+}
+
+export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details, repoName }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     // The claim and the sub-thread controls stand on the second line, so it stays while a row has one.
-    const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status');
+    const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status') || shows('repo');
     const [isExpanded, setIsExpanded] = useState(true);
     const claim = useClaimThread(row.id);
     const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
@@ -176,6 +190,10 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isDusty = row.isDusty === true;
     const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
     const [isArriving, settleArrival] = useArrival(row.id);
+    const status = claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') ? statusOf(row, isClaimable) : null;
+    // A row without a state to name says where it works instead.
+    const showsRepository = !claim.hasFailed && (shows('repo') || (shows('status') && status === null));
+    const repository = repoName(row.repo);
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
@@ -204,9 +222,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                         <span className="flex items-center gap-2">
                             {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} isClaimable={isClaimable} /> : <ThreadStatusDot row={row} />}
                             <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
-                                {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
                                 <span className="truncate">{row.title}</span>
-                                {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                             </span>
                             {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
                             {isUnread ? <UnreadDot id={row.id} /> : null}
@@ -219,20 +235,26 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                             ) : null}
                         </span>
                         <span className={cn('flex items-center gap-2 text-[11.5px]', hasSecondLine ? 'min-h-5' : 'empty:hidden', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
-                            {shows('source') ? (
-                                <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
-                                    {row.source.label}
+                            {hasSecondLine ? <RowMarks row={row} showsSource={shows('source')} /> : null}
+                            <span className="flex min-w-0 items-center overflow-hidden empty:hidden">
+                                {/* The repository, its globe, the dot and the space after them give all their room to the state when they must. */}
+                                <span className="flex min-w-0 items-center gap-1.5 overflow-hidden after:content-[''] empty:hidden">
+                                    {!showsRepository ? null : isRepositorySlug(row.repo) ? (
+                                        <span className="truncate font-mono text-[11px] text-body" data-testid={`thread-repo-${row.id}`}>{repository}</span>
+                                    ) : status === null ? (
+                                        <span className="truncate">{row.repo === '' ? STATUS_TEXT[row.status] : 'No repository'}</span>
+                                    ) : null}
+                                    {row.isPublic ? <PublicRepoBadge iconOnly className="size-auto bg-transparent text-muted" /> : null}
+                                    {status !== null && showsRepository && isRepositorySlug(row.repo) ? <span className="text-faint" aria-hidden>·</span> : null}
                                 </span>
-                            ) : null}
-                            {claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') ? <StatusLine row={row} isQuiet={isClaimable} /> : null}
-                            {shows('repo') && isRepositorySlug(row.repo) ? <span className="min-w-12 truncate font-mono text-[11px]" data-testid={`thread-repo-${row.id}`}>{row.repo}</span> : null}
+                                {status}
+                            </span>
                             {row.failureCount > 1 ? (
                                 <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" data-testid={`thread-failure-count-${row.id}`}>
                                     ×{row.failureCount}
                                     <span className="sr-only"> threads with this title failed</span>
                                 </span>
                             ) : null}
-                            {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
                             {!shows('pull_request') ? null : row.pullRequests.length === 1 && !hasChildren && !claim.hasFailed ? (
                                 <PullRequestNumber row={row} />
                             ) : row.pullRequests.length > 0 ? (

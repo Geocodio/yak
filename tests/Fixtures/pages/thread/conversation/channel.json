@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Remove the old importer",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

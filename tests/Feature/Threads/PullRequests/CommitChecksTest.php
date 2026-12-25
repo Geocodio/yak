@@ -50,6 +50,14 @@ it('makes the checks unknown again when the branch gets another commit, and only
     expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
 });
 
+it('does not carry the choice for the thread of a merged pull request into the next one', function () {
+    $this->row->forceFill(['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()])->save();
+
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh())->pull_request_url->toBeNull()->merge_keeps_open->toBeNull();
+});
+
 it('keeps the answer of fast checks that came before the push was recorded', function () {
     $this->row->recordChecks('passing', 'bbb');
     $this->row->recordPush($this->thread, 'bbb');
@@ -240,12 +248,38 @@ it('knows the suite that just reported from the others in the list of GitHub', f
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + [
         'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => [['id' => 1, 'check_suite_id' => 71, 'head_sha' => 'bbb', 'status' => 'in_progress']]]),
     ]);
     $repository = Repository::query()->where('slug', 'acme/web')->firstOrFail();
 
     expect(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 71))->toBe('passed')
         ->and(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 72))->toBe('running');
+});
+
+it('waits for the workflows that the list of GitHub leaves out', function () {
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []]),
+        'api.github.com/repos/acme/web/commits/bbb/check-suites*' => Http::response(['check_suites' => [
+            ['id' => 71, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'completed', 'conclusion' => 'success'],
+            ['id' => 72, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'in_progress', 'conclusion' => null],
+        ]]),
+        'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => []]),
+    ]);
+
+    expect(app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71))->toBe('running');
+});
+
+it('does not take one unlisted workflow as the newer run of another', function () {
+    $run = ['workflow_id' => 0, 'head_sha' => 'bbb', 'status' => 'completed', 'run_started_at' => null];
+    $this->partialMock(AppService::class)->shouldReceive('latestCommitWorkflowRunsForBranch')->andReturn([
+        ['id' => 0, 'check_suite_id' => 72, 'conclusion' => 'cancelled', ...$run],
+        ['id' => 9, 'check_suite_id' => 73, 'conclusion' => 'success', ...$run],
+    ]);
+
+    expect(app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71))->toBe('failed');
 });
 
 it('gives up on a slow GitHub before the job that asks reaches its time limit', function () {
@@ -261,7 +295,7 @@ it('gives up on a slow GitHub before the job that asks reaches its time limit', 
 
     app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71);
 
-    expect($seconds)->toHaveCount(3)
+    expect($seconds)->toHaveCount(4)
         ->and(array_sum($seconds))->toBeLessThan((new ProcessWebhookJob(AppService::class, 'any'))->timeout);
 });
 

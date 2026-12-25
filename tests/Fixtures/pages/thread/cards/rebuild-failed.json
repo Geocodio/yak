@@ -27,6 +27,7 @@
                     "id": "thread01",
                     "title": "Add rate limit headers",
                     "repo": "acme/site",
+                    "workType": "change",
                     "step": null,
                     "status": "blocked",
                     "isQueued": false,

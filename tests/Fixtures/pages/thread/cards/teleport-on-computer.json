@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Add rate limit headers",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -60,10 +61,10 @@
                     "lastActivityAt": null,
                     "group": "today",
                     "children": [],
-                    "viewerState": "your_turn",
+                    "viewerState": "teleported",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null,
+                    "stateLine": "On Work Mac",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],

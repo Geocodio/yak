@@ -80,7 +80,8 @@
             "step": null,
             "title": "Retry failed uploads",
             "type": "thread",
-            "viewerState": "needs_you"
+            "viewerState": "needs_you",
+            "workType": "change"
         }
     ],
     "needsYouCount": 2,

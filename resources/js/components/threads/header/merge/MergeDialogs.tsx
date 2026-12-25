@@ -10,7 +10,7 @@ import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
 import type { MergeBlocker, PullRequestRow } from '@/types/thread-pull-requests';
 import type { PullRequestFlow } from './PullRequestFlow';
-import { blockerProgress, defaultMethod, earlierOpen, methodLabel } from './mergeFlow';
+import { blockerProgress, defaultMethod, earlierOpen, holdReason, methodLabel } from './mergeFlow';
 import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
 type ShellProps = { title: string; onClose: () => void; width?: string; isAlert?: boolean; testId: string; children: ReactNode };
@@ -135,7 +135,7 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
 
         if (blocker.fix === null) {
             return blocker.kind === 'other'
-                ? { hint: 'Asks GitHub for the merge again.', button: <ActionButton size="sm" aria-describedby={hintId} onClick={(event) => flow.startMerge(row, { method: flow.dialog?.method ?? defaultMethod(row), trigger: event.currentTarget })} data-testid="blocker-try-again"><RefreshCw size={13} aria-hidden />Try again</ActionButton> }
+                ? { hint: 'Asks GitHub for the merge again.', button: <ActionButton size="sm" aria-describedby={hintId} onClick={(event) => flow.startMerge(row, { method: flow.dialog?.method ?? defaultMethod(row), keepsOpen: flow.dialog?.keepsOpen, trigger: event.currentTarget })} data-testid="blocker-try-again"><RefreshCw size={13} aria-hidden />Try again</ActionButton> }
                 : null;
         }
 
@@ -241,6 +241,8 @@ function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: Pu
     const blockers = dialog.result?.blockers ?? [];
     const progress = blockerProgress(blockers, row, dialog.baseline ?? row);
     const method = dialog.method ?? defaultMethod(row);
+    const keepsOpen = dialog.keepsOpen;
+    const staysOpen = flow.data !== null && (holdReason(flow.data, [row.rowId]) !== null || (keepsOpen ?? flow.data.afterMerge.remainingWork !== null));
     const isRunning = (blocker: MergeBlocker) => (blocker.fix === 'ask_yak' && flow.isAsked(row)) || (blocker.fix === 'update_branch' && flow.isChanging(row, 'update-branch')) || (blocker.fix === 'request_review' && flow.isChanging(row, 'request-review'));
     const states = blockers.map((blocker, index) => (progress.cleared[index] ? 'on' : isRunning(blocker) ? 'run' : 'off') as 'on' | 'run' | 'off');
     const title = isBypass ? `Bypass and merge #${row.number}?` : `#${row.number} can't merge yet`;
@@ -280,23 +282,24 @@ function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: Pu
                         </div>
                     </div>
                 )}
+                <div className="text-[11.5px] text-muted" data-testid="after-merge">The thread {staysOpen ? 'stays open' : 'closes'} after the merge.</div>
             </div>
             <Footer>
                 <GitHubLink href={row.url} />
                 <ActionButton onClick={flow.closeDialog}>{isBypass ? 'Cancel' : 'Close'}</ActionButton>
                 {isBypass ? (
-                    <ActionButton variant="danger" onClick={(event) => flow.startMerge(row, { method, bypass: true, trigger: event.currentTarget })} data-testid="bypass-and-merge">
+                    <ActionButton variant="danger" onClick={(event) => flow.startMerge(row, { method, keepsOpen, bypass: true, trigger: event.currentTarget })} data-testid="bypass-and-merge">
                         <ShieldOff size={13} strokeWidth={2.2} aria-hidden />
                         Bypass and merge
                     </ActionButton>
                 ) : (
                     <>
                         {dialog.result?.canMergeAnyway === true && (
-                            <ActionButton onClick={(event) => flow.startMerge(row, { method, force: true, trigger: event.currentTarget })} data-testid="merge-anyway">
+                            <ActionButton onClick={(event) => flow.startMerge(row, { method, keepsOpen, force: true, trigger: event.currentTarget })} data-testid="merge-anyway">
                                 Merge anyway
                             </ActionButton>
                         )}
-                    <ActionButton variant="go" disabled={!progress.isAllCleared} onClick={(event) => flow.startMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-when-clear">
+                    <ActionButton variant="go" disabled={!progress.isAllCleared} onClick={(event) => flow.startMerge(row, { method, keepsOpen, trigger: event.currentTarget })} data-testid="merge-when-clear">
                         {progress.isAllCleared ? <GitMerge size={13} strokeWidth={2.4} aria-hidden /> : <Lock size={13} strokeWidth={2.4} aria-hidden />}
                         {methodLabel(row, method)}
                     </ActionButton>
@@ -395,6 +398,7 @@ function OutOfOrderDialog({ flow, row }: { flow: PullRequestFlow; row: PullReque
     const rows = flow.data?.pullRequests ?? [];
     const earlier = earlierOpen(rows, row.rowId) as PullRequestRow[];
     const method = flow.dialog?.method ?? defaultMethod(row);
+    const keepsOpen = flow.dialog?.keepsOpen;
     const inOrder = [...earlier, row];
     const numbers = earlier.map((candidate) => `#${candidate.number}`).join(' and ');
 
@@ -431,8 +435,8 @@ function OutOfOrderDialog({ flow, row }: { flow: PullRequestFlow; row: PullReque
             </div>
             <Footer>
                 <ActionButton variant="ghost" className="mr-auto" onClick={flow.closeDialog}>Cancel</ActionButton>
-                <ActionButton onClick={(event) => flow.startMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-anyway">Merge #{row.number} anyway</ActionButton>
-                <ActionButton variant="go" onClick={(event) => flow.startMerge(inOrder[0], { method, trigger: event.currentTarget, chain: inOrder.slice(1).map((candidate) => candidate.rowId) })} data-testid="merge-in-order">
+                <ActionButton onClick={(event) => flow.startMerge(row, { method, keepsOpen, trigger: event.currentTarget })} data-testid="merge-anyway">Merge #{row.number} anyway</ActionButton>
+                <ActionButton variant="go" onClick={(event) => flow.startMerge(inOrder[0], { method, keepsOpen, trigger: event.currentTarget, chain: inOrder.slice(1).map((candidate) => candidate.rowId) })} data-testid="merge-in-order">
                     Merge {earlier.map((candidate) => `#${candidate.number}`).join(', ')}, then #{row.number}
                 </ActionButton>
             </Footer>

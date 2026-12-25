@@ -1,4 +1,4 @@
-import type { MergeAllResult, MergeBlocker, MergeMethod, MergeResult, PullRequestRow } from '@/types/thread-pull-requests';
+import type { MergeAllResult, MergeBlocker, MergeMethod, MergeResult, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
 
 export type MergeDialog = 'head_moved' | 'blocked' | 'bypass' | 'refused' | 'no_token' | null;
 
@@ -37,6 +37,34 @@ export function defaultMethod(row: Pick<PullRequestRow, 'merge'>): MergeMethod |
 
 export function methodLabel(row: Pick<PullRequestRow, 'merge'>, method: MergeMethod | null): string {
     return row.merge.methods?.find((candidate) => candidate.method === method)?.label ?? 'Merge';
+}
+
+type AfterMergeFacts = { pullRequests: Pick<PullRequestRow, 'rowId' | 'state'>[]; afterMerge: ThreadPullRequestsData['afterMerge'] };
+
+/** The other pull requests that hold the thread open once these are merged, in words; null when none does. */
+export function othersOpen(data: AfterMergeFacts, mergingRowIds: number[]): string | null {
+    const count = data.pullRequests.filter((row) => row.state === 'open' && !mergingRowIds.includes(row.rowId)).length + data.afterMerge.otherOpenPullRequests;
+
+    return count === 0 ? null : count === 1 ? 'a pull request is still open' : `${count} pull requests are still open`;
+}
+
+/** Why the thread stays open whatever the person chooses, once these pull requests are merged; null when they can choose. */
+export function holdReason(data: AfterMergeFacts, mergingRowIds: number[]): string | null {
+    const because = data.afterMerge.staysOpenBecause;
+
+    return othersOpen(data, mergingRowIds) ?? (because === null ? null : because.charAt(0).toLowerCase() + because.slice(1).replace(/\.$/, ''));
+}
+
+export type MergeChoice = { label: string; keepsOpen: boolean };
+
+/**
+ * The two ways to merge, the highlighted one first: keep the thread open while Claude says that more is to do, else the
+ * usual merge, which closes it.
+ */
+export function mergeChoices(remainingWork: string | null, labels: { usual: string; keep: string; close: string }): [MergeChoice, MergeChoice] {
+    const keep = { label: labels.keep, keepsOpen: true };
+
+    return remainingWork === null ? [{ label: labels.usual, keepsOpen: false }, keep] : [keep, { label: labels.close, keepsOpen: false }];
 }
 
 type Facts = Pick<PullRequestRow, 'headSha' | 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
@@ -142,7 +170,7 @@ const INTENT_PREFIX = 'yak.merge-intent.';
 /** What the person started before the trip to GitHub: only that action resumes. A merge of several and a review request (it needs reviewers) are not kept. */
 export type IntentAction = 'merge' | 'draft' | 'ready' | 'update-branch';
 
-export type MergeIntent = { rowId: number; headSha: string; method: MergeMethod | null; action: IntentAction };
+export type MergeIntent = { rowId: number; headSha: string; method: MergeMethod | null; keepsOpen: boolean | null; action: IntentAction };
 
 export function isResumable(action: string): action is IntentAction {
     return action === 'merge' || action === 'draft' || action === 'ready' || action === 'update-branch';
@@ -161,7 +189,7 @@ export function parseIntent(raw: string | null): MergeIntent | null {
     try {
         const value = JSON.parse(raw) as Partial<MergeIntent>;
 
-        return typeof value.rowId === 'number' && typeof value.headSha === 'string' ? { rowId: value.rowId, headSha: value.headSha, method: value.method ?? null, action: value.action !== undefined && isResumable(value.action) ? value.action : 'merge' } : null;
+        return typeof value.rowId === 'number' && typeof value.headSha === 'string' ? { rowId: value.rowId, headSha: value.headSha, method: value.method ?? null, keepsOpen: value.keepsOpen ?? null, action: value.action !== undefined && isResumable(value.action) ? value.action : 'merge' } : null;
     } catch {
         return null;
     }

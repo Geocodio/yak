@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Add the export to the reports page",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

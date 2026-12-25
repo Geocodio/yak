@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Show Jane in Cote d'Ivoire on the map",
                     "repo": "unknown",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

@@ -153,12 +153,19 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('app-palette')).toBeVisible();
     });
 
-    test('a private row leads with the lock and a shared row carries the Shared badge', async ({ yak, page }) => {
-        await yak.open('threads/new');
+    test('a row says nothing of who can read the thread, and its tooltip does', async ({ yak, page }) => {
+        await yak.open('threads/new', (props) => {
+            props.threadList.threads.find((row: { id: string }) => row.id === 'unread01').isPrivate = false;
+        });
+        const tip = page.getByRole('tooltip');
 
-        await expect(page.getByTestId('thread-visibility-alone01')).toHaveText(/Private/);
-        await expect(page.getByTestId('thread-visibility-shared01')).toHaveText(/Shared/);
-        expect(await page.getByTestId('thread-title-alone01').evaluate((title) => title.firstElementChild?.tagName.toLowerCase())).toBe('svg');
+        for (const [id, visibility] of [['alone01', 'Private'], ['shared01', 'Shared with some people'], ['unread01', 'Shared with the team']]) {
+            await expect(page.getByTestId(`thread-row-${id}`)).not.toContainText(/Private|Shared with/);
+            await page.getByTestId(`thread-title-${id}`).hover();
+            await expect(tip.getByRole('definition').filter({ hasText: /^(Private|Shared)/ })).toHaveText(visibility);
+            await page.mouse.move(900, 600);
+            await expect(tip).toHaveCount(0);
+        }
     });
 
     test('a collapsed thread panel reopens from the rail and with the bracket key', async ({ yak, page }) => {

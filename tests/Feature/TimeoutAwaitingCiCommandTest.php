@@ -165,6 +165,7 @@ function fakeWorkflowRuns(array $runs): void
 {
     Http::fake([
         'api.github.com/repos/org/slow/branches/*' => Http::response(['commit' => ['sha' => 'new']]),
+        'api.github.com/repos/org/slow/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/slow/actions/runs*' => Http::response(['workflow_runs' => $runs])]);
 }
 
@@ -296,6 +297,7 @@ test('the maximum wait restarts when a dashboard retry goes back to CI', functio
     ]);
     Http::fake([
         'api.github.com/repos/org/slow/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/slow/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/slow/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 1, 'head_sha' => 'abc', 'status' => 'queued', 'conclusion' => null],
         ]])]);
@@ -381,6 +383,7 @@ it('does not open the pull request from a successful run for an older commit', f
     Queue::fake();
     Http::fake([
         'api.github.com/repos/org/slow/branches/*' => Http::response(['commit' => ['sha' => 'head2']]),
+        'api.github.com/repos/org/slow/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/slow/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 2, 'head_sha' => 'head1', 'status' => 'completed', 'conclusion' => 'success'],
         ]]),
@@ -398,6 +401,7 @@ it('does not open the pull request when the branch head cannot be read', functio
     Queue::fake();
     Http::fake([
         'api.github.com/repos/org/slow/branches/*' => Http::response([], 500),
+        'api.github.com/repos/org/slow/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/slow/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 2, 'head_sha' => 'new', 'status' => 'completed', 'conclusion' => 'success'],
         ]]),

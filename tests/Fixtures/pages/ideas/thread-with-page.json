@@ -28,6 +28,7 @@
                     "id": "dream011",
                     "title": "Dark invoices",
                     "repo": "workspace",
+                    "workType": "idea",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
