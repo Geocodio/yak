@@ -17,6 +17,9 @@ export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'y
 /** One of the viewer's open pull requests that no Yak thread works on. */
 export type UnthreadedPullRequest = { repo: string; number: number; title: string; url: string; isDraft: boolean; updatedAt: string | null };
 
+/** What a person started a thread for, as they pick it in the new thread form. */
+export type ThreadWorkType = 'change' | 'research' | 'idea';
+
 export type ThreadSource = { key: string; label: string; reference: string | null; url: string | null };
 export type ThreadStarter = { key: string; name: string; avatarUrl: string | null };
 export type ThreadListFacets = {
@@ -47,6 +50,8 @@ export type ThreadListRow = {
     id: string;
     title: string;
     repo: string;
+    /** Null on a sub-thread, and for setup and reviews; absent from an older server. */
+    workType?: ThreadWorkType | null;
     step: string | null;
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
     /** The thread waits for a free sandbox or for its turn on an account, and goes on by itself. Absent from an older server. */

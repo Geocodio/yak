@@ -27,6 +27,7 @@
                     "id": "thread01",
                     "title": "Add team invites",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

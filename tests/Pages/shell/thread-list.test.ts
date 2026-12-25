@@ -28,7 +28,7 @@ test('a finished unseen thread stays in its date group with an unread mark', asy
     await expect(page.getByTestId('thread-group-needs-you')).toHaveCount(0);
     // Only the blocked thread needs the person, so the badge counts one, and the blocked row says why in its date group.
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('1');
-    await expect(page.getByTestId('thread-row-blocked1')).toContainText('Your token stopped working');
+    await expect(page.getByTestId('thread-row-blocked1')).toContainText('Fix token');
 });
 
 test('the Everyone tab shows teammates and who started a thread', async ({ yak, page }) => {
@@ -66,6 +66,43 @@ test('a profile picture that fails to load falls back to initials', async ({ yak
 
     await expect(page.getByTestId('thread-starter-team0001')).toHaveText('PS');
     await expect(page.getByTestId('thread-starter-team0001').locator('img')).toHaveCount(0);
+});
+
+test('a row shows its type, source, repository and state in short, and names the owner of a repository only beside its namesake', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const row = (id: string) => props.threadList.threads.find((candidate: { id: string }) => candidate.id === id);
+        Object.assign(row('unread01'), { repo: 'acme/app', workType: 'research', viewerState: 'review_for_you', stateLine: 'Checks passed · your review' });
+        Object.assign(row('alone01'), { repo: 'jane/app' });
+        Object.assign(row('slack001'), { repo: 'acme/docs' });
+        Object.assign(row('linear01'), { repo: 'workspace', workType: 'idea' });
+        row('parent01').children[0].name = 'move-the-tests';
+    });
+
+    await expect(page.getByTestId('thread-type-unread01')).toHaveText('Research');
+    await expect(page.getByTestId('thread-type-linear01')).toHaveText('Idea');
+    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
+    await expect(page.getByTestId('thread-repo-unread01')).toHaveText('acme/app');
+    await expect(page.getByTestId('thread-repo-alone01')).toHaveText('jane/app');
+    await expect(page.getByTestId('thread-repo-slack001')).toHaveText('docs');
+    await expect(page.getByTestId('thread-row-linear01')).toContainText('No repository');
+    await expect(page.getByTestId('thread-title-child001')).toContainText('Move the tests');
+});
+
+test('the repository gives way to the state of a row, which is never cut', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const pullRequest = { number: 1826, url: 'https://github.com/acme/app/pull/1826', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1, review: { tone: 'ok', mustFix: 0, activity: null } };
+        Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo: 'acme/customer-notifications-service', isPublic: true, viewerState: 'review_for_you', stateLine: 'Checks passed · your review', pullRequests: [pullRequest] });
+    });
+    const missing = (testId: string) => page.getByTestId(testId).evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+
+        return range.getBoundingClientRect().right - Math.min(element.getBoundingClientRect().right, element.parentElement!.getBoundingClientRect().right);
+    });
+
+    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
+    expect(await missing('thread-state-line-unread01')).toBeLessThanOrEqual(0.01);
+    expect(await page.getByTestId('thread-repo-unread01').evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
 });
 
 test('sub-threads nest under their parent and fold away', async ({ yak, page }) => {

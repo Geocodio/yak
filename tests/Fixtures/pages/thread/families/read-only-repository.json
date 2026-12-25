@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Map the channels",
                     "repo": "workspace",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

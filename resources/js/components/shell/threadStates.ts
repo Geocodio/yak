@@ -32,8 +32,7 @@ export const GROUPING_LABELS: Record<Exclude<ThreadListGrouping, 'none'>, string
 export const ORDER_LABELS: Record<ThreadListOrder, string> = { newest: 'Newest first', activity: 'Latest activity', title: 'A to Z' };
 export const DETAIL_LABELS: Record<ThreadRowDetail, string> = { source: 'Source', status: 'What happens', repo: 'Repository', pull_request: 'Pull request', starter: 'Started by', time: 'Time' };
 
-/** The repository is left out: most rows already name it, or say something more useful in its place. */
-export const DEFAULT_ARRANGEMENT: ThreadArrangement = { grouping: 'state', subgroup: null, order: 'newest', details: ['source', 'status', 'pull_request', 'starter', 'time'] };
+export const DEFAULT_ARRANGEMENT: ThreadArrangement = { grouping: 'state', subgroup: null, order: 'newest', details: ['source', 'status', 'repo', 'pull_request', 'starter', 'time'] };
 
 /** An arrangement out of what was stored; a part that is missing or unknown comes from `fallback`. */
 export function readArrangement(stored: Record<string, unknown>, fallback: ThreadArrangement = DEFAULT_ARRANGEMENT): ThreadArrangement {

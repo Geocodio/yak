@@ -103,7 +103,8 @@
                     "step": null,
                     "title": "Retry failed uploads",
                     "type": "thread",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": "change"
                 }
             ]
         },
@@ -179,7 +180,8 @@
                     "step": null,
                     "title": "Tidy the README",
                     "type": "thread",
-                    "viewerState": "review_for_you"
+                    "viewerState": "review_for_you",
+                    "workType": "change"
                 }
             ]
         },
@@ -255,7 +257,8 @@
                     "step": null,
                     "title": "Add a health check",
                     "type": "thread",
-                    "viewerState": "working"
+                    "viewerState": "working",
+                    "workType": "change"
                 }
             ]
         },
@@ -331,7 +334,8 @@
                     "step": null,
                     "title": "Speed up the importer",
                     "type": "thread",
-                    "viewerState": "checks_running"
+                    "viewerState": "checks_running",
+                    "workType": "change"
                 }
             ]
         }

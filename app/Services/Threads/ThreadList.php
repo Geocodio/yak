@@ -372,7 +372,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -696,7 +696,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $thread->status->value),
                 'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
@@ -1220,6 +1220,7 @@ class ThreadList
             'id' => $thread->public_id,
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
+            'workType' => self::workType($thread),
             'step' => $thread->current_step,
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
@@ -1355,6 +1356,25 @@ class ThreadList
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
             'requestedReviewers' => $requested,
         ];
+    }
+
+    /**
+     * What a person started the thread for; null for a sub-thread, whose main thread says it, and for setup and reviews.
+     *
+     * @return 'change'|'research'|'idea'|null
+     */
+    private static function workType(Thread $thread): ?string
+    {
+        if ($thread->isChild()) {
+            return null;
+        }
+
+        // An idea has a task in fix mode, so its flag comes first.
+        return $thread->is_idea ? 'idea' : match ($thread->tasks->first()?->mode) {
+            TaskMode::Research => 'research',
+            TaskMode::Fix, null => 'change',
+            TaskMode::Setup, TaskMode::Review => null,
+        };
     }
 
     /**
