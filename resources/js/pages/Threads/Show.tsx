@@ -52,6 +52,7 @@ import { ideaPageOf } from '@/components/ideas/ideaPage';
 import { useIdeaPage, useOpeningIdeaPage } from '@/components/ideas/useIdeaPage';
 import { SuggestionChips } from '@/components/ideas/screen/SuggestionChips';
 import { currentVersion } from '@/threads/output/outputTargets';
+import { useIsWriting } from '@/threads/output/pageWriting';
 import { panelLayout } from '@/threads/dock/panelLayout';
 import { isPanelFrameUrl, subThreadIdOfPanel, subThreadPanelId } from '@/threads/dock/panelFrame';
 import { PanelFrameBridge } from '@/threads/dock/PanelFrameBridge';
@@ -248,7 +249,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const viewportWidth = useViewportWidth();
     const hasRailRoom = (isPanelOpen: boolean): boolean => panelLayout(viewportWidth, { isListOpen: true, isPanelOpen }).rail;
     const isIdea = idea !== undefined && showsChrome;
-    const isPictureQuestion = question !== null && hasPictures(question.questions) && isQuestionShown({ question, existingWorkRun, composer }) && !hasRailRoom(true);
+    // Closing the picture would delete the note that a person writes on it, so the question waits for the end of that note.
+    const isWritingOnPage = useIsWriting();
+    const isPictureQuestion = !isWritingOnPage && question !== null && hasPictures(question.questions) && isQuestionShown({ question, existingWorkRun, composer }) && !hasRailRoom(true);
     const ideaOpening = useOpeningIdeaPage({ isIdea, threadId: thread.id, files: sharedFiles, isDesktop, isRoomNeeded: isPictureQuestion });
     const dock = useDockState(ideaOpening.target === null ? null : 'preview');
     // The picture of an idea always stands beside its talk, except while a question with pictures needs the room.
@@ -371,7 +374,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         if (isIdea && pictureRound !== null && pictureRound !== lastPictureRound.current && dock.activeId === 'preview') {
             dock.setActiveId(null);
         }
-        lastPictureRound.current = pictureRound;
+        // A note that ends does not start the same round again.
+        lastPictureRound.current = pictureRound ?? lastPictureRound.current;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- once for each round; the panel that a person opens later stays
     }, [pictureRound]);
     const isQuestionOpen = isQuestionShown({ question, existingWorkRun, composer });

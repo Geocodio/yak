@@ -92,6 +92,33 @@ test.describe('with room beside the conversation', () => {
         await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
     });
 
+    test('a question with pictures waits for the end of a note, and does not close the picture for a later one', async ({ yak, page }) => {
+        const { question, card } = savedPage('thread/questions/attachments').props;
+        const write = async (): Promise<void> => {
+            await expect(inPage(page).getByRole('heading')).toHaveText(invoices);
+            await shown(page).hover();
+            await page.keyboard.press('n');
+            await inPage(page).getByRole('heading').click();
+            await page.getByTestId('note-editor-body').fill('Bigger');
+        };
+        const cancel = () => page.getByTestId('note-editor').getByRole('button', { name: 'Cancel' }).click();
+        await openIdea(yak);
+        await write();
+
+        Object.assign(yak.props, { question, card, composer: { ...yak.props.composer, state: 'working' } });
+        yak.append('question', { open: true });
+        await expect(page.getByTestId('questions-form')).toBeVisible();
+        await expect(page.getByTestId('note-editor-body')).toHaveValue('Bigger');
+        await cancel();
+        await expect(shown(page)).toHaveCount(0);
+
+        await page.locator('[data-testid="idea-page-line"][data-file-name="dark-invoices.html"]').last().getByRole('button').click();
+        await write();
+        await cancel();
+        await expect(page.getByTestId('note-editor')).toHaveCount(0);
+        await expect(shown(page)).toBeVisible();
+    });
+
     test('a page that did not load well says so, and Try again loads it once more', async ({ yak, page }) => {
         let isBroken = true;
         yak.answer('GET', '/files/*/raw', ({ path }) => ({ body: isBroken ? '<h1>Bad gateway</h1>' : html(path.split('/')[2]), contentType: 'text/html' }));
