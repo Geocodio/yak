@@ -81,6 +81,10 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('on-computer-badge')).toHaveText("On Priya's computer");
         await expect(page.getByTestId('teleport-up-card')).toHaveCount(0);
         await expect(page.getByTestId('held-events')).toContainText('Waiting for Priya.');
+
+        await page.getByTestId('overview-fold-summary').click();
+        await expect(page.getByTestId('environment-sandbox-state')).toContainText("This thread is on Priya's computer");
+        await expect(page.getByTestId('environment-sandbox-state')).not.toContainText('your computer');
     });
 
     test('the open dialog follows the thread to the computer, says so and closes itself', async ({ yak, page, live }) => {
