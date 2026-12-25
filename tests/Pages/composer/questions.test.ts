@@ -426,6 +426,46 @@ test.describe('what Claude attaches to a question', () => {
         await expect(page.getByTestId('media-lightbox-download')).toHaveAttribute('href', '/files/page/raw?download=1');
     });
 
+    test('fits a shared page when its box changes by less than a pixel while the page reports its height', async ({ yak, page }) => {
+        // Such a change calls the observer with the same whole pixels. Here it comes in every task after the report, so one falls right before the new height is drawn.
+        await page.addInitScript(() => {
+            // A slow computer: React finds its time slice used up after every step, so other tasks run between a new state and its drawing.
+            const now = performance.now.bind(performance);
+            let lost = 0;
+            performance.now = () => now() + (lost += 6);
+            const Original = window.ResizeObserver;
+            let resizeBox: (() => void) | null = null;
+            window.ResizeObserver = class extends Original {
+                constructor(callback: ResizeObserverCallback) {
+                    super((entries, observer) => {
+                        if (entries.some((entry) => entry.target.parentElement?.dataset.testid === 'question-picture')) {
+                            resizeBox = () => callback(entries, observer);
+                        }
+                        callback(entries, observer);
+                    });
+                }
+            };
+            window.addEventListener('message', (event) => {
+                if (event.data?.type !== 'yak.notes.scroll') {
+                    return;
+                }
+                const { port1, port2 } = new MessageChannel();
+                let left = 300;
+                port1.onmessage = () => {
+                    resizeBox?.();
+                    left -= 1;
+                    if (left > 0) {
+                        port2.postMessage(null);
+                    }
+                };
+                port2.postMessage(null);
+            });
+        });
+        await openWithPage(yak, page, '<body style="margin:0"><div style="height:1100px">Flow</div><p id="end">End</p>');
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
     test('does not shrink a shared page that is as tall as its window', async ({ yak, page }) => {
         const windowHeight = await openWithPage(yak, page, '<body style="min-height: 100vh; margin: 16px"><p>Flow</p>');
         // How much taller the page is laid out than its box at desktop width: the margins of 32 px once, not once per report.
