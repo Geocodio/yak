@@ -113,7 +113,10 @@ class PullRequestMerger
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
-            $row->forceFill(['merge_keeps_open' => null])->save();
+            // A 5xx can hide a merge that went through: the webhook then still needs the choice.
+            if ($merge['status'] < 500) {
+                $row->forceFill(['merge_keeps_open' => null])->save();
+            }
 
             // GitHub answers 409 when the head commit is no longer the one sent.
             return $merge['status'] === 409

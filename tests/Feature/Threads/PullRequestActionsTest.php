@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\AppService;
 use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -22,6 +23,7 @@ use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -161,6 +163,22 @@ it('forgets the choice when GitHub refuses the merge', function () {
     expect($run->refresh()->result['outcome'])->toBe('refused')
         ->and($world['row']->refresh()->merge_keeps_open)->toBeNull();
 });
+
+it('keeps the choice when the answer of GitHub is lost, because the merge can have gone through', function (Closure $answer) {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => $answer]);
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, false, true))->handle();
+    expect($run->refresh()->result['outcome'])->toBe('refused');
+
+    app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
+    expect($world['thread']->refresh()->status)->toBe(ThreadStatus::Open);
+})->with([
+    'no answer in time' => [fn () => throw new ConnectionException('timed out')],
+    'a gateway error' => [fn () => Http::response('', 502)],
+]);
 
 it('passes the choice from the request to the merge jobs', function (array $payload, ?bool $keepsOpen) {
     $world = mergeWorld();
