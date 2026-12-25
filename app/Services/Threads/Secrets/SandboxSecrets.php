@@ -446,12 +446,12 @@ class SandboxSecrets
     private static function passwordsOfXml(#[\SensitiveParameter] string $value): array
     {
         $names = self::NAMES_OF_SECRETS . '|salt';
-        // In a plist <key> holds the name, and the element behind it the value.
+        // Before a <value>, and in a plist, <key> holds the name.
         $isPlist = self::allMatches('/<(?:plist|dict)\b/i', $value)[0] !== [];
-        $behind = $isPlist ? '(?!\/key>\s*<(?:string|data|date|integer|real|true|false|array|dict)\b)' : '';
+        $behind = '(?!\/key>\s*<(?:value' . ($isPlist ? '|string|data|date|integer|real|true|false|array|dict' : '') . ')\b)';
         $inXml = [
             ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<{$behind}/i", $value)[1],
-            ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
+            ...self::allMatches("/<(?:key|name)>[^<]*(?:{$names})\\s*<\\/(?:key|name)>\\s*<(?:string|value)>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
         ];
 
         return array_map(trim(...), [...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml)]);

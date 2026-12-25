@@ -227,6 +227,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a call with the name in another place' => ['settings.py', "config.set(section, 'DB_PASSWORD', 'hunter222!')\npairs = [('user', 'sam'), ['api_token', \"second-pass-2\"]]\n", ['hunter222!', 'second-pass-2']],
     'a list of arguments' => ['compose.yaml', "environment:\n  DB_PASSWORD: second-pass-2\ncommand: [\"redis-server\", \"--requirepass\", \"hunter222!\"]\n", ['hunter222!', 'second-pass-2']],
     'a call with two names' => ['settings.py', "config.set('credentials', 'password', 'hunter222!')\nport = 5432\n", ['hunter222!']],
+    'XML with a name and a value' => ['settings.xml', "<entry>\n  <key>db_password</key>\n  <value>hunter222!</value>\n</entry>\n<property><name>fs.s3a.secret.key</name><value>second-pass-2</value></property>\n", ['hunter222!', 'second-pass-2']],
     'XML with an element named key' => ['settings.xml', "<a>\n  <key>hunter222!</key>\n  <string>note</string>\n</a>\n", ['hunter222!']],
     'a login of two lines' => ['login', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
@@ -338,6 +339,12 @@ it('takes the next name in a list for no password', function () {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["DB_PASSWORD: short-key-1\nSENSITIVE = ['password', 'credit_card', 'api_key', 'security-code']\nif name in ('password', 'phone_number'):\n\$hidden = array('password', 'postal_code');\nconnect('password', 'correct-horse-battery')\nrun(['--password', 'wrong-horse-battery'])\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
     expect($patterns)->toContain('short-key-1', 'correct-horse-battery', 'wrong-horse-battery')->not->toContain('credit_card')->not->toContain('security-code')->not->toContain('phone_number')->not->toContain('postal_code');
+});
+
+it('takes the name before a value in XML for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["<entry>\n  <key>db_password</key>\n  <value>hunter222!</value>\n</entry>"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222!')->not->toContain('db_password');
 });
 
 it('recognises the login in a Docker config inside a Secret', function () {
