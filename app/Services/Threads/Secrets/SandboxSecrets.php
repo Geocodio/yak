@@ -338,12 +338,15 @@ class SandboxSecrets
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $bothForms : '', $long);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms)]), self::isRecognisable(...));
+        $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
+        $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
+        // Other files name a way to sign in too.
+        $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($bothForms), self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth])], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -369,20 +372,26 @@ class SandboxSecrets
     }
 
     /**
-     * What `auth` announces, but not a way to sign in, which other files name too. A Docker config or an .npmrc holds
-     * user:password in base64, so that password counts as well.
+     * The text that a value holds in base64, such as `_password` in an .npmrc or a Secret of Kubernetes. A Docker config
+     * holds user:password, so the password alone counts as well.
      *
+     * @param  list<string>  $values
      * @return list<string>
      */
-    private static function authValues(#[\SensitiveParameter] string $value): array
+    private static function inBase64(#[\SensitiveParameter] array $values): array
     {
-        $values = array_map(trim(...), self::announced('auth', $value));
-        $passwords = array_map(fn (string $text): string => explode(':', (string) base64_decode(stripslashes($text), true), 2)[1] ?? '', $values);
+        $texts = [];
 
-        return [
-            ...array_filter($values, fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true)),
-            ...array_filter($passwords, fn (string $password): bool => preg_match('/[\x00-\x1f]/', $password) !== 1),
-        ];
+        foreach ($values as $value) {
+            $text = trim((string) base64_decode(stripslashes($value), true));
+
+            // Bytes that are no text come from a value that only looks like base64.
+            if (preg_match('/^[^\x00-\x1f\x7f]+$/u', $text) === 1) {
+                array_push($texts, $text, ...array_slice(explode(':', $text, 2), 1));
+            }
+        }
+
+        return $texts;
     }
 
     /** A key file in JSON can name its `alg` too, so only the fields of a header count. */
