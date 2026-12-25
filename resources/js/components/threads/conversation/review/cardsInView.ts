@@ -30,10 +30,29 @@ export function useTellInView(card: RefObject<HTMLElement | null>, url: string):
             return;
         }
 
-        const observer = new IntersectionObserver((entries) => put(url, (entries.at(-1)?.intersectionRatio ?? 0) >= 0.5), { threshold: 0.5 });
-        observer.observe(card.current);
+        const element = card.current;
+        const scroller = element.closest('.thread-scroller');
+        const footer = scroller?.querySelector('[data-thread-footer]') ?? null;
+        let observer: IntersectionObserver | undefined;
+        // A pinned question lies over the end of the view, so the card behind it is not on the screen.
+        const observe = () => {
+            const covered = footer?.classList.contains('thread-footer-pinned') ? footer.getBoundingClientRect().height : 0;
+            observer?.disconnect();
+            observer = new IntersectionObserver((entries) => put(url, (entries.at(-1)?.intersectionRatio ?? 0) >= 0.5), { root: scroller, rootMargin: `0px 0px -${covered}px 0px`, threshold: 0.5 });
+            observer.observe(element);
+        };
+        observe();
+        // A pin or an unpin changes the padding of the footer too, so it always changes this box.
+        const resizes = new ResizeObserver(observe);
 
-        return () => observer.disconnect();
+        if (footer !== null) {
+            resizes.observe(footer, { box: 'border-box' });
+        }
+
+        return () => {
+            resizes.disconnect();
+            observer?.disconnect();
+        };
     }, [card, url]);
 }
 

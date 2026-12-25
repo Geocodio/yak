@@ -6,6 +6,7 @@ import { LinearMentionsContext, Prose } from '@/components/Prose';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadMessage } from '@/types/threads';
+import { QUESTIONS_ID } from '@/components/threads/cards/questionPin';
 import { isPinnableRequest, pinnedRequest } from './pinnedRequestRules';
 import { Timestamp } from './Timestamp';
 
@@ -25,7 +26,8 @@ export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller:
     const [pinnedId, setPinnedId] = useState<string | null>(null);
     const [dismissedId, setDismissedId] = useState<string | null>(null);
     const [isExpanded, setIsExpanded] = useState(false);
-    const ids = requests.map(elementId).join(' ');
+    // A question at the top of the view is what the reader reads, so no request lies over it.
+    const ids = [...requests.map(elementId), QUESTIONS_ID].join(' ');
     const pinnableIds = requests.filter(isPinnableRequest).map(elementId).join(' ');
 
     useEffect(() => {
@@ -39,7 +41,7 @@ export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller:
         const measure = () => {
             frame = 0;
             const edge = box.getBoundingClientRect().top;
-            const elements = ids === '' ? [] : ids.split(' ').map((id) => document.getElementById(id));
+            const elements = ids.split(' ').map((id) => document.getElementById(id));
             const present = elements.filter((element): element is HTMLElement => element !== null);
             const index = pinnedRequest(present.map((element) => {
                 const rect = element.getBoundingClientRect();

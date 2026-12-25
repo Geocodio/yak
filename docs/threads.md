@@ -58,7 +58,8 @@ An idea is a thread for something you do not know enough about to ask for as a c
 - On a phone you stay in Chat. A dot on the **Preview** tab says that there is a new page.
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
 - Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
-- An idea never becomes a pull request. Yak only reads the repositories it adds.
+- Yak picks the repositories that the idea is about by itself, from those that everyone who asked in the idea can open on GitHub. It draws the first page at once, says what it is looking at, and then changes the page to show the real names, fields and screens.
+- An idea never becomes a pull request. Yak only reads the repositories it adds, and it pushes nothing from an idea.
 - When the idea is ready, ask for a ticket or a build. For a build, Yak writes the whole request as a shared file, `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. Read it, copy it into **New thread** and start it there. Anybody who can write in the idea can do that. The new thread sees nothing else of the idea, and it works like any other thread.
 
 ### Let an idea rest
@@ -96,7 +97,7 @@ A thread moves to **Needs you** when something waits on you:
 
 | Label | Meaning | What to do |
 | --- | --- | --- |
-| Asked you a question | Yak waits for your answer, or a reply ended with a question | Answer it on the card above the composer (see [Questions](#questions)) |
+| Asked you a question | Yak waits for your answer, or a reply ended with a question | Answer it on the card at the end of the conversation (see [Questions](#questions)) |
 | Blocked | The thread is waiting or stopped (a usage limit, no free sandbox, a failed rebuild) | Open the thread and read the card |
 | Your token stopped working | The Claude account was rejected or expired | Replace the secret (see [Claude accounts](claude-accounts.md)) |
 | Finished, not seen yet | A turn finished since you last opened the thread | Open it. The label clears |
@@ -153,7 +154,7 @@ This check runs inside the sandbox, where Claude has root access. It holds only 
 
 ### Questions
 
-A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
+A question waits for you on a card at the end of the conversation. In a tall window the card is pinned: it stays above the composer, takes about half of the height at most, and the conversation scrolls behind it. In a short window it scrolls with the conversation. **Pin** and **Unpin** on the card change this until you have answered. A phone has no pin. When the card is out of view, a line above the composer says that a question waits, and **Answer** takes you to it.
 
 - **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. `Cmd+Enter` (`Ctrl+Enter` outside a Mac) does the same as the **Next** or **Send answers** button, also while you type a note. **Cancel questions** closes the card without an answer.
 - **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message, and the conversation shows it as a card with the questions. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.

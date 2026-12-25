@@ -2,7 +2,6 @@
 
 namespace App\Mcp\Tools;
 
-use App\Enums\PublicTextCheckKind;
 use App\Enums\ToolSource;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Http\Requests\Tasks\StoreClarificationAnswersRequest;
@@ -63,20 +62,8 @@ class AnswerQuestion extends YakTool
         $answers = $answers->filter(fn (array $answer): bool => $answer['choices'] !== [] || $answer['other'] !== null)->all();
 
         $note = is_string($note) && trim($note) !== '' ? mb_substr(trim($note), 0, 2000) : null;
-        $freeText = collect($answers)->map(fn (array $answer): ?string => $answer['other'])->push($note)->filter()->implode("\n");
 
-        // Chosen options are fixed labels; only the person's own words wait for a check.
-        $waiting = null;
-
-        if ($freeText === '') {
-            ThreadTarget::carryFromCaller($caller, $target);
-        } else {
-            $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $freeText, PublicTextCheckKind::Answer, ['answers' => $answers, 'note' => $note]);
-        }
-
-        if ($waiting !== null) {
-            return Response::text($waiting);
-        }
+        ThreadTarget::carryFromCaller($caller, $target);
 
         $via = $caller->source === ToolSource::Device ? 'mcp' : PendingSteeringMessage::AGENT_SOURCE;
 

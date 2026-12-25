@@ -235,6 +235,8 @@
             "isRecording": false,
             "recordingStartedAt": null,
             "recordingSteps": [],
+            "isFilmingSkipped": false,
+            "canSkipFilming": false,
             "isRendering": false,
             "video": {
                 "url": "/artifacts/02y847wa/walkthrough.mp4?expires=1773050400&signature=6383a2f4ef9eaf33bb0e20b7a7e4b3e1ca18fa4893e3ec81bd49bd6fd23258ec",

@@ -60,6 +60,12 @@ class RepositoryAccess
         return $repositories->filter(fn (Repository $repository): bool => in_array($repository->slug, $slugs, true))->values();
     }
 
+    /** Whether somebody who asked in the thread has not connected GitHub, which leaves {@see openToEveryoneIn()} empty. */
+    public function isSomebodyNotConnectedIn(Thread $thread): bool
+    {
+        return array_any($this->askedIn($thread), fn (?User $person): bool => $person?->hasLinkedGitHub() !== true);
+    }
+
     /**
      * @param  list<string>  $slugs
      * @return list<string>

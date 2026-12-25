@@ -17,12 +17,10 @@ use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\ChildSpawner;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadActions;
-use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -43,7 +41,6 @@ class ThreadPlans
         private readonly StackRules $rules,
         private readonly ChildSpawner $spawner,
         private readonly ThreadActions $actions,
-        private readonly PublicTextChecks $checks,
     ) {}
 
     /**
@@ -65,11 +62,9 @@ class ThreadPlans
             throw new StackRuleViolation("A plan has at most {$limit} parts.");
         }
 
-        /** @var list<int> $abandoned sub-threads whose waiting brief was closed; they close after the transaction */
-        $abandoned = [];
         $namesThread = false;
 
-        $plan = ShortLockWait::threadTransaction(function () use ($thread, $input, $parts, $requester, &$abandoned, &$namesThread): ThreadPlan {
+        $plan = ShortLockWait::threadTransaction(function () use ($thread, $input, $parts, $requester, &$namesThread): ThreadPlan {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
             $plan = ThreadPlan::query()->where('thread_id', $locked->id)->lockForUpdate()->first() ?? new ThreadPlan(['thread_id' => $locked->id]);
             $wasStarted = $plan->exists && $plan->isStarted();
@@ -90,17 +85,7 @@ class ThreadPlans
                 $row = $stored->get($part['key']);
 
                 if ($row?->child_thread_id !== null) {
-                    // Under the lock of its sub-thread, so a person cannot send the brief while the part is written.
-                    if (! $this->checks->lockWaitingBrief($row->child_thread_id)) {
-                        continue;
-                    }
-
-                    // The person approves the text for one repo, so a part in another repo gets a sub-thread of its own.
-                    if ($row->repo !== $part['repo']) {
-                        $this->checks->abandonWaitingBrief($row->child_thread_id);
-                        $abandoned[] = $row->child_thread_id;
-                        $row->forceFill(['child_thread_id' => null]);
-                    }
+                    continue;
                 }
 
                 $row ??= new ThreadPlanPart(['thread_plan_id' => $plan->id, 'key' => $part['key'], 'position' => 0]);
@@ -116,18 +101,8 @@ class ThreadPlans
                 $stored->put($part['key'], $row);
             }
 
-            $omitted = $plan->parts()->whereNull('left_out_at')->whereNotIn('key', array_column($parts, 'key'));
-            (clone $omitted)->whereNull('child_thread_id')->update(['left_out_at' => now(), 'start_error' => null]);
-
-            // A part whose brief still waits is left out like any part that has not started. A part that started stays.
-            foreach ((clone $omitted)->whereNotNull('child_thread_id')->get() as $omittedPart) {
-                $omittedChildId = $omittedPart->child_thread_id;
-
-                if ($omittedChildId !== null && $this->checks->abandonWaitingBrief($omittedChildId)) {
-                    $abandoned[] = $omittedChildId;
-                    $omittedPart->forceFill(['left_out_at' => now(), 'start_error' => null, 'child_thread_id' => null])->save();
-                }
-            }
+            // A part that started stays.
+            $plan->parts()->whereNull('left_out_at')->whereNull('child_thread_id')->whereNotIn('key', array_column($parts, 'key'))->update(['left_out_at' => now(), 'start_error' => null]);
 
             $this->renumber($plan);
 
@@ -139,11 +114,6 @@ class ThreadPlans
 
             return $plan;
         });
-
-        foreach ($abandoned as $childId) {
-            $abandonedChild = Thread::query()->withoutGlobalScopes()->find($childId);
-            $abandonedChild === null || app(ThreadCloser::class)->close($abandonedChild, 'left_out');
-        }
 
         ThreadPageRevision::bump($thread->id);
 
@@ -185,7 +155,7 @@ class ThreadPlans
     public function startParts(ThreadPlan $plan, ?TaskRun $run = null): void
     {
         foreach ($plan->parts()->whereNull('left_out_at')->get() as $part) {
-            if ($part->child_thread_id === null || $this->checks->briefIsWaiting($part->child_thread_id)) {
+            if ($part->child_thread_id === null) {
                 $this->startPart($plan, $part, $run);
             }
         }
@@ -260,15 +230,13 @@ class ThreadPlans
     }
 
     /**
-     * The parts that have a sub-thread whose text is final. A part whose brief waits for a person can still change.
+     * The parts that have a sub-thread, whose text is final.
      *
      * @return Collection<int, ThreadPlanPart>
      */
     private function startedParts(?ThreadPlan $plan): Collection
     {
-        return ($plan?->parts()->whereNotNull('child_thread_id')->get() ?? collect())
-            ->reject(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id))
-            ->values();
+        return $plan?->parts()->whereNotNull('child_thread_id')->get() ?? collect();
     }
 
     private function startPart(ThreadPlan $plan, ThreadPlanPart $part, ?TaskRun $run = null): void
@@ -289,19 +257,11 @@ class ThreadPlans
 
             $child ??= $this->spawner->spawn($root, $part->name, $part->brief, ThreadKind::Implement, $part->model, $run, $part->repo, $requester, $spawnKey, $part->effort, $part->title, opensPullRequest: true);
 
-            DB::transaction(function () use ($root, $child, $part, $requester): void {
-                // The sub-thread is locked, then its brief. A text that a person sent in the meantime stays as it is.
-                $isWaiting = $this->checks->lockWaitingBrief($child->id);
-                $isChecked = $this->checks->isNeeded($root, $child);
-
-                if (! $isChecked || $isWaiting) {
-                    // A part that no person wrote works for nobody: it never gets the person of the turn or the owner instead.
-                    $child->tasks()->update(['started_by_user_id' => $requester?->id, 'description' => $part->brief]);
-                    $child->forceFill(['brief' => $part->brief, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
-                    $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
-                    $this->checks->refreshBrief($root, $child, $part->title, $part->brief);
-                }
-
+            DB::transaction(function () use ($child, $part, $requester): void {
+                // A part that no person wrote works for nobody: it never gets the person of the turn or the owner instead.
+                $child->tasks()->update(['started_by_user_id' => $requester?->id, 'description' => $part->brief]);
+                $child->forceFill(['brief' => $part->brief, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
+                $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
                 $part->forceFill(['child_thread_id' => $child->id, 'start_error' => null])->save();
             });
             $this->spawner->requestStart($child);

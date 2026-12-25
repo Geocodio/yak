@@ -15,6 +15,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTaskActions;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -98,6 +99,15 @@ class ThreadTaskActionController extends Controller
     public function retryRender(Thread $thread): RedirectResponse
     {
         return $this->respond($thread, fn (): string => $this->actions->retryRender($thread)->sentence);
+    }
+
+    public function skipFilming(Thread $thread, WalkthroughTurn $walkthrough): RedirectResponse
+    {
+        return $this->respond($thread, function () use ($thread, $walkthrough): string {
+            $walkthrough->skipFilming($thread);
+
+            return 'No video this time. Yak finishes the checks and takes screenshots.';
+        });
     }
 
     public function answerClarification(StoreThreadClarificationAnswersRequest $request, Thread $thread, ClarificationAnswerSubmitter $submitter): RedirectResponse

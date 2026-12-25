@@ -20,8 +20,6 @@ export type HeaderPillInput = {
     /** The first name of another person whom an open question is for. */
     asksPerson?: string | null;
     isHeldForCoOwner: boolean;
-    /** The brief of this public sub-thread waits for a person to send it. */
-    isWaitingForReview?: boolean;
     isWorking: boolean;
     /** The rows of the board, so a main thread speaks for its sub-threads. */
     rows?: Pick<BoardRow, 'name' | 'state' | 'stateText'>[];
@@ -61,10 +59,6 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
     }
     if (ownRequest !== null) {
         return { label: ownRequest, tone: 'accent' };
-    }
-
-    if (input.isWaitingForReview === true) {
-        return { label: 'Needs review', tone: 'accent' };
     }
 
     const needy = rows.filter((row) => row.state === 'needs_you');

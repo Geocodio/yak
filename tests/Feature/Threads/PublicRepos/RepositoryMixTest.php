@@ -5,7 +5,6 @@ use App\DataTransferObjects\YakToolCall;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\GitHubVisibility;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TeleportState;
@@ -19,7 +18,6 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\Automation;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -43,6 +41,7 @@ use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\YakToolRouter;
+use App\YakPromptBuilder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -242,7 +241,7 @@ it('refuses a plan part in another repo from a limited thread', function () {
     expect(ThreadPlanPart::query()->sole()->start_error)->toBe(RepositoryMix::SUB_THREADS_STAY);
 });
 
-it('lets a private thread give a public repo to a limited sub-thread whose brief waits, and lets research read it', function () {
+it('lets a private thread give a public repo to a limited sub-thread, and lets research read it', function () {
     $parent = planParent();
     Repository::query()->where('slug', 'acme/website')->update(['github_visibility' => 'public']);
 
@@ -250,7 +249,6 @@ it('lets a private thread give a public repo to a limited sub-thread whose brief
     $research = app(ChildSpawner::class)->spawn($parent, 'reader', 'Read it.', ThreadKind::Research, null, repo: 'acme/website');
 
     expect($implement->hasPublicRepoLimits())->toBeTrue()
-        ->and(PublicTextCheck::query()->where('to_thread_id', $implement->id)->sole()->state)->toBe(PublicTextCheckState::Waiting)
         ->and($research->repo)->toBe('acme/website')->and($research->hasPublicRepoLimits())->toBeFalse();
 
     proposePlan($parent, [planPart('site', ['repo' => 'acme/website'])]);
@@ -265,6 +263,15 @@ it('tells a private thread to give the work of its public repo to a sub-thread',
 
     expect(ThreadRepositoryPrompt::section($thread))->toContain('acme/open is public on GitHub. It is for reading only. Give its work to a sub-thread.');
 });
+
+it('tells every thread with private access to keep private facts out of text for a public repo, also when no such repo is in the thread', function (bool $isChild) {
+    $thread = $isChild ? Thread::factory()->child(Thread::factory()->create(['repo' => 'acme/inner']))->create(['repo' => 'acme/inner']) : Thread::factory()->create(['repo' => 'acme/inner']);
+    $limited = Thread::factory()->create(['repo' => 'acme/open', 'has_public_repo_limits' => true]);
+    $rule = 'Leave out everything private';
+
+    expect(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $thread->id]), $thread))->toContain($rule)
+        ->and(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $limited->id]), $limited))->not->toContain($rule);
+})->with(['main thread' => false, 'sub-thread' => true]);
 
 it('refuses a connection check on a public repo when saved', function () {
     $user = User::factory()->create();
