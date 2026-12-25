@@ -57,6 +57,9 @@ test('shows Priya the line and the card when she comes back', async ({ yak, page
 
 test('jumps to the first unread item', async ({ yak, page }) => {
     await yak.open('thread/families/recap-many-comments');
+    // A long recap scrolls in itself, so its buttons and the message box stay in the window.
+    await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-composer-input')).toBeInViewport({ ratio: 0.99 });
     await page.getByTestId('thread-recap-jump').click();
 
     await expect.poll(() => page.evaluate(() => {
