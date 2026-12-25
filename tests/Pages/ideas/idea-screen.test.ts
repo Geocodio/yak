@@ -47,7 +47,10 @@ test.describe('with room for both', () => {
     test('a short line in the talk opens its version, and Before and after puts it beside the one before', async ({ yak, page }) => {
         await open(yak);
         const line = page.locator('[data-testid="idea-page-line"][data-file-name="dark-invoices.html"]');
-        await expect(line.last()).toHaveText('One invoice, two themes, version 2');
+        await expect(line).toHaveText(['One invoice, two themes, version 1', 'One invoice, two themes, version 2']);
+        // The cards and the "Updated" row of other threads never show beside the lines.
+        await expect(page.getByTestId('thread-shared-files')).toHaveCount(0);
+        await expect(page.getByTestId('shared-file-update')).toHaveCount(0);
         await page.getByTestId('before-and-after-toggle').click();
         await expect(page.getByTestId('before-and-after').locator('figcaption')).toHaveText(['Before, version 1', 'After, version 2']);
 
@@ -56,6 +59,12 @@ test.describe('with room for both', () => {
         await expect(page.frameLocator('[data-testid="output-frame"]').getByRole('heading')).toHaveText(`${invoices} 1`);
         // Version 1 has nothing before it.
         await expect(page.getByTestId('before-and-after-toggle')).toHaveCount(0);
+
+        // Picked in the row after another page, it shows its newest version again.
+        await row(page, 'first-sketch.html').getByRole('button').click();
+        await expect(page.getByTestId('shared-file-view')).not.toHaveAttribute('data-file-id', invoices);
+        await row(page, 'dark-invoices.html').getByRole('button').click();
+        await expect(page.getByTestId('output-frame')).toHaveAttribute('title', 'One invoice, two themes, version 2');
     });
 
     test('the row names every page in plain words and runs none of their scripts', async ({ yak, page }) => {
