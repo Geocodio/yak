@@ -201,6 +201,13 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a .netrc with quotes and an account' => ['.netrc', "machine git.example.com # the old one\n  account team login sam password \"two words, \\\"1\\\"\"\ndefault login sam password second-pass-2\n", ['two words, "1"', 'second-pass-2']],
     'a .netrc with a quote in a password' => ['.netrc', "machine a.example.com login sam password \"hunter22\nmachine b.example.com login sam password \"\n\nx\"\nmachine c.example.com login sam password third\"pass-3\n", ['"hunter22', 'third"pass-3']],
     'a .pgpass with spaces, a colon and Windows line ends' => ['.pgpass', "db.example.com:5432:my app:sam\\:x:hunter\\:22 b!\r\n*:*:*:*:second-pass-2\r\n", ['hunter:22 b!', 'second-pass-2']],
+    'a redis.conf' => ['redis.conf', "maxmemory 100mb\n# requirepass foobared-old\nrequirepass hunter222!\nmasterauth \"second pass-2\"\n", ['hunter222!', 'second pass-2']],
+    'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
+    'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
+    'a userlist.txt of PgBouncer' => ['userlist.txt', "\"app\" \"hunter222!\"\n\"sam\" \"second\"\"pass-2\"\n", ['hunter222!', 'second"pass-2']],
+    'the login of OpenVPN' => ['auth.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
+    'a login under another name' => ['login.conf', "sam-the-user\nhunter222!\n", ['hunter222!']],
+    'a login in a file named pass' => ['pass.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
 ]);

@@ -37,6 +37,9 @@ class SandboxSecrets
 
     private const int RECOGNISABLE_LETTERS = 12;
 
+    /** Names that announce a secret, as a pattern. */
+    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
+
     /** How often text in base64 can hold text in base64: a Secret of Kubernetes holds a Docker config, which holds a login. */
     private const int BASE64_LEVELS = 3;
 
@@ -347,13 +350,13 @@ class SandboxSecrets
         // A program shows a value without the name that stands before it in a file: DEPLOY=aB3...
         preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
+        $announced = array_map(trim(...), self::announced(self::NAMES_OF_SECRETS, $bothForms));
         $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
         // The files that hold a key by their name, such as credentials.json: they only count here when they are in base64.
-        $keyFiles = self::announced('(?:netrc|pgpass|htpasswd|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?', $bothForms);
+        $keyFiles = self::announced('(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?', $bothForms);
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
@@ -403,7 +406,8 @@ class SandboxSecrets
     }
 
     /**
-     * The passwords in a .netrc, where a space announces them, and in a .pgpass, where they stand last.
+     * The passwords in files that announce them in another way than `password:`. In a .netrc and a redis.conf a space
+     * does it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and XML and PHP have their own signs.
      *
      * @return list<string>
      */
@@ -416,6 +420,15 @@ class SandboxSecrets
             // Not every program knows quotes, so the first word counts too.
             array_push($passwords, ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]);
         }
+
+        array_push($passwords, ...array_merge(...array_slice(self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"([^"\r\n]+)"|(\S+))/mi', $value), 1)));
+        $names = self::NAMES_OF_SECRETS;
+        $inXml = self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)</i", $value)[1];
+        array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
+        // define('DB_PASSWORD', '...') and ['password' => '...']
+        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")/i", $value)[1]);
+        $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
+        array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
 
         // A backslash stands before a sign that would end the password.
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
