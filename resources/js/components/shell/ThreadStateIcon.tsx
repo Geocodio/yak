@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NEEDS_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
-type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
+type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
 
 const COLOR: Record<Shape, string> = {
     dot: 'text-accent',
@@ -11,6 +11,7 @@ const COLOR: Record<Shape, string> = {
     eye: 'text-accent',
     ready: 'text-ok',
     turn: 'text-accent',
+    laptop: 'text-brand',
     working: 'text-info',
     queued: 'text-idle',
     checks: 'text-warn',
@@ -53,6 +54,13 @@ function Glyph({ shape }: { shape: Shape }) {
                 <svg width="14" height="14" viewBox="0 0 14 14">
                     <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
                     <circle cx="7" cy="7" r="2.1" fill="currentColor" />
+                </svg>
+            );
+        case 'laptop':
+            return (
+                <svg {...LINE}>
+                    <rect x="4" y="4" width="16" height="12" rx="2" />
+                    <path d="M2 20h20" />
                 </svg>
             );
         case 'working':
@@ -116,6 +124,8 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
             return 'ready';
         case 'your_turn':
             return 'turn';
+        case 'teleported':
+            return 'laptop';
         case 'working':
             return isQueued ? 'queued' : 'working';
         case 'checks_running':

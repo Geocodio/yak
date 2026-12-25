@@ -172,6 +172,16 @@ it('mounts the credential socket directory into the container', function () use 
         ->and($defaults['yak_container_apns_volumes'])->toContain("apns_private_key | default('') | length > 0");
 });
 
+it('lets only root and the web user of the container read a private key, and never prints it', function (string $task) use ($roleTask) {
+    $task = $roleTask('yak-container', $task);
+    $file = $task['ansible.builtin.copy'];
+
+    expect($file['owner'])->toBe('root')
+        ->and($file['group'])->toBeIn(['{{ yak_container_www_data_uid }}', "{{ apns_key_group | default('33') }}"])
+        ->and($file['mode'])->toBe('0640')
+        ->and($task['no_log'] ?? false)->toBeTrue();
+})->with(['Write GitHub App private key', 'Write APNs key']);
+
 it('runs the broker as an unprivileged user in incus-admin', function () use ($roleTask) {
     $user = $roleTask('yak-broker', 'Create the broker user')['ansible.builtin.user'];
 

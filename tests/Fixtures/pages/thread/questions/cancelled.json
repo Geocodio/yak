@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Plan the contacts screens",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "running",
                     "isQueued": false,

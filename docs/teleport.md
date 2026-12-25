@@ -4,7 +4,7 @@ Teleport moves a Claude Code session, and the git branch it works on, between yo
 
 A thread has one owner at a time:
 
-- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak.
+- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the **Teleported** group of your thread list. Teammates see it under **Waiting on others**.
 - While a thread is on Yak, the local session is read-only. Claude Code on your computer refuses new prompts in it until you teleport the thread back or clear the marker (see [yak marker](cli.md#yak-marker)).
 
 Only committed work travels, through GitHub. The session transcript travels through Yak.
@@ -153,7 +153,7 @@ If the thread already exists and is on your computer, running `/yak:yak teleport
 
 ## Teleport to your computer
 
-1. Open the thread page, select "Teleport to computer", and copy the command, or select "Open in terminal" (see [the yak:// link](#the-yak-link)). The dialog says "Nothing changes until you run the command." Select "Done" to mark the thread as waiting for a computer.
+1. Open the thread page, select "Teleport to computer", and copy the command, or select "Open in terminal" (see [the yak:// link](#the-yak-link)). The dialog says "Nothing changes until you run the command." Leave the dialog open to follow the move: it says when the thread is on your computer, then closes. Or select "Done" to mark the thread as waiting for a computer.
 2. In a terminal, go to your checkout of the thread's repo and run `yak teleport <thread>`. The command asks "Teleport thread N "title" (repo) to this computer?" and waits for a yes. `--yes` skips the question.
 3. Yak commits any unsaved sandbox work as a WIP commit (`WIP: teleport to local machine`) and pushes the branch. Your computer fetches it and fast-forwards. It never merges or rebases.
 4. The command downloads the session, checks each file by hash, and writes the files only if all of them arrive.
@@ -227,7 +227,7 @@ On the way down:
 
 ## Events while a thread is on your computer
 
-Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page under "Held while on <computer>", and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
+Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page, in the card in place of the message box, below the messages that wait for Yak, and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
 
 Questions from a sub-thread whose stack root is on your computer are held too. The plugin also prints unseen messages from the stack when you resume or send a prompt in the local session.
 
@@ -298,4 +298,4 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `This session is on Yak. Run yak teleport <N> to bring it back, or run yak marker clear <id> ...` | Shown when you prompt a read-only session. Teleport the thread down, or clear the marker to use the session locally. |
 | `Could not register the yak:// link. Use the command shown on the thread page.` | Run the command from the dialog instead of the link. |
 
-If a teleport fails after Yak accepted it, the thread page shows "Teleport failed." with the reason and a "Retry" button.
+If a teleport fails after Yak accepted it, the thread page shows "Teleport failed" with the reason and a "Try again" button, which opens the dialog with the command.

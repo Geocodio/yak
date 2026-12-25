@@ -892,6 +892,17 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* The line between the two sides of a teleport fills once, towards where the thread went. */
+.teleport-trip {
+    animation: teleport-trip 0.6s var(--ease-out-quart) both;
+}
+
+@keyframes teleport-trip {
+    from {
+        transform: translateX(-100%);
+    }
+}
+
 .state-icon-dust {
     filter: grayscale(1);
     opacity: 0.7;
@@ -953,7 +964,8 @@ details[open] > summary > .activity-chevron {
     .state-icon-pop,
     .state-icon-fade,
     .thread-row-flash,
-    .thread-row-arrive {
+    .thread-row-arrive,
+    .teleport-trip {
         animation: none;
     }
 }

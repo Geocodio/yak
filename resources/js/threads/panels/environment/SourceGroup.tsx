@@ -1,6 +1,5 @@
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { SourceLink } from '@/components/threads/header/SourceLink';
-import { LocationChip } from '@/components/threads/share/LocationChip';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadEnvironment } from '@/types/thread-changes';
 import { OverviewGroup } from './OverviewRow';
@@ -10,7 +9,7 @@ function startedAt(iso: string): string {
 }
 
 /** Where the request came from, who started it and when, in two lines. */
-export function SourceGroup({ thread, request, environment }: PanelProps & { environment: ThreadEnvironment }) {
+export function SourceGroup({ request, environment }: PanelProps & { environment: ThreadEnvironment }) {
     const starter = environment.startedBy ?? (request === undefined ? null : { name: request.starter.name, at: null });
     const hasSource = request !== undefined && !['dashboard', 'stack'].includes(request.source.key);
 
@@ -38,11 +37,6 @@ export function SourceGroup({ thread, request, environment }: PanelProps & { env
                             </>
                         )}
                         {starter.at !== null && <time dateTime={starter.at} className={isNamed ? 'pl-5 text-[12.5px]' : 'text-[12.5px]'}>{startedAt(starter.at)}</time>}
-                    </span>
-                )}
-                {thread.startedOnDevice && (
-                    <span data-testid="environment-started-on">
-                        <LocationChip thread={thread} />
                     </span>
                 )}
             </div>

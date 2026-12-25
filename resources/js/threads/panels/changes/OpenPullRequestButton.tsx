@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { Link, router } from '@inertiajs/react';
 import { Button, Menu, Skeleton, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { OWN_MENU } from '@/components/threads/header/pullRequestFamily';
@@ -229,6 +229,7 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
 export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === OWN_MENU;
+    const popupRef = useRef<HTMLDivElement>(null);
     const prefetch = () => void prefetchJson(showPullRequests.url(thread.id));
 
     return (
@@ -246,7 +247,7 @@ export function ViewPullRequestButton({ thread, pullRequest, review = null, isRe
                 </Popover.Trigger>
                 <Popover.Portal>
                     <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
-                        <Popover.Popup className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
+                        <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
                             <Popover.Title className="sr-only">Pull request #{pullRequest.number}</Popover.Title>
                             <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
                         </Popover.Popup>

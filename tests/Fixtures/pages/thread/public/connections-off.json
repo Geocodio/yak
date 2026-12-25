@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "TypeError in cart total",
                     "repo": "acme/storefront",
+                    "workType": "change",
                     "step": null,
                     "status": "running",
                     "isQueued": false,

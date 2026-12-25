@@ -6,9 +6,9 @@ import type { ListGroup } from '@/components/shell/threadStates';
 import type { ThreadListRow, ThreadRowDetail } from '@/types/shell';
 
 /** One group of the list under a header that folds it. The count wears the accent only on the groups the badge counts. */
-export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = null, details }: { group: ListGroup; isCollapsed: boolean; onToggle: () => void; activeThreadId?: string | null; details: readonly ThreadRowDetail[] }) {
+export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = null, details, repoName }: { group: ListGroup; isCollapsed: boolean; onToggle: () => void; activeThreadId?: string | null; details: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
     const count = group.rows.length + group.pullRequests.length;
-    const drawRow = (row: ThreadListRow) => <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} details={details} />;
+    const drawRow = (row: ThreadListRow) => <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} isClaimable={group.isClaimable} details={details} repoName={repoName} />;
 
     return (
         <section className="flex flex-col gap-px" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>
@@ -38,7 +38,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = nul
                           ))
                         : group.rows.map(drawRow)}
                     {group.pullRequests.map((pullRequest) => (
-                        <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} />
+                        <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} repoName={repoName} />
                     ))}
                 </>
             )}
