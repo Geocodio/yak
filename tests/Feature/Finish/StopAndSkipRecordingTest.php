@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
@@ -105,6 +106,27 @@ it('leaves a recording alone that a newer turn asked for before the job ran', fu
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 
     expect($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
+});
+
+it('leaves the push to a newer turn that works in the thread', function () {
+    app(ThreadTurns::class)->stop($this->thread, $this->person);
+    TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    $this->updater->shouldReceive('setWalkthroughUnavailable');
+    $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
+
+    app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
+});
+
+it('tries the push again later while the sandbox is not awake', function () {
+    app(ThreadTurns::class)->stop($this->thread, $this->person);
+    $this->updater->shouldReceive('setWalkthroughUnavailable');
+    $this->fakes['sandbox']->shouldReceive('ensureAwake')->andReturn(new SandboxWake(ready: false, waitingForSlot: true));
+    $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
+    $job = (new FinishStoppedRecordingJob($this->recording->id))->withFakeQueueInteractions();
+
+    app()->call([$job, 'handle']);
+
+    $job->assertReleased(30);
 });
 
 it('keeps a recording due that was lost with its worker', function () {
