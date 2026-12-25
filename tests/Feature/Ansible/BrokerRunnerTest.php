@@ -167,6 +167,25 @@ it('checks the reading and the restarts of a runner without showing the Redis pa
     'restart loop' => ['date +%N', false],
 ])->skip($withoutAnsible);
 
+it('fails a runner whose broker never writes its reading', function (string $answer) use ($run, $role) {
+    $tasks = Yaml::parseFile($role('tasks/check.yml'));
+    // The same tasks without the wait between two looks.
+    $tasks = array_map(fn (array $task): array => isset($task['retries']) ? [...$task, 'retries' => 1, 'delay' => 0] : $task, $tasks);
+    $result = $run('runner-1', $tasks, ['redis_password' => 'main-secret', 'yak_link_main' => 'localhost'], [
+        'docker' => "cat > /dev/null\n{$answer}",
+        'systemctl' => '[ "$1" = show ] && echo 3; exit 0',
+        'sleep' => 'exit 0',
+    ]);
+
+    expect($result['ok'])->toBeFalse()
+        ->and($result['output'])->toContain('The broker of runner-1 writes no reading')
+        ->not->toContain('main-secret');
+})->with([
+    'no key' => ['printf "OK\n0\n"'],
+    'Redis refuses the password' => ['echo "WRONGPASS invalid username-password pair"; exit 1'],
+    'no answer' => ['exit 124'],
+])->skip($withoutAnsible);
+
 it('runs the broker last on a runner, checks it after the main play and builds it once', function () use ($role) {
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->keyBy('name');
     $runners = $plays['Set up the runners'];
