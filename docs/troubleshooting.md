@@ -159,6 +159,8 @@ docker exec yak-redis sh -c 'redis-cli -a "$(sed -n "s/^requirepass //p" /usr/lo
 
 Common causes: a large backlog of unprocessed jobs (workers down), or a thread channel whose `:out` stream is not being read because `yak-thread-drivers` is down. Fix the stalled consumer first so streams trim, then raise `redis_maxmemory` and re-run Ansible if the working set is simply larger. Do not flush Redis: it holds the queue.
 
+A [sandbox server](setup.md#add-a-sandbox-server) that filled Redis leaves its keys behind when you remove it, so Redis still refuses writes. Remove the runner, then delete its keys: see [Change or remove a runner](setup.md#change-or-remove-a-runner).
+
 ## A preview will not wake
 
 **Thread preview.** The panel states the reason. The usual ones:

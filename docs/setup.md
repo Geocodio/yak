@@ -522,6 +522,8 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 
    A runner changes the settings of the containers. With an image that does not run yet, a new worker container starts beside the running one, and the run does not wait for it to stop. With the tag that already runs (or with no tag, after a run without one), the run replaces the only worker container: it waits for the running jobs, which can take up to an hour, and queued jobs do not start meanwhile.
 
+   Adding or removing a runner also restarts Redis and the broker on the main server.
+
 ### Check that it works
 
 The run ends by checking that the broker of the runner reports to the main server, and that the Yak container reaches the Incus of the runner. To look again, on the main server:
@@ -546,7 +548,19 @@ A runner that fails is left out of the rest of the run; the main server and the 
   ```
 
 - Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up.
+- Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
+
+  ```bash
+  docker exec -i yak-redis sh <<'EOF'
+  export REDISCLI_AUTH="$(sed -n 's/^requirepass //p' /usr/local/etc/redis/redis.conf)"
+  redis-cli EVAL "local c='0' repeat local r=redis.call('SCAN',c,'MATCH',ARGV[1],'COUNT',1000) c=r[1] for _,k in ipairs(r[2]) do redis.call('UNLINK',k) end until c=='0'" 0 '*@runner-1'
+  EOF
+  ```
+
+  Do not pipe `redis-cli --scan` into `xargs`: the runner chose the key names.
 - After you remove the last runner, the worker container of the running release keeps the old settings until the next release replaces it.
+- After you remove the last runner, `/etc/yak/incus-client/config.yml` stays on the main server. It holds no secret, and a running container still needs it.
+- A runner that accepts SSH and then hangs keeps a full run waiting. Add `--limit '!runner-1'` to leave it out.
 
 ### Deploying with tags
 
