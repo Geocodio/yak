@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Services\Stacks;
+
+use App\Enums\ThreadSandboxState;
+use App\Exceptions\StackRuleViolation;
+use App\Models\Artifact;
+use App\Models\TaskAttachment;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadArtifacts;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Number;
+
+/**
+ * The shared files that a brief names. The sub-thread gets a copy of each one as an attachment of its first message, so
+ * who can read a file does not change. Only single names pass, never a folder: a file for a public repository can end up
+ * in public.
+ */
+final class BriefFiles
+{
+    public const string DESCRIPTION = 'Files from your shared folder that the sub-thread needs, such as a mockup or a zip with images: the exact name of each one. It gets a copy of each. Only what is in this list goes along, never the whole folder. When the sub-thread works in a public repository, a file can end up in public: name only what may be public.';
+
+    private const string NAME = '/^[A-Za-z0-9_][A-Za-z0-9._ -]*$/';
+
+    /**
+     * @return list<string>
+     *
+     * @throws StackRuleViolation with the sentence that tells Claude what to change
+     */
+    public static function names(mixed $files): array
+    {
+        if ($files === null) {
+            return [];
+        }
+
+        $names = is_array($files) ? array_values(array_unique($files, SORT_REGULAR)) : [$files];
+        $most = (int) config('yak.attachments.max_files');
+
+        foreach ($names as $name) {
+            if (! is_string($name) || preg_match(self::NAME, $name) !== 1) {
+                throw new StackRuleViolation('files takes the exact names of single files in your shared folder, not a path, a folder or a pattern.');
+            }
+        }
+
+        if (count($names) > $most) {
+            throw new StackRuleViolation("A sub-thread can get at most {$most} files. Put more of them in one zip.");
+        }
+
+        /** @var list<string> $names */
+        return $names;
+    }
+
+    /**
+     * Copies the files to the task of the sub-thread. Called by the job that starts it, because a file written in this
+     * turn is still in the sandbox of the parent only.
+     *
+     * @return array{attachmentIds: list<int>, missing: list<string>} what could not come along, each with its reason
+     */
+    public function copyTo(Thread $child, Thread $parent, YakTask $task): array
+    {
+        $names = $child->brief_files ?? [];
+
+        if ($names === []) {
+            return ['attachmentIds' => [], 'missing' => []];
+        }
+
+        if ($parent->sandbox_state === ThreadSandboxState::Running) {
+            rescue(fn () => app(ThreadArtifacts::class)->collectShared($parent, $names, ThreadTurns::activeTurn($parent)));
+        }
+
+        // A start that failed after this step runs it again.
+        TaskAttachment::query()->withoutGlobalScopes()->where('yak_task_id', $task->id)->whereNull('thread_turn_message_id')->get()->each->delete();
+
+        $disk = Storage::disk('artifacts');
+        $limit = (int) config('yak.attachments.max_file_kb') * 1024;
+        $attachmentIds = [];
+        $missing = [];
+
+        foreach ($names as $name) {
+            $file = Artifact::query()->shared()->whereIn('yak_task_id', $parent->tasks()->withoutGlobalScopes()->select('id'))->where('filename', $name)->latest('id')->first();
+            $path = (string) $file?->disk_path;
+
+            if ($file === null || ! $disk->exists($path)) {
+                $missing[] = "{$name} (not in the shared folder)";
+            } elseif ($disk->size($path) > $limit) {
+                $missing[] = "{$name} (over " . Number::fileSize($limit) . ')';
+            } else {
+                $attachmentIds[] = TaskAttachment::storeContent($name, (string) $disk->get($path), $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id])->id;
+            }
+        }
+
+        return ['attachmentIds' => $attachmentIds, 'missing' => $missing];
+    }
+
+    /**
+     * @param  list<int>  $attachmentIds
+     */
+    public static function bind(array $attachmentIds, ThreadTurnMessage $message): void
+    {
+        TaskAttachment::query()->withoutGlobalScopes()->whereKey($attachmentIds)->update(['thread_turn_message_id' => $message->id]);
+    }
+}

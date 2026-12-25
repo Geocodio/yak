@@ -8,6 +8,7 @@ import { useStartField, type StartExample, type StartWork } from '@/components/s
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { useIdeaFiles } from '@/components/ideas/screen/useIdeaFiles';
 import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
@@ -28,7 +29,7 @@ import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData } from '@/types/threads';
+import type { NewThreadPageData, SharedFile } from '@/types/threads';
 
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
@@ -66,12 +67,12 @@ export function StartThreadForm({
     initialPullRequest,
     isEmbedded = false,
     isSheet = false,
-    isFromIdea = false,
+    ideaFiles,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
     isSheet?: boolean;
-    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. */
-    isFromIdea?: boolean;
+    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. These are the files the text names. */
+    ideaFiles?: SharedFile[];
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -95,6 +96,7 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
+    const isFromIdea = ideaFiles !== undefined;
     const [savedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
     const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         ...restoreStartDraft(savedDraft, {
@@ -158,6 +160,13 @@ export function StartThreadForm({
      */
     const pendingCaret = useRef<number | null>(null);
     const draft = useAttachmentDraft({ enabled: true, onAdd: (added) => editorRef.current?.insertTokens(added) });
+    const broughtFiles = useIdeaFiles(ideaFiles, (files) => {
+        // The marks of the files go behind the request, so its first words stay the first words of the thread.
+        const end = textareaRef.current?.value.length ?? 0;
+        textareaRef.current?.setSelectionRange(end, end);
+
+        return draft.add(files);
+    });
     const errors = form.errors as Record<string, string | undefined>;
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
@@ -179,7 +188,7 @@ export function StartThreadForm({
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
     const isTooLong = characters > MAX_DESCRIPTION;
-    const canSubmit = !noAccounts && !isTooLong && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -443,6 +452,8 @@ export function StartThreadForm({
                 </div>
                 {mention && !noRepos && <AtRepositoryMenu slugs={mentionSlugs} publicSlugs={badgedSlugs} activeIndex={Math.min(activeIndex, Math.max(mentionSlugs.length - 1, 0))} onPick={pickMention} />}
                 <DraftAttachments draft={draft} errors={errors} progress={form.processing && draft.items.length > 0 ? (form.progress?.percentage ?? 0) : null} />
+                {broughtFiles.isLoading && <p role="status" className="m-0 px-4 pt-1 text-[12.5px] text-muted" data-testid="start-files-loading">Adding the files that the text names…</p>}
+                {broughtFiles.left.length > 0 && <p role="alert" className="m-0 px-4 pt-1 text-[12.5px] text-fail [overflow-wrap:anywhere]" data-testid="start-files-left">These files cannot come along: {broughtFiles.left.join(', ')}. The build does not see them.</p>}
                 <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
                     <div className="inline-flex gap-0.5 rounded-[10px] border border-hair bg-panel-2/60 p-0.5" role="group" aria-label="Mode">
                         {MODES.map(({ mode, label, icon: Icon }) => {

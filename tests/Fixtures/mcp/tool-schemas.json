@@ -38,6 +38,13 @@
         },
         "repo": {
           "type": "string"
+        },
+        "files": {
+          "description": "Files from your shared folder that the sub-thread needs, such as a mockup or a zip with images: the exact name of each one. It gets a copy of each. Only what is in this list goes along, never the whole folder. When the sub-thread works in a public repository, a file can end up in public: name only what may be public.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -264,6 +271,13 @@
               "why": {
                 "description": "One line for the person on why this part merges after the others.",
                 "type": "string"
+              },
+              "files": {
+                "description": "Files from your shared folder that the sub-thread needs, such as a mockup or a zip with images: the exact name of each one. It gets a copy of each. Only what is in this list goes along, never the whole folder. When the sub-thread works in a public repository, a file can end up in public: name only what may be public.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "required": [

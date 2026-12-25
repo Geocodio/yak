@@ -800,7 +800,7 @@ export type LinearIssueCheck = { rowId: number; identifier: string; stateName: s
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 
 /** `ticket` is how the last try to make a ticket from the text ended; `isLimited` says that a public repository keeps Linear out. */
-export type ThreadIdea = { rest: IdeaRest | null; ticket: 'none' | 'running' | 'missing' | 'linked'; isLimited: boolean };
+export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

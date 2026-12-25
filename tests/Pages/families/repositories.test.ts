@@ -413,9 +413,8 @@ test('the settings name the shared account that a person put their threads on', 
 
 test('an idea only reads repositories, so it offers no change of one', async ({ yak, page }) => {
     await yak.open(repositories, (props) => {
-        props.idea = { rest: null, ticket: 'none', isLimited: false };
-    });
-    await page.getByTestId('thread-dock-toggle-files').click();
+        props.idea = { rest: null, tickets: {}, isLimited: false };
+    }, '/threads/thread01#panel=files');
     await page.getByTestId('changes-tab-acme/docs').click();
 
     await expect(page.getByTestId('changes-context-callout')).toContainText('An idea only reads repos.');

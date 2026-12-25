@@ -1,4 +1,4 @@
-import { Button, Dialog, toast } from '@geocodio/console-ui';
+import { Button, Dialog, cn, toast } from '@geocodio/console-ui';
 import { router, usePage } from '@inertiajs/react';
 import { Copy, ExternalLink, Loader2, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -11,7 +11,7 @@ import { outbox, useUnsentMessages } from '@/threads/outbox/useOutbox';
 import { currentVersion } from '@/threads/output/outputTargets';
 import type { PageProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
-import { requestOf, requestState, WRITE_REQUEST, WRITE_REQUEST_AGAIN } from './ideaScreen';
+import { pageName, requestsOf, requestState, WRITE_REQUEST, writeAgain } from './ideaScreen';
 import { openBuildForm } from './useBuildIdea';
 
 function Note({ tone = 'info', children, testId }: { tone?: 'info' | 'warn'; children: ReactNode; testId: string }) {
@@ -26,7 +26,9 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
     const { thread, sharedFiles, messages, composer, familyLinearIssues, idea } = usePage<PageProps<ThreadPageData>>().props;
     const unsent = useUnsentMessages(thread.id);
     const [isPosting, setIsPosting] = useState(false);
-    const file = requestOf(sharedFiles);
+    const requests = requestsOf(sharedFiles);
+    const [pickedName, setPickedName] = useState<string | null>(null);
+    const file = requests.find(({ name }) => name === pickedName) ?? requests[0] ?? null;
     const version = file === null ? 0 : currentVersion(file);
     const { state: textState, text, reload } = useFileText(file === null ? null : raw.url({ publicId: file.id }, { query: { source: 1, version } }));
     const isWorking = composer.state === 'working';
@@ -34,18 +36,19 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
     const isWriting = progress.state === 'writing';
     const canWrite = isWorking || composer.state === 'idle' || composer.state === 'stopped';
     const isTicket = goal === 'ticket';
-    const ticket = idea?.ticket ?? 'none';
+    const tickets = idea?.tickets ?? {};
+    const ticket = file === null ? undefined : tickets[file.name];
     const isCreating = isPosting || ticket === 'running';
     const blocked = !isTicket ? null
         : idea?.isLimited === true ? 'This idea works with a public repository, so Yak cannot create tickets from it.'
         : !familyLinearIssues.canCreate ? (familyLinearIssues.canEdit ? 'Linear is not connected to Yak.' : 'You cannot create tickets from this idea.')
         : null;
 
-    const write = (): void => outbox.enqueue(thread.id, file === null ? WRITE_REQUEST : WRITE_REQUEST_AGAIN, null, null);
+    const write = (): void => outbox.enqueue(thread.id, file === null ? WRITE_REQUEST : writeAgain(file), null, null);
     const createTicket = (): void => {
         setIsPosting(true);
-        // The version says which text this person has read; the server refuses any other one.
-        router.post(create.url(thread.id), { version }, { preserveScroll: true, preserveState: true, onFinish: () => setIsPosting(false) });
+        // The file and its version say which text this person has read; the server refuses any other one.
+        router.post(create.url(thread.id), { file: file?.id, version }, { preserveScroll: true, preserveState: true, onFinish: () => setIsPosting(false) });
     };
     const copy = (): void => {
         navigator.clipboard.writeText(text).then(
@@ -54,7 +57,7 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
         );
     };
     const startBuild = (): void => {
-        openBuildForm(text, thread.visibility === 'private');
+        openBuildForm(text, thread.visibility === 'private', sharedFiles);
         onClose();
     };
     const writeButton = canWrite && !isWriting && (
@@ -84,6 +87,19 @@ export function IdeaRequestDialog({ goal, onClose }: { goal: 'ticket' | 'build';
             }
         >
             <div className="flex min-h-0 flex-col gap-3">
+                {requests.length > 1 && (
+                    <div role="group" aria-label="Builds of this idea" className="flex flex-wrap gap-1.5" data-testid="idea-requests">
+                        {requests.map((request) => {
+                            const state = isTicket ? tickets[request.name] : undefined;
+
+                            return (
+                                <button key={request.id} type="button" aria-pressed={request === file} disabled={isPosting} onClick={() => setPickedName(request.name)} className={cn('max-w-full cursor-pointer truncate rounded-control border px-3 py-1.5 text-[13px] max-lg:min-h-11', request === file ? 'border-accent bg-panel font-medium text-body' : 'border-hair text-muted hover:bg-panel-2 hover:text-body')}>
+                                    {pageName(request)}{state !== undefined && <span className="text-muted">, {state === 'linked' ? 'has a ticket' : state === 'running' ? 'ticket is being made' : 'no ticket came back'}</span>}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
                 {isTicket && familyLinearIssues.issues.length > 0 && (
                     <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label="Linked tickets" data-testid="idea-tickets">
                         {familyLinearIssues.issues.map((issue) => (

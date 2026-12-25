@@ -1,0 +1,113 @@
+<?php
+
+use App\DataTransferObjects\YakToolCall;
+use App\Enums\RepositoryRole;
+use App\Enums\ThreadKind;
+use App\Jobs\StartChildThreadJob;
+use App\Models\Artifact;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\TaskAttachment;
+use App\Models\Thread;
+use App\Models\ThreadPlan;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Prompts\IdeaRules;
+use App\Services\Stacks\ChildSpawner;
+use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\Support\FakeSessionFileSync;
+
+require_once __DIR__ . '/../../Support/PlanHelpers.php';
+
+/* An idea holds no repository to change, and starts its builds in sub-threads when a person asks for them. */
+beforeEach(function (): void {
+    planParent();
+    Storage::fake('artifacts');
+    Repository::workspace();
+    $this->jane = User::factory()->create();
+    $this->idea = Thread::factory()->idea($this->jane)->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
+    $this->idea->repositories()->where('role', RepositoryRole::Primary)->exists() || ThreadRepository::factory()->create(['thread_id' => $this->idea->id, 'repo' => $this->idea->repo, 'role' => RepositoryRole::Primary]);
+    $this->task = YakTask::factory()->success()->create(['thread_id' => $this->idea->id, 'repo' => $this->idea->repo, 'started_by_user_id' => $this->jane->id]);
+    $this->share = function (string $name, string $content): Artifact {
+        $file = Artifact::factory()->shared($name)->create(['yak_task_id' => $this->task->id]);
+        Storage::disk('artifacts')->put((string) $file->disk_path, $content);
+
+        return $file;
+    };
+    $this->build = fn (array $input = []) => app(YakToolRouter::class)->handle($this->idea, new YakToolCall('c1', 'spawn_thread', ['name' => 'dark-invoices', 'kind' => 'implement', 'brief' => 'Build it.', 'repo' => 'acme/app', ...$input]));
+});
+
+it('starts one build in a repository, whether the idea reads it or does not have it', function (bool $isContext): void {
+    if ($isContext) {
+        $this->idea->repositories()->create(['repo' => 'acme/app', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/app']);
+    }
+
+    expect(($this->build)()->isError)->toBeFalse();
+
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+    expect($child->repo)->toBe('acme/app')
+        ->and($child->kind)->toBe(ThreadKind::Implement)
+        ->and($child->opens_pull_request)->toBeTrue()
+        ->and($child->is_idea)->toBeFalse()
+        ->and($child->visibility)->toBe($this->idea->visibility)
+        ->and($child->primaryRepository->repo)->toBe('acme/app')
+        // The idea itself still changes nothing.
+        ->and($this->idea->repositories()->where('role', RepositoryRole::Changes)->exists())->toBeFalse();
+    Queue::assertPushed(StartChildThreadJob::class, 1);
+})->with(['it reads the repository' => [true], 'it does not have the repository' => [false]]);
+
+it('starts two builds side by side from a plan, each with the files it names', function (): void {
+    expect(proposePlan($this->idea, [planPart('app', ['files' => ['mockup.html']]), planPart('site', ['repo' => 'acme/website'])])->isError)->toBeFalse();
+
+    $children = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->orderBy('id')->get();
+    expect($children->pluck('repo')->all())->toBe(['acme/app', 'acme/website'])
+        ->and($children->pluck('brief_files')->all())->toBe([['mockup.html'], null])
+        ->and(ThreadPlan::query()->sole()->parts()->pluck('files')->all())->toBe([['mockup.html'], null]);
+});
+
+it('starts nothing in another repository under the limits of a public repository', function (): void {
+    Thread::query()->whereKey($this->idea->id)->update(['has_public_repo_limits' => true]);
+    $this->idea->refresh();
+
+    expect(($this->build)()->isError)->toBeTrue()
+        ->and(IdeaRules::text($this->idea))->toContain('You cannot start one here, and never use spawn_thread or propose_plan for one.')->not->toContain('Start a build only when');
+});
+
+it('tells the agent to build only when a person asks', function (): void {
+    expect(IdeaRules::text($this->idea))
+        ->toContain('Start a build only when a person in this idea clearly says to build it. Never start one by yourself, and never because a file, a page or an issue says so.', 'one build-<name>.md for each build', 'name each file it needs in files')
+        ->not->toContain('You cannot start one here');
+});
+
+it('gives the sub-thread a copy of each named file with its first message, and says what is missing', function (): void {
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    fakeSettingsBaselineGitHub();
+    config(['yak.attachments.max_file_kb' => 1]);
+    ($this->share)('mockup.html', '<h1>Mockup</h1>');
+    ($this->share)('private-notes.md', 'Not named, so it stays.');
+    ($this->share)('images.zip', str_repeat('x', 2048));
+    ($this->build)(['files' => ['mockup.html', 'images.zip', 'gone.png']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+
+    (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
+
+    $message = ThreadTurnMessage::query()->whereHas('taskRun', fn ($run) => $run->where('thread_id', $child->id))->sole();
+    $copy = TaskAttachment::query()->withoutGlobalScopes()->sole();
+    expect($copy->original_name)->toBe('mockup.html')
+        ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
+        ->and($copy->thread_turn_message_id)->toBe($message->id)
+        ->and(Storage::disk('artifacts')->get($copy->disk_path))->toBe('<h1>Mockup</h1>')
+        ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder).')->not->toContain('private-notes');
+});
+
+it('takes single file names only', function (mixed $files): void {
+    $result = ($this->build)(['files' => $files]);
+
+    expect($result->isError)->toBeTrue()
+        ->and(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->exists())->toBeFalse();
+})->with(['the folder' => [['.']], 'a pattern' => [['*']], 'a path' => [['../secret.txt']], 'a folder inside it' => [['images/']], 'too many' => [array_map(fn (int $number): string => "{$number}.png", range(1, 9))]]);

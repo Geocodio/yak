@@ -100,11 +100,11 @@ test.describe('with room for both', () => {
         expect(yak.sentTo('POST', create)).toHaveLength(0);
 
         yak.answer('POST', create, () => {
-            yak.props.idea.ticket = 'running';
+            yak.props.idea.tickets = { 'build.md': 'running' };
             yak.props.composer.state = 'working';
         });
         await page.getByTestId('idea-create-ticket').click();
-        expect((await yak.waitForSent('POST', create)).body).toEqual({ version: 1 });
+        expect((await yak.waitForSent('POST', create)).body).toEqual({ file: 'BUILDMD0000000000000000000', version: 1 });
         await expect(page.getByTestId('idea-ticket-running')).toBeVisible();
         await expect(page.getByTestId('idea-create-ticket')).toBeDisabled();
     });
@@ -112,7 +112,7 @@ test.describe('with room for both', () => {
     test('says when no ticket came back, and shows the ticket when one did', async ({ yak, page }) => {
         await open(yak, (props) => {
             canCreate(props);
-            props.idea!.ticket = 'missing';
+            props.idea!.tickets = { 'build.md': 'missing' };
         });
         await page.getByTestId('idea-ticket').click();
         await expect(page.getByTestId('idea-ticket-missing')).toContainText('No ticket came back from Linear. The text is kept.');
@@ -121,7 +121,7 @@ test.describe('with room for both', () => {
         await page.goto('about:blank');
         await open(yak, (props) => {
             canCreate(props);
-            props.idea!.ticket = 'linked';
+            props.idea!.tickets = { 'build.md': 'linked' };
             props.familyLinearIssues.issues = [{ rowId: 1, identifier: 'ENG-101', title: 'Dark invoices', url: 'https://linear.app/acme/issue/ENG-101', stateName: 'Todo', stateType: 'unstarted', assigneeName: null, isPrimary: true }] as never;
         });
         await page.getByTestId('idea-ticket').click();
@@ -145,7 +145,7 @@ test.describe('with room for both', () => {
         await page.keyboard.press('Escape');
 
         yak.answer('POST', '/threads/dream011/messages', ({ body }) => {
-            yak.props.messages.push({ ...yak.props.messages[0], id: 'write', text: 'Write the full request of this idea as the shared file build.md.', sendKey: body?.send_key ?? null, sentAt: '2026-03-02T09:31:00+00:00' });
+            yak.props.messages.push({ ...yak.props.messages[0], id: 'write', text: 'Write the full request of this idea as the shared file build.md. When it needs more than one build, write one build-<name>.md for each.', sendKey: body?.send_key ?? null, sentAt: '2026-03-02T09:31:00+00:00' });
             yak.props.composer.state = 'working';
 
             return { json: { status: 'sent' } };
@@ -175,6 +175,51 @@ test.describe('with room for both', () => {
 
         await page.getByRole('button', { name: 'Start change' }).click();
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', visibility: 'private', description: request });
+    });
+
+    test('the files that the text names come along, and the form names the ones that cannot', async ({ yak, page }) => {
+        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        await open(yak, (idea) => {
+            Object.assign(idea, { newThread: props });
+            idea.sharedFiles.find((file: { name: string }) => file.name === 'first-sketch.html')!.sizeBytes = 999_000_000;
+        }, 'Needs acme/app. Follow dark-invoices.html and first-sketch.html.');
+        await page.getByTestId('idea-build').click();
+
+        await expect(page.getByTestId('start-files-left')).toContainText('first-sketch.html (over');
+        await expect(page.getByTestId('start-files-left')).not.toContainText('dark-invoices.html');
+        await expect(page.getByTestId('start-thread-description')).toHaveValue('Needs acme/app. Follow dark-invoices.html and first-sketch.html. [File #1] ');
+        await page.getByRole('button', { name: 'Start change' }).click();
+        const sent = await yak.waitForSent('POST', '/threads');
+        expect(String(sent.body)).toContain('filename="dark-invoices.html"');
+        expect(String(sent.body)).not.toContain('filename="first-sketch.html"');
+    });
+
+    test('an idea with two builds lists them, and each has its own form and ticket', async ({ yak, page }) => {
+        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        await open(yak, (idea) => {
+            canCreate(idea);
+            const first = idea.sharedFiles.find((file: { name: string }) => file.name === 'build.md')!;
+            idea.sharedFiles = [...idea.sharedFiles.filter((file: unknown) => file !== first), { ...first, id: 'BUILDAPI', name: 'build-api.md' }, { ...first, id: 'BUILDSITE', name: 'build-site.md' }];
+            idea.idea!.tickets = { 'build-api.md': 'linked' };
+            Object.assign(idea, { newThread: props });
+        });
+        yak.answer('GET', '/files/BUILDAPI/raw', { body: 'The API', contentType: 'text/plain' });
+        yak.answer('GET', '/files/BUILDSITE/raw', { body: 'The site', contentType: 'text/plain' });
+
+        await page.getByTestId('idea-ticket').click();
+        await expect(page.getByTestId('idea-requests').getByRole('button')).toHaveText(['The request: api, has a ticket', 'The request: site']);
+        await expect(page.getByTestId('idea-text')).toHaveText('The API');
+        await expect(page.getByTestId('idea-create-ticket')).toHaveCount(0);
+        await page.getByRole('button', { name: 'The request: site' }).click();
+        await expect(page.getByTestId('idea-text')).toHaveText('The site');
+        await page.getByTestId('idea-create-ticket').click();
+        expect((await yak.waitForSent('POST', create)).body).toEqual({ file: 'BUILDSITE', version: 1 });
+        await page.keyboard.press('Escape');
+
+        await page.getByTestId('idea-build').click();
+        await page.getByTestId('idea-requests').getByRole('button', { name: 'The request: site' }).click();
+        await page.getByTestId('idea-open-form').click();
+        await expect(page.getByTestId('start-thread-description')).toHaveValue('The site');
     });
 
     test('a text over the limit of the form is kept whole, and the form says so', async ({ yak, page }) => {

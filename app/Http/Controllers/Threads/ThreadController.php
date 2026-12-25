@@ -126,7 +126,7 @@ class ThreadController extends Controller
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
-            ...($thread->is_idea && ! $thread->isChild() ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer), 'ticket' => IdeaTicketTurn::state($thread), 'isLimited' => $thread->hasPublicRepoLimits()]] : []),
+            ...($thread->is_idea && ! $thread->isChild() ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer), 'tickets' => (object) IdeaTicketTurn::states($thread), 'isLimited' => $thread->hasPublicRepoLimits()]] : []),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

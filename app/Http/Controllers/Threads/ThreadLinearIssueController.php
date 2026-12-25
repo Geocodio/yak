@@ -13,6 +13,7 @@ use App\Jobs\Threads\AnswerThreadLinearIssueJob;
 use App\Jobs\Threads\LinkThreadLinearIssueJob;
 use App\Jobs\Threads\UnlinkThreadLinearIssueJob;
 use App\Models\ActionRun;
+use App\Models\Artifact;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
@@ -123,13 +124,14 @@ class ThreadLinearIssueController extends Controller
     }
 
     /**
-     * The ticket of an idea is made from the text that the person has read, so the request names the version they saw.
+     * The ticket of an idea is made from the text that the person has read, so the request names the file and the version they saw.
      *
      * @throws ThreadActionRefused
      */
     private static function ideaTicketInput(Request $request, Thread $idea): ThreadMessageInput
     {
-        $file = IdeaPages::requestOf($idea);
+        $requested = $request->string('file')->toString();
+        $file = collect(IdeaPages::requestsOf($idea))->first(fn (Artifact $file): bool => $file->public_id === $requested);
         $text = $file === null ? null : IdeaPages::text($file);
 
         if ($idea->hasPublicRepoLimits()) {
@@ -144,7 +146,7 @@ class ThreadLinearIssueController extends Controller
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The text changed since you opened it. Read it again first.');
         }
 
-        return new ThreadMessageInput(IdeaTicketTurn::MESSAGE, null, IdeaTicketTurn::INTENT, null, MessageDelivery::Steer, null, prompt: IdeaTicketTurn::prompt($file, $text, isAgain: IdeaTicketTurn::state($idea) === 'missing'));
+        return new ThreadMessageInput(IdeaTicketTurn::message((string) $file->filename), null, IdeaTicketTurn::INTENT, null, MessageDelivery::Steer, null, prompt: IdeaTicketTurn::prompt($file, $text, isAgain: (IdeaTicketTurn::states($idea)[$file->filename] ?? null) === 'missing'));
     }
 
     public function answer(AnswerThreadLinearIssueRequest $request, Thread $thread, ThreadLinearIssue $row): RedirectResponse

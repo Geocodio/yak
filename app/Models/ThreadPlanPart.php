@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $model
  * @property string|null $effort
  * @property list<string> $merge_after
+ * @property list<string>|null $files Names from the shared folder of the main thread that the sub-thread gets a copy of.
  * @property string|null $why
  * @property int|null $child_thread_id
  * @property string|null $start_error
@@ -85,6 +86,6 @@ class ThreadPlanPart extends Model
      */
     protected function casts(): array
     {
-        return ['merge_after' => 'array', 'asked_by_user_ids' => 'array', 'left_out_at' => 'immutable_datetime', 'sent_back_at' => 'immutable_datetime', 'position' => 'integer'];
+        return ['merge_after' => 'array', 'files' => 'array', 'asked_by_user_ids' => 'array', 'left_out_at' => 'immutable_datetime', 'sent_back_at' => 'immutable_datetime', 'position' => 'integer'];
     }
 }

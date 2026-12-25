@@ -54,9 +54,17 @@ final class IdeaPages
         return [...$read, 'isGone' => false];
     }
 
-    public static function requestOf(Thread $idea): ?Artifact
+    /**
+     * One request for each build: `build.md`, or `build-<name>.md` when the idea needs more than one.
+     *
+     * @return list<Artifact>
+     */
+    public static function requestsOf(Thread $idea): array
     {
-        return Artifact::query()->shared()->whereIn('yak_task_id', $idea->tasks()->select('id'))->where('filename', self::REQUEST)->with('versions')->latest('id')->first();
+        return array_values(Artifact::query()->shared()->whereIn('yak_task_id', $idea->tasks()->select('id'))->where('filename', 'like', 'build%')->with('versions')->latest('id')->get()
+            ->filter(fn (Artifact $file): bool => preg_match('/^build(-[a-z0-9-]+)?\.md$/', (string) $file->filename) === 1)
+            ->unique('filename')
+            ->all());
     }
 
     public static function text(Artifact $file): ?string

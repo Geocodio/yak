@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WRITE_REQUEST, pageDetail, pageName, repositoryIn, requestState, rowFiles, suggestionsOf } from './ideaScreen.ts';
+import { WRITE_REQUEST, filesNamedIn, pageDetail, pageName, repositoryIn, requestState, requestsOf, rowFiles, suggestionsOf, writeAgain } from './ideaScreen.ts';
 
 const file = (name, extra = {}) => ({ name, createdAt: '2026-03-02T09:00:00Z', versions: [], page: { title: null, parts: null, isGone: false }, ...extra });
 
@@ -48,4 +48,23 @@ test('the text is being written until a file newer than the request arrives', ()
     assert.equal(state({ file: file('build.md', { versions: [{ createdAt: '2026-03-02T10:05:00Z' }] }) }), 'ready');
     assert.equal(state({ isWorking: false }), 'nothing');
     assert.equal(state({ isWorking: false, unsent: [{ text: WRITE_REQUEST, status: 'refused' }] }), 'unsent');
+});
+
+test('each build has its own request, and the newest file of a name counts', () => {
+    const names = (files) => requestsOf(files).map(({ name }) => name);
+    assert.deepEqual(names([file('build-api.md'), file('builder.md'), file('build-site.md'), file('build-api.md')]), ['build-site.md', 'build-api.md']);
+    assert.deepEqual(names([file('build.md', { page: { title: null, parts: null, isGone: true } })]), []);
+    assert.equal(pageName(file('build-public-api.md')), 'The request: public api');
+});
+
+test('a request brings the files that it names, by their exact names', () => {
+    const files = [file('mockup.html'), file('images.zip'), file('old-mockup.html'), file('build.md')];
+    assert.deepEqual(filesNamedIn('Use `mockup.html` and images.zip. See build.md.', files).map(({ name }) => name), ['mockup.html', 'images.zip']);
+});
+
+test('writing one request again says nothing about another one', () => {
+    const asked = [{ text: writeAgain({ name: 'build-api.md' }), sentAt: '2026-03-02T10:00:00Z', state: 'read' }];
+    const state = (name) => requestState({ file: file(name), messages: asked, isWorking: true, unsent: [] }).state;
+    assert.equal(state('build-api.md'), 'writing');
+    assert.equal(state('build-site.md'), 'ready');
 });
