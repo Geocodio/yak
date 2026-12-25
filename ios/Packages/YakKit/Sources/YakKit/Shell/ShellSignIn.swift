@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 /// When the web view of a Yak needs a new one-time code, and which page the person gets back after it.
 public struct ShellSignIn: Equatable, Sendable {
     public enum Landing: Equatable, Sendable {
