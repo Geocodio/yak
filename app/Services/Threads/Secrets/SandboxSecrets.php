@@ -417,6 +417,8 @@ class SandboxSecrets
     /** A key file in JSON can name its `alg` too, so only the fields of a header count. */
     private static function isTokenHeader(#[\SensitiveParameter] string $text): bool
     {
+        // In a file such as .env the name stands before it: TOKEN=eyJ...
+        $text = (string) preg_replace('/^.*=(?=eyJ)/', '', $text);
         $header = str_starts_with($text, 'eyJ') ? json_decode((string) base64_decode(strtr($text, '-_', '+/'), true), true) : null;
 
         return is_array($header) && isset($header['alg']) && array_diff(array_keys($header), ['alg', 'typ', 'kid', 'cty', 'enc', 'zip', 'jku', 'x5t', 'x5u', 'x5t#S256']) === [];
