@@ -7,6 +7,7 @@ use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -109,7 +110,7 @@ class PullRequestMerger
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
         // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
-        $row->forceFill(['merge_keeps_open' => $keepsOpen])->save();
+        $row->forceFill(['merge_keeps_open' => $keepsOpen ?? $this->choiceInPlaceOfWaitingMerge($row)])->save();
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
@@ -135,6 +136,20 @@ class PullRequestMerger
         RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * This merge says nothing about the thread, as one from the desktop app, while another merge of the pull request waits
+     * with a choice. That choice is for a merge on GitHub ({@see ThreadPullRequestSync::recordOutcome()}); here what the agent
+     * says is left decides, so it goes on the row. Null when no such merge waits.
+     */
+    private function choiceInPlaceOfWaitingMerge(ThreadRepository $row): ?bool
+    {
+        if (! ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->whereNotNull('keeps_open')->exists()) {
+            return null;
+        }
+
+        return filled(Thread::query()->withoutGlobalScopes()->find($row->thread_id)?->rootThread()->remaining_work);
     }
 
     /**

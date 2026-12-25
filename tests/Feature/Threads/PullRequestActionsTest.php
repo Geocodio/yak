@@ -211,6 +211,30 @@ it('keeps the thread open for work named after a merge that failed, and for a me
     expect($world['thread']->refresh()->status)->toBe(ThreadStatus::Open);
 })->with(['work named later' => [false], 'a merge armed later' => [true]]);
 
+it('follows what the agent says is left for a merge without a choice, not the choice of another merge that waits', function (?string $remainingWork, bool $waitingChoice, bool $isWebhookFirst, bool $isOpen) {
+    Queue::fake([CheckArmedMergeJob::class, RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
+    $world = mergeWorld();
+    $world['thread']->forceFill(['remaining_work' => $remainingWork])->save();
+    app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], 'abc123def', null, 'menu', keepsOpen: $waitingChoice);
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => function () use ($world, $isWebhookFirst) {
+        $isWebhookFirst && app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
+
+        return Http::response(['merged' => true]);
+    }]);
+    $run = ActionRuns::start($world['thread'], MergeAllPullRequestsJob::KIND, $world['user']);
+
+    // As the desktop app starts it: with no choice.
+    (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$world['row']->id => 'abc123def'], null))->handle();
+
+    expect($run->refresh()->result['outcome'])->toBe('merged')
+        ->and($run->result['closesThread'])->toBe(! $isOpen)
+        ->and($world['thread']->refresh()->isOpen())->toBe($isOpen);
+})->with([
+    'more is left, the waiting merge closes' => ['the docs', false, false, true],
+    'the same, and the webhook is faster' => ['the docs', false, true, true],
+    'nothing is left, the waiting merge keeps open' => [null, true, false, false],
+]);
+
 it('passes the choice from the request to the merge jobs', function (array $payload, ?bool $keepsOpen) {
     $world = mergeWorld();
     Queue::fake();
