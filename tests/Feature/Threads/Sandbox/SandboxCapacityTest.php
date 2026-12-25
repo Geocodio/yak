@@ -197,7 +197,8 @@ test('memory and disk limits of a runner come from its reading', function () {
 
 test('eviction candidates and destroy candidates can be limited to a server', function () {
     $onLocal = pausedThread(['sandbox_host' => null]);
-    $onRunner = pausedThread(['sandbox_host' => 'runner-1']);
+    // The older one, so only the server filter can pass over it.
+    $onRunner = pausedThread(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
     $thread = Thread::factory()->stopped()->create();
     $stoppedOnRunner = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1']);
 
