@@ -1056,8 +1056,10 @@ class AppService
             return [];
         }
 
-        /** @var array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
-        $runs = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded)
+        $client = $this->installationClient(Repository::installationIdFor($repoSlug, $installationId), $isTimeBounded);
+
+        /** @var array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, updated_at?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
+        $runs = $client
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
                 'head_sha' => $headSha,
@@ -1073,6 +1075,7 @@ class AppService
             return ($run['head_sha'] ?? '') === $headSha
                 && ($headRepository === null || strcasecmp($headRepository, $repoSlug) === 0);
         });
+        $ownRuns = $this->withCheckSuites($client, $repoSlug, $branch, $headSha, $ownRuns);
         $runsWithoutApproval = array_filter($ownRuns, fn (array $run): bool => ($run['status'] ?? null) !== 'waiting');
 
         return array_values(array_map(
@@ -1087,6 +1090,64 @@ class AppService
             ],
             $runsWithoutApproval === [] ? $ownRuns : $runsWithoutApproval,
         ));
+    }
+
+    /**
+     * GitHub's list of workflow runs can lag minutes behind: it leaves out runs of a new commit and shows finished ones
+     * as running. The check suites of the commit are current and each run has its own, so the newer answer counts. A run
+     * that only its suite shows has the workflow id 0, and the id 0 when no job of it names the run.
+     *
+     * @param  array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, updated_at?: string|null}>  $runs
+     * @return array<int, array{id?: int, check_suite_id?: int, workflow_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, run_started_at?: string|null, updated_at?: string|null}>
+     */
+    private function withCheckSuites(PendingRequest $client, string $repoSlug, string $branch, string $commitSha, array $runs): array
+    {
+        /** @var array<int, array{id: int, status?: string|null, conclusion?: string|null, head_branch?: string|null, created_at?: string|null, updated_at?: string|null, app?: array{slug?: string}|null}> $suites */
+        $suites = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-suites", ['per_page' => 100])
+            ->throw()
+            ->json('check_suites', []);
+        $runIds = null;
+
+        foreach ($suites as $suite) {
+            if (($suite['app']['slug'] ?? null) !== 'github-actions' || ($suite['head_branch'] ?? null) !== $branch) {
+                continue;
+            }
+
+            $answer = ['status' => $suite['status'] ?? null, 'conclusion' => $suite['conclusion'] ?? null];
+            $listed = array_find_key($runs, fn (array $run): bool => ($run['check_suite_id'] ?? null) === $suite['id']);
+
+            if ($listed !== null) {
+                // Only the list says that a run waits for an approval.
+                if (($runs[$listed]['status'] ?? null) !== 'waiting' && ($suite['updated_at'] ?? '') >= ($runs[$listed]['updated_at'] ?? '')) {
+                    $runs[$listed] = [...$runs[$listed], ...$answer];
+                }
+
+                continue;
+            }
+
+            // Only a failed run is started again by its id.
+            $needsId = $answer['conclusion'] !== null && ! in_array($answer['conclusion'], self::PASSING_CONCLUSIONS, true);
+            $runIds ??= $needsId ? $this->workflowRunIdsBySuite($client, $repoSlug, $commitSha) : null;
+            $runs[] = ['id' => $runIds[$suite['id']] ?? 0, 'check_suite_id' => $suite['id'], ...$answer, 'run_started_at' => $suite['created_at'] ?? null];
+        }
+
+        return $runs;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function workflowRunIdsBySuite(PendingRequest $client, string $repoSlug, string $commitSha): array
+    {
+        $ids = [];
+
+        foreach ((array) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100])->throw()->json('check_runs', []) as $job) {
+            if (preg_match('#/actions/runs/(\d+)#', (string) ($job['details_url'] ?? ''), $match) === 1) {
+                $ids[(int) ($job['check_suite']['id'] ?? 0)] = (int) $match[1];
+            }
+        }
+
+        return $ids;
     }
 
     /**

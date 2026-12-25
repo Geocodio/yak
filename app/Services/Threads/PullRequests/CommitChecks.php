@@ -82,7 +82,8 @@ class CommitChecks
 
         $others = array_filter($commitRuns, fn (array $run): bool => $run['check_suite_id'] !== $checkSuiteId);
         // A newer run of the same workflow can cancel the older one, and then the newer one gives the answer.
-        $isReplaced = fn (array $run): bool => $run['conclusion'] === 'cancelled'
+        // The workflow id 0 stands for an unknown workflow.
+        $isReplaced = fn (array $run): bool => $run['conclusion'] === 'cancelled' && $run['workflow_id'] !== 0
             && array_any($commitRuns, fn (array $newer): bool => $newer['workflow_id'] === $run['workflow_id'] && $newer['id'] > $run['id']);
 
         return match (true) {
