@@ -8,7 +8,7 @@ import sys
 
 def network(text):
     try:
-        return ipaddress.IPv4Network(text) if "/" in text else None
+        return ipaddress.IPv4Network(text) if isinstance(text, str) and "/" in text else None
     except ValueError:
         return None
 
@@ -57,6 +57,12 @@ def problems(data):
             mine = network(subnet)
             found += [f"The network {mine} of {name} overlaps {other} ({theirs})." for other, theirs in used if mine.overlaps(theirs)]
             used.append((name, mine))
+
+    # The link connects to these: the set address, else the one Ansible connects to, else the name.
+    for name, public, host in zip(data["servers"], data["public_addresses"], data["hosts"]):
+        used_address = str(public or host or name)
+        if address(used_address) is None:
+            found.append(f"The public address {used_address!r} of {name} is not an IPv4 address. Set yak_link_public_address for it.")
 
     return found
 

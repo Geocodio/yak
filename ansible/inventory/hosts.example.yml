@@ -6,7 +6,8 @@ all:
       ansible_python_interpreter: /usr/bin/python3
 
 # Optional runners: additional servers that only run sandboxes. Each needs its own link address, sandbox
-# network and yak_runner_redis_passwords entry in the vault.
+# network and yak_runner_redis_passwords entry in the vault. The link connects to ansible_host; when that is
+# not an IPv4 address, set yak_link_public_address, on the main server too.
 # yak_runners:
 #   hosts:
 #     runner-1:

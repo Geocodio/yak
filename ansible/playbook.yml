@@ -24,11 +24,12 @@
     - group_vars/yak.yml
 
   tasks:
-    - name: Check the clock of a runner
+    # Not in the inventory play: a wrong clock must not stop a deploy of the app.
+    - name: Check the clock of every server
       ansible.builtin.import_role:
         name: yak-runner-checks
         tasks_from: clock
-      when: inventory_hostname in yak_runner_names
+      when: yak_runner_names | length > 0
 
 - name: Provision Yak server
   hosts: all:!yak_runners
