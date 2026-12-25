@@ -446,7 +446,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         setPhoneTab('review');
     };
     const headerPullRequests = pullRequestFamily({ isSubThread: breadcrumbParent(thread, stackParent) !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
-    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest }) : null;
+    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isIdea, isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest }) : null;
     const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(ideaOpening.target === null ? null : { target: ideaOpening.target, noteNumber: null, id: 0 });

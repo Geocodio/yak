@@ -86,6 +86,31 @@ test.describe('with room beside the conversation', () => {
         await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWB');
     });
 
+    test('a new page shows itself again once the person is back at the latest version', async ({ yak, page }) => {
+        await openIdea(yak);
+        const versions = page.getByTestId('shared-file-version-pill');
+        await versions.click();
+        await page.getByTestId('shared-file-version-1').click();
+        await save(yak, 'NEWA');
+        await expect(item(page, 'NEWA.html')).toBeVisible();
+        await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
+
+        await pick(page, 'NEWA.html');
+        await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWA');
+        await pick(page, 'dark-invoices.html');
+        await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
+    });
+
+    test('going to an earlier version and back leaves the next page free to show itself', async ({ yak, page }) => {
+        await openIdea(yak);
+        await page.getByTestId('shared-file-version-pill').click();
+        await page.getByTestId('shared-file-version-1').click();
+        await page.getByTestId('shared-file-version-pill').click();
+        await page.getByTestId('shared-file-version-2').click();
+        await save(yak, 'NEWA');
+        await expect(shown(page)).toHaveAttribute('data-file-id', 'NEWA');
+    });
+
     test('waits while the person types in the page', async ({ yak, page }) => {
         await openIdea(yak);
         await inPage(page).getByLabel('Seats').click();

@@ -91,8 +91,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const selectedId = chosenId ?? (choiceFile === null ? 'app' : `file:${choiceFile.id}`);
     useEffect(() => rememberTarget(thread.id, chosenId), [thread.id, chosenId]);
     const { isLayerOn } = useMultiplayer(thread);
-    // The request that the person left by picking something here: the version it asked for no longer holds.
-    const [leftRequestId, setLeftRequestId] = useState<number | null>(null);
+    // On an idea, a pick in the row asks for the newest version, also of the page that shows an earlier one now.
+    const [rowPicks, setRowPicks] = useState<{ count: number; leftRequestId: number | null }>({ count: 0, leftRequestId: null });
     const [view, setView] = useState<PreviewView>(() => previewViewFor(typeof window === 'undefined' ? '' : window.location.search, rememberedPreviewView(thread.id)));
     const chooseView = (next: PreviewView): void => {
         onPersonNavigate?.();
@@ -150,7 +150,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const isChoiceSelected = selected.file !== null && choiceFileIds.includes(selected.file.id);
     const selectTarget = (id: string): void => {
         onPersonNavigate?.(id);
-        setLeftRequestId(previewRequest?.id ?? null);
+        if (isIdea) {
+            setRowPicks(({ count }) => ({ count: count + 1, leftRequestId: previewRequest?.id ?? null }));
+        }
         pathsByApp.current[`${target.threadId}:${app?.name}`] = path;
         const next = preview.targets.find((candidate) => candidate.threadId === (targets.find((entry) => entry.id === id)?.threadId ?? thread.id));
         setPath(next === undefined ? '/' : pathOn(next));
@@ -297,10 +299,10 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     isLayerOn={isLayerOn}
                     picker={picker}
                     thread={thread}
-                    focusNoteNumber={previewRequest?.target === selected.id ? previewRequest.noteNumber : null}
-                    focusToken={previewRequest?.id ?? 0}
+                    focusNoteNumber={previewRequest?.target === selected.id && previewRequest.id !== rowPicks.leftRequestId ? previewRequest.noteNumber : null}
+                    focusToken={(previewRequest?.id ?? 0) + rowPicks.count}
                     follow={follow}
-                    idea={isIdea ? { version: previewRequest?.target === selected.id && previewRequest.id !== leftRequestId ? (previewRequest.version ?? null) : null, onVersionPick: () => onPersonNavigate?.(selected.id, true), onAskYak } : null}
+                    idea={isIdea ? { version: previewRequest?.target === selected.id && previewRequest.id !== rowPicks.leftRequestId ? (previewRequest.version ?? null) : null, onVersionPick: (isEarlier) => onPersonNavigate?.(selected.id, isEarlier), onAskYak } : null}
                 />
             ) : isEmpty && isIdea ? (
                 <FirstPicture />

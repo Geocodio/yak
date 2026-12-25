@@ -37,7 +37,7 @@ type Props = {
     thread: ThreadData;
     follow?: PanelProps['follow'];
     /** On the screen of an idea: the version to open, null for the latest, and what the person does with the page. */
-    idea?: { version: number | null; onVersionPick: () => void; onAskYak?: (text: string) => void } | null;
+    idea?: { version: number | null; onVersionPick: (isEarlier: boolean) => void; onAskYak?: (text: string) => void } | null;
 };
 
 /** One shared HTML or Markdown file in the dock: the bar, the framed file with its pins or a Markdown file's source, and the note mode hints. */
@@ -117,7 +117,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
     const changeVersion = (picked: number): void => {
         setPickedVersion(picked === latest ? null : picked);
         setIsNoteModeOn(false);
-        idea?.onVersionPick();
+        idea?.onVersionPick(picked !== latest);
     };
 
     const changeSource = (source: boolean): void => {

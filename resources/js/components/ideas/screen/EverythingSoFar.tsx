@@ -31,8 +31,8 @@ function WorkItems({ onAskYak }: { onAskYak?: (text: string) => void }) {
     const { composer, runs, stopped } = usePage<PageProps<ThreadPageData>>().props;
     const agents = useAgents()?.rows ?? [];
     const running = agents.filter(isRunning);
-    const newestTurn = Math.max(0, ...agents.map((agent) => agent.startedByTurnId ?? 0));
-    const failed = agents.filter((agent) => agent.status === 'failed' && agent.startedByTurnId === newestTurn);
+    const newestTurn = runs.find((run) => run.isLatestRun)?.runId;
+    const failed = agents.filter((agent) => agent.status === 'failed' && String(agent.startedByTurnId) === newestTurn);
     const isWorking = composer.state === 'working';
     const now = running.length > 0
         ? running.map((agent) => ({ key: agent.id, name: agentTitle(agent), since: agent.startedAt }))

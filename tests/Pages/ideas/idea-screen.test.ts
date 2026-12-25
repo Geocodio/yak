@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { expect, test, type PropsOf, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type PropsOf, type Yak } from '../support/yak.ts';
 
 /* What a person does on the screen of an idea. The server is `ideas/thread-with-page`. */
 const withPage = 'ideas/thread-with-page';
@@ -60,11 +60,16 @@ test.describe('with room for both', () => {
         // Version 1 has nothing before it.
         await expect(page.getByTestId('before-and-after-toggle')).toHaveCount(0);
 
-        // Picked in the row after another page, it shows its newest version again.
+        // Picked in the row, it shows its newest version again, also when it came from another page.
+        const frame = page.getByTestId('output-frame');
+        await row(page, 'dark-invoices.html').getByRole('button').click();
+        await expect(frame).toHaveAttribute('title', 'One invoice, two themes, version 2');
+        await line.first().getByRole('button').click();
+        await expect(frame).toHaveAttribute('title', 'One invoice, two themes, version 1');
         await row(page, 'first-sketch.html').getByRole('button').click();
         await expect(page.getByTestId('shared-file-view')).not.toHaveAttribute('data-file-id', invoices);
         await row(page, 'dark-invoices.html').getByRole('button').click();
-        await expect(page.getByTestId('output-frame')).toHaveAttribute('title', 'One invoice, two themes, version 2');
+        await expect(frame).toHaveAttribute('title', 'One invoice, two themes, version 2');
     });
 
     test('the line of an image opens that version over the page, and the line of a zip downloads it', async ({ yak, page }) => {
@@ -189,7 +194,7 @@ test.describe('with room for both', () => {
     });
 
     test('Build it fills the start form: private, with the repository of the text, and leaves the kept draft alone', async ({ yak, page }) => {
-        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        const { props } = savedPage('new-thread/ready');
         await open(yak, (idea) => {
             Object.assign(idea, { newThread: { ...props, defaultVisibility: 'team' } });
         });
@@ -209,7 +214,7 @@ test.describe('with room for both', () => {
     });
 
     test('the files that the text names come along, and the form names the ones that cannot', async ({ yak, page }) => {
-        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        const { props } = savedPage('new-thread/ready');
         await open(yak, (idea) => {
             Object.assign(idea, { newThread: props });
             idea.sharedFiles.find((file: { name: string }) => file.name === 'first-sketch.html')!.sizeBytes = 999_000_000;
@@ -225,8 +230,20 @@ test.describe('with room for both', () => {
         expect(String(sent.body)).not.toContain('filename="first-sketch.html"');
     });
 
+    test('the text of a private idea is never kept as a draft, also when New thread is asked for again', async ({ yak, page }) => {
+        const { props } = savedPage('new-thread/ready');
+        await open(yak, (idea) => void Object.assign(idea, { newThread: props }));
+        await page.getByTestId('idea-build').click();
+        await expect(page.getByTestId('start-thread-description')).toHaveValue(request);
+
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-new-thread')));
+        await page.getByTestId('start-thread-description').fill(`${request} More.`);
+        await expect(page.getByTestId('start-thread-description')).toHaveValue(`${request} More.`);
+        expect(await page.evaluate(() => window.localStorage.getItem('yak.newThreadDraft'))).toBeNull();
+    });
+
     test('an idea with two builds lists them, and each has its own form and ticket', async ({ yak, page }) => {
-        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        const { props } = savedPage('new-thread/ready');
         await open(yak, (idea) => {
             canCreate(idea);
             const first = idea.sharedFiles.find((file: { name: string }) => file.name === 'build.md')!;
@@ -254,7 +271,7 @@ test.describe('with room for both', () => {
     });
 
     test('a text over the limit of the form is kept whole, and the form says so', async ({ yak, page }) => {
-        const { props } = (await import('../support/yak.ts')).savedPage('new-thread/ready');
+        const { props } = savedPage('new-thread/ready');
         const long = `Needs acme/app.\n${'a'.repeat(10_000)}`;
         await open(yak, (idea) => {
             Object.assign(idea, { newThread: props });
@@ -297,6 +314,19 @@ test.describe('with room for both', () => {
         });
         await expect(page.getByTestId('idea-work-running')).toBeVisible();
         await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', invoices);
+    });
+
+    test('a helper that failed shows until a later turn, also one that starts no helper', async ({ yak, page }) => {
+        const { props: other } = savedPage('thread/conversation/agents');
+        const run = (runId: string, isLatestRun: boolean) => ({ ...other.runs[0], runId, isLatestRun, isActive: false });
+        const failed = { ...other.agents.agents[0], status: 'failed', startedByTurnId: 7, description: 'Draw the print view' };
+        await open(yak, (props) => Object.assign(props, { agents: { ...props.agents, agents: [failed] }, runs: [run('7', true)] }));
+        await expect(page.getByTestId('idea-work-failed')).toContainText('This did not work');
+
+        yak.props.runs = [run('7', false), run('8', true)] as never;
+        await page.reload();
+        await expect(page.getByTestId('idea-row-item').first()).toBeVisible();
+        await expect(page.getByTestId('idea-work-failed')).toHaveCount(0);
     });
 
     test('a failed turn and a lost file leave the rest usable', async ({ yak, page }) => {

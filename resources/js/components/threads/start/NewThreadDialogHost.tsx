@@ -46,8 +46,9 @@ export function NewThreadDialogHost() {
 
     useEffect(() => {
         const show = (event: Event) => {
-            setInitial((event as CustomEvent<OpenOptions | null>).detail ?? {});
-            // A second press of the shortcut leaves the form, and what is typed in it, as it is.
+            // A second press of the shortcut leaves the form, and what is typed in it, as it is. A form with the text of
+            // an idea stays one, so that text is never kept as a draft.
+            setInitial((current) => (open && current.idea !== undefined ? current : ((event as CustomEvent<OpenOptions | null>).detail ?? {})));
             if (!open) {
                 setOpen(true);
                 load();
