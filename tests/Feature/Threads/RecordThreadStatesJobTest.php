@@ -4,10 +4,13 @@ use App\Console\Commands\RecordThreadDust;
 use App\Enums\QueuePauseReason;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadState;
 use App\Enums\ThreadStatus;
 use App\Events\ThreadListChanged;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RecordThreadStatesJob;
+use App\Models\Device;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -100,6 +103,28 @@ it('tells everyone who sees the thread on every pass, with their state', functio
     Event::assertDispatched(ThreadListChanged::class, fn (ThreadListChanged $event) => $event->userId === $this->owner->id
         && $event->threadId === $this->thread->public_id && $event->state === 'review_for_you');
 });
+
+it('pushes Review for you after a trip to a computer only when the pull request moved meanwhile', function (bool $hasMoved) {
+    pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    recordStates($this->thread);
+    $this->travel(1)->minutes();
+    $device = Device::factory()->forUser($this->owner)->create();
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $device->id, 'owner_changed_at' => now()])->save();
+    recordStates($this->thread);
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::Teleported);
+
+    $this->travel(5)->minutes();
+    if ($hasMoved) {
+        $this->thread->update(['last_pull_request_event_at' => now()]);
+        $this->endpoint->respondWith();
+    }
+    $this->travel(5)->minutes();
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak, 'owner_device_id' => null, 'owner_changed_at' => now()])->save();
+    recordStates($this->thread);
+
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::ReviewForYou);
+    $hasMoved ? $this->endpoint->assertSentTo($this->ownerDevice->endpoint) : $this->endpoint->assertNothingSent();
+})->with(['it did not move' => false, 'it moved' => true]);
 
 it('pushes Review for you when the state changes into it', function () {
     pullRequestFor($this->thread);

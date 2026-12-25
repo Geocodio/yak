@@ -31,7 +31,7 @@ class DeviceRevoker
 
             Thread::query()->withoutGlobalScopes()
                 ->whereIn('id', $handedBackThreadIds)
-                ->update(['owner_side' => ThreadOwnerSide::Yak->value, 'owner_device_id' => null]);
+                ->update(['owner_side' => ThreadOwnerSide::Yak->value, 'owner_device_id' => null, 'owner_changed_at' => now()]);
 
             DB::afterCommit(function () use ($device, $handedBackThreadIds): void {
                 DeviceRevoked::dispatch($device, $handedBackThreadIds);
