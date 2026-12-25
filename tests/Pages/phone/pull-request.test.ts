@@ -88,10 +88,12 @@ test.describe('the panel of a pull request on a phone', () => {
         const sheet = page.getByTestId('phone-pull-request-sheet');
         await expect(sheet).toBeVisible();
 
-        yak.props.familyPullRequests.find((link: { state: string }) => link.state === 'open')!.state = 'merged';
+        yak.props.familyPullRequests.find((link: { number: number }) => link.number === 418)!.state = 'merged';
+        yak.answers[MENU].pullRequests[0].state = 'merged';
         yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'merged-on-github' });
 
         await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+        await expect(sheet.getByTestId('merge-row-418')).toHaveCount(0);
         // The end of the confetti is well after a sheet that closes with it has gone.
         await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(0, { timeout: 15_000 });
         await expect(sheet).toBeVisible();

@@ -147,12 +147,14 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     const hasPendingRun = hasPending || (data?.pullRequests.some((row) => Object.values(Array.isArray(row.actionRuns) ? {} : row.actionRuns).some((run) => run?.status === 'pending')) ?? false) || data?.mergeAllRun?.status === 'pending';
     const rowsRef = useRef<PullRequestRow[]>([]);
     rowsRef.current = data?.pullRequests ?? [];
+    const linksKey = JSON.stringify(links.map(({ url, state }) => ({ url, state })));
 
+    // A pull request that merges or closes elsewhere changes its link, not the thread's last activity.
     useEffect(() => {
         if (isEnabled) {
             reload();
         }
-    }, [thread.lastActivityAt, isEnabled, reload]);
+    }, [thread.lastActivityAt, linksKey, isEnabled, reload]);
 
     useEffect(() => {
         if (!isEnabled) {
@@ -358,7 +360,6 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     }, [thread.id, thread.rootThreadId, closePhoneSheet]);
 
     // A pull request merged elsewhere (on GitHub, by a teammate) while the page is open celebrates as well.
-    const linksKey = JSON.stringify(links.map(({ url, state }) => ({ url, state })));
     const seenLinks = useRef(linksKey);
 
     useEffect(() => {
