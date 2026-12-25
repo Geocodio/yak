@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadTurnMessage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -32,7 +33,7 @@ final class IdeaTicketTurn
      */
     public static function states(Thread $idea): array
     {
-        $messages = ThreadTurnMessage::query()->where('intent', self::INTENT)->whereHas('taskRun', fn ($run) => $run->where('thread_id', $idea->id))->oldest('id')->get();
+        $messages = self::messagesOf($idea)->oldest('id')->get();
 
         if ($messages->isEmpty()) {
             return [];
@@ -60,13 +61,29 @@ final class IdeaTicketTurn
         return $states;
     }
 
-    /** Yak linked a ticket in this thread. When its running turn was asked for one, that is the result. */
+    /** @return Builder<ThreadTurnMessage> */
+    private static function messagesOf(Thread $thread): Builder
+    {
+        return ThreadTurnMessage::query()->where('intent', self::INTENT)->whereHas('taskRun', fn ($run) => $run->where('thread_id', $thread->id));
+    }
+
+    /**
+     * Yak linked a ticket in this thread. It is the result when the running turn was asked for one. A held step or a
+     * question of Yak ends that turn, so a ticket that Yak creates in a later turn is the result too while the newest
+     * request has none.
+     */
     public static function recordLinked(Thread $thread, ThreadLinearIssue $issue): void
     {
-        $run = ThreadTurns::activeTurn($thread);
+        $asked = self::messagesOf($thread)->latest('id')->first();
 
-        if ($run !== null) {
-            ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('intent', self::INTENT)->latest('id')->first()?->update(['thread_linear_issue_id' => $issue->id]);
+        if ($asked === null) {
+            return;
+        }
+
+        $isSameTurn = $asked->task_run_id === ThreadTurns::activeTurn($thread)?->id;
+
+        if ($isSameTurn || ($asked->thread_linear_issue_id === null && $issue->wasRecentlyCreated && $issue->origin === 'created')) {
+            $asked->update(['thread_linear_issue_id' => $issue->id]);
         }
     }
 

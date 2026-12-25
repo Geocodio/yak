@@ -134,7 +134,7 @@ final class IdeaPages
                 }
             }
 
-            if ($points === [] && self::hasOtherWords($section)) {
+            if (self::hasOtherWords($section)) {
                 return null;
             }
 
@@ -153,8 +153,8 @@ final class IdeaPages
             return false;
         }
 
-        foreach ($words->querySelectorAll('h1, h2, h3, h4, h5, h6, script, style') as $heading) {
-            $heading->remove();
+        foreach ($words->querySelectorAll('h1, h2, h3, h4, h5, h6, script, style, li') as $known) {
+            $known->remove();
         }
 
         return Str::squish((string) $words->textContent) !== '';
