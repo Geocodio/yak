@@ -52,6 +52,26 @@ test.describe('the Ideas page', () => {
         expect((await yak.waitForSent('POST', '/threads')).body).toEqual({ mode: 'idea', description: 'What if customers could rename in bulk?', visibility: 'private' });
     });
 
+    test('grows with the text up to a limit, and Shift+Enter adds a line', async ({ yak, page }) => {
+        await yak.open('ideas/empty');
+        const text = page.getByTestId('idea-text');
+        const hiddenHeight = () => text.evaluate((element) => element.scrollHeight - element.clientHeight);
+        const height = () => text.evaluate((element) => element.clientHeight);
+        const emptyHeight = await height();
+
+        await text.fill('What if customers could rename in bulk?');
+        await text.press('Shift+Enter');
+        await text.pressSequentially('And undo it?');
+
+        await expect(text).toHaveValue('What if customers could rename in bulk?\nAnd undo it?');
+        await expect.poll(height).toBeGreaterThan(emptyHeight);
+        expect(await hiddenHeight()).toBe(0);
+
+        await text.fill('What if customers could rename in bulk? '.repeat(100));
+        await expect.poll(height).toBe(240);
+        expect(await hiddenHeight()).toBeGreaterThan(0);
+    });
+
     test('opens the start form with the text when the idea cannot start', async ({ yak, page }) => {
         await yak.open('new-thread/ready');
         const { repos, picker, defaultRepo, defaultVisibility, lastPicks } = yak.props;
