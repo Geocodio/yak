@@ -1,7 +1,7 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 import type { AnswerLineWords } from './answerLine';
-import { QUESTIONS_ID } from './questionPin';
+import { goToQuestions, QUESTIONS_ID } from './questionPin';
 
 /** How much of the cards must show before the line makes room for them: about its own height. */
 const PEEK_PIXELS = 64;
@@ -26,12 +26,6 @@ export function AnswerLine({ words }: { words: AnswerLineWords }) {
 
         return () => observer.disconnect();
     }, []);
-
-    const goToQuestions = () => {
-        const cards = document.getElementById(QUESTIONS_ID);
-        cards?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        (cards?.querySelector<HTMLElement>('[tabindex="-1"]') ?? cards)?.focus({ preventScroll: true });
-    };
 
     return (
         <div ref={line} className="peer sticky -bottom-5 z-[2] h-0" data-shown={isAway}>
