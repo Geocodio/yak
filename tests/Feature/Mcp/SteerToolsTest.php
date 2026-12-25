@@ -38,6 +38,7 @@ use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
+use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -408,3 +409,25 @@ it('delivers a message and an answer into a public thread at once', function () 
         ->and($messageError)->toBeFalse()
         ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please hurry.%')->exists())->toBeTrue();
 });
+
+it('names no person in the prompt of a public thread that gets a message or an answer from another thread', function (bool $isPublic) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$idle] = threadWithTask();
+    [$busy] = threadWithTask();
+    Thread::query()->whereKey([$idle->id, $busy->id, $this->target->id])->update(['has_public_repo_limits' => $isPublic]);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    steer(SendMessage::class, ['to' => $idle->public_id, 'text' => 'Please hurry.'], $this->ana, $this->caller);
+    app(ThreadTurns::class)->steer($busy->refresh(), 'Please hurry.', $this->ana, null, source: PendingSteeringMessage::AGENT_SOURCE, isQueueOnly: true);
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']], 'note' => 'Keep it short.'], $this->ana, $this->caller);
+
+    $prompts = [
+        TaskRun::query()->where('thread_id', $idle->id)->latest('id')->firstOrFail()->prompt,
+        PendingSteeringMessage::query()->where('text', 'Please hurry.')->sole()->forTurn($busy->refresh(), $this->ana->name),
+        YakPromptBuilder::clarificationAnswersPrompt($task->refresh()),
+    ];
+
+    foreach ($prompts as $prompt) {
+        expect($prompt)->toContain('It is an agent, not a person')->and(str_contains($prompt, 'Ana Example'))->toBe(! $isPublic);
+    }
+})->with(['public' => true, 'private' => false]);

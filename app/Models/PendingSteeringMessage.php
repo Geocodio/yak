@@ -788,7 +788,7 @@ class PendingSteeringMessage extends Model
         $text = (string) $this->text;
 
         if ($this->source === self::AGENT_SOURCE) {
-            return SpeakerLine::fromAgent($verifiedName ?? $this->author_name, $text);
+            return SpeakerLine::fromAgent(SpeakerLine::agentSendsFor($thread, $verifiedName ?? $this->author_name), $text);
         }
 
         if ($this->isFromYak() || $this->isWrittenInAPersonsName() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
