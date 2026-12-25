@@ -38,6 +38,19 @@ class ThreadFamilyWork
     }
 
     /**
+     * Work that the agent names now is newer than a choice to close at an earlier merge. The choice for a pull request
+     * that is not merged yet stays: the person makes it with the merge that is under way.
+     */
+    public function forgetChoicesToClose(Thread $thread): void
+    {
+        ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('pull_request_state', 'merged')
+            ->where('merge_keeps_open', false)
+            ->update(['merge_keeps_open' => null]);
+    }
+
+    /**
      * A sentence that names the work, or null when nothing keeps the family open.
      *
      * @param  list<string>  $mergingUrls  pull requests to leave out, for what still holds once they are merged

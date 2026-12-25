@@ -11,6 +11,7 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSteps;
 use App\Services\Threads\ThreadTurns;
@@ -117,6 +118,11 @@ class PlanToolRouter implements YakToolRouter
 
         $text = Str::limit(Str::squish($input['text']), 200);
         $thread->forceFill(['remaining_work' => $text === '' ? null : $text])->saveQuietly();
+
+        if ($text !== '') {
+            app(ThreadFamilyWork::class)->forgetChoicesToClose($thread);
+        }
+
         ThreadPageRevision::bump($thread->id);
 
         return new YakToolResult(false, $text === '' ? 'Nothing is left. The thread closes after its last merge.' : 'Saved. A merge keeps the thread open, unless the person who merges chooses to close it.');

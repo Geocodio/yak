@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\ThreadReopener;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
 
@@ -103,4 +104,34 @@ it('does not count the review fix turn that the merge stops as work that holds t
     $row->forceFill(['review_fix_run_id' => $fixTurn->id])->save();
 
     expect($reason())->toBeNull();
+});
+
+it('keeps a reopened thread open for work named after the person closed it, and closes it again without such work', function (?string $named, ThreadStatus $expected) {
+    $thread = Thread::factory()->create(['remaining_work' => 'the docs']);
+    $row = mergingPullRequest($thread, 7, ['merge_keeps_open' => false]);
+    app(RecordPullRequestOutcome::class)->record($row->pull_request_url, merged: true);
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed);
+
+    app(ThreadReopener::class)->reopen($thread, isByReply: true);
+
+    if ($named !== null) {
+        callSetRemainingWork($thread, $named);
+    }
+
+    $thread->forceFill(['last_activity_at' => now()->subHours(25)])->save();
+    $this->artisan('threads:close-quiet-replies')->assertSuccessful();
+
+    expect($thread->refresh()->status)->toBe($expected);
+})->with([
+    'new work' => ['the settings page', ThreadStatus::Open],
+    'nothing new' => [null, ThreadStatus::Closed],
+]);
+
+it('keeps the choice to close of a merge that is under way when the agent names work', function () {
+    $thread = Thread::factory()->create();
+    $row = mergingPullRequest($thread, 7, ['merge_keeps_open' => false]);
+
+    callSetRemainingWork($thread, 'the docs');
+
+    expect($row->refresh()->merge_keeps_open)->toBeFalse();
 });
