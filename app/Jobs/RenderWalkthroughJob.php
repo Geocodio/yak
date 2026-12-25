@@ -148,7 +148,7 @@ class RenderWalkthroughJob implements ShouldQueue
                     'filename' => $outputFilename,
                     'disk_path' => $outputDiskPath,
                 ]);
-                $walkthrough = ThreadWalkthrough::query()->find(Artifact::query()->whereKey($script->id)->value('thread_walkthrough_id'));
+                $walkthrough = ThreadWalkthrough::query()->whereKey(Artifact::query()->whereKey($script->id)->value('thread_walkthrough_id'))->first();
 
                 if ($walkthrough !== null) {
                     app(ThreadWalkthroughs::class)->finishLateRender($walkthrough, $task, $durationSeconds, $timeline->chapters);
