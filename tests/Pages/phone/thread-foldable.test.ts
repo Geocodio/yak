@@ -28,6 +28,26 @@ test.describe('a thread on a phone that folds', () => {
         expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     });
 
+    test('moves the buttons below the title where they would leave it no room beside the camera', async ({ yak, page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'Only Chromium can pretend to have safe areas.');
+        const devtools = await page.context().newCDPSession(page);
+        await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { right: 84, bottom: 21 } });
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.thread.title = 'Add rate limit headers to every answer';
+        });
+        const title = page.getByTestId('thread-title-edit');
+        const views = page.getByTestId('thread-dock-toggles');
+        await expect(page.getByTestId('thread-header-pr')).toBeVisible();
+        expect(await title.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        const meta = await boxOf(page.getByTestId('thread-header-meta'));
+        expect((await boxOf(views)).y).toBeGreaterThanOrEqual(meta.y + meta.height);
+        const row = page.getByTestId('thread-header').locator('> :first-child');
+        expect(await row.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await expect.poll(async () => (await boxOf(views)).y - (await boxOf(title)).y).toBeLessThan(24);
+    });
+
     test('offers Claim and Share in the menu, where the header has no room for their buttons', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', (props) => {
             props.thread.canShare = true;
