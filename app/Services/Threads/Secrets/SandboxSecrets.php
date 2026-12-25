@@ -333,22 +333,49 @@ class SandboxSecrets
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
-        // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
+        // Up to the closing quote, as text and as JSON, where \" does not close it; without quotes the whole rest of the line, its first word and that word
         // up to a separator, with and without the & of a query, because a comment or another name can follow.
-        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|auth|credentials?)["\']?[ \t]*[:=][ \t]*(?:"((?:[^"\\\\\n]|\\\\.)+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
+        $isRead = preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
+
+        if ($isRead === false) {
+            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
+        }
+
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$named[6]]), self::isRecognisable(...));
+        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$named[6], ...$named[7]]), self::isRecognisable(...));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::encodedLogins($unescaped), self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
-        $decoded = array_filter(array_map(rawurldecode(...), [...$found, ...$fromJson]), fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
+        $decoded = array_filter([...$fromJson, ...array_map(rawurldecode(...), [...$found, ...$fromJson])], fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
 
         return [...$found, ...array_values($decoded)];
+    }
+
+    /**
+     * The logins that a Docker config or an .npmrc holds as the base64 of user:password, and their passwords. A plain
+     * value such as `auth: required` is none.
+     *
+     * @return list<string>
+     */
+    private static function encodedLogins(#[\SensitiveParameter] string $value): array
+    {
+        preg_match_all('#auth["\']?[ \t]*[:=][ \t]*["\']?([A-Za-z0-9+/]{8,}={0,2})#i', $value, $found);
+        $logins = [];
+
+        foreach ($found[1] as $encoded) {
+            $login = explode(':', (string) base64_decode($encoded, true), 2);
+
+            if (count($login) === 2 && preg_match('/[\x00-\x1f]/', $login[1]) !== 1) {
+                array_push($logins, $encoded, $login[1]);
+            }
+        }
+
+        return $logins;
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool

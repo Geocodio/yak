@@ -24,7 +24,7 @@ final class SecretValue
      */
     public static function isSecretName(string $variable): bool
     {
-        return preg_match('/(?:SECRET|TOKEN|PASS|PASSWORD|PASSWD|PASSPHRASE|PASSCODE|PWD|CREDENTIAL)S?(?:_|$)|SESSION_?ID$|SERVICE_?ACCOUNT$/', $variable) === 1
+        return preg_match('/SECRET|TOKEN|PASS(?!PORT)|PWD|CREDENTIAL|SESSION_?ID$|SERVICE_?ACCOUNT$/', $variable) === 1
             || preg_match('/(?:^|_)(?:ID|HOST|HOSTNAME|SERVER|PORT|USER|USERNAME|LOGIN|EMAIL|ADDRESS|DOMAIN|REGION|ZONE|LOCATION|DB|DATABASE|BUCKET|CLUSTER|NAMESPACE|WORKSPACE|NAME|PROFILE|ACCOUNT|ORG|ORGANIZATION|TEAM|PROJECT|ENV|ENVIRONMENT)$/', $variable) !== 1;
     }
 

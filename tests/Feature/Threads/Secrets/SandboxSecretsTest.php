@@ -102,7 +102,11 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an escaped slash in JSON on one line' => ['{"secret":"wJalr\/K7MDENG"}', ['{"secret":"wJalr\/K7MDENG"}', 'wJalr\/K7MDENG', 'wJalr/K7MDENG']],
     'other escaped signs in JSON' => ['{"password":"ab\"cd\u0026ef12"}', ['{"password":"ab\"cd\u0026ef12"}', 'ab\"cd\u0026ef12', 'ab"cd&ef12']],
     'an address in JSON' => ['{"url":"mysql:\/\/app:hunter2horse@db"}', ['{"url":"mysql:\/\/app:hunter2horse@db"}', 'hunter2horse']],
-    'a Docker config' => ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIy"}}}', ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIy"}}}', 'c2FtOmh1bnRlcjIy'], ['ghcr.io']],
+    'a Docker config' => ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', 'c2FtOmh1bnRlcjIyMg==', 'hunter222'], ['ghcr.io']],
+    'a way to sign in above a password' => ["smtp_auth=cram-md5-long-name\nsecond-half-2", ['smtp_auth=cram-md5-long-name', 'second-half-2']],
+    'a password with a backslash at the end' => ['{"password":"hunter22\\\\"}', ['{"password":"hunter22\\\\"}', 'hunter22\\\\', 'hunter22\\']],
+    'a quoted password with a backslash at the end' => ['PASSWORD="hunter22\\"', ['PASSWORD="hunter22\\"', 'hunter22\\']],
+    'an escaped slash beside a percent sign' => ['{"password":"ab\\/cd%40ef"}', ['{"password":"ab\\/cd%40ef"}', 'ab\\/cd%40ef', 'ab/cd%40ef', '{"password":"ab\\/cd@ef"}', 'ab\\/cd@ef', 'ab/cd@ef']],
     'a token of three parts' => ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
     'an encoded password in an address' => ['mysql://app:hunter%4022%21@db', ['mysql://app:hunter%4022%21@db', 'hunter%4022%21', 'mysql://app:hunter@22!@db', 'hunter@22!']],
     'an encoded line break' => ['mysql://app:hunter22%0A%0A@db', ['mysql://app:hunter22%0A%0A@db', 'hunter22%0A%0A']],
@@ -125,11 +129,19 @@ it('recognises a private key in JSON as the lines of its file', function (int $f
         ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '-----BEGIN') && strlen($pattern) < 100))->toBe([], 'every private key starts like that');
 })->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
 
+it('recognises the longest key that a person can share', function () {
+    $key = str_repeat('ab\\/', 4000);
+
+    $patterns = ($this->file)(SandboxSecrets::script([], ['{"password":"' . $key . '"}'], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns');
+
+    expect(explode("\n", $patterns))->toContain($key, str_repeat('ab/', 4000));
+});
+
 it('knows by its name whether a variable can hold a secret', function (bool $isSecret, array $variables) {
     expect(array_filter($variables, fn (string $variable): bool => SecretValue::isSecretName($variable) !== $isSecret))->toBe([]);
 })->with([
     'no secret' => [false, ['AWS_ACCESS_KEY_ID', 'CLOUDFLARE_ACCOUNT_ID', 'AWS_BUCKET', 'AWS_PROFILE', 'AWS_DEFAULT_REGION', 'MAIL_FROM_ADDRESS', 'MYSQL_HOST', 'MYSQL_USER', 'DB_DATABASE', 'SERVICE_ACCOUNT_EMAIL', 'AWS_ROLE_SESSION_NAME', 'PASSPORT_CLIENT_ID', 'PRIVATE_SUBNET_ID']],
-    'a secret' => [true, ['VAULT_SECRET_ID', 'FIREBASE_SERVICE_ACCOUNT', 'AWS_SESSION_TOKEN', 'SESSION_ID', 'DB_PASS', 'DBPASSWORD_ID', 'USER_SESSION', 'PRIVATE_KEY', 'APP_CREDENTIALS_ID', 'DATABASE_URL', 'SENTRY_DSN', 'STRIPE_KEY', 'MYSQL_PWD', 'SOMETHING']],
+    'a secret' => [true, ['VAULT_SECRET_ID', 'FIREBASE_SERVICE_ACCOUNT', 'AWS_SESSION_TOKEN', 'SESSION_ID', 'DB_PASS', 'DBPASSWORD_ID', 'VAULT_SECRET2_ID', 'APP_SECRETKEY_ID', 'USER_SESSION', 'PRIVATE_KEY', 'APP_CREDENTIALS_ID', 'DATABASE_URL', 'SENTRY_DSN', 'STRIPE_KEY', 'MYSQL_PWD', 'SOMETHING']],
 ]);
 
 it('finds the login in an address', function (string $value, array $secrets, bool $hasLogin = true) {
