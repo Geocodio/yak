@@ -20,8 +20,8 @@ async function send(url: string, method: 'POST' | 'DELETE', body: unknown): Prom
 }
 
 /** Arms a merge of the commit the page showed; Yak merges it as the person once the checks pass, or with `tellsOnly` only says when it is ready. */
-export function armMerge(threadId: string, rowId: number, headSha: string, method: MergeMethod | null, tellsOnly = false): Promise<ArmedMerge> {
-    return send(store.url({ thread: threadId, row: rowId }), 'POST', { head_sha: headSha, ...(method === null ? {} : { method }), tells_only: tellsOnly });
+export function armMerge(threadId: string, rowId: number, headSha: string, method: MergeMethod | null, tellsOnly = false, keepsOpen: boolean | null = null): Promise<ArmedMerge> {
+    return send(store.url({ thread: threadId, row: rowId }), 'POST', { head_sha: headSha, ...(method === null ? {} : { method }), tells_only: tellsOnly, ...(keepsOpen === null ? {} : { keep_open: keepsOpen }) });
 }
 
 export function cancelArmedMerge(threadId: string, rowId: number): Promise<ArmedMerge> {

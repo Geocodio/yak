@@ -121,7 +121,7 @@ it('sends the Yak tools of this kind of thread and leaves out the ones that refu
         $thread->forceFill(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id])->save();
 
         return $thread;
-    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run', 'request_details']],
+    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details']],
     'limited thread' => [function () {
         $thread = commandsThread();
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);

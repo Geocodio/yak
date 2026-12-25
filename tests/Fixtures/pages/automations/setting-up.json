@@ -28,6 +28,7 @@
                     "id": "nj493enr",
                     "title": "Autem deleniti alias veniam quo.",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

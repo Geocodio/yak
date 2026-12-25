@@ -13,7 +13,7 @@ test('shows the header and the overview of a thread without a repository', async
     for (const absent of ['thread-header-branch', 'thread-dock-toggles', 'thread-message-not-read', 'thread-queued']) {
         await expect(page.getByTestId(absent)).toHaveCount(0);
     }
-    await expect(page.getByText('Which repository?', { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('Pick a repo');
 });
 
 test('picks a repository and continues without a reload', async ({ yak, page }) => {

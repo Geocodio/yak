@@ -1,4 +1,9 @@
 {
+    "afterMerge": {
+        "otherOpenPullRequests": 0,
+        "remainingWork": null,
+        "staysOpenBecause": null
+    },
     "banner": {
         "body": "Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves the web and the api out of step.",
         "title": "Blocked: CI is failing in example/web",

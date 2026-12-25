@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TeleportDirection;
 use App\Enums\TeleportState;
 use App\Enums\TeleportStep;
+use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\TeleportFactory;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
@@ -74,6 +75,13 @@ class Teleport extends Model
     {
         static::creating(function (Teleport $teleport): void {
             $teleport->expires_at ??= now()->addMinutes((int) config('yak.teleport.expiry_minutes'));
+        });
+
+        // An open page shows that a computer waits for the turn, and why a teleport failed.
+        static::saved(function (Teleport $teleport): void {
+            if ($teleport->wasRecentlyCreated || $teleport->wasChanged('state')) {
+                ThreadShowChanged::publish($teleport->thread_id);
+            }
         });
     }
 

@@ -19,10 +19,12 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadStateRule;
 use App\Support\Markdown;
 use App\Support\ReviewWording;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -61,6 +63,7 @@ class ThreadPullRequestsPanel
      *     connectGitHubUrl: string,
      *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
+     *     afterMerge: array{remainingWork: ?string, staysOpenBecause: ?string, otherOpenPullRequests: int},
      *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, armedMerge: ArmedMergeShape|null}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
@@ -132,9 +135,32 @@ class ThreadPullRequestsPanel
             'connectGitHubUrl' => GitHubAccountController::connectUrl(route('threads.show', $thread, false)),
             'reviewerOptions' => $this->reviewerOptions($thread, $viewer),
             'mergeAllRun' => $runs[MergeAllPullRequestsJob::KIND] ?? null,
+            'afterMerge' => $this->afterMerge($thread, $rows, $openCount),
             'pullRequests' => $pullRequests,
             'withoutPullRequest' => $this->withoutPullRequest($thread),
             'expectations' => $this->expectations($thread),
+        ];
+    }
+
+    /**
+     * What decides whether a merge closes the thread: what the agent says is still to do, and the work that holds the
+     * thread open even after every pull request of this menu is merged. The open pull requests that merge in a sub-thread
+     * of their own are counted apart: they hold the thread open however long the merge waits, other work can end first.
+     *
+     * @param  Collection<int, ThreadRepository>  $rows
+     * @return array{remainingWork: ?string, staysOpenBecause: ?string, otherOpenPullRequests: int}
+     */
+    private function afterMerge(Thread $thread, Collection $rows, int $openCount): array
+    {
+        $urls = array_values($rows->map(fn (ThreadRepository $row): string => (string) $row->pull_request_url)->all());
+
+        $familyWork = app(ThreadFamilyWork::class);
+        $reason = $openCount === 0 ? null : $familyWork->reasonToStayOpen($thread, $urls);
+
+        return [
+            'remainingWork' => $thread->rootThread()->remaining_work,
+            'staysOpenBecause' => $reason,
+            'otherOpenPullRequests' => $reason === null ? 0 : $familyWork->openPullRequestCount($thread, $urls),
         ];
     }
 

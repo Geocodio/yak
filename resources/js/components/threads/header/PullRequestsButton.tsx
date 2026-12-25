@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest, ListChecks } from 'lucide-react';
-import { useState, type ElementType, type ReactNode } from 'react';
+import { useRef, useState, type ElementType, type ReactNode } from 'react';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
 import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
@@ -207,6 +207,7 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
 export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, threadIdOf, className, testId = FAMILY_MENU }: { pullRequests: PullRequestLink[]; threadIdOf: DetailsProps['threadIdOf']; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === testId;
+    const popupRef = useRef<HTMLDivElement>(null);
 
     const total = pullRequests.length;
     const isAllMerged = withoutPullRequest.length === 0 && pullRequests.every((pullRequest) => pullRequest.state === 'merged');
@@ -242,7 +243,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
             </Popover.Trigger>
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
-                    <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
+                    <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
                         <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
                     </Popover.Popup>
                 </Popover.Positioner>

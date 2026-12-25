@@ -147,8 +147,10 @@ class ThreadStatus extends YakTool
             return null;
         }
 
-        $label = ThreadState::from($row['viewerState'])->label();
+        $state = ThreadState::from($row['viewerState']);
+        // Teammates can read the log of the calling thread, and only its owner reads the name of a computer.
+        $line = $state === ThreadState::Teleported ? null : $row['stateLine'];
 
-        return 'For you: ' . $label . ($row['stateLine'] !== null ? ' (' . ThreadText::oneLine($row['stateLine']) . ')' : '') . ($row['isDusty'] ? ', idle ' . $row['idleDays'] . ' days' : '');
+        return 'For you: ' . $state->label() . ($line !== null ? ' (' . ThreadText::oneLine($line) . ')' : '') . ($row['isDusty'] ? ', idle ' . $row['idleDays'] . ' days' : '');
     }
 }

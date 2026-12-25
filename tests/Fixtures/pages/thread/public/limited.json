@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Add a --timeout flag",
                     "repo": "acme/cli",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

@@ -50,6 +50,7 @@ function fakeRecoveryGitHub(?string $headSha, array $runs = [], int $branchStatu
             ? Http::response([], $branchStatus === 200 ? 404 : $branchStatus)
             : Http::response(['commit' => ['sha' => $headSha]]),
         'api.github.com/repos/example/api/actions/runs/*/rerun-failed-jobs' => Http::response([], 201),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => array_map(
             fn (array $run, int $index): array => $run + ['id' => 10 + $index, 'head_sha' => 'head111'],
             $runs,

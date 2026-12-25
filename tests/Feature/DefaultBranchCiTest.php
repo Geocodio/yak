@@ -470,6 +470,7 @@ function fakeRepeatableRun(int $rerunStatus, int $runsStatus = 200): void
 {
     fakeGitHubChecks([], ['Security Audit' => 'success'], behindBy: 0, extra: [
         '*actions/runs/77/rerun-failed-jobs' => Http::response([], $rerunStatus),
+        '*check-suites*' => Http::response(['check_suites' => []]),
         '*actions/runs*' => Http::response(['workflow_runs' => [['id' => 77, 'name' => 'audit', 'head_sha' => 'head-sha', 'status' => 'completed', 'conclusion' => 'failure', 'run_attempt' => 2]]], $runsStatus),
         '*branches/yak*fix' => Http::response(['commit' => ['sha' => 'head-sha']]),
     ]);

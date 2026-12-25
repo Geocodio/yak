@@ -241,6 +241,7 @@ it('re-runs only the failed workflow runs in the job', function () {
     Http::fake([
         'api.github.com/repos/org/app/actions/runs/7/rerun-failed-jobs' => Http::response([], 201),
         'api.github.com/repos/org/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/app/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/app/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
             ['id' => 8, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'success'],
@@ -261,6 +262,7 @@ it('fails the re-run with a fixed sentence, never GitHub\'s own words', function
     Http::fake([
         'api.github.com/repos/org/app/actions/runs/7/rerun-failed-jobs' => Http::response(['message' => 'ghs_secret_token is disabled'], 403),
         'api.github.com/repos/org/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/app/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/app/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
         ]]),
