@@ -67,6 +67,28 @@ test.describe('with room for both', () => {
         await expect(page.getByTestId('output-frame')).toHaveAttribute('title', 'One invoice, two themes, version 2');
     });
 
+    test('the line of an image opens that version over the page, and the line of a zip downloads it', async ({ yak, page }) => {
+        await open(yak, (idea) => {
+            const sketch = idea.sharedFiles.find((file: { name: string }) => file.name === 'first-sketch.html')!;
+            const saved = { ...idea.sharedFiles.find((file: { id: string }) => file.id === invoices)!.versions[0], version: 2 };
+            idea.sharedFiles.push(
+                { ...sketch, id: 'CHART', name: 'chart.png', kind: 'image', url: '/files/CHART', page: undefined, keptFromVersion: 1, versions: [saved] },
+                { ...sketch, id: 'IMAGES', name: 'images.zip', kind: 'file', url: '/files/IMAGES', page: undefined, versions: [] },
+            );
+        });
+        const line = (name: string) => page.locator(`[data-testid="idea-page-line"][data-file-name="${name}"]`);
+        const shown = await page.getByTestId('shared-file-view').getAttribute('data-file-id');
+
+        await expect(line('images.zip').getByRole('link')).toHaveAttribute('download', 'images.zip');
+        await expect(line('images.zip').getByRole('link')).toHaveAttribute('href', '/files/IMAGES');
+        await line('chart.png').first().getByRole('button').click();
+        await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', /\/files\/CHART\/raw\?version=1$/);
+        await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', shown!);
+        await page.keyboard.press('Escape');
+        await line('chart.png').last().getByRole('button').click();
+        await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('src', '/files/CHART');
+    });
+
     test('the row names every page in plain words and runs none of their scripts', async ({ yak, page }) => {
         await open(yak);
         await expect(page.getByTestId('idea-row-item').getByRole('button')).toHaveText([/Where we are.*1 decided, 1 open/, /First sketch.*1 version/, /One invoice, two themes.*2 versions/, /The request/]);
