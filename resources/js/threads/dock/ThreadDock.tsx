@@ -152,6 +152,7 @@ const ARROW = 'grid h-11 w-full cursor-pointer place-items-center text-muted tra
 
 /** The open view, to the right of the conversation, with the handle on its divider that gives the whole page to the conversation or to the view. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
 export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, closeLabel = 'Show full thread', isThreadHidden, needsYou, onHideThread }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; /** Null for a view that always stays, as the picture of an idea. */ onClose: (() => void) | null; closeLabel?: string; isThreadHidden: boolean; needsYou: boolean; onHideThread: (isHidden: boolean) => void }) {
+    const leftArrow = useRef<HTMLButtonElement>(null);
     const rightArrow = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (active === null) {
@@ -193,6 +194,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, c
                     {!isThreadHidden && (
                         <Tooltip label="Hide thread">
                             <button
+                                ref={leftArrow}
                                 type="button"
                                 aria-label="Hide thread"
                                 onClick={() => {
@@ -213,7 +215,17 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, c
                                 ref={rightArrow}
                                 type="button"
                                 aria-label={isThreadHidden ? showLabel : closeLabel}
-                                onClick={isThreadHidden ? () => onHideThread(false) : (onClose ?? undefined)}
+                                onClick={
+                                    isThreadHidden
+                                        ? () => {
+                                            flushSync(() => onHideThread(false));
+                                            // Without a view to close, this arrow goes away.
+                                            if (onClose === null) {
+                                                leftArrow.current?.focus();
+                                            }
+                                        }
+                                        : (onClose ?? undefined)
+                                }
                                 data-testid={isThreadHidden ? 'thread-dock-show-thread' : 'thread-dock-close'}
                                 className={ARROW}
                             >

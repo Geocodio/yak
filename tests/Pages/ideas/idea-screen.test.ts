@@ -53,6 +53,13 @@ test.describe('with room for both', () => {
         await page.getByTestId('thread-dock-show-thread').click();
         await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
         await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeFocused();
+
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
+        await page.keyboard.press('g');
+        await page.keyboard.press('c');
+        await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
     });
 
     test('a short line in the talk opens its version, and Before and after puts it beside the one before', async ({ yak, page }) => {

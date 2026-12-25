@@ -361,6 +361,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         if (!isFollowOpening.current) {
             setFollowing(null);
         }
+        if (id === null) {
+            // The picture of an idea stays open, so closing it does not show a hidden conversation by itself.
+            setHidesThread(false);
+        }
         if (embed !== null) {
             // The panes are native: the app opens the one the page asks for.
             if (id === 'preview' || id === 'terminal') {
