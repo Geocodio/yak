@@ -91,7 +91,7 @@ class ThreadStateRule
         $own = self::ownState($facts);
         // The main row takes the most urgent child state. Ready to merge and Merged need every pull request,
         // and the family's pull requests already decide those, so a child's say on them does not count. A child on a
-        // computer says nothing about where the main thread is. An idle child does not take the main row out of Teleported.
+        // computer says nothing about where the main thread is. Only a child that asks the viewer for an answer takes the main row out of Teleported.
         $urgentChild = null;
 
         foreach ($facts['childStates'] as $childState) {
@@ -99,7 +99,7 @@ class ThreadStateRule
                 continue;
             }
 
-            if ($own[0] === ThreadState::Teleported && $childState === ThreadState::YourTurn) {
+            if ($own[0] === ThreadState::Teleported && $childState !== ThreadState::NeedsYou) {
                 continue;
             }
 

@@ -132,10 +132,11 @@ it('is not the turn of the owner while a sub-thread goes on, unless the family h
     'all are done' => [['childStates' => [ThreadState::YourTurn, ThreadState::YourTurn]], ThreadState::YourTurn, null],
 ]);
 
-it('keeps a main thread on a computer in Teleported unless a sub-thread needs the viewer', function (array $facts, ThreadState $state) {
+it('keeps a main thread on a computer in Teleported unless a sub-thread asks the viewer something', function (array $facts, ThreadState $state) {
     expect(decideState(stateFacts($facts))['state'])->toBe($state);
 })->with([
     'idle and working sub-threads' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::YourTurn, ThreadState::Working]], ThreadState::Teleported],
+    'a sub-thread to review' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::ReviewForYou]], ThreadState::Teleported],
     'a sub-thread that asks' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::YourTurn, ThreadState::NeedsYou]], ThreadState::NeedsYou],
     'only the sub-thread is on the computer' => [['isWorking' => true, 'childStates' => [ThreadState::Teleported]], ThreadState::Working],
 ]);
