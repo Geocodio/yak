@@ -602,7 +602,6 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
-        "publicReview": null,
         "turnAnchors": {
             "task0001": "message-abc25ec3-61b0-418f-b96f-53a15c2819c4"
         },

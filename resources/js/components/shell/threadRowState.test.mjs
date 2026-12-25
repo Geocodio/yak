@@ -4,7 +4,6 @@ import { familyState, stateDetail, subThreadSummary } from './threadRowState.ts'
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
 const children = (...states) => states.map((state) => ({ state }));
-const reviewing = (...kinds) => kinds.map((reviewKind) => ({ state: 'waiting', reviewKind }));
 const sentence = (fields) => familyState({ status: 'stopped', children: [], pullRequests: [], ...fields })?.text ?? null;
 const tone = (fields) => familyState({ status: 'stopped', children: [], pullRequests: [], ...fields })?.tone ?? null;
 
@@ -49,15 +48,6 @@ test('a failure comes before what is ready, and only a pull request whose checks
     assert.deepEqual(familyState({ status: 'stopped', children: [], pullRequests: [pullRequest('open', 'no_answer'), pullRequest('merged')] }), { text: 'No answer from CI', tone: 'fail' });
     assert.equal(sentence({ pullRequests: [pullRequest('open', 'no_answer'), pullRequest()] }), '1 pull request to review');
     assert.equal(tone({ pullRequests: [pullRequest(), pullRequest()] }), 'ok');
-});
-
-test('a sub-thread that waits for a person to read its text is a brief or a message to review, in the accent colour', () => {
-    assert.equal(sentence({ children: [...reviewing('brief'), ...children('working')] }), '1 brief to review');
-    assert.equal(sentence({ children: reviewing('brief', 'brief') }), '2 briefs to review');
-    assert.equal(sentence({ children: reviewing('message') }), '1 message to review');
-    assert.equal(sentence({ children: reviewing('brief', 'message') }), '2 texts to review');
-    assert.equal(tone({ children: reviewing('brief') }), 'accent');
-    assert.equal(sentence({ children: [{ state: 'waiting', reviewKind: null }] }), '1 sub-thread waiting');
 });
 
 test('the tooltip says more than the name of the state, or nothing', () => {

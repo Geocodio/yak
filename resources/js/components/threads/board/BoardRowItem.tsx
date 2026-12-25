@@ -1,7 +1,7 @@
 import { Button, Menu, cn } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, CircleQuestionMark, CircleStop, CircleX, Ellipsis, FileText, Files, ListChecks, Maximize2, PanelRight, Pencil, RotateCcw, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { MergeDecisionFold } from '@/components/threads/conversation/MergeDecisionFold';
@@ -18,7 +18,6 @@ import type { ChildCardData } from '@/types/thread-events';
 import { BriefDialog } from './BriefDialog';
 import { elapsedOf, roughDuration } from './boardTime';
 import { lastMessage, messageTitle, rowLine, stateWord, stepsWords } from './boardWords';
-import { PublicTextChecks } from './PublicTextCheck';
 import { PullRequestNumber } from './PullRequestNumber';
 import { StateIcon } from './StateIcon';
 import { StepList, StepsRing } from './StepList';
@@ -109,21 +108,6 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
     const isFailedStart = row.state === 'failed' && row.threadId === null;
     const files = pullRequest?.changedFiles ?? live?.filesChanged ?? null;
     const line = rowLine(row, isOpen);
-    const waitsForBrief = row.publicTextChecks.some((check) => check.kind === 'brief');
-    const marker = row.publicTextChecks.length === 0 ? null : canDrive ? 'Text waits for you' : 'Text waits for a person';
-    const toggle = useRef<HTMLButtonElement>(null);
-    const [announcement, setAnnouncement] = useState('');
-    const knownChecks = useRef(new Set(row.publicTextChecks.map((check) => check.id)));
-
-    // A text that arrives while the page is open is told politely; the ones the page opened with are not.
-    useEffect(() => {
-        const fresh = row.publicTextChecks.filter((check) => !knownChecks.current.has(check.id));
-        fresh.forEach((check) => knownChecks.current.add(check.id));
-
-        if (fresh.length > 0) {
-            setAnnouncement(`A text for ${fresh[0].repo} waits for you.`);
-        }
-    }, [row.publicTextChecks]);
     const threadId = row.threadId;
     const moreItems = [
         ...(threadId !== null && onOpenBeside !== undefined ? [{ key: 'page', label: 'Open as a full page', testId: 'board-open-page', onSelect: () => router.visit(show.url(threadId)) }] : []),
@@ -153,7 +137,6 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                 <div className="min-w-0">
                     <div className="flex min-w-0 items-baseline gap-2">
                         <button
-                            ref={toggle}
                             type="button"
                             aria-expanded={isOpen}
                             aria-controls={contentId}
@@ -164,7 +147,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                         >
                             {number !== null && <span className="mr-1.5 text-[12px] font-normal text-muted tabular-nums">{number}</span>}
                             {row.name}
-                            <span className="sr-only">, {marker !== null && row.state !== 'needs_you' ? `${stateWord(row)}, ${marker.toLowerCase()}` : (marker ?? stateWord(row))}</span>
+                            <span className="sr-only">, {stateWord(row)}</span>
                         </button>
                         {row.repo !== null && <span className="min-w-0 shrink-[0.5] truncate font-mono text-[11.5px] text-muted @max-[34rem]:hidden">{row.repo}</span>}
                         {row.repoIsPublic && (
@@ -178,11 +161,6 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                     <p className="truncate text-[12.5px] leading-[18px] text-muted" title={line} data-testid="board-row-line">
                         {line}
                     </p>
-                    {row.publicTextIsSentAndWaits && (
-                        <p className="truncate text-[12.5px] leading-[18px] text-public" data-testid="board-row-sent-waits">
-                            Sent, waits until the sub-thread can take it
-                        </p>
-                    )}
                 </div>
                 <div className="flex items-center gap-2 text-[12px] text-muted">
                     {isWorking && steps !== null && (
@@ -193,8 +171,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                     )}
                     {elapsed !== null && row.state !== 'merged' && <span className="whitespace-nowrap tabular-nums @max-[34rem]:hidden" data-testid="board-row-time">{roughDuration(elapsed)}</span>}
                     {/* The row's button already says the state. */}
-                    {marker !== null && <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')} data-testid="board-row-text-waits">{marker}</span>}
-                    {row.state === 'needs_you' && marker === null && <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{stateWord(row)}</span>}
+                    {row.state === 'needs_you' && <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{stateWord(row)}</span>}
                     {['failed', 'stopped', 'closed', 'done', 'waiting'].includes(row.state) && pullRequest === null && <span aria-hidden className={cn(PILL, row.state === 'failed' ? 'bg-fail-soft text-fail' : row.state === 'done' ? 'bg-ok-soft text-ok' : 'bg-panel-2 text-muted')}>{stateWord(row)}</span>}
                     {!isWorking && (pullRequest !== null || (row.state === 'done' && live !== null)) && <ChangedLines totals={pullRequest ?? (live as ChildCardData)} />}
                     {pullRequest !== null && <PullRequestNumber pullRequest={pullRequest} />}
@@ -223,20 +200,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
             </div>
             {isOpen && (
                 <div id={contentId} className="board-open px-3.5 pt-0.5 pb-3 pl-[62px] @max-[34rem]:px-3 @max-[34rem]:pl-[42px]" data-testid="board-row-content">
-                    {row.publicTextChecks.length > 0 && (
-                        <PublicTextChecks
-                            checks={row.publicTextChecks}
-                            rootId={rootId}
-                            canDrive={canDrive}
-                            decider={row.publicTextDecider}
-                            onDecided={(what) => {
-                                setAnnouncement(what === 'sent' ? 'Sent.' : 'Left out.');
-                                toggle.current?.focus();
-                            }}
-                        />
-                    )}
-                    {/* A part whose text waits for a person has no history and nothing to do yet. */}
-                    <ol hidden={waitsForBrief} className={cn('m-0 grid list-none gap-2 p-0', row.publicTextChecks.length > 0 && 'mt-2')} aria-label={`${row.name}: what happened`}>
+                    <ol className="m-0 grid list-none gap-2 p-0" aria-label={`${row.name}: what happened`}>
                         {row.messages.length === 0 ? (
                             <Entry look="brief" title="Brief">
                                 <p className="whitespace-pre-line text-muted wrap-break-word">{row.brief}</p>
@@ -277,7 +241,7 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                     )}
                     {live?.messagesPaused === true && <p className="mt-2 pl-7 text-[12.5px] text-muted" data-testid="board-row-paused">Messages paused for a minute</p>}
                     {row.why !== null && number !== null && number > 1 && <p className="mt-2 pl-7 text-[12.5px] text-muted">Merge order: {row.why}</p>}
-                    <div hidden={waitsForBrief} className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-7 @max-[34rem]:pl-0" data-testid="board-row-actions">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-7 @max-[34rem]:pl-0" data-testid="board-row-actions">
                         {isFailedChild && actions.canRerun && (
                             <>
                                 <Button variant="secondary" className={ACTION} icon={<RotateCcw aria-hidden />} pending={action.pending === 'rerun' && dialog === null} disabled={action.pending !== null} onClick={() => action.run('rerun', 'post', rerunUrl)} data-testid="board-try-again">
@@ -347,9 +311,6 @@ export function BoardRowItem({ row, number, isMergeFirst, isOpen, onToggle, now,
                     )}
                 </div>
             )}
-            <span role="status" className="sr-only">
-                {announcement}
-            </span>
             {dialog !== null && (
                 <BriefDialog
                     title={dialog === 'edit' ? `Brief for ${row.name}` : `Run ${row.name} again`}

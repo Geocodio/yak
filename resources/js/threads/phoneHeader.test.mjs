@@ -100,7 +100,3 @@ test('a failed request says Failed, like the sidebar, and work that was cancelle
     assert.equal(headerPill({ ...base, isStopped: true, hasFailed: true, failedStepLabel: 'CI failed' })?.label, 'CI failed');
     assert.equal(headerPill({ ...base, isStopped: true })?.label, 'Stopped');
 });
-
-test('a public sub-thread whose brief waits for a person says so before anything else about its work', () => {
-    assert.deepEqual(headerPill({ ...base, isWaitingForReview: true, isWorking: true }), { label: 'Needs review', tone: 'accent' });
-});

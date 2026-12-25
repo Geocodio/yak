@@ -2,7 +2,6 @@
 
 use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\YakToolCall;
-use App\Enums\PublicTextCheckKind;
 use App\Enums\StackMessageKind;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadOwnerSide;
@@ -13,7 +12,6 @@ use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
 use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -27,7 +25,6 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\ChildSpawner;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackListing;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
@@ -148,12 +145,10 @@ it('gives a public sub-thread of a private thread a git and gh token for its own
         ->and(RepositoryMix::isRefusedSubThread($child))->toBeFalse();
 });
 
-it('goes the whole road of a public part: plan, send, start, tokens, finish', function () {
+it('goes the whole road of a public part: plan, start, tokens, finish', function () {
     proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open'])]);
     $child = ThreadPlanPart::query()->where('key', 'site')->sole()->childThread;
-    $check = PublicTextCheck::query()->where('to_thread_id', $child->id)->where('kind', PublicTextCheckKind::Brief)->sole();
 
-    app(PublicTextChecks::class)->send($check, "Add the export\n\nBuild the export page.", $this->owner);
     (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
     $child->refresh();
 
