@@ -41,6 +41,7 @@ use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\YakToolRouter;
+use App\YakPromptBuilder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -260,8 +261,17 @@ it('tells a private thread to give the work of its public repo to a sub-thread',
     $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
     $thread->repositories()->create(['repo' => 'acme/open', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/open']);
 
-    expect(ThreadRepositoryPrompt::section($thread))->toContain('acme/open is public on GitHub. It is for reading only. Give its work to a sub-thread.')->toContain('Leave out everything private');
+    expect(ThreadRepositoryPrompt::section($thread))->toContain('acme/open is public on GitHub. It is for reading only. Give its work to a sub-thread.');
 });
+
+it('tells every thread with private access to keep private facts out of text for a public repo, also when no such repo is in the thread', function (bool $isChild) {
+    $thread = $isChild ? Thread::factory()->child(Thread::factory()->create(['repo' => 'acme/inner']))->create(['repo' => 'acme/inner']) : Thread::factory()->create(['repo' => 'acme/inner']);
+    $limited = Thread::factory()->create(['repo' => 'acme/open', 'has_public_repo_limits' => true]);
+    $rule = 'Leave out everything private';
+
+    expect(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $thread->id]), $thread))->toContain($rule)
+        ->and(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $limited->id]), $limited))->not->toContain($rule);
+})->with(['main thread' => false, 'sub-thread' => true]);
 
 it('refuses a connection check on a public repo when saved', function () {
     $user = User::factory()->create();
