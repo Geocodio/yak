@@ -148,7 +148,7 @@ it('sets up the runners between the link and the main play', function () use ($r
     expect(array_search('Set up the runners', $names))->toBe(array_search('Link the servers', $names) + 1)
         ->and($play)->toMatchArray(['hosts' => 'all', 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-runner', 'incus', 'sandbox']])
         ->and($play['pre_tasks'][0])->toMatchArray(['ansible.builtin.meta' => 'end_host', 'when' => 'inventory_hostname not in yak_runner_names', 'tags' => 'always'])
-        ->and(array_column($play['roles'], 'role'))->toBe(['base', 'admin-users', 'incus'])
+        ->and(array_column($play['roles'], 'role'))->toBe(['base', 'admin-users', 'incus', 'yak-broker'])
         ->and($play['roles'][0]['vars']['ufw_allowed_ports'])->toBe(['22']);
 });
 

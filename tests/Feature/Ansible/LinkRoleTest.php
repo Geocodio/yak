@@ -14,7 +14,7 @@ it('links the servers after the runner checks and before anything is set up', fu
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')));
     $link = $plays->firstWhere('name', 'Link the servers');
 
-    expect($plays->pluck('name')->all())->toBe(['Check the inventory', 'Check the runners', 'Link the servers', 'Set up the runners', 'Provision Yak server'])
+    expect($plays->pluck('name')->all())->toBe(['Check the inventory', 'Check the runners', 'Link the servers', 'Set up the runners', 'Provision Yak server', 'Check the brokers of the runners'])
         ->and($link)->toMatchArray(['hosts' => 'all', 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-link', 'yak-runner']])
         ->and($link)->not->toHaveKey('any_errors_fatal')
         ->and($link['roles'])->toBe([['role' => 'yak-link']]);
