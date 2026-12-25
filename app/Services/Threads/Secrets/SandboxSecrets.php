@@ -428,12 +428,12 @@ class SandboxSecrets
             return [];
         }
 
-        // Not every program knows quotes, so the first word counts too. A short password counts with the word before it.
-        // In a comment that word before it is ordinary text.
-        $withoutComments = (string) preg_replace('/(?:^[ \t]*#|(?<=\s)(?<!password\s)#(?=\s)).*$/m', '', $value);
+        // In a comment `password` is an ordinary word, unless the comment holds a login that somebody switched off.
+        $value = (string) preg_replace_callback('/(?:^[ \t]*#|(?<=\s)(?<!password\s)#(?=\s)).*$/m', fn (array $comment): string => preg_match('/\s(?:machine|login)\s+\S+\s.*\spassword\s|#\s*password\s+\S+\s*$/', $comment[0]) === 1 ? $comment[0] : '', $value);
         // Some services take a token as the login: long, with letters and digits.
         $tokens = self::allMatches('/\slogin\s+"?((?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{20,})/i', $value)[1];
-        $passwords = [...$tokens, ...self::allMatches('/(?<=\s)password[ \t]+\S+/', $withoutComments)[0], ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]];
+        // Not every program knows quotes, so the first word counts too. A short password counts with the word before it.
+        $passwords = [...$tokens, ...self::allMatches('/(?<=\s)password[ \t]+\S+/', $value)[0], ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]];
 
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
     }

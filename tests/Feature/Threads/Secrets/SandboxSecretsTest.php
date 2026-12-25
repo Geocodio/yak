@@ -322,6 +322,12 @@ it('leaves out the ordinary lines of a .netrc but takes a short password with th
     expect($patterns)->toBe("password abc\n");
 });
 
+it('reads a comment of a .netrc only when it holds a login', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["# password authentication-method for the deploy bot\nmachine api.heroku.com login git-user password hunter222!\n# machine b.example.com login sam password second-pass-2\n# machine c.example.com\n#   login sam\n#   password third-pass-3\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222!', 'second-pass-2', 'third-pass-3')->not->toContain('authentication-method')->not->toContain('password authentication-method');
+});
+
 it('recognises a token that a .netrc holds as the login', function () {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine git.example.com login 0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 password x\nmachine b.example.com login sam-the-second-user password x\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
