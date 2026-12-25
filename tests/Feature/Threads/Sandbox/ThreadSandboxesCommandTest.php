@@ -6,9 +6,12 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Events\ThreadSandboxSlotFreed;
+use App\Exceptions\SandboxServerUnreachable;
+use App\Models\SandboxEviction;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
@@ -17,8 +20,11 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -172,7 +178,7 @@ test('the sweep records the state incus reports when the row has drifted', funct
     $gone = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
     $frozen = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running, 'last_activity_at' => now()]);
     $unknown = Thread::factory()->paused()->create(['last_activity_at' => now()]);
-    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), fn (): ?string => null));
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
     config(['yak.threads.memory_floor_gb' => 0]);
     $statuses = [
         $woken->sandbox_container => Process::result("Status: RUNNING\n"),
@@ -319,4 +325,146 @@ test('the sweep leaves a thread with a turn in progress alone and opens the pull
     expect($busy->fresh()->unpushed_commits_error)->toBe('push failed')
         ->and($held->fresh()->unpushed_commits_error)->toBeNull()
         ->and(Cache::has("open-pull-request:waits-for-push:{$held->id}"))->toBeFalse();
+});
+
+test('a server that does not answer holds up no other thread of the sweep', function () {
+    Exceptions::fake();
+    config(['yak.threads.memory_floor_gb' => 0]);
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    $away = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    Process::fake(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1')
+        ? Process::result('', 'unexpected command on runner-1', 1)
+        : Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+
+    sweep();
+
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-1'));
+    Exceptions::assertReported(SandboxServerUnreachable::class);
+    expect($away->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the memory step stops one paused sandbox on a runner that is low on memory, and none on the main server', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 1, 'yak.threads.eviction_grace_minutes' => 10, 'yak.threads.pause_to_stop_minutes' => 100000]);
+    reachableServer('runner-1', ['memory_available' => 1]);
+    $onLocal = Thread::factory()->paused()->create(['last_activity_at' => now()->subHour()]);
+    $first = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $second = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($first->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and(SandboxEviction::query()->pluck('server')->all())->toBe(['runner-1']);
+});
+
+test('the disk step destroys one stopped sandbox on a runner whose pool is over the limit', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    $first = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $second = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($first->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the disk step of a runner goes past a sandbox that is refused and destroys the next one only', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    $oldest = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(3)]);
+    $second = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $third = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHour()]);
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')
+        ->andReturnUsing(fn (Thread $thread): bool => $thread->is($oldest) ? throw new RuntimeException('push rejected') : false);
+
+    sweep();
+
+    expect($oldest->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
+        ->and($second->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($third->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+function incusTimeout(): ProcessTimedOutException
+{
+    return new ProcessTimedOutException(
+        new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+        new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+    );
+}
+
+test('a server whose lookup times out gets no second command and does not hold up the others', function () {
+    Exceptions::fake();
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.memory_floor_gb' => 0]);
+    reachableServer('runner-1');
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    Thread::factory()->count(2)->paused()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    $sentToRunner = 0;
+    Process::fake(function ($process) use (&$sentToRunner) {
+        if (str_contains(implode(' ', (array) $process->command), 'runner-1')) {
+            $sentToRunner++;
+
+            throw incusTimeout();
+        }
+
+        return Process::result("Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n");
+    });
+
+    sweep();
+
+    // The lookup, and the question whether Incus still answers.
+    expect($sentToRunner)->toBe(2)
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a lookup on the main server that times out ends the sweep at once', function () {
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (): ?string => null));
+    Thread::factory()->count(3)->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    $sent = 0;
+    Process::fake(function () use (&$sent) {
+        $sent++;
+
+        throw incusTimeout();
+    });
+
+    expect(fn () => test()->artisan('yak:thread-sandboxes')->run())->toThrow(ProcessTimedOutException::class)
+        ->and($sent)->toBe(1);
+});
+
+test('the disk step leaves a runner after a slow sandbox only when Incus does not answer there', function (bool $incusAnswers, int $expected) {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1', ['pool_used' => 90]);
+    Thread::factory()->count(3)->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(3)]);
+    Process::fake(fn () => $incusAnswers ? Process::result('{}') : throw incusTimeout());
+    $tried = 0;
+    $this->mock(WipPreserver::class)->shouldReceive('preserveAll')->andReturnUsing(function () use (&$tried): bool {
+        $tried++;
+        $this->travel(600)->seconds();
+
+        throw new RuntimeException('no answer');
+    });
+
+    sweep();
+
+    expect($tried)->toBe($expected);
+})->with([
+    'Incus hangs' => [false, 1],
+    'one sandbox is slow' => [true, 3],
+]);
+
+test('a full disk on the main server destroys no sandbox on a runner', function () {
+    config(['yak.sandbox.servers' => 'runner-1', 'yak.threads.pool_watermark_percent' => 80, 'yak.threads.stop_to_destroy_hours' => 100000]);
+    reachableServer('runner-1');
+    app(SandboxManager::class)->poolPercent = 95.0;
+    $onRunner = Thread::factory()->stopped()->create(['sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $onLocal = Thread::factory()->stopped()->create(['last_activity_at' => now()->subHour()]);
+
+    sweep();
+
+    expect($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($onRunner->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });

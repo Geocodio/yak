@@ -3,6 +3,7 @@
 use App\Enums\EvictionReason;
 use App\Models\CapacitySample;
 use App\Models\SandboxEviction;
+use App\Models\SandboxServer;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Settings\CapacitySuggestion;
@@ -27,6 +28,14 @@ function sampleAt(int $awake, float $memory, float $cpu, int $cap = 8, int $evic
 
 beforeEach(function (): void {
     config(['yak.threads.awake_cap' => 8]);
+});
+
+it('reads the samples of the main server only', function (): void {
+    CapacitySample::query()->create(['server' => 'runner-1', 'recorded_at' => now()->subDay(), 'awake_count' => 8, 'awake_cap' => 8, 'memory_total_bytes' => 100 * GB, 'memory_used_bytes' => 95 * GB, 'cpu_used_ratio' => 0.95, 'memory_floor_evictions' => 3]);
+    $sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandboxes);
+
+    expect(app(CapacitySuggestion::class)->compute()['state'])->toBe('wait');
 });
 
 it('suggests a higher limit when memory and CPU stay under half at the limit', function (): void {
@@ -173,6 +182,27 @@ it('serves the suggestion to admins on a deferred reload', function (): void {
 });
 
 describe('yak:record-capacity', function (): void {
+    it('records one sample per reachable server from its reading', function (): void {
+        config(['yak.sandbox.servers' => 'runner-1,runner-2,runner-3']);
+        reachableServer('runner-1', ['memory_total' => 100, 'memory_available' => 30, 'load1' => 12.0, 'cpu_threads' => 8]);
+        reachableServer('runner-2', ['memory_available' => 500, 'cpu_threads' => 0]);
+        SandboxServer::factory()->create(['name' => 'runner-1', 'awake_cap' => 4]);
+        Thread::factory()->create(['sandbox_state' => 'running', 'sandbox_container' => 'yak-thread-7', 'sandbox_host' => 'runner-1']);
+        SandboxEviction::query()->create(['server' => 'runner-1', 'reason' => EvictionReason::MemoryFloor, 'created_at' => now()->subMinute()]);
+        SandboxEviction::query()->create(['reason' => EvictionReason::MemoryFloor, 'created_at' => now()->subMinute()]);
+
+        $this->artisan('yak:record-capacity')->assertSuccessful();
+
+        $one = CapacitySample::query()->where('server', 'runner-1')->sole();
+        $two = CapacitySample::query()->where('server', 'runner-2')->sole();
+
+        expect(CapacitySample::query()->pluck('server')->sort()->values()->all())->toBe(['local', 'runner-1', 'runner-2'])
+            ->and(CapacitySample::query()->where('server', 'local')->sole()->awake_count)->toBe(0)
+            ->and(CapacitySample::query()->where('server', 'local')->sole()->memory_floor_evictions)->toBe(1)
+            ->and([$one->awake_count, $one->awake_cap, $one->memory_used_bytes, $one->cpu_used_ratio, $one->memory_floor_evictions])->toBe([1, 4, 70, 1.0, 1])
+            ->and([$two->awake_count, $two->awake_cap, $two->memory_used_bytes, $two->cpu_used_ratio])->toBe([0, 8, 0, 0.0]);
+    });
+
     it('records the load, counts memory floor evictions since the last sample and prunes old rows', function (): void {
         $sandboxes = new FakeSandboxManager;
         $sandboxes->totalMemoryBytes = 64 * GB;

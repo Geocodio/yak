@@ -195,7 +195,7 @@ it('refuses to retry a finished task with the task code', function () {
 });
 
 it('cancels the head task once for two requests', function () {
-    $sandbox = Mockery::mock(IncusSandboxManager::class);
+    $sandbox = Mockery::mock(IncusSandboxManager::class)->makePartial();
     $sandbox->shouldReceive('destroy')->once();
     $this->app->instance(IncusSandboxManager::class, $sandbox);
     $task = appActionTask($this->user, ['status' => TaskStatus::Running]);
@@ -474,7 +474,7 @@ describe('the installed app keeps its task routes for a task whose thread is ope
     });
 
     it('cancels', function () {
-        $sandbox = Mockery::mock(IncusSandboxManager::class);
+        $sandbox = Mockery::mock(IncusSandboxManager::class)->makePartial();
         $sandbox->shouldReceive('destroy')->once();
         $this->app->instance(IncusSandboxManager::class, $sandbox);
         $task = appActionTask($this->user, ['status' => TaskStatus::Running]);

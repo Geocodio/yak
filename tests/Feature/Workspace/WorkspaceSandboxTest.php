@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
@@ -31,7 +32,7 @@ it('its sandbox comes from the base template with an empty git folder', function
     Process::fake(['*' => Process::result()]);
     $thread = workspaceThread();
 
-    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class));
+    $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class));
     $manager->create($thread);
     $manager->start($thread);
 
@@ -44,7 +45,7 @@ it('a repository thread gets no empty git folder', function () {
     Process::fake(['*' => Process::result()]);
     $thread = Thread::factory()->create();
 
-    (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread);
+    (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread);
 
     Process::assertNotRan(fn ($p) => is_array($p->command) && in_array('init', $p->command, true));
 });

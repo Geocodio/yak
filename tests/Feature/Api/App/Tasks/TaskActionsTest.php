@@ -124,7 +124,7 @@ it('resumes CI after a timeout and checks the build once', function () {
 });
 
 it('cancels once and answers the same for a repeat', function () {
-    $sandbox = Mockery::mock(IncusSandboxManager::class);
+    $sandbox = Mockery::mock(IncusSandboxManager::class)->makePartial();
     $sandbox->shouldReceive('destroy')->once();
     $this->app->instance(IncusSandboxManager::class, $sandbox);
     $task = actionTask($this->user, ['status' => TaskStatus::Running]);
@@ -248,7 +248,7 @@ it('moves a task to another repository', function () {
     Repository::factory()->create(['slug' => 'example/web', 'is_active' => true]);
     Repository::factory()->create(['slug' => 'example/old', 'is_active' => false]);
     $task = actionTask($this->user, ['status' => TaskStatus::Running]);
-    $sandbox = Mockery::mock(IncusSandboxManager::class);
+    $sandbox = Mockery::mock(IncusSandboxManager::class)->makePartial();
     $sandbox->shouldReceive('destroy')->once();
     $this->app->instance(IncusSandboxManager::class, $sandbox);
 

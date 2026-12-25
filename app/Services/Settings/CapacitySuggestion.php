@@ -2,6 +2,7 @@
 
 namespace App\Services\Settings;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Models\CapacitySample;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Collection;
@@ -51,7 +52,7 @@ class CapacitySuggestion
         $from = $to->subDays(self::WINDOW_DAYS);
 
         /** @var Collection<int, CapacitySample> $samples */
-        $samples = CapacitySample::query()->where('recorded_at', '>=', $from)->orderBy('recorded_at')->get();
+        $samples = CapacitySample::query()->where('server', SandboxReference::LOCAL)->where('recorded_at', '>=', $from)->orderBy('recorded_at')->get();
         $reached = $samples->filter(fn (CapacitySample $sample): bool => $sample->awake_count >= $sample->awake_cap);
         $measuredCap = $reached->contains('awake_cap', $cap) ? $cap : (int) $reached->last()?->awake_cap;
         $atLimit = $reached->where('awake_cap', $measuredCap);
