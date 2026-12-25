@@ -50,9 +50,26 @@ class TaskTrigger
             'preview-repair' => [
                 'label' => 'Failed preview of ' . ($context['branch_name'] ?? 'a branch'),
                 'url' => $task->external_url,
-                'lines' => ($context['error_excerpt'] ?? '') !== '' ? [['text' => (string) collect(explode("\n", (string) $context['error_excerpt']))->map(fn (string $line): string => trim($line))->filter()->last(), 'url' => null]] : [],
+                'lines' => self::previewErrorLines((string) ($context['error_excerpt'] ?? '')),
             ],
             default => null,
         };
+    }
+
+    /**
+     * The last line of the output. A dot line such as `acme/package ........ DONE` is a step that did not fail, so it
+     * is never named as the error.
+     *
+     * @return list<array{text: string, url: null}>
+     */
+    private static function previewErrorLines(string $excerpt): array
+    {
+        $line = (string) collect(explode("\n", TerminalText::plain($excerpt)))->map(fn (string $line): string => trim($line))->filter()->last();
+
+        if ($line === '' || preg_match('/ \.{4,}(?!.*\bFAIL)/', $line) === 1) {
+            return [];
+        }
+
+        return [['text' => $line, 'url' => null]];
     }
 }

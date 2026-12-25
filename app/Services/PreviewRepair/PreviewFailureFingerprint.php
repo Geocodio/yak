@@ -4,7 +4,7 @@ namespace App\Services\PreviewRepair;
 
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
-use Illuminate\Support\Str;
+use App\Support\TerminalText;
 
 /**
  * Identifies the cause of a preview failure, so the same cause is recognised
@@ -35,14 +35,15 @@ final readonly class PreviewFailureFingerprint
 
         if ($failedCommand !== null) {
             $phase = $failedCommand->phase ?? 'lifecycle';
-            $output = trim($failedCommand->output());
+            $output = trim(TerminalText::plain($failedCommand->output()));
             $text = $output === '' ? $reason : implode("\n", array_slice(explode("\n", $output), -self::OUTPUT_LINES));
         } else {
             $phase = self::phaseFromMessage($reason);
             $text = $reason;
         }
 
-        $excerpt = Str::limit(trim($text), self::EXCERPT_LENGTH, '');
+        // The end is kept, because a command prints its error last.
+        $excerpt = trim(mb_substr(trim(TerminalText::plain($text)), -self::EXCERPT_LENGTH));
 
         return new self(
             phase: $phase,
