@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Http\Resources\Redesign\ThreadBoardData;
@@ -117,3 +118,14 @@ it('takes single file names only', function (mixed $files): void {
     expect($result->isError)->toBeTrue()
         ->and(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->exists())->toBeFalse();
 })->with(['the folder' => [['.']], 'a pattern' => [['*']], 'a path' => [['../secret.txt']], 'a folder inside it' => [['images/']], 'too many' => [array_map(fn (int $number): string => "{$number}.png", range(1, 9))]]);
+
+it('says before the start which parts work in a public repository', function (): void {
+    Repository::query()->where('slug', 'acme/website')->update(['github_visibility' => GitHubVisibility::Public]);
+    Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => GitHubVisibility::Private]);
+    proposePlan($this->idea, [planPart('app'), planPart('site', ['repo' => 'acme/website', 'files' => ['mockup.html']])], ['wait_for_approval' => true]);
+
+    $rows = ThreadBoardData::for($this->idea->refresh(), $this->idea->owner)['rows'] ?? [];
+    expect(array_column($rows, 'threadId'))->toBe([null, null])
+        ->and(array_column($rows, 'repoIsPublic', 'repo'))->toBe(['acme/app' => false, 'acme/website' => true])
+        ->and(array_column($rows, 'files'))->toBe([[], ['mockup.html']]);
+});

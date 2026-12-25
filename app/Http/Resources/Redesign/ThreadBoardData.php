@@ -5,6 +5,7 @@ namespace App\Http\Resources\Redesign;
 use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
+use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -74,7 +75,7 @@ final class ThreadBoardData
         }
 
         $canDrive = Gate::forUser($viewer)->allows('drive', $thread);
-        $context = self::context($thread, $children, $viewer, $canDrive);
+        $context = self::context($thread, $children, $parts, $viewer, $canDrive);
         $rows = [];
         $listed = [];
 
@@ -121,13 +122,16 @@ final class ThreadBoardData
      * Everything the rows read from other tables, in one query each for all rows.
      *
      * @param  Collection<int, Thread>  $children
-     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>}
+     * @param  Collection<int, ThreadPlanPart>  $parts
+     * @return array{publicRepos: list<string>, repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>}
      */
-    private static function context(Thread $thread, Collection $children, User $viewer, bool $canDrive): array
+    private static function context(Thread $thread, Collection $children, Collection $parts, User $viewer, bool $canDrive): array
     {
         $ids = $children->pluck('id');
 
         return [
+            // A part shows that its repository is public before it starts, while a person can still change it.
+            'publicRepos' => Repository::publicAmongSlugs($parts->whereNull('child_thread_id')->pluck('repo')->filter()->all()),
             'states' => SubThreadState::for($children, $viewer),
             'repositories' => $children->flatMap(fn (Thread $child) => $child->repositories)->where('role', '!=', RepositoryRole::Context)->sortBy('id')->unique('thread_id')->keyBy('thread_id'),
             'runs' => $ids->isEmpty() ? collect() : TaskRun::query()->whereIn('thread_id', $ids)->whereNotNull('started_at')->orderBy('started_at')->orderBy('id')->get(['id', 'thread_id', 'started_at', 'finished_at'])->groupBy('thread_id'),
@@ -177,7 +181,7 @@ final class ThreadBoardData
             'spans' => $child === null ? [] : self::spans($child, $runs, $hasEnded, $repository, $context['walkthroughs']->get($child->id)),
             'question' => $subThread['question'] ?? null,
             'takenOver' => $subThread['takenOver'] ?? null,
-            'repoIsPublic' => $child?->hasPublicRepoLimits() ?? false,
+            'repoIsPublic' => $child?->hasPublicRepoLimits() ?? in_array($part?->repo, $context['publicRepos'], true),
             // shortcut: a tab of the previous release still reads these three, remove them in the next release.
             'publicTextChecks' => [],
             'publicTextIsSentAndWaits' => false,
