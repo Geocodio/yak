@@ -62,6 +62,17 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('teleport-dialog')).toContainText('read-only');
     });
 
+    test('keeps the messages that wait for Yak in view, and lets the person remove one', async ({ yak, page }) => {
+        await yak.open('thread/cards/teleport-on-computer', (props) => {
+            props.queuedMessages = savedPage('thread/queue/waiting').props.queuedMessages;
+        });
+
+        await expect(page.getByTestId('teleport-card')).toContainText('They wait until the thread is back.');
+        await expect(page.getByTestId('thread-queued-messages')).toContainText('add docs afterwards');
+        await page.getByTestId('queued-message-remove-1').click();
+        await yak.waitForSent('DELETE', '/threads/thread01/queued-messages/1');
+    });
+
     test('shows a teammate who has the thread, without a teleport button', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-teammate');
 

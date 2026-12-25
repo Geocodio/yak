@@ -1,13 +1,18 @@
 import { Button } from '@geocodio/console-ui';
 import { CloudUpload, Laptop } from 'lucide-react';
+import { useState } from 'react';
+import { QueuedMessages } from '@/components/shared/QueuedMessages';
 import { formatTime } from '@/components/shell/formatTime';
 import { ownerFirstName, ownerLabel } from '@/components/threads/teleport/ownerLabel';
 import { TeleportFailure } from '@/components/threads/teleport/TeleportStatus';
 import { useDocsUrl } from '@/lib/docsUrl';
+import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
+import type { QueuedMessage } from '@/types/tasks';
 import type { TeleportData } from '@/types/threads';
 
 /** Stands in place of the message box while a computer has the thread: where it is, what waits for it, and the way back. */
-export function TeleportCard({ teleport, onTeleport }: { teleport: TeleportData; onTeleport: () => void }) {
+export function TeleportCard({ threadId, teleport, queued, canDrive, onTeleport }: { threadId: string; teleport: TeleportData; queued: QueuedMessage[]; canDrive: boolean; onTeleport: () => void }) {
+    const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const teleportDocs = useDocsUrl('teleport/');
     const since = formatTime(teleport.since);
     const { viewerIsOwner, heldEvents } = teleport;
@@ -35,6 +40,24 @@ export function TeleportCard({ teleport, onTeleport }: { teleport: TeleportData;
                 </div>
 
                 {teleport.failure !== null && <div className="px-4 pb-4"><TeleportFailure teleport={teleport} /></div>}
+
+                {queued.length > 0 && (
+                    <div className="border-t border-hair">
+                        <h3 className="px-4 pt-3 pb-2 text-[12px] font-medium text-muted">Messages for Yak. They wait until the thread is back.</h3>
+                        <QueuedMessages
+                            messages={queued}
+                            updateUrl={(message) => updateQueued.url({ thread: threadId, message: message.id })}
+                            removeUrl={(message) => destroyQueued.url({ thread: threadId, message: message.id })}
+                            canEdit={canDrive}
+                            canSteerNow={false}
+                            onEdit={(message) => setEditingQueuedId(message.id)}
+                            inlineEditingId={editingQueuedId}
+                            onInlineEditEnd={() => setEditingQueuedId(null)}
+                            testId="thread-queued-messages"
+                            className="max-h-40 overflow-y-auto rounded-none border-t border-b-0"
+                        />
+                    </div>
+                )}
 
                 {heldEvents.length > 0 && (
                     <div className="border-t border-hair" data-testid="held-events">

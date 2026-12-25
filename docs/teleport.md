@@ -227,7 +227,7 @@ On the way down:
 
 ## Events while a thread is on your computer
 
-Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page, in the card in place of the message box, and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
+Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page, in the card in place of the message box, below the messages that wait for Yak, and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
 
 Questions from a sub-thread whose stack root is on your computer are held too. The plugin also prints unseen messages from the stack when you resume or send a prompt in the local session.
 
