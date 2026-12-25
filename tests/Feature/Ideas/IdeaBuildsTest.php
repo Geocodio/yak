@@ -100,10 +100,13 @@ it('gives the sub-thread a copy of each named file with its first message, and s
     ($this->build)(['files' => ['Mockup_v2.html', 'images.zip', 'gone.png']]);
     $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
 
+    $noted = TaskAttachment::factory()->create(['yak_task_id' => $child->tasks()->sole()->id, 'thread_note_id' => 1]);
+
     (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
 
     $message = ThreadTurnMessage::query()->whereHas('taskRun', fn ($run) => $run->where('thread_id', $child->id))->sole();
-    $copy = TaskAttachment::query()->withoutGlobalScopes()->sole();
+    expect($noted->fresh())->not->toBeNull();
+    $copy = TaskAttachment::query()->withoutGlobalScopes()->whereKeyNot($noted->id)->sole();
     expect($copy->original_name)->toBe('Mockup_v2.html')
         ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
         ->and($copy->thread_turn_message_id)->toBe($message->id)

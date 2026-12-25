@@ -76,11 +76,11 @@ final class BriefFiles
         }
 
         if ($parent->sandbox_state === ThreadSandboxState::Running) {
-            rescue(fn () => app(ThreadArtifacts::class)->collectShared($parent, $names, ThreadTurns::activeTurn($parent)));
+            rescue(fn () => app(ThreadArtifacts::class)->collectShared($parent, $names, ThreadTurns::activeTurn($parent), waitSeconds: 10));
         }
 
         // A start that failed after this step runs it again.
-        TaskAttachment::query()->withoutGlobalScopes()->where('yak_task_id', $task->id)->whereNull('thread_turn_message_id')->get()->each->delete();
+        TaskAttachment::query()->withoutGlobalScopes()->where('yak_task_id', $task->id)->whereNull('thread_turn_message_id')->whereNull('thread_note_id')->get()->each->delete();
 
         $disk = Storage::disk('artifacts');
         $limit = (int) config('yak.attachments.max_file_kb') * 1024;
