@@ -20,6 +20,13 @@ class MergeAllPullRequestsRequest extends FormRequest
             'heads' => ['required', 'array', 'min:1', 'max:50'],
             'heads.*' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
             'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
+            'keep_open' => ['nullable', 'boolean'],
         ];
+    }
+
+    /** Whether the person wants the thread open after the merge; null when they did not say. */
+    public function keepsOpen(): ?bool
+    {
+        return $this->validated('keep_open') === null ? null : $this->boolean('keep_open');
     }
 }

@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
@@ -12,6 +13,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Models\Artifact;
+use App\Models\Device;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\TaskRun;
@@ -387,4 +389,27 @@ it('reads Working with the label Recording walkthrough while a recording turn ru
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Record a walkthrough', 'intent' => 'record_walkthrough', 'author_user_id' => $owner->id]);
 
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Recording walkthrough']);
+});
+
+it('lists a teleported thread under Teleported for the person whose computer has it', function () {
+    $jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $sam = User::factory()->create();
+    $device = Device::factory()->create(['user_id' => $jane->id, 'name' => 'Work Mac']);
+    $thread = Thread::factory()->ownedByDevice($device->id)->create(['created_by_user_id' => $jane->id]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => $sam->id, 'turn_state' => TurnState::Completed]);
+
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'teleported', 'stateLine' => 'On Work Mac'])
+        // A teammate does not read the name of the computer.
+        ->and(rowOf($sam, $thread))->toMatchArray(['viewerState' => 'waiting_on_others', 'stateLine' => 'On Jane’s computer']);
+});
+
+it('does not ask about what stopped Yak while a computer has the thread', function () {
+    $jane = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $jane->id, 'blocked_reason' => ThreadBlockReason::AccountInvalid]);
+
+    expect(rowOf($jane, $thread)['viewerState'])->toBe('needs_you');
+
+    $thread->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => Device::factory()->create(['user_id' => $jane->id])->id]);
+
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'teleported', 'needsYouReason' => null]);
 });

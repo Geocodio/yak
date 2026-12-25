@@ -37,7 +37,7 @@ class ThreadShowChanged
 
     /**
      * One short string that changes whenever the question, repository, early warning,
-     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause, the open access requests, the page revision that cards with their own data bump or, once
+     * co-owner, stop or CI checks cards, the slash commands, the list or order of queued messages, the queue's pause, the open access requests, the state of the latest teleport, the page revision that cards with their own data bump or, once
      * the thread has shared work, its latest run change, the same for every viewer. For a main thread it also covers what its page shows of its sub-threads.
      */
     public static function key(int $threadId): string
@@ -61,6 +61,8 @@ class ThreadShowChanged
             ->map(fn (object $message): array => [$message->id, $message->mode, md5((string) $message->text), $message->position])
             ->all();
 
+        $teleport = DB::table('teleports')->where('thread_id', $threadId)->orderByDesc('id')->first(['id', 'state']);
+
         $sharedFiles = DB::table('artifacts')
             ->leftJoin('artifact_versions', 'artifact_versions.artifact_id', '=', 'artifacts.id')
             ->where('artifacts.role', 'shared')
@@ -77,6 +79,7 @@ class ThreadShowChanged
             $head?->id, $head?->status, $head?->stop_kind, $head?->stop_summary, $head?->resume_after_setup_at !== null,
             $warning, $root?->tagged_co_owner_user_id,
             $request?->id, $request?->status, $request?->asked_user_ids, $queued,
+            $teleport?->id, $teleport?->state,
             $thread?->queue_paused_reason, $thread?->queue_paused_by_user_id,
             $thread?->shared_work_started_at === null ? null : DB::table('task_runs')->where('thread_id', $threadId)->max('id'),
             ThreadCiChecks::fingerprint($threadId),

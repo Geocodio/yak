@@ -14,6 +14,7 @@ use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadListStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
@@ -48,6 +49,7 @@ use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -369,7 +371,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -563,6 +565,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
+        (new EloquentCollection($all->all()))->loadMissing('ownerDevice.user:id,name');
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -680,7 +683,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $thread->status->value),
                 'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
@@ -1165,6 +1168,7 @@ class ThreadList
             'id' => $thread->public_id,
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
+            'workType' => self::workType($thread),
             'step' => $thread->current_step,
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
@@ -1239,6 +1243,9 @@ class ThreadList
         // A stopped stack keeps the mark of what a sub-thread waited for, but nothing starts it any more.
         $isUnderWay = $boardState !== 'stopped';
 
+        $computer = $thread->owner_side === ThreadOwnerSide::Device ? $thread->ownerDevice : null;
+        $isOnOwnComputer = $computer !== null && $computer->user_id === $viewer->id;
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
@@ -1254,6 +1261,13 @@ class ThreadList
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
+            // Only its owner reads the name of a computer.
+            'computerLine' => match (true) {
+                $computer === null => null,
+                $isOnOwnComputer => "On {$computer->name}",
+                default => 'On ' . Str::before((string) $computer->user?->name, ' ') . '’s computer',
+            },
+            'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
@@ -1303,6 +1317,25 @@ class ThreadList
     }
 
     /**
+     * What a person started the thread for; null for a sub-thread, whose main thread says it, and for setup and reviews.
+     *
+     * @return 'change'|'research'|'idea'|null
+     */
+    private static function workType(Thread $thread): ?string
+    {
+        if ($thread->isChild()) {
+            return null;
+        }
+
+        // An idea has a task in fix mode, so its flag comes first.
+        return $thread->is_idea ? 'idea' : match ($thread->tasks->first()?->mode) {
+            TaskMode::Research => 'research',
+            TaskMode::Fix, null => 'change',
+            TaskMode::Setup, TaskMode::Review => null,
+        };
+    }
+
+    /**
      * The repository a row names. A thread that began without one names the first repository that joined it.
      */
     private static function repoLabel(Thread $thread): string
@@ -1345,6 +1378,11 @@ class ThreadList
         }
 
         $isOwnedByViewer = ($thread->owner_user_id ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId()) === $viewer->id;
+
+        // What stopped Yak does not stop the computer that has the thread now.
+        if ($thread->owner_side === ThreadOwnerSide::Device) {
+            return $ownWait;
+        }
 
         if ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed) {
             return $isOwnedByViewer ? [NeedsYouReason::Blocked, 'Repository setup failed'] : [null, null];

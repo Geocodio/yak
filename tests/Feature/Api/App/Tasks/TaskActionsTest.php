@@ -106,6 +106,7 @@ it('resumes CI after a timeout and checks the build once', function () {
     Repository::factory()->create(['slug' => 'example/api', 'github_full_name' => 'example/api', 'ci_system' => 'github_actions']);
     Http::fake([
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'success'],
         ]])]);
@@ -352,6 +353,7 @@ it('reruns the failed CI jobs once even when a second retry starts while the fir
             return Http::response([], 201);
         },
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => function () use (&$isNested, $task) {
             if (! $isNested) {
                 $isNested = true;
@@ -379,6 +381,7 @@ it('falls back to the agent retry on the branch when GitHub refuses the rerun fo
             return Http::response(['message' => 'refused'], $refusal);
         },
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 
@@ -400,6 +403,7 @@ it('falls back to the agent retry once when two retries start together and GitHu
             return Http::response(['message' => 'refused'], 403);
         },
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => function () use (&$isNested, $task) {
             if (! $isNested) {
                 $isNested = true;
@@ -422,6 +426,7 @@ it('keeps waiting for CI when GitHub accepts one rerun and refuses another for g
         'api.github.com/repos/example/api/actions/runs/2/rerun-failed-jobs' => Http::response([], 201),
         'api.github.com/repos/example/api/actions/runs/3/rerun-failed-jobs' => Http::response(['message' => 'disabled'], 403),
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure'],
             ['id' => 3, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure'],
@@ -440,6 +445,7 @@ it('treats a GitHub rate limit refusal as passing and puts the task back', funct
     Http::fake([
         'api.github.com/repos/example/api/actions/runs/*/rerun-failed-jobs' => Http::response(['message' => 'rate limit'], 403, $headers),
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 
@@ -455,6 +461,7 @@ it('puts the task back and answers 503 when the rerun fails in passing', functio
     Http::fake([
         'api.github.com/repos/example/api/actions/runs/*/rerun-failed-jobs' => Http::response(['message' => 'busy'], $status),
         'api.github.com/repos/example/api/branches/*' => Http::response(['commit' => ['sha' => 'new222']]),
+        'api.github.com/repos/example/api/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/example/api/actions/runs*' => Http::response(['workflow_runs' => [['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]]),
     ]);
 

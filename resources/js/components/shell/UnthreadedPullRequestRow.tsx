@@ -4,7 +4,7 @@ import { openNewThread } from '@/components/Sidebar';
 import type { UnthreadedPullRequest } from '@/types/shell';
 
 /** One of the person's open pull requests that no thread works on. The title opens it on GitHub; Continue starts a thread on it. */
-export function UnthreadedPullRequestRow({ pullRequest }: { pullRequest: UnthreadedPullRequest }) {
+export function UnthreadedPullRequestRow({ pullRequest, repoName }: { pullRequest: UnthreadedPullRequest; repoName: (slug: string) => string }) {
     const { repo, number, title, url, isDraft, updatedAt } = pullRequest;
 
     return (
@@ -18,7 +18,7 @@ export function UnthreadedPullRequestRow({ pullRequest }: { pullRequest: Unthrea
             </span>
             <span className="flex min-h-5 items-center gap-2 pl-[22px] text-[11.5px]">
                 <span className="min-w-0 flex-1 truncate font-mono">
-                    {repo} #{number}
+                    {repoName(repo)} #{number}
                     {isDraft ? ' · draft' : ''}
                 </span>
                 <button

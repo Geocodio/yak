@@ -145,6 +145,7 @@ use Illuminate\Support\Str;
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
+ * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
@@ -1024,7 +1025,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
     }
 
     protected function threadIdForStates(): ?int

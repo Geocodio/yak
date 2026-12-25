@@ -2,10 +2,13 @@
 
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\AnswerQuestion;
+use App\Mcp\Tools\ThreadStatus;
+use App\Models\Device;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\TaskRun;
@@ -47,6 +50,15 @@ it('reports the status of a thread', function () {
     expect($answer)->toContain('Title: Fix login bug')->toContain('Now: Writing the test')->toContain('Step (active): Write the test')
         ->toContain('Plan part api (acme/widgets): not started')->toContain('Which database?')->toContain('mysql | sqlite')
         ->toContain('Cost so far:')->toContain('People: Priya Shah')->not->toContain('—');
+});
+
+it('keeps the name of a computer out of the log of the calling thread', function () {
+    $device = Device::factory()->forUser($this->priya)->create(['name' => 'priyas-secret-mac']);
+    $this->target->forceFill(['created_by_user_id' => $this->priya->id, 'owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $device->id])->save();
+
+    $answer = (string) app(ThreadStatus::class)->handle(new Request(['thread' => $this->target->public_id]), new ToolCaller($this->priya, $this->current, ToolSource::Thread))->content();
+
+    expect($answer)->toContain('For you: Teleported')->not->toContain('priyas-secret-mac');
 });
 
 it('says what a waiting thread waits on from its head task', function () {

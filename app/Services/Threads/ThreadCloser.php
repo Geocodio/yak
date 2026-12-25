@@ -18,7 +18,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 /**
  * Closes a thread: its sandbox is destroyed and its channel is forgotten.
  * Time never closes a thread: an unused one only loses its sandbox. Work closes by itself after a merge, and only when
- * its family has no work left (ThreadFamilyWork), or when a job that Yak started found nothing to do (NothingToDo). A person can always close by hand.
+ * its family has no work left (ThreadFamilyWork) and neither the agent nor the person who merged keeps it open, or when a job that Yak started found nothing to do (NothingToDo). A person can always close by hand.
  */
 class ThreadCloser
 {
@@ -35,7 +35,9 @@ class ThreadCloser
             return;
         }
 
-        if ($reason === 'pr_merged' && app(ThreadFamilyWork::class)->reasonToStayOpen($thread) !== null) {
+        $familyWork = app(ThreadFamilyWork::class);
+
+        if ($reason === 'pr_merged' && ($familyWork->reasonToStayOpen($thread) !== null || $familyWork->isKeptOpenAfterMerge($thread))) {
             return;
         }
 

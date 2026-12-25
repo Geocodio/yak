@@ -15,6 +15,7 @@ import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
+import { repoNamer } from "@/components/shell/repoNames";
 import { legacyGroups, listGroups } from "@/components/shell/threadStates";
 import { filterNames, threadViewSections } from "@/components/shell/threadViewSections";
 import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
@@ -71,6 +72,7 @@ export function ThreadListPanel({
         : null;
     const narrowed = data === null ? null : narrowList(data, filters);
     const groups = narrowed === null ? [] : hasStates ? listGroups(narrowed, arrangement, viewerStarterKey) : legacyGroups(narrowed);
+    const repoName = repoNamer(groups.flatMap((group) => [...group.rows, ...group.pullRequests].map(({ repo }) => repo)));
     const said = [arrangement.grouping, arrangement.subgroup].map((level) => (level !== null && level in SAID_BY_GROUP ? SAID_BY_GROUP[level as keyof typeof SAID_BY_GROUP] : null));
     const details = arrangement.details.filter((detail) => !said.includes(detail as (typeof said)[number]));
     const shownFilters = filterNames(filters, data, viewerStarterKey);
@@ -283,6 +285,7 @@ export function ThreadListPanel({
                             onToggle={() => toggleGroup(group.key)}
                             activeThreadId={activeThreadId}
                             details={details}
+                            repoName={repoName}
                         />
                     ))
                 )}

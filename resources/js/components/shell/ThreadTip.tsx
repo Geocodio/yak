@@ -1,4 +1,5 @@
 import { cn } from '@geocodio/console-ui';
+import { Globe, Lock, Users } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
@@ -7,7 +8,9 @@ import { NEEDS_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/com
 import { stateWord, toneOf } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { StateIcon, TONE_TEXT } from '@/components/threads/board/StateIcon';
+import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { glyphLabel } from '@/components/threads/reviews/reviewWords';
+import { SMALL_MARK, WORK_TYPES, sourceIcon, type MarkIcon } from '@/components/threads/threadMarks';
 import { clockTime, formatDayLabel } from '@/lib/format';
 import { pullRequestStatusText } from '@/lib/pullRequests';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
@@ -22,6 +25,18 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
             <dt>{label}</dt>
             <dd className="min-w-0 text-body [overflow-wrap:anywhere]">{children}</dd>
         </>
+    );
+}
+
+/** An icon of the row beside its name, so the tooltip teaches the icons without a legend. */
+function Marked({ icon: Icon, children }: { icon: MarkIcon; children: ReactNode }) {
+    return (
+        <span className="flex gap-1.5">
+            <span className="flex h-[18px] shrink-0 items-center text-muted">
+                <Icon {...SMALL_MARK} />
+            </span>
+            <span className="min-w-0">{children}</span>
+        </span>
     );
 }
 
@@ -61,7 +76,14 @@ function PullRequestLine({ pullRequest, repo }: { pullRequest: ThreadListRow['pu
             </span>
             {pullRequestStatusText(pullRequest)}
             {pullRequest.repo === repo ? null : <span className="block font-mono text-[11px] text-muted">{pullRequest.repo}</span>}
-            {pullRequest.review ? <span className="block text-muted first-letter:uppercase">{glyphLabel(pullRequest.review)}</span> : null}
+            {pullRequest.review ? (
+                <span className="flex gap-1.5 text-muted">
+                    <span className="flex h-[18px] shrink-0 items-center" aria-hidden>
+                        <ReviewGlyphChip glyph={pullRequest.review} />
+                    </span>
+                    <span className="block first-letter:uppercase">{glyphLabel(pullRequest.review)}</span>
+                </span>
+            ) : null}
         </span>
     );
 }
@@ -70,7 +92,6 @@ function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here
     const { source, starter, pullRequests } = row;
     const hiddenPullRequests = pullRequests.length - PULL_REQUESTS_SHOWN;
     const subThreads = subThreadSummary(row.children);
-    const visibility = [row.isPrivate ? (row.isShared ? 'Shared' : 'Private') : null, row.isPublic ? 'public repository' : null].filter((part) => part !== null).join(', ');
 
     return (
         <>
@@ -78,7 +99,14 @@ function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here
             <StateLine row={row} isClaimable={isClaimable} />
             {row.needsYouDetail ? <span className={cn('mt-1.5 block rounded-control px-2 py-1 text-body [overflow-wrap:anywhere]', row.isFailed ? 'bg-fail-soft' : 'bg-panel-2')}>{row.needsYouDetail}</span> : null}
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-[3px] border-t border-hair pt-2">
-                {row.repo === '' ? null : <Line label="Repository">{row.repo === WORKSPACE_SLUG ? 'No repository' : <span className="font-mono">{row.repo}</span>}</Line>}
+                {row.workType ? <Line label="Type"><Marked icon={WORK_TYPES[row.workType].icon}>{WORK_TYPES[row.workType].label}</Marked></Line> : null}
+                <Line label="Started from"><Marked icon={sourceIcon(source.key)}>{source.reference ? `${source.label} ${source.reference}` : source.label}, by {starter.name}</Marked></Line>
+                {row.repo === '' ? null : (
+                    <Line label="Repository">
+                        {row.repo === WORKSPACE_SLUG ? 'No repository' : <span className="font-mono">{row.repo}</span>}
+                        {row.isPublic ? <Marked icon={Globe}>Public, anyone can read it</Marked> : null}
+                    </Line>
+                )}
                 {pullRequests.length === 0 ? null : (
                     <Line label={pullRequests.length === 1 ? 'Pull request' : 'Pull requests'}>
                         <span className="flex flex-col gap-[3px]">
@@ -89,8 +117,7 @@ function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here
                 )}
                 {subThreads === null ? null : <Line label="Sub-threads">{subThreads}</Line>}
                 {row.failureCount > 1 ? <Line label="Failures">{row.failureCount} threads with this title</Line> : null}
-                <Line label="Started from">{source.reference ? `${source.label} ${source.reference}` : source.label}, by {starter.name}</Line>
-                {visibility === '' ? null : <Line label="Visibility"><span className="inline-block first-letter:uppercase">{visibility}</span></Line>}
+                <Line label="Visibility"><Marked icon={row.isPrivate && !row.isShared ? Lock : Users}>{row.isPrivate ? (row.isShared ? 'Shared with some people' : 'Private') : 'Shared with the team'}</Marked></Line>
                 {here === '' ? null : <Line label="Here now">{here}</Line>}
                 {row.lastActivityAt === null ? null : <Line label="Last activity">{formatDayLabel(row.lastActivityAt)}, {clockTime(row.lastActivityAt)}</Line>}
             </dl>

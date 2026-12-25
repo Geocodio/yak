@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Fix the importer",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

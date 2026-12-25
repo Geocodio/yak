@@ -73,6 +73,7 @@
                     "id": "thread01",
                     "title": "Add the invite page",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

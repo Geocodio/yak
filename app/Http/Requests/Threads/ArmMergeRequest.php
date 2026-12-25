@@ -21,6 +21,13 @@ class ArmMergeRequest extends FormRequest
             'head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
             'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
             'tells_only' => ['sometimes', 'boolean'],
+            'keep_open' => ['nullable', 'boolean'],
         ];
+    }
+
+    /** Whether the person wants the thread open after the merge; null when they did not say. */
+    public function keepsOpen(): ?bool
+    {
+        return $this->validated('keep_open') === null ? null : $this->boolean('keep_open');
     }
 }

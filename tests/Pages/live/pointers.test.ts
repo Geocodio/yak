@@ -78,14 +78,16 @@ test('sends no pointer while the teammate is in the conversation only', async ({
     await expect(cursor(page)).toHaveCount(0);
 });
 
-test('shows no pointers on Before', async ({ yak, join, page }) => {
+test('shows no pointers on an earlier version', async ({ yak, join, page }) => {
     const other = await twoPeople(yak, join);
     await openFile(yak);
     await openFile(other);
     await expect(pointerToggle(page)).toBeVisible();
 
-    await page.getByTestId('shared-file-before').click();
-    await other.page.getByTestId('shared-file-before').click();
+    await page.getByTestId('shared-file-version-pill').click();
+    await page.getByTestId('shared-file-version-1').click();
+    await other.page.getByTestId('shared-file-version-pill').click();
+    await other.page.getByTestId('shared-file-version-1').click();
     await expect(frameOf(page).locator(cardSelector)).toBeVisible();
     await expect(pointerToggle(page)).toHaveCount(0);
     yak.live.whispers.length = 0;

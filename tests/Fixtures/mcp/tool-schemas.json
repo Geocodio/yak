@@ -368,6 +368,22 @@
       ]
     }
   },
+  "set_remaining_work": {
+    "description": "Say what is still to do in this thread after its open pull requests, in one short line a person reads next to the Merge button, such as \"the settings page and the docs\". A merge then keeps the thread open instead of closing it. Call it when work that the person asked for or agreed to comes after these pull requests, or when they ask to keep the thread open. Send an empty `text` as soon as nothing is left. Leave out ideas nobody asked for, review feedback on the open pull requests, and work that a sub-thread or a plan part already does: Yak knows about that.",
+    "alwaysLoad": true,
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    }
+  },
   "report_joint_test": {
     "description": "Report the result of the joint test of a plan, when Yak asked you to test all its pull requests together. passed is true only when the flow across the repositories worked; the summary says what you ran and, if it failed, what must change. When it failed, must_change has the key of each part that must change: exactly these parts go back to work. Do not call it for any other test.",
     "alwaysLoad": false,
@@ -492,6 +508,7 @@
             "review_for_you",
             "ready_to_merge",
             "your_turn",
+            "teleported",
             "working",
             "checks_running",
             "waiting_on_others",

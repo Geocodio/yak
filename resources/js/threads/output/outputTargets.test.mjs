@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canCompare, currentVersion, outputTargets, pickerTargets, sharedFileForPath, targetFor } from './outputTargets.ts';
+import { currentVersion, isVersionKept, outputTargets, pickerTargets, sharedFileForPath, targetFor } from './outputTargets.ts';
 
 const preview = (threadId, title = 'Thread') => ({ threadId, title, kind: 'thread', url: null, state: 'ready', canRestore: false });
 const file = (id, name, overrides = {}) => ({ id, name, kind: 'report', keptFromVersion: 1, versions: [], url: `/files/${id}`, ...overrides });
@@ -33,16 +33,16 @@ test('lists the two pages of an open choice as one entry above the other files',
     assert.deepEqual(pickerTargets(targets, []), targets);
 });
 
-test('knows when Before and After can compare', () => {
+test('knows which versions Yak kept', () => {
     const later = (version) => ({ version, anchorSequence: null, createdAt: '', sizeBytes: 1, askedBy: [] });
 
     assert.equal(currentVersion(file('f', 'a.html')), 1);
     assert.equal(currentVersion(file('f', 'a.html', { versions: [later(2), later(3)] })), 3);
-    assert.equal(canCompare(file('f', 'a.html')), false);
-    assert.equal(canCompare(file('f', 'a.html', { versions: [later(2)] })), true);
-    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: null, versions: [later(2)] })), false);
-    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: 2, versions: [later(2)] })), false);
-    assert.equal(canCompare(file('f', 'a.html', { keptFromVersion: 2, versions: [later(2), later(3)] })), true);
+    const changed = { versions: [later(2), later(3)] };
+    const kept = (overrides) => [1, 2, 3].filter((version) => isVersionKept(file('f', 'a.html', { ...changed, ...overrides }), version));
+    assert.deepEqual(kept({}), [1, 2, 3]);
+    assert.deepEqual(kept({ keptFromVersion: 2 }), [2, 3]);
+    assert.deepEqual(kept({ keptFromVersion: null }), [3]);
 });
 
 test('finds a shared file from its sandbox path', () => {

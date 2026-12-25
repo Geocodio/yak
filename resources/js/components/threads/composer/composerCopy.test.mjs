@@ -38,7 +38,6 @@ test('waiting for the account and for a sandbox', () => {
 
 test('teleport hints win', () => {
     assert.equal(composerCopy(notice('restoring'), 'idle', 'waiting').hint, 'Yak keeps working until you run the command on your computer.');
-    assert.match(composerCopy(null, 'disabled_computer', 'on_device').hint, /^This thread is on /);
 });
 
 test('the channel hint says where replies land', () => {

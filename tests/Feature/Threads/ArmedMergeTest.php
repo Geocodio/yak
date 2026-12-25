@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\Channels\Slack\UserLookup;
 use App\Console\Commands\CheckArmedMergesCommand;
 use App\DataTransferObjects\ThreadMessageInput;
@@ -29,6 +30,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -112,6 +114,29 @@ it('arms from the menu without calling GitHub, posts the card and queues the fir
     expect($armed->method)->toBe('squash')->and($armed->source)->toBe('menu');
     Queue::assertPushed(CheckArmedMergeJob::class, fn (CheckArmedMergeJob $job): bool => $job->armedMergeId === $armed->id);
     expect(ThreadEvent::query()->where('thread_id', $world['thread']->id)->where('type', 'armed_merge')->sole()->payload['state'])->toBe('armed');
+});
+
+it('keeps the thread open after an armed merge when the person chose so, also after Yak addressed what stopped it', function () {
+    [$thread, $priya] = recapWorld();
+    $priya->forceFill(['github_id' => 7, 'github_login' => 'priya', 'github_access_token' => 'gho_priya'])->save();
+    $row = ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->andReturn(new ThreadMessageResult('sent', 'uuid-1', null));
+    $url = fn (string $name): string => route("threads.pull-requests.armed-merge.{$name}", ['thread' => $thread, 'row' => $row->id]);
+
+    $this->actingAs($priya)->postJson($url('store'), ['head_sha' => 'abc123def', 'keep_open' => true])->assertCreated()->assertJsonPath('keepsOpen', true);
+    app(ArmedMerges::class)->move(ArmedMerge::query()->sole(), 'paused', 'comment', ['author' => 'sam'], notify: false);
+    $this->actingAs($priya)->postJson($url('address'))->assertCreated()->assertJsonPath('keepsOpen', true);
+
+    $armed = ArmedMerge::query()->open()->sole();
+    app(ArmedMerges::class)->pin($armed, 'abc123def');
+    Http::fake([
+        'api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')])),
+        'api.github.com/repos/acme/api/pulls/598/merge' => Http::response(['merged' => true]),
+    ]);
+
+    expect(runArmedCheck($armed)->state)->toBe('merged')
+        ->and($row->refresh()->merge_keeps_open)->toBeTrue()
+        ->and($thread->refresh()->isOpen())->toBeTrue();
 });
 
 it('refuses to arm for a person without a GitHub token, or one who cannot drive the thread', function () {
@@ -269,6 +294,54 @@ it('cancels when the pull request is closed or merged elsewhere, and gives up af
     expect(runArmedCheck($expired)->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'expired']);
 });
 
+it('keeps the thread open when somebody merges on GitHub before the armed merge that chose so', function (bool $isCheckedFirst, ?bool $keepsOpen, bool $isOpen) {
+    $world = armedMergeWorld();
+    $armed = app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], 'abc123def', null, 'menu', keepsOpen: $keepsOpen);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['state' => 'MERGED']))]);
+
+    if ($isCheckedFirst) {
+        expect(runArmedCheck($armed)->reason)->toBe('merged_elsewhere');
+    }
+
+    app(RecordPullRequestOutcome::class)->record($world['row']->pull_request_url, merged: true);
+
+    expect($world['thread']->refresh()->isOpen())->toBe($isOpen);
+})->with([
+    'the webhook comes first' => [false, true, true],
+    'the check comes first' => [true, true, true],
+    'no choice' => [false, null, false],
+]);
+
+it('ends a merge that waits for the person when its pull request ends, so its choice does not reach the next one', function (string $state) {
+    $world = armedMergeWorld(['last_pushed_sha' => 'abc123def']);
+    $row = $world['row'];
+    $armed = app(ArmedMerges::class)->arm($world['thread'], $row, $world['user'], 'abc123def', null, 'menu', keepsOpen: false);
+    app(ArmedMerges::class)->move($armed, $state, 'comment', notify: false);
+
+    app(ThreadPullRequestSync::class)->recordOutcome($row, merged: true);
+    expect($armed->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere'])
+        ->and($row->refresh()->merge_keeps_open)->toBeFalse();
+
+    // The next work goes to a pull request of its own on the same row.
+    $row->recordPush($world['thread'], 'fff999000');
+    $world['thread']->forceFill(['remaining_work' => 'the docs'])->save();
+    $row->forceFill(['pull_request_url' => 'https://github.com/acme/api/pull/599', 'pull_request_number' => 599, 'pull_request_state' => 'open'])->save();
+    app(RecordPullRequestOutcome::class)->record('https://github.com/acme/api/pull/599', merged: true);
+
+    expect($world['thread']->refresh()->isOpen())->toBeTrue();
+})->with(['paused', 'held']);
+
+it('looks at an armed merge at once when its pull request ends, and leaves the end of it to that check', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world);
+    Queue::fake([CheckArmedMergeJob::class, RefreshSiblingBlocksJob::class]);
+
+    app(ThreadPullRequestSync::class)->recordOutcome($world['row'], merged: true);
+
+    expect($armed->refresh()->state)->toBe('armed');
+    Queue::assertPushed(CheckArmedMergeJob::class, fn (CheckArmedMergeJob $job): bool => $job->armedMergeId === $armed->id);
+});
+
 it('cancels from the menu and re-arms with Merge anyway on the commit the person saw', function () {
     $world = armedMergeWorld();
     $armed = armIt($world);
@@ -364,6 +437,20 @@ it('the tool arms a merge as the person of the turn, pinned to the head or to th
 
     expect((string) $tool->handle(new Request(['cancel' => true]), $caller)->content())->toBe('Cancelled the merge of #598.')
         ->and(ArmedMerge::query()->open()->count())->toBe(0);
+});
+
+it('keeps the choice for the thread when the tool arms the merge again, and takes a new choice from the menu', function () {
+    [$thread, $priya] = recapWorld();
+    $priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_linked_at' => now()])->save();
+    $row = ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu', keepsOpen: true);
+    startRecapTurn($thread, recapAsk($thread, $priya, 'Fix the typo, then merge it'));
+
+    app(MergePullRequest::class)->handle(new Request(['after_push' => true]), new ToolCaller($priya, $thread, ToolSource::Thread));
+    expect(ArmedMerge::query()->open()->sole()->keeps_open)->toBeTrue();
+
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu', keepsOpen: false);
+    expect(ArmedMerge::query()->open()->sole()->keeps_open)->toBeFalse();
 });
 
 it('the tool refuses when no person asked, or the person has no GitHub account to merge with', function () {

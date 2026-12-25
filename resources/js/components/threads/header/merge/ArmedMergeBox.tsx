@@ -39,7 +39,7 @@ export function ArmedMergeBox({ armed, threadId, canAct, onChanged, extra, class
     const run = (action: ArmedAction['key']) => {
         const head = mergeAnywayHead(armed);
         const request =
-            action === 'cancel' ? cancelArmedMerge(threadId, armed.rowId) : action === 'address' ? addressArmedMerge(threadId, armed.rowId) : head === null ? Promise.reject(new Error('Yak does not know the new commit yet.')) : armMerge(threadId, armed.rowId, head, armed.method);
+            action === 'cancel' ? cancelArmedMerge(threadId, armed.rowId) : action === 'address' ? addressArmedMerge(threadId, armed.rowId) : head === null ? Promise.reject(new Error('Yak does not know the new commit yet.')) : armMerge(threadId, armed.rowId, head, armed.method, false, armed.keepsOpen);
 
         setBusy(action);
         request

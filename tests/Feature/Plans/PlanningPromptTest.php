@@ -17,6 +17,7 @@ $rules = [
     'the question tool for every question' => 'Use the question tool (AskUserQuestion) for every question to a person',
     'findings come before the question about them' => 'list every one of them first, numbered, one line each',
     'a checklist only when there is something to check' => 'call set_checklist only if there is more than one pull request',
+    'work after the pull requests keeps the thread open' => 'call set_remaining_work with one short line that names it',
     'offer_choice for two designs' => 'call offer_choice',
     'find_threads for earlier work' => 'use find_threads and read_thread',
 ];
