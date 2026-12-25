@@ -56,6 +56,15 @@
   vars:
     yak_redis_link_sources: []
 
+# The sandboxes of the runners, see roles/yak-broker.
+- name: Close the auth proxy to the runners
+  ansible.builtin.include_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_ufw_sources: []
+    yak_ufw_comment: Yak auth proxy for runner sandboxes
+
 - name: Remove the files of the link
   ansible.builtin.file:
     path: "{{ item }}"

@@ -6,6 +6,8 @@
     mode: "0700"
     owner: root
     group: root
+  # On a runner the Incus role owns this folder, with another mode.
+  when: inventory_hostname not in yak_runner_names
 
 - name: Create the broker group
   ansible.builtin.group:
@@ -31,6 +33,7 @@
     mode: "0755"
     owner: root
     group: root
+  when: inventory_hostname not in yak_runner_names
 
 # The app (www-data in its container) creates the credential socket in here.
 # root owns the directory; www-data in the Yak container joins the broker group
@@ -43,6 +46,7 @@
     mode: "2770"
     owner: root
     group: "{{ yak_broker_user }}"
+  when: inventory_hostname not in yak_runner_names
 
 # Always built (cached, so fast): a stale broker/dist binary is never installed.
 - name: Build the broker on the controller
@@ -74,7 +78,29 @@
     mode: "0600"
     owner: "{{ yak_broker_user }}"
     group: "{{ yak_broker_user }}"
+  # On a runner the file is its Redis password and little else.
+  no_log: "{{ inventory_hostname in yak_runner_names }}"
+  diff: "{{ inventory_hostname not in yak_runner_names }}"
   notify: Restart yak-broker
+
+# Expiry times in Redis go by the clock, so it must not step back under a running broker. In a
+# container or beside another time service timesyncd is not active, and waiting for it never ends.
+- name: Look whether systemd-timesyncd keeps the clock
+  ansible.builtin.command: systemctl is-active systemd-timesyncd
+  register: yak_broker_timesyncd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: inventory_hostname in yak_runner_names
+
+# Only enabled: it takes effect at boot, where it completes time-sync.target.
+- name: Let the broker of a runner wait for the clock at boot
+  ansible.builtin.systemd:
+    name: systemd-time-wait-sync
+    enabled: true
+  when:
+    - inventory_hostname in yak_runner_names
+    - yak_broker_timesyncd.stdout | default('') == 'active'
 
 - name: Install the broker unit
   ansible.builtin.template:
@@ -104,6 +130,37 @@
     - { from: "{{ yak_container_address }}", comment: "Yak container to the auth proxy (account validation)" }
     - { from: "{{ yak_worker_addresses[0] }}", comment: "Yak worker container to the auth proxy (account validation)" }
     - { from: "{{ yak_worker_addresses[1] }}", comment: "Yak worker container to the auth proxy (account validation)" }
+  when: inventory_hostname not in yak_runner_names
+  tags: [yak-broker, auth-proxy-ufw]
+
+# Their traffic comes over the link with the address of the sandbox.
+- name: Allow the sandboxes of the runners to reach the auth proxy
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ yak_link_interface }}"
+    proto: tcp
+    from_ip: "{{ yak_servers[item].subnet }}"
+    to_ip: "{{ yak_auth_proxy_address.split(':')[0] }}"
+    to_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
+    comment: Yak auth proxy for runner sandboxes
+  loop: "{{ yak_runner_names }}"
+  when: inventory_hostname not in yak_runner_names
+  tags: [yak-broker, auth-proxy-ufw]
+
+# Static, so the tags reach the imported tasks. The last runner is handled in roles/yak-link.
+- name: Close the auth proxy to runners that are gone
+  ansible.builtin.import_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_ufw_sources: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='subnet') | list }}"
+    yak_ufw_to: "{{ yak_auth_proxy_address.split(':')[0] }}"
+    yak_ufw_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
+    yak_ufw_comment: Yak auth proxy for runner sandboxes
+  when:
+    - inventory_hostname not in yak_runner_names
+    - yak_runner_names | length > 0
   tags: [yak-broker, auth-proxy-ufw]
 
 - name: Enable and start the broker
