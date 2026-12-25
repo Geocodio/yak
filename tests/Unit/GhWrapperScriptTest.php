@@ -100,6 +100,7 @@ it('refuses an approving review but passes other reviews', function (array $argu
 })->with([
     'approve' => [['pr', 'review', '1', '--approve'], 2],
     'short approve' => [['pr', 'review', '1', '-a'], 2],
+    'approve grouped with a body' => [['pr', 'review', '1', '-ab', 'ok'], 2],
     'approve with body' => [['pr', 'review', '1', '--approve', '-b', 'ok'], 2],
     'approve after a repo flag' => [['pr', '-R', 'o/r', 'review', '1', '--approve'], 2],
     'approve through the api' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=APPROVE'], 2],

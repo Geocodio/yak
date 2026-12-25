@@ -421,7 +421,7 @@ case "$command " in
     " pr review "*)
         for argument in "$@"; do
             case "$argument" in
-                --approve | --approve=* | -a) refuse_approval ;;
+                --approve | --approve=* | -a*) refuse_approval ;;
             esac
         done
         ;;
