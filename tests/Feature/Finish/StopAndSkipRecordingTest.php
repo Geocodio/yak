@@ -23,6 +23,7 @@ use App\Services\Stacks\StopStack;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Queue;
@@ -239,4 +240,14 @@ it('promises no video in the pull request after a person\'s recording without on
     $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
 
     $this->walkthrough->afterTurn($this->thread->refresh(), $this->recording);
+});
+
+it('keeps a recording that a person started their own after they skip the filming', function () {
+    ThreadTurnMessage::query()->where('task_run_id', $this->recording->id)->update(['source' => 'thread', 'author_user_id' => $this->person->id]);
+    $this->fakes['commands']->shouldReceive('steer')->once();
+
+    skipFilming()->assertSessionHas('success');
+
+    expect(ThreadTurnMessage::query()->where('intent', WalkthroughTurn::SKIP_INTENT)->count())->toBe(1)
+        ->and(TurnOrigin::for($this->thread)->isPerson())->toBeTrue();
 });
