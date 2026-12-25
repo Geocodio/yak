@@ -5,6 +5,7 @@ use App\Channels\Slack\UserLookup;
 use App\Console\Commands\CheckArmedMergesCommand;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\ToolSource;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
@@ -33,6 +34,7 @@ use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -438,6 +440,20 @@ it('the tool arms a merge as the person of the turn, pinned to the head or to th
     expect((string) $tool->handle(new Request(['cancel' => true]), $caller)->content())->toBe('Cancelled the merge of #598.')
         ->and(ArmedMerge::query()->open()->count())->toBe(0);
 });
+
+it('arms a merge when the runner of a thread calls the tool, also in a public repository', function (bool $isPublic) {
+    [$thread, $priya] = recapWorld();
+    $thread->forceFill(['has_public_repo_limits' => $isPublic])->save();
+    $priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_linked_at' => now()])->save();
+    ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    startRecapTurn($thread, recapAsk($thread, $priya, 'Merge it'));
+
+    $result = app(YakToolRouter::class)->handle($thread, new YakToolCall('c1', 'merge_pull_request', []));
+
+    expect($result->content)->toContain('for #598 as Priya Nair')
+        ->and($result->isError)->toBeFalse()
+        ->and(ArmedMerge::query()->open()->sole()->user_id)->toBe($priya->id);
+})->with(['private' => false, 'public' => true]);
 
 it('keeps the choice for the thread when the tool arms the merge again, and takes a new choice from the menu', function () {
     [$thread, $priya] = recapWorld();
