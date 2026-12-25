@@ -37,6 +37,9 @@ class SandboxSecrets
 
     private const int RECOGNISABLE_LETTERS = 12;
 
+    /** Values of `auth` that are no secret, and long enough to be taken for one. */
+    private const array WAYS_TO_SIGN_IN = ['application_default', 'authorization_code', 'caching_sha2_password', 'client_credentials', 'cram-md5', 'digest-md5', 'mysql_native_password', 'scram-sha-1', 'scram-sha-256', 'scram-sha-512', 'service_account', 'sha256_password'];
+
     /** The hooks besides pre-push that Git runs where commits are made. It would call reference-transaction for every branch that it fetches. */
     private const array OTHER_HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'post-rewrite', 'pre-auto-gc'];
 
@@ -333,21 +336,13 @@ class SandboxSecrets
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
-        // Up to the closing quote, as text and as JSON, where \" does not close it; without quotes the whole rest of the line, its first word and that word
-        // up to a separator, with and without the & of a query, because a comment or another name can follow.
-        $isRead = preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
-
-        if ($isRead === false) {
-            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
-        }
-
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$named[6], ...$named[7]]), self::isRecognisable(...));
+        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $value)]), self::isRecognisable(...));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($unescaped), self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($value), self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -357,28 +352,36 @@ class SandboxSecrets
     }
 
     /**
-     * What `auth` announces. It is often a way to sign in, such as `auth: service_account` or `smtp_auth=cram-md5`, and
-     * these are left out. A Docker config or an .npmrc holds user:password in base64, so that password counts too.
+     * What follows a name such as `password:`. Up to the closing quote, as text and as JSON, where \" does not close it;
+     * without quotes the whole rest of the line, its first word and that word up to a separator, with and without the &
+     * of a query, because a comment or another name can follow.
+     *
+     * @return list<string>
+     */
+    private static function announced(string $names, #[\SensitiveParameter] string $value): array
+    {
+        if (preg_match_all('/(?:' . $names . ')["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $found) === false) {
+            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
+        }
+
+        return array_merge(...array_slice($found, 1));
+    }
+
+    /**
+     * What `auth` announces, but not a way to sign in, which other files name too. A Docker config or an .npmrc holds
+     * user:password in base64, so that password counts as well.
      *
      * @return list<string>
      */
     private static function authValues(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('/auth["\']?[ \t]*[:=][ \t]*(?|"([^"\n]+)"|\'([^\'\n]+)\'|(\S+))/i', $value, $found);
-        $values = [];
+        $values = array_map(trim(...), self::announced('auth', $value));
+        $passwords = array_map(fn (string $text): string => explode(':', (string) base64_decode(stripslashes($text), true), 2)[1] ?? '', $values);
 
-        foreach ($found[1] as $text) {
-            $text = rtrim($text, ',;');
-
-            if (preg_match('/^(?:[a-z]+(?:[-_ ][a-z]+)*|(?:cram|digest|scram|x?oauth|sha|md5|ntlm|tls)[a-z0-9-]*)$/i', $text) === 1) {
-                continue;
-            }
-
-            $password = explode(':', (string) base64_decode($text, true), 2)[1] ?? '';
-            array_push($values, $text, ...(preg_match('/[\x00-\x1f]/', $password) === 1 ? [] : [$password]));
-        }
-
-        return $values;
+        return [
+            ...array_filter($values, fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true)),
+            ...array_filter($passwords, fn (string $password): bool => preg_match('/[\x00-\x1f]/', $password) !== 1),
+        ];
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
