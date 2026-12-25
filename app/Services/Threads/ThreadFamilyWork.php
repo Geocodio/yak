@@ -22,14 +22,45 @@ use Illuminate\Support\Collection;
 class ThreadFamilyWork
 {
     /**
-     * A sentence that names the work, or null when nothing keeps the family open.
+     * Whether a merge leaves the family open although no work is under way: the person who merged last chose so, or
+     * chose nothing and the agent says that more is to do.
      */
-    public function reasonToStayOpen(Thread $thread): ?string
+    public function isKeptOpenAfterMerge(Thread $thread): bool
+    {
+        $lastMerged = ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('pull_request_state', 'merged')
+            ->orderByDesc('pull_request_closed_at')
+            ->orderByDesc('id')
+            ->first();
+
+        return $lastMerged->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
+    }
+
+    /**
+     * Work that the agent names now is newer than a choice to close at an earlier merge. The choice for a pull request
+     * that is not merged yet stays: the person makes it with the merge that is under way.
+     */
+    public function forgetChoicesToClose(Thread $thread): void
+    {
+        ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('pull_request_state', 'merged')
+            ->where('merge_keeps_open', false)
+            ->update(['merge_keeps_open' => null]);
+    }
+
+    /**
+     * A sentence that names the work, or null when nothing keeps the family open.
+     *
+     * @param  list<string>  $mergingUrls  pull requests to leave out, for what still holds once they are merged
+     */
+    public function reasonToStayOpen(Thread $thread, array $mergingUrls = []): ?string
     {
         $family = $this->family($thread);
         $familyIds = array_values(array_map('intval', $family->pluck('id')->all()));
 
-        $openPullRequests = $this->openPullRequestUrls($familyIds)->count();
+        $openPullRequests = $this->openPullRequestUrls($familyIds)->diff($mergingUrls)->count();
 
         if ($openPullRequests > 0) {
             return $openPullRequests === 1 ? 'A pull request is still open.' : "{$openPullRequests} pull requests are still open.";
@@ -46,15 +77,18 @@ class ThreadFamilyWork
             return 'Commits are not pushed yet.';
         }
 
-        if ($openMembers->contains(fn (Thread $member): bool => $this->hasOpenQuestion($member))) {
+        if ($this->hasOpenQuestion($openMembers)) {
             return 'A question is waiting for an answer.';
         }
 
-        if (TaskRun::query()->whereIn('thread_id', $openIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->exists()) {
+        // A merge stops the turn that fixes the review of its own pull request.
+        $stoppedByMerge = $mergingUrls === [] ? collect() : ThreadRepository::query()->whereIn('thread_id', $openIds)->whereIn('pull_request_url', $mergingUrls)->whereNotNull('review_fix_run_id')->pluck('review_fix_run_id');
+
+        if (TaskRun::query()->whereIn('thread_id', $openIds)->whereNotIn('id', $stoppedByMerge)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->exists()) {
             return 'A turn is running or waits for its start.';
         }
 
-        if ($openMembers->contains(fn (Thread $member): bool => $this->hasWaitingRequest($member))) {
+        if ($this->hasWaitingRequest($openMembers)) {
             return 'A request is waiting to run.';
         }
 
@@ -68,7 +102,7 @@ class ThreadFamilyWork
             return 'A part of the plan has not started yet.';
         }
 
-        if ($this->hasUnfinishedTask($openMembers)) {
+        if ($this->hasUnfinishedTask($openMembers, $mergingUrls)) {
             return 'The work of a turn is not finished yet.';
         }
 
@@ -77,10 +111,12 @@ class ThreadFamilyWork
 
     /**
      * Pull requests of the thread's whole family that are neither merged nor closed.
+     *
+     * @param  list<string>  $exceptUrls
      */
-    public function openPullRequestCount(Thread $thread): int
+    public function openPullRequestCount(Thread $thread, array $exceptUrls = []): int
     {
-        return $this->openPullRequestUrls(array_values(array_map('intval', $this->family($thread)->pluck('id')->all())))->count();
+        return $this->openPullRequestUrls(array_values(array_map('intval', $this->family($thread)->pluck('id')->all())))->diff($exceptUrls)->count();
     }
 
     /**
@@ -142,9 +178,32 @@ class ThreadFamilyWork
             ->exists();
     }
 
-    private function hasOpenQuestion(Thread $thread): bool
+    /**
+     * Reads the last task of every thread at once; only a task with a question is looked at more closely.
+     *
+     * @param  Collection<int, Thread>  $threads
+     */
+    private function hasOpenQuestion(Collection $threads): bool
     {
-        return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+        if ($threads->contains(fn (Thread $member): bool => filled($member->open_questions))) {
+            return true;
+        }
+
+        $asking = $this->tasksOf($threads, 'max')->filter(fn (YakTask $task): bool => $task->hasOpenQuestion())->pluck('thread_id');
+
+        return $threads->whereIn('id', $asking)->contains(fn (Thread $member): bool => ThreadQuestionData::for($member) !== null);
+    }
+
+    /**
+     * The first (`min`) or the last (`max`) task of each thread, in one query.
+     *
+     * @param  Collection<int, Thread>  $threads
+     * @param  'min'|'max'  $end
+     * @return Collection<int, YakTask>
+     */
+    private function tasksOf(Collection $threads, string $end): Collection
+    {
+        return YakTask::query()->whereIn('id', YakTask::query()->selectRaw("{$end}(id)")->whereIn('thread_id', $threads->pluck('id'))->groupBy('thread_id'))->get();
     }
 
     /**
@@ -153,8 +212,9 @@ class ThreadFamilyWork
      * still counts as running, so only a sub-thread's running task holds the family.
      *
      * @param  Collection<int, Thread>  $threads
+     * @param  list<string>  $mergingUrls
      */
-    private function hasUnfinishedTask(Collection $threads): bool
+    private function hasUnfinishedTask(Collection $threads, array $mergingUrls): bool
     {
         $waiting = [TaskStatus::AwaitingCi, TaskStatus::Retrying, TaskStatus::AwaitingCoOwner, TaskStatus::AwaitingClarification];
 
@@ -162,6 +222,7 @@ class ThreadFamilyWork
             ->whereIn('thread_id', $threads->pluck('id'))
             ->whereNull('pr_merged_at')
             ->whereNull('pr_closed_at')
+            ->where(fn (Builder $query) => $query->whereNull('pr_url')->orWhereNotIn('pr_url', $mergingUrls))
             ->where(fn (Builder $query) => $query->whereIn('status', $waiting)
                 ->orWhere(fn (Builder $ended) => $ended
                     ->whereIn('thread_id', $threads->filter(fn (Thread $member): bool => $member->isChild())->pluck('id'))
@@ -170,8 +231,17 @@ class ThreadFamilyWork
             ->exists();
     }
 
-    private function hasWaitingRequest(Thread $thread): bool
+    /**
+     * Messages wait on the root of a thread's first task, so one query finds the threads that have some.
+     *
+     * @param  Collection<int, Thread>  $threads
+     */
+    private function hasWaitingRequest(Collection $threads): bool
     {
-        return $thread->messagesRootTaskOrNull() !== null && PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists();
+        $rootIds = $this->tasksOf($threads, 'min')->mapWithKeys(fn (YakTask $task): array => [(int) $task->thread_id => $task->rootTask()->id]);
+        $waiting = PendingSteeringMessage::query()->whereIn('root_task_id', $rootIds->unique()->values())->queuedRequests()->pluck('root_task_id');
+
+        return $threads->whereIn('id', $rootIds->intersect($waiting)->keys())
+            ->contains(fn (Thread $member): bool => PendingSteeringMessage::queuedRequestsFor($member)->reorder()->exists());
     }
 }

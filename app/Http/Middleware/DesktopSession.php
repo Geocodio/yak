@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\DeviceKind;
 use App\Models\Device;
 use App\Models\User;
 use App\Support\AppEmbedAudit;
@@ -13,8 +12,8 @@ use Illuminate\Support\Facades\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Ties a Mac's web session to its device. A session that holds `desktop_session` lasts only while the Mac is signed in,
- * is a Mac, and belongs to the person the session is signed in as; otherwise the session ends and the request goes on as a guest.
+ * Ties the web session of a Mac or a phone to its device. A session that holds `desktop_session` lasts only while the device is
+ * signed in, is a Mac or a phone, and belongs to the person the session is signed in as; otherwise the session ends and the request goes on as a guest.
  *
  * The session ends by forgetting the user and invalidating the session, never by logging out: a logout would rotate the
  * person's remember token and sign them out of their normal browser.
@@ -46,7 +45,7 @@ class DesktopSession
     }
 
     /**
-     * Why this session must end, or null while the Mac and the person still back it.
+     * Why this session must end, or null while the device and the person still back it.
      */
     private function reasonToEnd(mixed $desktop, ?User $user): ?string
     {
@@ -56,7 +55,7 @@ class DesktopSession
 
         $device = Device::query()->find($desktop['device_id']);
 
-        if (! $device instanceof Device || $device->kind !== DeviceKind::Mac || $device->isRevoked()) {
+        if (! $device instanceof Device || ! $device->kind->usesApp() || $device->isRevoked()) {
             return 'revoked';
         }
 

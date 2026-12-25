@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Quia quibusdam commodi fugiat debitis.",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

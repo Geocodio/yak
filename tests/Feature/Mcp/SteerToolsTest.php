@@ -2,14 +2,11 @@
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\DecisionState;
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\TaskStatus;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
-use App\Exceptions\ThreadActionRefused;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Jobs\Threads\CloseThreadJob;
 use App\Mcp\ToolCaller;
@@ -21,7 +18,6 @@ use App\Mcp\Tools\InterruptThread;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\SendMessage;
 use App\Models\PendingSteeringMessage;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
@@ -37,12 +33,12 @@ use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
+use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -234,15 +230,6 @@ it('refuses answers over the size limits of the dashboard form', function () {
     expect($error)->toBeTrue()->and($text)->toContain('2000');
 });
 
-it('holds a message into a public thread for a person, as a stack does', function () {
-    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
-
-    [$error, $text] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Please hurry.'], $this->ana, $this->caller);
-
-    expect($error)->toBeFalse()->and($text)->toBe(PublicTextChecks::waitingSentence('acme/widgets'))
-        ->and(PublicTextCheck::query()->where('to_thread_id', $this->target->id)->where('kind', PublicTextCheckKind::Message)->sole()->text)->toBe('Please hurry.');
-});
-
 it('refuses to carry text from a thread that read a sensitive connection', function (string $tool, array $arguments) {
     $this->mock(ConnectionSensitivity::class, fn ($mock) => $mock->shouldReceive('carryInto')->andReturn(false));
     YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
@@ -283,20 +270,6 @@ it('changes nothing in the target when the call is refused before delivery', fun
     'answer_decision missing decision' => [AnswerDecision::class, ['decision' => 999999, 'choice' => 'first']],
 ]);
 
-it('holds free text of an answer into a public thread, and not a fixed choice', function () {
-    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
-    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
-
-    [$choiceError, $choiceText] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]], $this->ana, $this->caller);
-    expect($choiceError)->toBeFalse()->and($choiceText)->toBe('Sent to Yak.');
-
-    YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
-    [$error, $text] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']]], $this->ana, $this->caller);
-
-    expect($error)->toBeFalse()->and($text)->toBe(PublicTextChecks::waitingSentence('acme/widgets'))
-        ->and(PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole()->text)->toBe('Use the staging bucket.');
-});
-
 it('answers a limited caller alike for an existing and an unknown target', function () {
     $limited = Thread::factory()->create();
     Thread::query()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
@@ -314,38 +287,6 @@ it('refuses a message to the calling thread by its public id', function () {
 
     expect($error)->toBeTrue()->and($text)->toContain('A thread cannot message itself');
     expect(ThreadTurnMessage::query()->count())->toBe(0);
-});
-
-it('delivers an approved held answer as the clarification answer, not as a message', function () {
-    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
-    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
-
-    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.'], 'data' => ['choices' => ['Live']]]], $this->ana, $this->caller);
-    $check = PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole();
-    expect($check->kind)->toBe(PublicTextCheckKind::Answer);
-
-    app(PublicTextChecks::class)->send($check, 'Use the staging bucket, please.', $this->ana);
-
-    $round = $task->refresh()->clarification_rounds[0];
-    expect($round['answers']['scope']['other'])->toBe('Use the staging bucket, please.')
-        ->and($round['answers']['data']['choices'])->toBe(['Live'])
-        ->and($round['answered_via'])->toBe('agent')
-        ->and($check->refresh()->delivered_at)->not->toBeNull();
-});
-
-it('puts an approved answer back to waiting while a step is held in the sub-thread', function () {
-    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
-    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
-    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']]], $this->ana, $this->caller);
-    $check = PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole();
-    $hold = StepHold::factory()->create(['thread_id' => $this->target->id]);
-
-    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the staging bucket, please.', $this->ana))->toThrow(ThreadActionRefused::class, 'A held step waits for an answer');
-
-    expect($check->refresh()->state)->toBe(PublicTextCheckState::Waiting)
-        ->and($check->text)->toBe('Use the staging bucket, please.')
-        ->and($hold->refresh()->answer)->toBeNull()
-        ->and($task->refresh()->clarificationAnswersAwaitingResume())->toBeNull();
 });
 
 /** Makes Ana a writer of the thread's repository, who may answer its held steps. */
@@ -453,3 +394,40 @@ it('keeps an unknown source on the speaker, so it never reads as typed in Yak', 
     expect(TurnSpeaker::person($this->ana, 'something-new')->source)->toBe('something-new')
         ->and(TurnSpeaker::person($this->ana, 'cli')->source)->toBe('thread');
 });
+
+it('delivers a message and an answer into a public thread at once', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$idle] = threadWithTask();
+    Thread::query()->whereKey([$idle->id, $this->target->id])->update(['has_public_repo_limits' => true]);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    [$answerError, $answered] = steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']]], $this->ana, $this->caller);
+    [$messageError] = steer(SendMessage::class, ['to' => $idle->public_id, 'text' => 'Please hurry.'], $this->ana, $this->caller);
+
+    expect($answerError)->toBeFalse()->and($answered)->toBe('Sent to Yak.')
+        ->and($task->refresh()->clarification_rounds[0]['answers']['scope']['other'])->toBe('Use the staging bucket.')
+        ->and($messageError)->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please hurry.%')->exists())->toBeTrue();
+});
+
+it('names no person in the prompt of a public thread that gets a message or an answer from another thread', function (bool $isPublic) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$idle] = threadWithTask();
+    [$busy] = threadWithTask();
+    Thread::query()->whereKey([$idle->id, $busy->id, $this->target->id])->update(['has_public_repo_limits' => $isPublic]);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    steer(SendMessage::class, ['to' => $idle->public_id, 'text' => 'Please hurry.'], $this->ana, $this->caller);
+    app(ThreadTurns::class)->steer($busy->refresh(), 'Please hurry.', $this->ana, null, source: PendingSteeringMessage::AGENT_SOURCE, isQueueOnly: true);
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']], 'note' => 'Keep it short.'], $this->ana, $this->caller);
+
+    $prompts = [
+        TaskRun::query()->where('thread_id', $idle->id)->latest('id')->firstOrFail()->prompt,
+        PendingSteeringMessage::query()->where('text', 'Please hurry.')->sole()->forTurn($busy->refresh(), $this->ana->name),
+        YakPromptBuilder::clarificationAnswersPrompt($task->refresh()),
+    ];
+
+    foreach ($prompts as $prompt) {
+        expect($prompt)->toContain('It is an agent, not a person')->and(str_contains($prompt, 'Ana Example'))->toBe(! $isPublic);
+    }
+})->with(['public' => true, 'private' => false]);

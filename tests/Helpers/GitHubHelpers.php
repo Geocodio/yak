@@ -19,6 +19,7 @@ function confirmBranchHead(string $repository, string $branch, string $sha): voi
     GitHubInstallationToken::query()->firstOrCreate(['installation_id' => 12345], ['token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
     Http::fake([
         "https://api.github.com/repos/{$repository}/branches/*" => Http::response(['commit' => ['sha' => $sha]]),
+        "https://api.github.com/repos/{$repository}/commits/*/check-suites*" => Http::response(['check_suites' => []]),
         "https://api.github.com/repos/{$repository}/actions/runs?branch=*" => Http::response(['workflow_runs' => []]),
     ]);
 }

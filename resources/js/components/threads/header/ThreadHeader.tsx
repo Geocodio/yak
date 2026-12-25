@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, Copy, Hand, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { Ban, Copy, Hand, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -10,7 +10,9 @@ import { threadStatus } from '@/threads/threadStatus';
 import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
-import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
+import { LinearTicketsButton, LinearTicketsSheet } from '@/components/threads/header/LinearTicketsButton';
+import { PhonePullRequestRow } from '@/components/threads/header/PhonePullRequestRow';
+import { hasOwnMenu, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
@@ -19,12 +21,15 @@ import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimBut
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
+import { OnComputerBadge } from '@/components/threads/teleport/OnComputerBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
+import { RestDialog } from '@/components/ideas/RestDialog';
+import type { IdeaRest } from '@/types/ideas';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
@@ -39,7 +44,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'teleport'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -89,14 +94,14 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
-    // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
-    const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
+    const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest, threadIdOf } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
     const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
     const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
-    // A sub-thread shows its own pull request; the whole family stands on the main thread.
-    const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
+    const review = pullRequest === null ? null : reviewOf(pullRequest.url);
+    const hasReviewWords = review !== null && review.status.tone !== 'idle';
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
+    const [isLinkingTicket, setIsLinkingTicket] = useState(false);
     const allowed = useAllowedInThread();
     const [isAllowedOpen, setIsAllowedOpen] = useState(false);
     // On a wide screen the list sits in the Overview rail, which opens if it is shut; a narrower one opens it as a sheet.
@@ -135,7 +140,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [titleError, setTitleError] = useState<string | null>(null);
     const titleInput = useRef<HTMLInputElement>(null);
     const isRenameSettled = useRef(false);
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
+    // An unfolded phone on its side: the title needs the room, so Claim and Share stay in the menu and the visibility goes below.
+    const isSnug = !useMediaQuery('(min-width: 1024px)') && isDesktop;
     const isOpen = thread.status === 'open';
     const claim = useClaimThread(thread.id);
     const canClaim = thread.canClaim === true && isOpen && thread.parentThreadId === null;
@@ -176,11 +183,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         asksPerson: openQuestions.find(({ forName }) => forName !== null)?.forName,
         ownRequest,
         isHeldForCoOwner,
-        isWaitingForReview: page.publicReview !== null,
         isWorking: composer.state === 'working' || isQueued,
         rows: board?.rows,
         isWaitingForStart: board?.isWaitingForStart,
-        pullRequest: null,
         familyPullRequests: familyPullRequests.length > 0 || pullRequest === null ? familyPullRequests : [pullRequest],
         // A failure without a stored reason has no card, so only the state of the request tells it.
         isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
@@ -234,7 +239,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         return () => window.clearTimeout(timer);
     }, [isRenaming]);
 
-    const { openPullRequestCount = 0, closedInfo = null } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null }>().props;
+    const { openPullRequestCount = 0, closedInfo = null, idea } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
+    const [isPickingRest, setIsPickingRest] = useState(false);
     const closeConfirm = closeThreadConfirm(subThreadCount, openPullRequestCount);
     // The count is not part of the page load; it comes when the person asks to close.
     const askToClose = () => {
@@ -247,10 +253,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
-        ...(canClaim && !isDesktop ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
-        ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+        ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
+        ...(thread.canShare && (!isDesktop || isSnug) ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+        ...(!isDesktop && hasLinearTickets && !hasLinearIssues ? [{ key: 'linear', label: 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
         ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
+        ...(idea !== undefined && canDrive ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
         ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
@@ -274,9 +282,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. */}
-            <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
-                <div className="min-w-0 flex-1">
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem. */}
+            <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
+                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40">
                     <div className="flex min-w-0 items-center gap-2">
                         <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
                             {isRenaming ? (
@@ -313,13 +321,15 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 <span title={thread.title}>{thread.title}</span>
                             )}
                         </h1>
+                        <OnComputerBadge teleport={page.teleport} />
                         {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
-                        {hasLinearTickets && !hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="size-10 sm:hidden" />}
-                        <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
-                        <span className="contents max-sm:hidden">
-                            <VisibilityBadge thread={thread} />
-                        </span>
+                        <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
+                        {!isSnug && (
+                            <span className="contents max-sm:hidden">
+                                <VisibilityBadge thread={thread} />
+                            </span>
+                        )}
                         {canStar && (
                             <button
                                 type="button"
@@ -342,63 +352,76 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             {isPublicRepo && <PublicRepoHeaderBadge />}
                         </div>
                     )}
-                    <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">
+                    <div className={cn('flex min-w-0 items-center gap-2.5 max-lg:hidden', isSnug && 'overflow-hidden')}>
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
+                        {isSnug && <VisibilityBadge thread={thread} />}
                         <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
                 </div>
 
-                <span className="shrink-0 empty:hidden max-sm:hidden">
-                    <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
-                </span>
+                <div className="flex shrink-0 items-center gap-x-3 gap-y-2 max-sm:gap-2 lg:shrink lg:grow lg:flex-wrap lg:@max-[40rem]:gap-x-2">
+                    <span className="shrink-0 empty:hidden max-sm:hidden">
+                        <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
+                    </span>
 
-                <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
+                    <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} isTight={hasPullRequestFamily || hasReviewWords} onSelect={onSelectDock} />
 
-                {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
-                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} className="max-sm:hidden" />}
+                    {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
+                    {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
-                {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                    canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
-                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                    {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
+                        hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
+                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                        ) : (
+                            <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
+                        )
+                    ) : isDesktop && isHeldForCoOwner ? (
+                        <HeldPullRequestButton />
                     ) : (
-                        <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
-                    )
-                ) : isDesktop && isHeldForCoOwner ? (
-                    <HeldPullRequestButton />
-                ) : (
-                    showOpenPullRequest && (
-                        <span className="inline-flex shrink-0" data-testid="thread-header-open-pr">
-                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={isRecording} />
-                        </span>
-                    )
-                )}
+                        showOpenPullRequest && (
+                            <span className="inline-flex shrink-0" data-testid="thread-header-open-pr">
+                                <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={isRecording} />
+                            </span>
+                        )
+                    )}
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                    {canClaim && isDesktop && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
-                    {isDesktop && <ShareButton thread={thread} />}
-                    <Menu
-                        trigger={<MoreHorizontal size={15} aria-hidden />}
-                        aria-label="More actions"
-                        align="end"
-                        items={menuItems}
-                        className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
-                        data-testid="thread-menu"
-                    />
-                    <button
-                        type="button"
-                        aria-pressed={isRailOpen}
-                        aria-label="Overview"
-                        title="Overview"
-                        data-testid="thread-rail-toggle"
-                        onClick={onToggleRail}
-                        className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
-                    >
-                        <PanelRight size={14} aria-hidden />
-                    </button>
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
+                        {isDesktop && !isSnug && <ShareButton thread={thread} />}
+                        <Menu
+                            trigger={<MoreHorizontal size={15} aria-hidden />}
+                            aria-label="More actions"
+                            align="end"
+                            items={menuItems}
+                            className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
+                            data-testid="thread-menu"
+                        />
+                        <button
+                            type="button"
+                            aria-pressed={isRailOpen}
+                            aria-label="Overview"
+                            title="Overview"
+                            data-testid="thread-rail-toggle"
+                            onClick={onToggleRail}
+                            className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
+                        >
+                            <PanelRight size={14} aria-hidden />
+                        </button>
+                    </div>
                 </div>
             </div>
-            {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
-            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {!isDesktop && (
+                <PhonePullRequestRow
+                    thread={thread}
+                    canRecord={canDrive && isOpen && pullRequest !== null}
+                    isRecording={isRecording}
+                    pullRequest={onlyPullRequest}
+                    review={onlyPullRequest === null ? null : reviewOf(onlyPullRequest.url)}
+                    subThreadId={pullRequest === null && onlyPullRequest !== null ? threadIdOf(onlyPullRequest.url) : undefined}
+                    link={familyPullRequests.find((link) => link.url === onlyPullRequest?.url) ?? null}
+                    family={hasPullRequestFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
+                />
+            )}
             {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ThreadLifecycleStrip threadId={thread.id} parentThreadId={thread.parentThreadId} />
             <ConfirmDialog
@@ -441,6 +464,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 onConfirm={() => runConfirmed(requestReview.url(thread.id))}
             />
             {!isDesktop && allowed.isShown && <AllowedSheet open={isAllowedOpen} onOpenChange={setIsAllowedOpen} />}
+            {!isDesktop && hasLinearTickets && <LinearTicketsSheet open={isLinkingTicket} onOpenChange={setIsLinkingTicket} data={familyLinearIssues} threadId={thread.id} />}
+            {isPickingRest && idea !== undefined && <RestDialog idea={{ id: thread.id, title: thread.title, rest: idea.rest }} onClose={() => setIsPickingRest(false)} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

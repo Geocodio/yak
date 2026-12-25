@@ -11,7 +11,7 @@ type OpenSubThread = (threadId: string) => void;
 /** Opens a sub-thread beside its parent; the default opens its page. */
 export const OpenSubThreadContext = createContext<OpenSubThread>((threadId) => router.visit(show.url(threadId)));
 
-/** What a row that names a sub-thread calls when it is clicked: beside the parent from 1024 px, the full page below. */
+/** What a row that names a sub-thread calls when it is clicked: beside the parent from 900 px, the full page below. */
 export function useOpenSubThread(): OpenSubThread {
     return useContext(OpenSubThreadContext);
 }

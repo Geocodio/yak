@@ -2,6 +2,7 @@
 
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
@@ -326,11 +327,11 @@ test('agent budget is job timeout minus elapsed pre-agent time minus shutdown bu
     // Sandbox creation burns 600s of the job budget before the agent starts.
     $fakeSandbox = new class extends FakeSandboxManager
     {
-        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
+        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
         {
             Carbon::setTestNow(now()->addSeconds(600));
 
-            return parent::create($task, $repository);
+            return parent::create($task, $repository, $isLimited, $server);
         }
     };
     $this->app->instance(IncusSandboxManager::class, $fakeSandbox);

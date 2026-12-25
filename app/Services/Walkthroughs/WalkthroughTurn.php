@@ -3,6 +3,7 @@
 namespace App\Services\Walkthroughs;
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
@@ -20,6 +21,7 @@ use App\Services\Stacks\StackProgress;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSteps;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -42,6 +44,15 @@ class WalkthroughTurn
 
     public const MAX_INTERRUPTIONS = 2;
 
+    /** The step a recording films in, as its prompt names it. */
+    public const FILM_STEP = 'Film the walkthrough';
+
+    /** The step that takes its place once the filming is skipped. */
+    public const SCREENSHOT_STEP = 'Take the screenshots';
+
+    /** Marks Yak's message to the running recording that a person skipped the filming; the conversation does not show it. */
+    public const SKIP_INTENT = 'skip_filming';
+
     /** The status line a recording ends on when its checks still fail after the fix rounds; nothing was filmed. */
     private const CHECKS_FAILED_LINE = '/^[\s>*_#-]*(?:\p{So}\s*)?Visual capture:\s*failed\b/imu';
 
@@ -53,7 +64,7 @@ class WalkthroughTurn
      */
     public function request(Thread $thread): void
     {
-        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->whereNull('walkthrough_requested_at')->update(['walkthrough_requested_at' => now(), 'walkthrough_interruptions' => 0]);
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->whereNull('walkthrough_requested_at')->update(['walkthrough_requested_at' => now(), 'walkthrough_interruptions' => 0, 'walkthrough_filming_skipped_at' => null]);
     }
 
     /**
@@ -98,7 +109,7 @@ class WalkthroughTurn
         try {
             $run = app(ThreadTurns::class)->start(
                 $task,
-                YakPromptBuilder::recordWalkthroughPrompt(),
+                YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null),
                 null,
                 null,
                 shownText: 'Record a walkthrough',
@@ -177,13 +188,99 @@ class WalkthroughTurn
 
         Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->increment('walkthrough_interruptions');
 
-        app(ThreadTurns::class)->stop($thread, pausesQueue: false);
+        app(ThreadTurns::class)->stop($thread, pausesQueue: false, keepsRecording: true);
 
         try {
             app(QueuedMessageRunner::class)->afterTurn($run->refresh(), startAfterAnyTurn: true);
         } catch (Throwable $exception) {
             report($exception);
         }
+    }
+
+    /**
+     * The recording in progress finishes its checks and fixes, then takes screenshots without a video. The choice stays
+     * on the thread, so a recording that gave way to a message keeps it when it starts again.
+     */
+    public function skipFilming(Thread $thread): void
+    {
+        $run = ThreadTurns::activeTurn($thread);
+
+        if ($run === null || ! $this->isRecordingTurn($run)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::NOT_RECORDING, 'The recording has already ended.');
+        }
+
+        if (self::isFilming($thread)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::FILMING_STARTED, 'Filming has already started. Use Stop to end it.');
+        }
+
+        // Only the first of two clicks at the same time tells the recording.
+        if (Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->whereNull('walkthrough_filming_skipped_at')->update(['walkthrough_filming_skipped_at' => now()]) === 0) {
+            return;
+        }
+
+        $turns = app(ThreadTurns::class);
+
+        // A turn that still waits reads it in its prompt, whichever runner it starts on.
+        if ($turns->appendToWaitingPrompt($run, YakPromptBuilder::skipFilmingPrompt())) {
+            ThreadPageRevision::bump($thread->id);
+
+            return;
+        }
+
+        $message = $turns->steer($thread, YakPromptBuilder::skipFilmingPrompt(), null, null, intent: self::SKIP_INTENT);
+
+        // A recording that did not take it in would film anyway.
+        if ($message->mode === SteeringMode::Queue) {
+            $message->withdraw();
+            $this->forgetSkip($thread);
+
+            throw ThreadActionRefused::because(ThreadActionRefused::NOT_RECORDING, 'Yak could not take that in right now. Try again, or use Stop.');
+        }
+
+        ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * A new recording films again, whatever was chosen for the one before it.
+     */
+    public function forgetSkip(Thread $thread): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update(['walkthrough_filming_skipped_at' => null]);
+    }
+
+    /**
+     * Whether the recording in progress has come to its last step, the filming. A customized prompt can name that step
+     * otherwise, so without a step of the known name the last one counts.
+     */
+    public static function isFilming(Thread $thread): bool
+    {
+        $steps = $thread->steps ?? [];
+        $filming = array_find($steps, fn (array $step): bool => self::isFilmStep($step['title'])) ?? array_last($steps);
+
+        return $filming !== null && $filming['state'] !== 'pending';
+    }
+
+    public static function isFilmStep(string $title): bool
+    {
+        return strcasecmp($title, self::FILM_STEP) === 0;
+    }
+
+    /**
+     * Whether the turn is a recording that was stopped and does not start again, unlike one that gave way to a message.
+     */
+    public function isStoppedForGood(TaskRun $run): bool
+    {
+        return $run->turn_state === TurnState::Interrupted
+            && $this->isRecordingTurn($run)
+            && Thread::query()->withoutGlobalScopes()->whereKey($run->thread_id)->whereNull('walkthrough_requested_at')->exists();
+    }
+
+    /**
+     * No video comes from a recording that was stopped; a finished one from before stays in the pull request.
+     */
+    public function afterStop(Thread $thread): void
+    {
+        $this->finish($thread);
     }
 
     /**
@@ -200,7 +297,8 @@ class WalkthroughTurn
             }
         }
 
-        if ($this->isRecording($run)) {
+        // Without a video, a recording a person started also has a promise in the pull request to take back.
+        if ($this->isRecording($run) || ($thread->walkthrough_filming_skipped_at !== null && $this->isRecordingTurn($run))) {
             // A recording that gave way (interrupted) tries again later; one that failed or hit a guard does not loop.
             if ($run->turn_state === TurnState::Completed) {
                 $this->finish($thread);

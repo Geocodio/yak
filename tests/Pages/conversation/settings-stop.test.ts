@@ -51,6 +51,8 @@ async function openStopped(yak: Yak, page: Page, change: Partial<SettingsStop> =
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
     yak.append('entry', { role: 'assistant', messageId: 'm-settings', blocks: [{ type: 'tool_use', id: 'toolu_settings', name: 'Edit', input: { file_path: '/workspace/.claude/settings.json', old_string: '["Read"]', new_string: '["Read", "Bash(curl:*)"]' } }] });
     yak.append('auto_mode.off', { cause: 'the Claude settings changed', setting: '.claude/settings.json: changed during the session', blocked: true, settingsChanged: true });
+    // The card is drawn anew when the line of the event arrives, so an element found before that is gone.
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-item-keys', /auto-mode-off:/);
     await expect(card(page)).toBeVisible();
 }
 

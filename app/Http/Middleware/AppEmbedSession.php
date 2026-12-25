@@ -28,8 +28,8 @@ class AppEmbedSession
         $session = $request->session();
         $guard = Auth::guard(self::GUARD);
 
-        // The hand-off replaces whatever session the jar held, so it neither needs nor is blocked by the old one.
-        if ($request->routeIs('app.embed.session') || ! ($guard->check() || $session->has($guard->getName()) || $session->has('app_embed'))) {
+        // Either hand-off replaces whatever session the jar held, so it neither needs nor is blocked by the old one.
+        if ($request->routeIs('app.embed.session', 'desktop.session') || ! ($guard->check() || $session->has($guard->getName()) || $session->has('app_embed'))) {
             return $next($request);
         }
 

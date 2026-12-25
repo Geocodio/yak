@@ -5,11 +5,13 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Queue;
 
 it('closes the thread when its PR merges', function () {
     $thread = Thread::factory()->create();
@@ -30,6 +32,8 @@ it('keeps the thread open when its PR is closed unmerged', function () {
 });
 
 it('closes the family when one PR merged and the last one is closed unmerged in another sub-thread', function () {
+    // The text about related pull requests goes to GitHub, and has its own tests.
+    Queue::fake([RefreshSiblingBlocksJob::class]);
     $root = Thread::factory()->create();
     [$merged, $closed] = collect([1, 2])->map(fn (int $number): ThreadRepository => ThreadRepository::factory()->withPullRequest($number)->create([
         'thread_id' => Thread::factory()->child($root)->create()->id, 'repo' => 'acme/widgets', 'role' => RepositoryRole::Primary,

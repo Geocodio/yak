@@ -40,6 +40,7 @@ beforeEach(function (): void {
 });
 
 it('sends once, stores the answer and records preview activity', function () {
+    $this->freezeTime();
     $response = apiRow($this->thread, ApiResponseState::Queued, ['path' => '/v2/widgets', 'key_label' => 'Main']);
     $captured = null;
     $this->curl->shouldReceive('send')->once()->andReturnUsing(function (...$arguments) use (&$captured) {

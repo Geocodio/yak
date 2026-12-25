@@ -28,7 +28,7 @@ export type SharedProps = {
     userActionRuns?: Record<string, ActionRun> | null;
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
     embed: { bridge: number } | null;
-    /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
+    /** True when the page was opened in the Mac or iPhone app, which cannot add devices, keys or accounts. */
     isDesktopSession?: boolean;
     /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
     hasMacApp?: true;
@@ -47,6 +47,8 @@ export type SharedProps = {
     changelogUnread?: true;
     /** Present only while there is a feature this person has not seen, and has not dismissed. */
     changelogPopout?: ChangelogPopoutData;
+    /** Present, and true, only while the day came that this person let an idea rest until. */
+    hasAwakeIdea?: true;
     /** Present while a Yak update holds new work back; null otherwise. */
     yakUpdate: { startedAt: string } | null;
     docs: { baseUrl: string };

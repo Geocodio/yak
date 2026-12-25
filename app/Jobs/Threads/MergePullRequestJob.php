@@ -15,9 +15,13 @@ class MergePullRequestJob extends ThreadActionJob
 {
     public const KIND = 'pull-request.merge';
 
-    public function __construct(int $actionRunId, public readonly int $userId, public readonly int $rowId, public readonly string $seenHeadSha, public readonly ?string $method, public readonly bool $bypass, public readonly bool $force = false)
+    /** Not promoted: a job that an older release queued has no value for it. */
+    public ?bool $keepsOpen = null;
+
+    public function __construct(int $actionRunId, public readonly int $userId, public readonly int $rowId, public readonly string $seenHeadSha, public readonly ?string $method, public readonly bool $bypass, public readonly bool $force = false, ?bool $keepsOpen = null)
     {
         parent::__construct($actionRunId);
+        $this->keepsOpen = $keepsOpen;
     }
 
     public static function kindFor(int $rowId): string
@@ -41,6 +45,7 @@ class MergePullRequestJob extends ThreadActionJob
             $this->method,
             $this->bypass,
             $this->force,
+            $this->keepsOpen,
         );
 
         $run->succeed($result);

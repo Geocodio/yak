@@ -55,6 +55,17 @@ it('clones the current version and attaches it writable', function () {
         ->and($clone->destroyed_at)->toBeNull();
 });
 
+it('sends no data command for a sandbox on another server, also when a public repository may hold no copy', function (bool $isLimited) {
+    $thread = Thread::factory()->create(['repo' => 'demo', 'sandbox_host' => 'runner-1', 'has_public_repo_limits' => $isLimited]);
+
+    expect($this->clones->attach($thread, $this->repository, 'yak-thread-1'))->toBeNull()
+        ->and($this->clones->refresh($thread, $this->repository, 'yak-thread-1'))->toBe(DatasetRefresh::None)
+        ->and($this->clones->settleStarted($thread, 'yak-thread-1'))->toBeFalse();
+    $this->clones->giveOwnCopy($this->thread, $thread, 'yak-thread-1');
+
+    expect(ranCommands())->toBe([]);
+})->with([false, true]);
+
 it('does nothing for a repository without a dataset', function () {
     $other = Repository::factory()->create(['slug' => 'other']);
 

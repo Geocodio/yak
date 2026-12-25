@@ -59,6 +59,14 @@
     --brand-github-ink: light-dark(#ffffff, #181717);
 }
 
+/*
+ * Where the desktop layout starts: 900 px, so an unfolded iPhone Duo on its side (951 px) shows two panes. The same
+ * number stands in `DESKTOP_MIN` and in the media queries of the components.
+ */
+@theme {
+    --breakpoint-lg: 56.25rem;
+}
+
 /* The warm ground the herd stands on: the paper of the brand kit, and a step deeper at the feet. */
 :root {
     --paper: light-dark(#f6f2ea, #1f1d1a);
@@ -221,6 +229,12 @@
         opacity: 0;
         translate: 0 6px;
     }
+
+    /* The browser scrolls to keep a row in place, so it would follow this one up and leave the view above the bottom. */
+    0%,
+    99% {
+        overflow-anchor: none;
+    }
 }
 
 @keyframes row-arrive-tint {
@@ -272,6 +286,26 @@
 
 .thread-cards:has(.review-bar-fold.is-folded:only-child) {
     padding-block: 0;
+}
+
+/* The question cards measure themselves against the height of the thread (`cqh`). */
+.thread-scroller {
+    container-type: size;
+}
+
+/* The thread fades out behind a pinned question. */
+.thread-footer-pinned::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 20px;
+    background: linear-gradient(to top, var(--color-app), transparent);
+    pointer-events: none;
+}
+
+/* What a link or the keyboard moves to in the thread stops above a pinned question, never behind it. */
+.thread-scroller[data-footer-pinned] .thread-content :is([id], [data-step-anchor] > *, a, button, summary, input, textarea) {
+    scroll-margin-bottom: 60cqh;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -489,6 +523,14 @@
 @media (prefers-reduced-motion: no-preference) {
     [data-fragment-target] {
         animation: fragment-target-fade 1600ms ease-out forwards;
+    }
+}
+
+/* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
+@media (width < 900px) and (pointer: coarse) {
+    .ui-floating[role='menu'] > [role^='menuitem'] {
+        min-height: 44px;
+        font-size: 15px;
     }
 }
 
@@ -850,6 +892,17 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* The line between the two sides of a teleport fills once, towards where the thread went. */
+.teleport-trip {
+    animation: teleport-trip 0.6s var(--ease-out-quart) both;
+}
+
+@keyframes teleport-trip {
+    from {
+        transform: translateX(-100%);
+    }
+}
+
 .state-icon-dust {
     filter: grayscale(1);
     opacity: 0.7;
@@ -911,7 +964,8 @@ details[open] > summary > .activity-chevron {
     .state-icon-pop,
     .state-icon-fade,
     .thread-row-flash,
-    .thread-row-arrive {
+    .thread-row-arrive,
+    .teleport-trip {
         animation: none;
     }
 }

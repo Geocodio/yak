@@ -182,6 +182,7 @@ public enum ViewerState: String, Codable, Sendable, CaseIterable {
     case reviewForYou = "review_for_you"
     case readyToMerge = "ready_to_merge"
     case yourTurn = "your_turn"
+    case teleported
     case working
     case checksRunning = "checks_running"
     case waitingOnOthers = "waiting_on_others"

@@ -205,7 +205,7 @@ it('a part that cannot start shows why and can be tried again', function () {
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult(false, 'Install the Yak GitHub app on acme/website, or ask an admin.');
         }
@@ -229,7 +229,7 @@ it('a part that cannot start shows why and can be tried again', function () {
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult(true);
         }

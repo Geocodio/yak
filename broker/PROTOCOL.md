@@ -11,10 +11,13 @@ A channel is one runner's pipe. Its name is `threads:{threadId}` for a thread, o
 | `broker:channels` | set | PHP | Names of the channels the broker serves. PHP adds a channel before its first command and removes it when the runner ends for good. |
 | `broker:containers` | hash | broker | Channel name to the container its runner last ran in, so a restarted broker can kill leftovers. |
 | `broker:alive` | key | broker | Heartbeat the app reads to tell whether the broker is up. |
+| `broker:host@<server>` | key | broker | Runner servers only. JSON written every 5 s with a 30 s expiry: `at` (Unix seconds), `memory_total` and `memory_available` (bytes; available is `MemAvailable` plus the ZFS cache above its minimum), `load1`, `cpu_threads`, `pool_used` and `pool_total` (bytes of the `default` Incus pool, `null` while unknown). No reading is written when a `/proc` file is missing or odd, so a missing or old key means the server is not reachable. |
 | `{channel}:in` | stream | PHP | Commands to the broker. Consumer group `broker`. |
 | `{channel}:out` | stream | broker | Runner lines and broker lines. Consumer group `drivers`. |
 | `{channel}:dead` | stream | PHP | Entries of `:out` that kept failing, with `entry_id`, `reason`, `failed_at` and the original fields. |
 | `broker:attempts` | hash | PHP | Failed handling count per `channel|entryId`, so the retry cap survives a driver restart. |
+
+A broker started with a server name (for example `runner-1`) appends `@runner-1` to every key in this table except `broker:attempts`, so brokers on one Redis share no key: `broker:channels@runner-1`, `broker:alive@runner-1`, `broker:containers@runner-1`, `broker:host@runner-1`, and for channel `threads:5` the streams `threads:5:in@runner-1`, `threads:5:out@runner-1` and `threads:5:dead@runner-1`. The channel name inside the set stays `threads:5`. The main server's broker has no name and no suffix. The app spells a channel of a runner server `threads:5@runner-1`; it maps that to the set `broker:channels@runner-1` with the plain member `threads:5`, and to keys such as `threads:5:in@runner-1`. The name comes from `YAK_BROKER_SERVER` (section 6).
 
 Both sides use a Redis connection without a key prefix. Nothing secret is ever written to Redis: `start_runner` carries only the thread's placeholder, and real credentials go from the app to the auth proxy over a local Unix socket.
 
@@ -28,6 +31,7 @@ One field, `command`, holding a JSON object with a `type`:
 | `turn` | `uuid`, `text`, optional `priority` | Writes a runner `user` line. |
 | `steer` | `uuid`, `text`, optional `priority` (`next` or `now`) | Same wire effect as `turn`; the driver tracks them differently. |
 | `interrupt` | none | Writes an `interrupt` line. |
+| `stop_agent` | `taskId` | Writes a `stop_agent` line: stop one background agent of the runner. |
 | `set_model` | `model` | Writes a `set_model` line. |
 | `set_effort` | `effort` (string or null) | Writes a `set_effort` line; null resets to the model default. |
 | `end` | none | Writes an `end` line: finish the current work and exit. |
@@ -36,14 +40,14 @@ One field, `command`, holding a JSON object with a `type`:
 | `answer_question` | `id`, `answers` (object of question text to answer text) | Writes an `answer_question` line: the person's answer to an open AskUserQuestion. |
 | `decline_question` | `id`, `message` | Writes a `decline_question` line: Claude reads `message` as the refused tool's result. |
 
-The broker deletes every inbound entry after processing it, whether or not it parses. A `turn` or `steer` with no live runner produces a broker line `{"type":"broker.no_runner","uuid":"..."}` (`call_id` for a `tool_result`).
+A command is handled at least once after a dropped connection (the broker reads its pending entries in every round) and never twice by the same broker. The broker deletes every inbound entry after processing it, whether or not it parses. A `turn` or `steer` with no live runner produces a broker line `{"type":"broker.no_runner","uuid":"..."}` (`call_id` for a `tool_result`).
 
 ### Outbound entries (`{channel}:out`)
 
 Fields:
 
-- `generation`: integer, starts at 1 and increments on every `start_runner`. A driver ignores lines of an older generation than the channel's current one.
-- `sequence`: integer, monotonic per channel across generations. Handling is idempotent per sequence.
+- `generation`: integer, increments on every `start_runner`. When the broker starts or finds a channel it begins at the current Unix time in seconds, so a restarted broker is always ahead of the old one without reading old lines. This needs a clock that does not go back. A driver ignores lines of an older generation than the channel's current one.
+- `sequence`: integer, rises with every line of the channel. It begins at the current Unix time in milliseconds, like the generation in seconds. The pair of generation and sequence only ever rises, and handling is idempotent per pair (a one-shot run has one runner, so it compares the sequence alone). While Redis is away the broker keeps retrying a line, so after an outage a line can arrive twice with the same generation and sequence, and a copy that sat in a send buffer can also arrive after newer lines; the thread driver and one-shot runs each handle a line once. Commands still waiting when the broker stops are dropped at its next start; the driver sends again what never started.
 - `line`: one raw JSON line exactly as the runner wrote it, or a broker line.
 - `origin`: `broker` for lines the broker wrote itself, empty for runner lines. Runner output cannot set this field.
 
@@ -59,7 +63,7 @@ Broker lines are objects whose `type` starts with `broker.`. Trust the `origin` 
 | `broker.kill_done` | `generation` | A `kill` command's script returned. |
 | `broker.line_dropped` | `bytes` | A runner stdout line longer than 8 MiB was discarded without being forwarded; `bytes` is its size. Consumers log a warning and continue. |
 
-A restarted broker reads the last `:out` entry of each channel to continue its generation and sequence, so the driver never trims that entry. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
+A restarted broker first kills the leftover runners in each container, for at most 20 s and each container on its own, and then announces its channels: `broker.restarted` is its first line on each of them. The driver never trims the newest entry of `:out`. The driver acknowledges an entry only after handling it, retries a failing entry a few times, then moves it to `:dead`. Entries left pending by a crashed consumer are claimed again after 60 s. After acknowledging, the driver trims `:out` to the last `yak.threads.stream_catchup_minutes` and deletes all three keys when the runner ends for good.
 
 ## 2. PHP interface
 
@@ -74,6 +78,7 @@ In (broker to runner):
 - `start`, or `start_auto` for a thread in auto mode (a runner from before held steps does not know that type and exits with code 2, so it never runs such a turn): `model`, `effort` (optional), `appendSystemPrompt`, `permissionMode` (`bypassPermissions`), `cwd`, `additionalDirectories`, `mcpServers`, `settingSources`, `resume` (session id or null), `trustedSkills` (git blob ids of the default branch's skill, command and agent files; in auto mode any other such file may not start when its frontmatter grants tools or hooks, nor run the shell commands in its text; absent or empty trusts none), `placeholder` (the thread's auth proxy placeholder), `disallowedTools` (`ScheduleWakeup`, `CronCreate`, `CronDelete`, `CronList`), `agents` (optional, one-shot runs only: Claude Agent SDK agent definitions keyed by name, each `description`, `prompt`, `model`, `tools`, `maxTurns`, passed to the SDK as `options.agents`). The runner builds the child environment explicitly and never inherits its own: `ANTHROPIC_BASE_URL` is the auth proxy, `CLAUDE_CODE_OAUTH_TOKEN` and `YAK_PLUGIN_AUTH_TOKEN` are the placeholder (the sandbox plugin bundle hands the second to hook commands as `ANTHROPIC_AUTH_TOKEN`), `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are unset, `HOME=/home/yak`, `CLAUDE_CONFIG_DIR` comes from the thread, `CLAUDE_STREAM_IDLE_TIMEOUT_MS=1800000` and `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS=1800000`.
 - `user`: `uuid`, `text`, optional `priority` (`next` or `now`). PHP assigns and stores every UUID.
 - `interrupt`
+- `stop_agent`: `taskId`
 - `set_model`: `model`
 - `set_effort`: `effort` (string or null)
 - `end`: finish the current work and exit.
@@ -112,11 +117,13 @@ The secret is never written to disk or logged. The proxy may keep a reply in mem
 | Variable | Meaning |
 |---|---|
 | `YAK_BROKER_REDIS_ADDR` | Redis address, default `127.0.0.1:6379`. |
+| `YAK_BROKER_REDIS_USER` | Redis user name. Empty on the main server (the default user). A runner server uses its own user. |
 | `YAK_BROKER_REDIS_PASSWORD` | Redis password. |
+| `YAK_BROKER_SERVER` | Server name, empty on the main server. Matches `^[a-z][a-z0-9-]{0,30}$` and is never `local`; anything else is a startup error. A name makes this a runner server: every key gets the `@<name>` suffix (section 1) and no auth proxy runs. |
 | `YAK_BROKER_CREDENTIALS_FILE` | Credentials file to check when a `start_runner` has no `credentials_path`. |
 | `YAK_BROKER_SHARED_CLAUDE_REFRESH_SHA256` | Comma list of sha256 hex digests of the refresh tokens of the shared Yak Claude account(s) that may appear as `claudeAiOauth`. |
 | `YAK_BROKER_CREDENTIAL_SOCKET` | Unix socket the auth proxy listens on, default `/var/lib/yak/credentials/redeem.sock`. |
-| `YAK_BROKER_PROXY_ADDR` | TCP address the auth proxy listens on. Required: unset is a startup error. |
+| `YAK_BROKER_PROXY_ADDR` | TCP address the auth proxy listens on. Required on the main server (unset is a startup error) and must be empty on a runner server (set is a startup error). |
 | `YAK_BROKER_PROXY_HOST_CIDRS` | Comma list of CIDRs allowed to connect besides the sandbox bridge subnet. A bad entry is a startup error. |
 | `YAK_BROKER_PROXY_UPSTREAM` | Upstream base URL, default `https://api.anthropic.com`. |
 

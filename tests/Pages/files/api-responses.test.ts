@@ -296,6 +296,8 @@ test('the response can be focused and scrolled with the keyboard', async ({ yak,
     await page.getByTestId('preview-view-requests').click();
     await page.getByTestId('api-request-item-apireq01').click();
 
+    // The viewer is there before its text: End in an empty viewer goes nowhere.
+    await expect(page.getByTestId('api-response-body')).toContainText('"row-0"');
     const content = page.getByTestId('api-response-body').getByRole('textbox');
     await content.focus();
     await expect(content).toBeFocused();

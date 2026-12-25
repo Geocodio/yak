@@ -37,13 +37,16 @@
     group: root
     mode: "0600"
 
+# The key opens every account that installed the app. 0640 with a group: only root and the gid the
+# container's www-data runs as can read it.
 - name: Write GitHub App private key
   ansible.builtin.copy:
     content: "{{ github_app_private_key | default('') }}"
     dest: /etc/yak/github-app.pem
     owner: root
-    group: root
-    mode: "0644"
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0640"
+  no_log: true
   when: github_app_private_key | default('') | length > 0
 
 # 0640 with a group: only root and the gid the container's www-data runs as can read the key.

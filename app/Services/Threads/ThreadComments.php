@@ -105,6 +105,7 @@ class ThreadComments
         }
 
         if ($isNew && $author !== null) {
+            app(ThreadIdeas::class)->growAgain($thread);
             $this->pushMentions($thread, $author, $comment, $mentioned);
         }
 

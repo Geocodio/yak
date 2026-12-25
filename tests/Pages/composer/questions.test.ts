@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { Locator } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 const LONG_QUESTION = "Who needs a second reviewer before a pull request opens? The check is off today unless a repository turns it on. A risky change is one that touches an area listed in the repository's risk profile.";
@@ -34,7 +35,7 @@ test.describe("Yak's questions", () => {
         await page.getByTestId('question-data-other').fill('Use staging');
         await page.getByTestId('questions-note').fill('Thanks');
         await page.getByTestId('questions-next').click();
-        await expect(page.getByText('2 of 3 answered')).toBeVisible();
+        await expect(form(page).getByText('2 of 3 answered')).toBeVisible();
         await page.getByTestId('questions-submit').click();
 
         expect((await yak.waitForSent('POST', answers)).body).toEqual({
@@ -92,25 +93,10 @@ test.describe("Claude's live question", () => {
         });
     });
 
-    test('folds to one line and keeps the answers', async ({ yak, page }) => {
-        await yak.open('thread/questions/live');
-        await page.getByTestId('question-q1').getByRole('checkbox').first().click();
-
-        await page.getByTestId('questions-fold').click();
-        await expect(page.getByTestId('questions-folded')).toContainText('Yak needs your answer · 2 questions');
-        await expect(form(page)).toHaveCount(0);
-
-        await page.getByTestId('questions-unfold').click();
-        await expect(page.getByTestId('question-q1').getByRole('checkbox').first()).toHaveAttribute('aria-checked', 'true');
-    });
-
-    test('opens the folded card from the checklist', async ({ yak, page }) => {
+    test('goes to the question from the checklist', async ({ yak, page }) => {
         await yak.open('thread/questions/live', (props) => {
             props.checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
         });
-        await page.getByTestId('questions-fold').click();
-        await expect(form(page)).toHaveCount(0);
-
         await page.getByTestId('checklist-go').click();
 
         await expect(form(page)).toBeInViewport();
@@ -379,6 +365,9 @@ test.describe('what Claude attaches to a question', () => {
             });
 
             await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+            if (height > 800) {
+                await page.getByTestId('question-pin').click();
+            }
             for (const row of await page.getByTestId('question-q1').getByRole('radio').all()) {
                 await expect(row).toBeInViewport({ ratio: 1 });
             }
@@ -396,9 +385,25 @@ test.describe('what Claude attaches to a question', () => {
             props.question!.questions[0].context = [{ id: 'page', name: 'flow.html', alt: 'Proposed flow', kind: 'report', url: '/files/page', rawUrl: '/files/page/raw' }];
         });
         await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+        // Pinned, the card has half of the thread; unpinned, the picture gets all the height.
+        await page.getByTestId('question-pin').click();
 
         return () => page.frameLocator('[data-testid="question-context"] iframe').locator('body').evaluate(() => window.innerHeight);
     };
+
+    test('opens with the picture beside the answers in view in a window as low as a phone on its side', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 440 });
+        await yak.open('thread/questions/attachments');
+        const picture = context(page).getByTestId('question-picture');
+        await expect(picture).toHaveAttribute('data-state', 'shown');
+        // The footer of the card covers the end of it until the person scrolls.
+        await expect(picture).toBeInViewport({ ratio: 0.6 });
+
+        // In a narrow card the picture stands above the answers, as wide as they are.
+        await page.setViewportSize({ width: 956, height: 440 });
+        const widthOf = async (element: Locator) => (await element.boundingBox())?.width ?? 0;
+        await expect.poll(async () => (await widthOf(page.getByTestId('questions-form'))) - (await widthOf(picture))).toBeLessThan(40);
+    });
 
     test('opens a shared page at full size, and downloads the page itself', async ({ yak, page }) => {
         await openWithPage(yak, page, '<h1>Proposed flow</h1>');

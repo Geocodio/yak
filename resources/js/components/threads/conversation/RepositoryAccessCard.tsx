@@ -112,7 +112,7 @@ function RepositoryObject({ card }: { card: RepositoryCardData }) {
 
 /**
  * The card for a repository Yak could not reach, and the one line it collapses to once it is connected. Admins connect
- * it through the add-repository form; everyone else asks an admin. The page never connects anything in place.
+ * it through the add-repository form; everyone else asks an admin, or opens the form as an admin of the repository on GitHub. The page never connects anything in place.
  */
 export function RepositoryAccessCard({
     card,
@@ -183,6 +183,10 @@ export function RepositoryAccessCard({
     const isAsked = card.askedAt != null;
     const canAskAgain = isAsked && askedAtMs !== null && now >= askedAtMs + ASK_AGAIN_AFTER_MS;
     const canAsk = !isAdmin && onAsk !== undefined && (!isAsked || canAskAgain);
+    const connectUrl = repos.create.url({ query: { repo: card.repo, thread: threadId } });
+    const turnOnUrl = card.repositorySlug ? repos.edit.url(card.repositorySlug) : null;
+    // Yak does not know here who administers the repository on GitHub; the page behind the link does.
+    const gitHubAdminUrl = isAdmin || isAppMissing ? null : isInactive ? turnOnUrl : connectUrl;
     const lead = isAppMissing ? 'The GitHub app needs access first' : isInactive ? (isAdmin ? 'Switched off in Yak' : 'Switched off, and an admin turns it on') : isAdmin ? 'One step left before Yak can work here' : 'One step left, and an admin takes it';
 
     return (
@@ -216,14 +220,14 @@ export function RepositoryAccessCard({
                         </Button>
                     )}
                     {!isAppMissing && !isInactive && isAdmin && (
-                        <Link href={repos.create.url({ query: { repo: card.repo, thread: threadId } })} data-testid="repository-connect">
+                        <Link href={connectUrl} data-testid="repository-connect">
                             <Button variant="primary" tabIndex={-1} icon={<Link2 size={14} />}>
                                 Connect <span className="font-mono text-[12.5px]">{name(card.repo)}</span>
                             </Button>
                         </Link>
                     )}
-                    {isInactive && isAdmin && card.repositorySlug && (
-                        <Link href={repos.edit.url(card.repositorySlug)} data-testid="repository-turn-on">
+                    {isInactive && isAdmin && turnOnUrl && (
+                        <Link href={turnOnUrl} data-testid="repository-turn-on">
                             <Button variant="primary" tabIndex={-1} icon={<Link2 size={14} />}>
                                 Turn it back on
                             </Button>
@@ -266,7 +270,17 @@ export function RepositoryAccessCard({
             </div>
             <div className="flex items-center gap-2 border-t border-hair bg-panel-2 px-3.5 py-2 text-[12px] text-muted">
                 <ShieldCheck aria-hidden className="size-3 shrink-0" />
-                <span>{isAdmin ? "Only Yak admins connect repositories. You're an admin." : 'Only Yak admins connect repositories.'}</span>
+                <span>
+                    {isAdmin ? "You can connect it, because you're a Yak admin." : 'A Yak admin or an admin of the repository on GitHub can connect it.'}
+                    {gitHubAdminUrl && (
+                        <>
+                            {' '}
+                            <Link href={gitHubAdminUrl} className="font-medium text-accent-text underline" data-testid="repository-connect-as-github-admin">
+                                I&apos;m an admin on GitHub
+                            </Link>
+                        </>
+                    )}
+                </span>
             </div>
         </div>
     );

@@ -93,6 +93,7 @@ class ResearchChildRunner
 
         $child->forceFill([
             'sandbox_container' => $parent->sandbox_container,
+            'sandbox_host' => $parent->sandbox_host,
             'sandbox_state' => $parent->sandbox_state,
             'sandbox_state_changed_at' => now(),
         ])->save();

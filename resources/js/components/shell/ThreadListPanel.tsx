@@ -15,6 +15,7 @@ import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
+import { repoNamer } from "@/components/shell/repoNames";
 import { legacyGroups, listGroups } from "@/components/shell/threadStates";
 import { filterNames, threadViewSections } from "@/components/shell/threadViewSections";
 import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
@@ -24,6 +25,7 @@ import { useThreadList } from "@/components/shell/useThreadList";
 import { openNewThread, openPalette } from "@/components/Sidebar";
 import { ViewMenu } from "@/components/viewMenu/ViewMenu";
 import { refreshThreadList } from "@/lib/threadStar";
+import { OPENING_PAGE } from "@/threads/openThread";
 import type { SharedProps } from "@/types/shared";
 import type { ThreadListFilter, ThreadListView } from "@/types/shell";
 
@@ -33,12 +35,17 @@ const SAID_BY_GROUP = { repo: "repo", source: "source", starter: "starter" } as 
 export function ThreadListPanel({
     onCollapse,
     touch = false,
+    isPage = false,
 }: {
     onCollapse?: () => void;
     touch?: boolean;
+    /** The list is the page itself, above the tab bar of a phone, which has New thread. */
+    isPage?: boolean;
 }) {
-    const { props, url } = usePage<SharedProps>();
+    const { props, url, component } = usePage<SharedProps>();
     const activeThreadId = threadIdOfUrl(url);
+    // The row lights up at once; the tab to follow and the seen mark wait for the thread itself.
+    const openThreadId = component === OPENING_PAGE ? null : activeThreadId;
     // Mine shows the threads that need an owner to everybody, so opening one does not leave Mine.
     const isInNeedsOwner = props.threadList?.needsOwner?.some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId)) ?? false;
     const {
@@ -54,7 +61,7 @@ export function ThreadListPanel({
         isLoading,
         hasFailed,
         listGeneration,
-    } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
+    } = useThreadList(props.threadList, { threadId: openThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
     const views = (latest ?? props.threadList)?.views ?? [];
     // A thread that opens in another tab takes the list away from the view until the person goes back.
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
@@ -65,6 +72,7 @@ export function ThreadListPanel({
         : null;
     const narrowed = data === null ? null : narrowList(data, filters);
     const groups = narrowed === null ? [] : hasStates ? listGroups(narrowed, arrangement, viewerStarterKey) : legacyGroups(narrowed);
+    const repoName = repoNamer(groups.flatMap((group) => [...group.rows, ...group.pullRequests].map(({ repo }) => repo)));
     const said = [arrangement.grouping, arrangement.subgroup].map((level) => (level !== null && level in SAID_BY_GROUP ? SAID_BY_GROUP[level as keyof typeof SAID_BY_GROUP] : null));
     const details = arrangement.details.filter((detail) => !said.includes(detail as (typeof said)[number]));
     const shownFilters = filterNames(filters, data, viewerStarterKey);
@@ -76,7 +84,7 @@ export function ThreadListPanel({
         setViewId(null);
         clearFilters();
     };
-    useKeepThreadSeen(activeThreadId, data);
+    useKeepThreadSeen(openThreadId, data);
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
     const isEmpty = data !== null && groups.length === 0;
@@ -137,7 +145,15 @@ export function ThreadListPanel({
             data-testid="thread-list-panel"
         >
             {/* The phone's drawer names the section in its own tabs. */}
-            {touch ? null : (
+            {isPage ? (
+                <header className="flex h-[57px] shrink-0 items-center gap-1 border-b border-hair pr-2 pl-3 [&_[data-testid=thread-view-menu]]:text-[17px]">
+                    <h1 className="sr-only">Threads</h1>
+                    {title}
+                    <button type="button" onClick={openPalette} aria-label="Search" className="ml-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="thread-search-button">
+                        <Search size={20} aria-hidden />
+                    </button>
+                </header>
+            ) : touch ? null : (
                 <div className="flex h-12 items-center justify-between gap-1 pr-3 pl-1.5">
                     {title}
                     {onCollapse ? (
@@ -152,9 +168,9 @@ export function ThreadListPanel({
                 </div>
             )}
             {viewActions.dialogs}
-            <div className="flex flex-col gap-2 px-3 pb-2">
+            <div className={cn('flex flex-col gap-2 px-3', isPage ? 'not-empty:pt-2' : 'pb-2')}>
                 {touch ? <div className="-mx-1.5 flex items-center">{title}</div> : null}
-                <div className="flex gap-2">
+                {isPage ? null : <div className="flex gap-2">
                     <Tooltip
                         label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
                     >
@@ -183,7 +199,7 @@ export function ThreadListPanel({
                             data-testid="thread-search-button"
                         />
                     </Tooltip>
-                </div>
+                </div>}
                 {hasNoThreadsAtAll ? (
                     <p
                         className="px-1 pt-1 text-[12px] text-muted"
@@ -269,6 +285,7 @@ export function ThreadListPanel({
                             onToggle={() => toggleGroup(group.key)}
                             activeThreadId={activeThreadId}
                             details={details}
+                            repoName={repoName}
                         />
                     ))
                 )}

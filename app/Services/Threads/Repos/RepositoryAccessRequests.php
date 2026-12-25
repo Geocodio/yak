@@ -28,7 +28,7 @@ class RepositoryAccessRequests
      */
     public function ask(Thread $thread, User $asker, string $slug): void
     {
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if ($result->allowed) {
             $this->connection->continueThread($thread, $slug);
@@ -73,7 +73,7 @@ class RepositoryAccessRequests
      */
     public function check(Thread $thread, string $slug): void
     {
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if ($result->allowed) {
             $this->connection->continueThread($thread, $slug);

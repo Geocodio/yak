@@ -48,7 +48,7 @@ const TEXTS: Record<DeviceKind, {
         icon: <Smartphone size={20} />,
         confirmHeading: (name) => `Connect ${name ?? 'this phone'} to Yak?`,
         confirmLine: 'Check that this code is the one in the Yak app.',
-        approvalNote: 'Approving lets this phone read and steer your threads in Yak, as you. You can revoke it any time in Settings, Devices.',
+        approvalNote: 'Approving gives this phone the same access to Yak as you have in this browser. You can revoke it any time in Settings, Devices.',
         approveButton: 'Approve this phone',
         approvedHeading: 'Phone connected',
         approvedLine: 'Go back to the Yak app. It finishes by itself, and you can close this tab.',

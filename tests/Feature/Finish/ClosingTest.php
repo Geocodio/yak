@@ -5,6 +5,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -16,6 +17,7 @@ use App\Services\Stacks\FinishedWithoutPullRequest;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 /**
  * A main thread whose work ended, with one sub-thread.
@@ -73,6 +75,22 @@ it('a thread with an open question does not close after a merge', function () {
         ->and(app(ThreadFamilyWork::class)->reasonToStayOpen($root))->toContain('question');
 });
 
+it('a thread with a question on the last task of a sub-thread does not close after a merge', function () {
+    [$root, $child] = endedFamily();
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $child->id, 'pr_url' => null]);
+
+    app(ThreadCloser::class)->close($root, 'pr_merged');
+
+    expect($root->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and(app(ThreadFamilyWork::class)->reasonToStayOpen($root))->toBe('A question is waiting for an answer.');
+
+    // A later task means that the question is over.
+    YakTask::query()->whereKey($task->id)->update(['status' => TaskStatus::Success]);
+    YakTask::factory()->create(['thread_id' => $child->id, 'status' => TaskStatus::Success, 'pr_url' => null]);
+
+    expect(app(ThreadFamilyWork::class)->reasonToStayOpen($root))->toBeNull();
+});
+
 it('a thread with a running turn does not close after a merge', function () {
     [$root, $child] = endedFamily();
     TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->first()->id, 'turn_state' => TurnState::Running]);
@@ -102,6 +120,8 @@ it('a family with nothing left to do closes after a merge', function () {
 });
 
 it('the last merged pull request closes the family', function () {
+    // The text about related pull requests goes to GitHub, and has its own tests.
+    Queue::fake([RefreshSiblingBlocksJob::class]);
     $root = Thread::factory()->create();
     $child = Thread::factory()->child($root)->create();
     $rootRow = ThreadRepository::factory()->withPullRequest(1)->create(['thread_id' => $root->id, 'repo' => 'acme/widgets', 'role' => RepositoryRole::Primary]);

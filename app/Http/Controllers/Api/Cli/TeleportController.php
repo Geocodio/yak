@@ -105,6 +105,16 @@ class TeleportController extends Controller
             'repos.*.head_sha' => ['nullable', 'string', 'max:64'],
             'message' => ['nullable', 'string', 'max:20000'],
             'deliver_held_events' => ['nullable', 'boolean'],
+            'agents' => ['nullable', 'array', 'max:100'],
+            'agents.*.id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{1,64}\z/'],
+            'agents.*.description' => ['nullable', 'string', 'max:300'],
+            'agents.*.restart' => ['nullable', 'boolean'],
+            'worktrees' => ['nullable', 'array', 'max:100'],
+            // Relative, on one line, and with no "..", ".git" or empty segment: the path is joined to the checkout.
+            'worktrees.*.path' => ['required', 'string', 'max:500', 'regex:#^(?!-)(?!(?:.*/)?(?:\.\.|\.git|)(?:/|\z))[^\r\n]+\z#'],
+            // The names git allows for a branch.
+            'worktrees.*.branch' => ['required', 'string', 'max:255', 'regex:/^(?![-\/.])(?!.*(?:\.\.|@\{|\/\/|\/\.|\.lock(?:\/|\z)))[^\x00-\x20\x7f~^:?*\[\\\\]+(?<![\/.])\z/'],
+            'worktrees.*.head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}\z/'],
         ]);
 
         $result = $upCompleter->complete($device, $teleportModel, $data);

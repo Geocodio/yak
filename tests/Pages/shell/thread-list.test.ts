@@ -28,7 +28,7 @@ test('a finished unseen thread stays in its date group with an unread mark', asy
     await expect(page.getByTestId('thread-group-needs-you')).toHaveCount(0);
     // Only the blocked thread needs the person, so the badge counts one, and the blocked row says why in its date group.
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('1');
-    await expect(page.getByTestId('thread-row-blocked1')).toContainText('Your token stopped working');
+    await expect(page.getByTestId('thread-row-blocked1')).toContainText('Fix token');
 });
 
 test('the Everyone tab shows teammates and who started a thread', async ({ yak, page }) => {
@@ -66,6 +66,58 @@ test('a profile picture that fails to load falls back to initials', async ({ yak
 
     await expect(page.getByTestId('thread-starter-team0001')).toHaveText('PS');
     await expect(page.getByTestId('thread-starter-team0001').locator('img')).toHaveCount(0);
+});
+
+test('a row shows its type, source, repository and state in short, and names the owner of a repository only beside its namesake', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const row = (id: string) => props.threadList.threads.find((candidate: { id: string }) => candidate.id === id);
+        Object.assign(row('unread01'), { repo: 'acme/app', workType: 'research', viewerState: 'review_for_you', stateLine: 'Checks passed · your review' });
+        Object.assign(row('alone01'), { repo: 'jane/app' });
+        Object.assign(row('slack001'), { repo: 'acme/docs' });
+        Object.assign(row('linear01'), { repo: 'workspace', workType: 'idea' });
+        row('parent01').children[0].name = 'move-the-tests';
+    });
+
+    await expect(page.getByTestId('thread-type-unread01')).toHaveText('Research');
+    await expect(page.getByTestId('thread-type-linear01')).toHaveText('Idea');
+    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
+    await expect(page.getByTestId('thread-repo-unread01')).toHaveText('acme/app');
+    await expect(page.getByTestId('thread-repo-alone01')).toHaveText('jane/app');
+    await expect(page.getByTestId('thread-repo-slack001')).toHaveText('docs');
+    await expect(page.getByTestId('thread-row-linear01')).toContainText('No repository');
+    await expect(page.getByTestId('thread-title-child001')).toContainText('Move the tests');
+});
+
+for (const [stateLine, short, viewerState] of [['Checks passed · your review', 'Review', 'review_for_you'], ['Waiting on Priya Shah', 'Priya’s turn', 'waiting_on_others']]) {
+    for (const [kind, repo, isPublic] of [['private', 'acme/customer-notifications-service', false], ['public', 'acme/customer-notifications-service', true], ['repository-less', 'workspace', false]] as const) {
+        test(`"${short}" is whole on a teammate's ${kind} row with a pull request and its review`, async ({ yak, page }) => {
+            await yak.open('threads/new', (props) => {
+                const pullRequest = { number: 1826, url: 'https://github.com/acme/app/pull/1826', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1, review: { tone: 'ok', mustFix: 0, activity: null } };
+                Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo, isPublic, viewerState, stateLine, pullRequests: [pullRequest], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null } });
+            });
+            const state = page.getByTestId('thread-state-line-unread01');
+
+            await expect(page.getByTestId('thread-starter-unread01')).toBeVisible();
+            await expect(state).toHaveText(short);
+            // The text's own right edge against every box that could cut it.
+            expect(await state.evaluate((element) => {
+                const range = document.createRange();
+                range.selectNodeContents(element);
+
+                return range.getBoundingClientRect().right - Math.min(element.getBoundingClientRect().right, element.parentElement!.getBoundingClientRect().right);
+            })).toBeLessThanOrEqual(0.01);
+        });
+    }
+}
+
+test('a state that is wider than its row ends in an ellipsis', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { viewerState: 'needs_you', stateLine: 'Step held · push the release branch of the customer notifications service' });
+    });
+
+    const state = page.getByTestId('thread-state-line-unread01');
+    await expect(state).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await state.evaluate((element) => element.scrollWidth > element.clientWidth && element.getBoundingClientRect().right <= element.parentElement!.getBoundingClientRect().right + 0.01)).toBe(true);
 });
 
 test('sub-threads nest under their parent and fold away', async ({ yak, page }) => {
@@ -195,6 +247,21 @@ test('a long list of sub-threads scrolls inside the sidebar and never makes the 
 
     await expect.poll(() => last.evaluate((row) => (row.closest('.overflow-y-auto') as HTMLElement).scrollHeight > window.innerHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBe(0);
+});
+
+test('a sub-thread with a long title never makes the sidebar scroll sideways', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => {
+        const parent = props.threadList.threads.find((row: { id: string }) => row.id === 'parent01');
+        Object.assign(parent.children[0], { id: 'child001', name: 'Move every checkout service to the new address format and keep the old one readable' });
+    });
+    const child = page.getByTestId('thread-row-child001');
+    await expect(child).toBeVisible();
+
+    expect(await child.evaluate((row) => {
+        const list = row.closest('.overflow-y-auto') as HTMLElement;
+
+        return list.scrollWidth - list.clientWidth;
+    })).toBe(0);
 });
 
 test('a tab that cannot be reached says so over the rows it had, and Try again loads it', async ({ yak, page }) => {

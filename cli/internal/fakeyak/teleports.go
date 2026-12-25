@@ -151,6 +151,19 @@ func (s *Server) SetSandboxState(state string) {
 	s.tele.sandbox = state
 }
 
+// Completed returns the body of the complete call that the teleport up was accepted with.
+func (s *Server) Completed(t testing.TB, id string) api.CompleteUpRequest {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var req api.CompleteUpRequest
+	row, ok := s.tele.rows[id]
+	if !ok || json.Unmarshal([]byte(row.visibility), &req) != nil {
+		t.Fatalf("teleport %s was never completed", id)
+	}
+	return req
+}
+
 // LastTeleportID is the id of the most recently created teleport.
 func (s *Server) LastTeleportID() string {
 	s.mu.Lock()
@@ -472,6 +485,9 @@ func (s *Server) upResponse(w http.ResponseWriter, row *teleportRow, thread *Thr
 	}
 	repos := make([]api.BeginUpRepo, 0, len(req.Repos))
 	for _, rr := range req.Repos {
+		if rr.Repo == s.ContextRepo {
+			rr.Role = "context"
+		}
 		repo, _ := s.repoBySlug(rr.Repo)
 		out := api.BeginUpRepo{Repo: rr.Repo, Role: rr.Role, CloneURL: repo.CloneURL, SandboxPath: "/workspace"}
 		if rr.Role != "primary" {
@@ -627,7 +643,7 @@ func (s *Server) completeUp(w http.ResponseWriter, r *http.Request, row *telepor
 		return
 	}
 	var req api.CompleteUpRequest
-	if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Message) > 20000 {
+	if json.NewDecoder(r.Body).Decode(&req) != nil || len(req.Message) > 20000 || len(req.Repos) == 0 {
 		writeErr(w, 422, "validation_failed", "Invalid body.", nil)
 		return
 	}
@@ -687,8 +703,9 @@ func (s *Server) finishUp(row *teleportRow) {
 	if sandbox == "" {
 		sandbox = "ready"
 	}
+	turnStarted := !s.NoFirstTurn && (req.Message != "" || len(req.Agents) > 0)
 	row.completed = api.CompleteUpResponse{
-		Teleport: row.object(), Ownership: "yak", Sandbox: api.Sandbox{State: sandbox, Repos: s.tele.sandboxRepos}, TurnStarted: req.Message != "",
+		Teleport: row.object(), Ownership: "yak", Sandbox: api.Sandbox{State: sandbox, Repos: s.tele.sandboxRepos}, TurnStarted: &turnStarted,
 		Marker: api.Marker{ThreadID: thread.ID, TeleportID: row.id, Owner: "yak", ThreadURL: thread.URL},
 	}
 }

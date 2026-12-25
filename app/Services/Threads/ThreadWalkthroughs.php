@@ -23,11 +23,30 @@ class ThreadWalkthroughs
     /** @var array<string, string> Live role => the role of its archived copy */
     public const array ARCHIVED_ROLES = ['cut' => 'archived_cut', 'thumbnail' => 'archived_thumbnail', 'screenshot' => 'archived_screenshot'];
 
-    public function beginRecording(Thread $thread, YakTask $task): ThreadWalkthrough
+    /** What a render makes of a recording. */
+    public const array RENDERED_ROLES = ['cut', 'thumbnail', 'chapters', 'preview'];
+
+    /** Role of the footage => its role once a walkthrough without a video took over before the render was done. */
+    public const array WAITING_ROLES = ['script' => 'waiting_script', 'manifest' => 'waiting_manifest', 'shot' => 'waiting_shot', 'voiceover' => 'waiting_voiceover'];
+
+    /**
+     * With `$keepsFootage` the walkthrough before this one has no video yet: its footage is set aside for
+     * the render job, which hands the video to it with {@see finishLateRender()}.
+     */
+    public function beginRecording(Thread $thread, YakTask $task, bool $keepsFootage = false): ThreadWalkthrough
     {
         // All or nothing: a half-done archive would be archived again by the next recording.
-        return DB::transaction(function () use ($thread, $task): ThreadWalkthrough {
-            $this->archiveCurrent($thread, $task);
+        return DB::transaction(function () use ($thread, $task, $keepsFootage): ThreadWalkthrough {
+            $archived = $this->archiveCurrent($thread, $task, $keepsFootage);
+
+            if ($keepsFootage && $archived !== null) {
+                foreach (self::WAITING_ROLES as $role => $waitingRole) {
+                    // The `file` type keeps it out of every lookup that selects live media by type.
+                    $task->artifacts()->where('role', $role)->update(['role' => $waitingRole, 'type' => 'file', 'thread_walkthrough_id' => $archived->id]);
+                }
+
+                $this->moveManifestAside($task, $archived);
+            }
 
             return ThreadWalkthrough::query()->create([
                 'thread_id' => $thread->id,
@@ -36,6 +55,64 @@ class ThreadWalkthroughs
                 'anchor_sequence' => ThreadEvent::query()->where('thread_id', $thread->id)->max('sequence'),
             ]);
         });
+    }
+
+    /**
+     * The next recording writes its own `manifest.json` at the same place. The other footage stays where it is: the
+     * next recording has none, and a render that already runs still reads it there.
+     */
+    private function moveManifestAside(YakTask $task, ThreadWalkthrough $walkthrough): void
+    {
+        $manifest = $task->artifacts()->where('role', self::WAITING_ROLES['manifest'])->where('thread_walkthrough_id', $walkthrough->id)->first();
+
+        if ($manifest === null || ! Storage::disk('artifacts')->exists((string) $manifest->disk_path)) {
+            return;
+        }
+
+        $path = "{$task->id}/walkthroughs/{$walkthrough->number}/manifest.json";
+        Storage::disk('artifacts')->copy((string) $manifest->disk_path, $path);
+        $manifest->update(['disk_path' => $path]);
+    }
+
+    /**
+     * Whether the newest recording of the task has no video yet: its script is newer than the last cut. A failed render
+     * counts too, because its next try or a person can still render the footage.
+     */
+    public function hasUnrenderedFootage(YakTask $task): bool
+    {
+        $scriptId = $task->artifacts()->where('role', 'script')->max('id');
+
+        return $scriptId !== null
+            && $scriptId > (int) $task->artifacts()->where('role', 'cut')->max('id');
+    }
+
+    /**
+     * The render that just stored its cut and thumbnail on the task belongs to a walkthrough that is no longer the
+     * current one: they move there, and the footage that waited for it goes.
+     *
+     * @param  array<int, array{title: string, startSeconds: float}>  $chapters
+     */
+    public function finishLateRender(ThreadWalkthrough $walkthrough, YakTask $task, float $durationSeconds, array $chapters): void
+    {
+        $walkthrough->artifacts()->whereIn('role', [self::ARCHIVED_ROLES['cut'], self::ARCHIVED_ROLES['thumbnail']])->delete();
+
+        foreach (['cut', 'thumbnail'] as $role) {
+            foreach ($task->artifacts()->where('role', $role)->get() as $artifact) {
+                $this->archive($artifact, $walkthrough, self::ARCHIVED_ROLES[$role]);
+            }
+        }
+
+        $walkthrough->update([
+            'duration_seconds' => $durationSeconds,
+            'chapters' => array_values(array_map(fn (array $chapter): array => ['title' => $chapter['title'], 'startSeconds' => $chapter['startSeconds']], $chapters)),
+        ]);
+
+        foreach ($task->artifacts()->whereIn('role', [...self::RENDERED_ROLES, 'voiceover', ...array_values(self::WAITING_ROLES)])->get() as $artifact) {
+            Storage::disk('artifacts')->delete((string) $artifact->disk_path);
+            $artifact->delete();
+        }
+
+        ThreadPageRevision::bump($walkthrough->thread_id);
     }
 
     public function current(Thread $thread): ?ThreadWalkthrough
@@ -62,22 +139,22 @@ class ThreadWalkthroughs
         return $sequence === null ? null : (int) $sequence;
     }
 
-    private function archiveCurrent(Thread $thread, YakTask $task): void
+    private function archiveCurrent(Thread $thread, YakTask $task, bool $keepsFootage): ?ThreadWalkthrough
     {
         $current = $this->current($thread);
         $artifacts = $task->artifacts()->whereIn('role', array_keys(self::ARCHIVED_ROLES))->orderBy('id')->get();
 
-        if ($artifacts->isEmpty()) {
+        if ($artifacts->isEmpty() && ! $keepsFootage) {
             $current?->delete();
 
-            return;
+            return null;
         }
 
         $walkthrough = $current ?? ThreadWalkthrough::query()->create([
             'thread_id' => $thread->id,
             'yak_task_id' => $task->id,
             'number' => $this->nextNumber($thread),
-            'anchor_sequence' => $this->sequenceAt($thread, $artifacts->first()->created_at),
+            'anchor_sequence' => $this->sequenceAt($thread, $artifacts->first()?->created_at),
         ]);
 
         foreach (self::ARCHIVED_ROLES as $role => $archivedRole) {
@@ -94,6 +171,8 @@ class ThreadWalkthroughs
             ),
             'archived_at' => now(),
         ]);
+
+        return $walkthrough;
     }
 
     /**

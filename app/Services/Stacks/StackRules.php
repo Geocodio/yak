@@ -134,7 +134,7 @@ class StackRules
                 throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
             }
 
-            $this->refuse($parent, $repo, app(RepositoryAccess::class)->check($repo), $showsAccessCard);
+            $this->refuse($parent, $repo, app(RepositoryAccess::class)->check($repo, $parent), $showsAccessCard);
         }
 
         if ($slug === $parent->repo) {
@@ -148,7 +148,14 @@ class StackRules
             throw new StackRuleViolation($refusal, personMessage: $refusal, field: 'repo');
         }
 
-        $access = app(RepositoryAccess::class)->check($slug);
+        // Research works in the sandbox of its parent; an implement sub-thread has a sandbox and tokens of its own.
+        $otherAccount = $kind === ThreadKind::Research ? app(RepositoryMix::class)->otherAccountInThread($parent, $slug) : null;
+
+        if ($otherAccount !== null) {
+            throw new StackRuleViolation($otherAccount, personMessage: $otherAccount, field: 'repo');
+        }
+
+        $access = app(RepositoryAccess::class)->check($slug, $parent);
 
         if (! $access->allowed) {
             $this->refuse($parent, $slug, $access, $showsAccessCard);

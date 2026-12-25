@@ -180,3 +180,11 @@ it('wakes the sandbox and starts the dev server in the queued job', function () 
 
     expect(wakeOperations())->toContain('resume');
 });
+
+it('resolves the ip of a sandbox on a runner server with its joined name', function () {
+    $this->mock(DeploymentContainerManager::class)->shouldReceive('resolveContainerIp')->once()->with('runner-1:yak-thread-5')->andReturn('10.0.0.9');
+    $thread = previewSandboxThread(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+    queueHealthyPreview();
+
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->host)->toBe('10.0.0.9');
+});

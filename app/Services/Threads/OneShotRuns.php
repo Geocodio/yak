@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Agents\StreamEventHandler;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
@@ -79,7 +80,7 @@ class OneShotRuns
         ])->save();
 
         $subject = 'run:' . $run->id;
-        $channel = 'runs:' . $run->id;
+        $channel = ThreadChannel::forRun($run->id, SandboxReference::parse($request->containerName)->server);
 
         try {
             $this->runnerDelivery->ensure($request->containerName);
@@ -110,6 +111,7 @@ class OneShotRuns
         $ended = false;
         $observerFailed = false;
         $lastHeartbeat = $startedAt;
+        $lastSequence = 0;
 
         while (! $ended) {
             if (CarbonImmutable::now() >= $deadline) {
@@ -126,7 +128,9 @@ class OneShotRuns
             $entries = $this->streams->read([$channel], $consumer, 1000, 100);
 
             foreach ($entries as $entry) {
-                $line = $this->lineOf($entry);
+                // The broker repeats a line whose answer from Redis got lost, so the same one can arrive twice.
+                $line = $entry->sequence > $lastSequence ? $this->lineOf($entry) : null;
+                $lastSequence = max($lastSequence, $entry->sequence);
 
                 if ($line !== null) {
                     if ($entry->fromBroker) {
@@ -252,7 +256,7 @@ class OneShotRuns
 
         return [
             'type' => 'start_runner',
-            'container' => $request->containerName,
+            'container' => SandboxReference::parse($request->containerName)->container,
             'uid' => self::SANDBOX_USER_ID,
             'cwd' => self::WORKING_DIRECTORY,
             'start' => [

@@ -44,15 +44,13 @@ class RepositoriesCheck implements HealthCheck
             return HealthResult::error('GitHub App installation_id not configured');
         }
 
-        $client = app(GitHubAppService::class)->installationClient($installationId)->timeout(10);
-
         $total = $repos->count();
         $reachable = 0;
         $failures = [];
 
         foreach ($repos as $repo) {
             try {
-                $response = $client->get("https://api.github.com/repos/{$repo->github_full_name}");
+                $response = app(GitHubAppService::class)->installationClient(Repository::installationIdFor($repo->github_full_name, $installationId))->timeout(10)->get("https://api.github.com/repos/{$repo->github_full_name}");
 
                 if ($response->successful()) {
                     $reachable++;

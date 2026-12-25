@@ -120,6 +120,7 @@ test.describe('the page that approves a device', () => {
         await expect(page.getByTestId('device-state')).toHaveText('Connect Test phone to Yak?');
         await expect(page.getByTestId('device-state')).not.toContainText('iPhone19,4');
         await expect(page.getByTestId('device-approve')).toHaveText('Approve this phone');
+        await expect(page.getByText('Approving gives this phone the same access to Yak as you have in this browser.')).toBeVisible();
     });
 
     test('points a phone at the Yak app when the code was turned down or expired', async ({ yak, page }) => {

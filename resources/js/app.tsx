@@ -6,6 +6,8 @@ import { createRoot } from 'react-dom/client';
 import { ComponentType, StrictMode } from 'react';
 import { healStandaloneViewport } from '@/lib/healStandaloneViewport';
 import { installReceiver, isEmbedActive } from '@/embed/bridge';
+import { keepOutbox } from '@/threads/outbox/useOutbox';
+import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
 import { initSentry } from '@/lib/sentry';
@@ -14,6 +16,7 @@ import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 import { startLook } from '@/look/lookStore';
+import { dropLostLoadAhead, failOpening, installThreadOpening, visitOptions } from '@/threads/openThread';
 
 const appName = 'Yak';
 
@@ -34,6 +37,11 @@ router.on('httpException', (event) => {
         window.location.reload();
 
         return;
+    }
+
+    // The page of the thread that did not load says so itself, with Retry.
+    if (failOpening()) {
+        return false;
     }
 
     if (status === 403) {
@@ -86,7 +94,11 @@ router.on('location', (event) => {
     }
 });
 
-router.on('networkError', () => {
+router.on('networkError', (event) => {
+    if (dropLostLoadAhead(event.detail.error) || failOpening()) {
+        return false;
+    }
+
     toast.error('Could not reach the server. Check your connection and try again.');
 
     return false;
@@ -120,6 +132,7 @@ router.on('error', (event) => {
     }
 });
 
+installThreadOpening();
 healStandaloneViewport();
 if (desktopBridge() !== null) {
     installTabSleep();
@@ -138,11 +151,24 @@ createInertiaApp({
     resolve: (name) => pages[`./pages/${name}.tsx`]().then((module) => module.default),
     setup({ el, App, props }) {
         // Only the phone's web view has an app to hear from; other sessions get no receiver at all.
-        if ((props.initialPage.props as { embed?: unknown }).embed) {
+        const { embed, auth } = props.initialPage.props as Partial<SharedProps>;
+
+        if (embed) {
             installReceiver();
+        } else if (auth?.user) {
+            keepOutbox(auth.user.id);
         }
 
         startLook(props.initialPage);
+
+        // The code of the thread page is the largest of the app: it loads while the browser is idle, not at the first click.
+        if (props.initialPage.props.threadList) {
+            // Safari has no idle callback.
+            (window.requestIdleCallback ?? window.setTimeout)(() => {
+                void pages['./pages/Threads/Opening.tsx']();
+                void pages['./pages/Threads/Show.tsx']();
+            });
+        }
 
         createRoot(el, {
             onUncaughtError: Sentry.reactErrorHandler(),
@@ -154,6 +180,7 @@ createInertiaApp({
             </StrictMode>,
         );
     },
+    defaults: { visitOptions },
     // A short delay keeps fast visits from flashing the bar, while a slow
     // phone round trip still shows it well before a second tap.
     // A look with another theme sets `--loading-bar` to its accent.

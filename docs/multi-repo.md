@@ -6,6 +6,8 @@ This is different from repository routing, where Yak picks the one repository fo
 
 A public repo never shares a thread's changes with another repo. It joins a private thread as Context, and its work goes to a limited sub-thread. See [Public repos](public-repos.md).
 
+All repositories of a thread belong to one GitHub account: a company repository and a [personal one](repositories.md#personal-repositories) each get their own thread.
+
 ## Choose repositories when you start a thread
 
 On the new thread form, the repository picker shows one chip for the primary repository and one chip per extra repository.

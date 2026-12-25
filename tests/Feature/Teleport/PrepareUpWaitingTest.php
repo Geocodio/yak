@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\RunnerState;
 use App\Enums\TeleportState;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
@@ -24,6 +25,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
 
@@ -96,6 +98,28 @@ function runUpJob(Teleport $teleport): PrepareTeleportUpJob
     return $job;
 }
 
+/**
+ * Pushes a commit the way the CLI does: to a ref outside refs/heads.
+ *
+ * @param  array<string, string>  $files
+ */
+function pushWorktreeHead(LocalGitSandboxManager $git, string $text, string $parent = 'main', array $files = []): string
+{
+    $tree = $git->git(['rev-parse', "{$parent}^{tree}"]);
+
+    foreach ($files as $name => $contents) {
+        file_put_contents("{$git->bare}/{$name}", $contents);
+        $git->git(['read-tree', $tree]);
+        $git->git(['update-index', '--add', '--cacheinfo', '100644,' . $git->git(['hash-object', '-w', $name]) . ",{$name}"]);
+        $tree = $git->git(['write-tree']);
+    }
+
+    $commit = $git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', $parent, '-m', $text]);
+    $git->git(['update-ref', 'refs/yak/worktrees/worktree-agent-a1', $commit]);
+
+    return $commit;
+}
+
 it('keeps the thread on the device until the slot frees and the sandbox holds the pushed head', function () {
     $this->wakes = [SandboxWake::waitingForSlot(), SandboxWake::ready()];
     $teleport = preparingUpTeleport($this);
@@ -134,6 +158,115 @@ it('waits the same way while another process holds the restore lock', function (
 
     expect($teleport->refresh()->failure_message)->toBeNull()->and($teleport->state)->toBe(TeleportState::Completed);
 });
+
+it('rebuilds a subagent worktree at the same path and keeps it out of the next commit', function () {
+    $path = '.claude/worktrees/agent-a1';
+    $head = pushWorktreeHead($this->git, 'one');
+    $worktrees = fn (string $sha): array => ['worktrees' => [['path' => $path, 'branch' => 'worktree-agent-a1', 'head_sha' => $sha]]];
+
+    $first = preparingUpTeleport($this, $worktrees($head));
+    runUpJob($first);
+
+    $folder = "{$this->git->workspace}/{$path}";
+    expect($first->refresh()->failure_message)->toBeNull()
+        ->and($first->state)->toBe(TeleportState::Completed)
+        ->and($this->git->git(['rev-parse', 'HEAD'], $folder))->toBe($head)
+        ->and($this->git->git(['branch', '--show-current'], $folder))->toBe('worktree-agent-a1')
+        ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
+
+    // The thread went back to the computer and comes up again with one more commit in the worktree.
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $this->device->id]);
+    $next = pushWorktreeHead($this->git, 'two', $head);
+    $second = preparingUpTeleport($this, $worktrees($next));
+    runUpJob($second);
+
+    expect($second->refresh()->state)->toBe(TeleportState::Completed)
+        ->and($this->git->git(['rev-parse', 'HEAD'], $folder))->toBe($next);
+});
+
+it('keeps the work of Yak when a subagent worktree got work on both sides', function (string $change, bool $isConflict, bool $keepsOtherFiles) {
+    $path = '.claude/worktrees/agent-a1';
+    $folder = "{$this->git->workspace}/{$path}";
+    $worktrees = fn (string $sha): array => ['worktrees' => [['path' => $path, 'branch' => 'worktree-agent-a1', 'head_sha' => $sha]]];
+    $base = pushWorktreeHead($this->git, 'base', files: ['shared.txt' => 'base']);
+    runUpJob(preparingUpTeleport($this, $worktrees($base)));
+
+    expect(Process::path($folder)->run($change)->successful())->toBeTrue();
+    $this->git->git(['add', '-A'], $folder);
+    $this->git->git(['-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', 'commit', '-m', 'On Yak'], $folder);
+    $onYak = $this->git->git(['rev-parse', 'HEAD'], $folder);
+    file_put_contents("{$folder}/loose.txt", 'loose');
+
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $this->device->id]);
+    $fromComputer = pushWorktreeHead($this->git, 'computer', $base, ['shared.txt' => 'from the computer']);
+    $second = preparingUpTeleport($this, $worktrees($fromComputer));
+    runUpJob($second);
+
+    $history = explode("\n", $this->git->git(['rev-list', 'HEAD'], $folder));
+    $note = collect($this->git->calls)->map(fn (array $call): string => (string) ($call['arguments']['stdin'] ?? ''))->last(fn (string $text): bool => str_contains($text, 'Machine switch'));
+    expect($second->refresh()->failure_message)->toBeNull()
+        ->and($history)->toContain($onYak)->toContain($fromComputer)
+        ->and(file_get_contents("{$folder}/shared.txt"))->toBe('from the computer')
+        ->and($this->git->git(['status', '--porcelain'], $folder))->toBe('')
+        ->and(file_exists("{$folder}/loose.txt"))->toBe($keepsOtherFiles)
+        ->and($this->git->git(['log', '--full-history', '--format=%s', '--diff-filter=A', '--', 'loose.txt'], $folder))->not->toBe('')
+        ->and(str_contains((string) $note, 'conflicting work'))->toBe($isConflict);
+})->with([
+    'in different files' => ['echo yak > other.txt', false, true],
+    'in the same file' => ['echo yak > shared.txt', true, true],
+    'in a file that Yak deleted' => ['rm shared.txt', true, false],
+]);
+
+it('still tells Claude about replaced work when the setup failed after the join', function () {
+    $path = '.claude/worktrees/agent-a1';
+    $folder = "{$this->git->workspace}/{$path}";
+    $worktrees = fn (string $sha): array => ['worktrees' => [['path' => $path, 'branch' => 'worktree-agent-a1', 'head_sha' => $sha]]];
+    $base = pushWorktreeHead($this->git, 'base', files: ['shared.txt' => 'base']);
+    runUpJob(preparingUpTeleport($this, $worktrees($base)));
+    file_put_contents("{$folder}/shared.txt", 'from yak');
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $this->device->id]);
+    $fromComputer = pushWorktreeHead($this->git, 'computer', $base, ['shared.txt' => 'from the computer']);
+
+    mkdir("{$this->git->workspace}/.yak");
+    file_put_contents("{$this->git->workspace}/.yak/setup.sh", 'exit 1');
+    $failed = preparingUpTeleport($this, $worktrees($fromComputer));
+    runUpJob($failed);
+    file_put_contents("{$this->git->workspace}/.yak/setup.sh", 'exit 0');
+    $this->git->calls = [];
+    $retry = preparingUpTeleport($this, $worktrees($fromComputer));
+    runUpJob($retry);
+
+    $note = collect($this->git->calls)->map(fn (array $call): string => (string) ($call['arguments']['stdin'] ?? ''))->implode("\n");
+    expect($failed->refresh()->state)->toBe(TeleportState::Failed)
+        ->and($retry->refresh()->state)->toBe(TeleportState::Completed)
+        ->and($note)->toContain('conflicting work')
+        ->and($this->thread->refresh()->moved_worktrees[0])->not->toHaveKey('replaced_commit');
+});
+
+it('leaves the thread on the device when a subagent worktree cannot come along', function (callable $arrange, string $message) {
+    $payload = $arrange($this);
+    $teleport = preparingUpTeleport($this, $payload);
+
+    runUpJob($teleport);
+
+    expect($teleport->refresh()->state)->toBe(TeleportState::Failed)
+        ->and($teleport->failure_message)->toBe($message)
+        ->and(Thread::withoutGlobalScopes()->find($this->thread->id)->owner_side)->toBe(ThreadOwnerSide::Device);
+})->with([
+    'its commit was never pushed' => [
+        fn (object $test): array => ['worktrees' => [['path' => 'wt', 'branch' => 'gone', 'head_sha' => 'abc1234']]],
+        'Moving the subagent worktree wt failed.',
+    ],
+    'the repository is not set up yet' => [
+        function (object $test): array {
+            $test->wakes = [SandboxWake::restoring()];
+            $test->thread->forceFill(['blocked_reason' => ThreadBlockReason::RepositorySetupFailed])->save();
+
+            return ['worktrees' => [['path' => 'wt', 'branch' => 'b', 'head_sha' => 'abc1234']]];
+        },
+        'acme/widgets is not set up on Yak yet, so the subagent worktrees cannot move. Run yak teleport again after its setup.',
+    ],
+]);
 
 it('gives up after the slot wait and leaves the thread on the device', function () {
     $start = Carbon::parse('2026-11-11 10:00:00');

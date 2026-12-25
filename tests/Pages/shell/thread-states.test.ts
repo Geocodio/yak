@@ -41,7 +41,7 @@ test('grouped by state, the groups follow the priority of the states, and the ba
         'thread-group-pull-requests',
     ]);
     await expect(page.getByTestId('thread-group-needs-you').getByRole('img', { name: 'Needs you: failed' })).toBeVisible();
-    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Checks passed · your review');
+    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
     // Merged starts folded, with its count still showing.
     await expect(page.getByTestId('thread-row-merged01')).toHaveCount(0);
     await expect(page.getByTestId('thread-group-merged').getByTestId('thread-group-count')).toHaveText('1');
@@ -89,7 +89,7 @@ test('a pull request without a thread shows its repository and number, and Conti
     const row = page.getByTestId('pull-request-row-acme/app#402');
 
     await expect(row).toContainText('Bump guzzle to 7.9');
-    await expect(row).toContainText('acme/app #402 · draft');
+    await expect(row).toContainText('app #402 · draft');
     await expect(row.getByRole('link', { name: 'Bump guzzle to 7.9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/402');
     await row.hover();
     await row.getByRole('button', { name: 'Continue #402 in a new thread' }).click();

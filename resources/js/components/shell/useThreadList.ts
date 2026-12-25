@@ -41,6 +41,13 @@ export function useBadgeCount(props: Pick<SharedProps, 'nav' | 'threadList'>): n
     return live ?? badgeCount(props.nav, props.threadList);
 }
 
+/** The list last on screen, for the title of a thread that is still on its way. */
+let shownList: ThreadListData | null = null;
+
+export function shownThreadList(): ThreadListData | null {
+    return shownList;
+}
+
 /** The filters and the saved view the person last had on this device. */
 function readStored(): { filters: ThreadFilters; viewId: number | null } {
     try {
@@ -104,6 +111,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
 
     useEffect(() => {
         publishAttentionCount(data?.attentionCount);
+        shownList = data ?? shownList;
     }, [data]);
     useEffect(() => () => publishAttentionCount(undefined), []);
 
@@ -210,7 +218,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         // says something else than the page beside it.
         const isSharedList = filter === 'mine' && !hasPicks;
         const stopFollowing = isSharedList ? () => {} : router.on('finish', ({ detail: { visit } }) => {
-            if (visit.completed && visit.method === 'get' && visit.only.length === 0) {
+            if (visit.completed && visit.method === 'get' && visit.only.length === 0 && visit.headers.Purpose !== 'prefetch') {
                 onRefresh();
             }
         });

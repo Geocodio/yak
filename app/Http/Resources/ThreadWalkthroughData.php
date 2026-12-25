@@ -30,7 +30,7 @@ final class ThreadWalkthroughData
     /**
      * Null when the thread has no recording and none is being made.
      *
-     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, recordingStartedAt: ?string, recordingSteps: list<array{title: string, state: 'pending'|'active'|'done'}>, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, canOpenPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
+     * @return ?array{number: int, nextNumber: int, anchorSequence: ?int, recordedAt: ?string, isOutdated: bool, isRecording: bool, recordingStartedAt: ?string, recordingSteps: list<array{title: string, state: 'pending'|'active'|'done'}>, isFilmingSkipped: bool, canSkipFilming: bool, isRendering: bool, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>, isInPullRequest: bool, canOpenPullRequest: bool, isRenderFailed: bool, renderError: ?string, canRetryRender: bool}
      */
     public static function for(Thread $thread): ?array
     {
@@ -80,7 +80,9 @@ final class ThreadWalkthroughData
             'isRecording' => $isRecording,
             'recordingStartedAt' => $isRecording ? ($activeRun->agent_started_at ?? $activeRun->started_at)->toIso8601String() : null,
             // The list is emptied when a recording starts, so these are the checks of this run only.
-            'recordingSteps' => $isRecording ? $thread->steps ?? [] : [],
+            'recordingSteps' => $isRecording ? self::recordingSteps($thread) : [],
+            'isFilmingSkipped' => $isRecording && $thread->walkthrough_filming_skipped_at !== null,
+            'canSkipFilming' => $isRecording && $thread->walkthrough_filming_skipped_at === null && ! WalkthroughTurn::isFilming($thread),
             'isRendering' => ! $isRenderFailed && $script !== null && $currentCut === null,
             'video' => $currentCut === null ? null : [
                 'url' => $currentCut->signedUrl(),
@@ -106,7 +108,23 @@ final class ThreadWalkthroughData
     }
 
     /**
-     * The archived versions, oldest first.
+     * Once the filming is skipped, its step reads as what comes instead; the agent renames it only with its next update.
+     *
+     * @return list<array{title: string, state: 'pending'|'active'|'done'}>
+     */
+    private static function recordingSteps(Thread $thread): array
+    {
+        $isFilmingSkipped = $thread->walkthrough_filming_skipped_at !== null;
+
+        return array_map(
+            fn (array $step): array => $isFilmingSkipped && WalkthroughTurn::isFilmStep($step['title']) ? [...$step, 'title' => WalkthroughTurn::SCREENSHOT_STEP] : $step,
+            $thread->steps ?? [],
+        );
+    }
+
+    /**
+     * The archived versions, oldest first. One whose video never came and that has no screenshots has nothing to open,
+     * so it is left out until a late render brings its video.
      *
      * @return list<array{number: int, anchorSequence: ?int, recordedAt: ?string, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>}>
      */
@@ -114,7 +132,9 @@ final class ThreadWalkthroughData
     {
         $walkthroughs = ThreadWalkthrough::query()->where('thread_id', $thread->id)->whereNotNull('archived_at')->with('artifacts')->orderBy('number')->get();
 
-        return array_values($walkthroughs->map(function (ThreadWalkthrough $walkthrough): array {
+        $shown = $walkthroughs->filter(fn (ThreadWalkthrough $walkthrough): bool => $walkthrough->artifacts->whereIn('role', ['archived_cut', 'archived_screenshot'])->isNotEmpty());
+
+        return array_values($shown->map(function (ThreadWalkthrough $walkthrough): array {
             $cut = $walkthrough->artifacts->firstWhere('role', 'archived_cut');
             $thumbnail = $walkthrough->artifacts->firstWhere('role', 'archived_thumbnail');
 

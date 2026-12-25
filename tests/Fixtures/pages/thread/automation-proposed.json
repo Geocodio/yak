@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Report every Monday",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

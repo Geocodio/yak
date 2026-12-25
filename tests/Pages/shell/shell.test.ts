@@ -100,7 +100,7 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 5)).toEqual(['rail-threads', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
 
         await page.getByTestId('rail-operations').click();
         await expect(page.getByTestId('section-panel-operations')).toBeVisible();
@@ -153,12 +153,19 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('app-palette')).toBeVisible();
     });
 
-    test('a private row leads with the lock and a shared row carries the Shared badge', async ({ yak, page }) => {
-        await yak.open('threads/new');
+    test('a row says nothing of who can read the thread, and its tooltip does', async ({ yak, page }) => {
+        await yak.open('threads/new', (props) => {
+            props.threadList.threads.find((row: { id: string }) => row.id === 'unread01').isPrivate = false;
+        });
+        const tip = page.getByRole('tooltip');
 
-        await expect(page.getByTestId('thread-visibility-alone01')).toHaveText(/Private/);
-        await expect(page.getByTestId('thread-visibility-shared01')).toHaveText(/Shared/);
-        expect(await page.getByTestId('thread-title-alone01').evaluate((title) => title.firstElementChild?.tagName.toLowerCase())).toBe('svg');
+        for (const [id, visibility] of [['alone01', 'Private'], ['shared01', 'Shared with some people'], ['unread01', 'Shared with the team']]) {
+            await expect(page.getByTestId(`thread-row-${id}`)).not.toContainText(/Private|Shared with/);
+            await page.getByTestId(`thread-title-${id}`).hover();
+            await expect(tip.getByRole('definition').filter({ hasText: /^(Private|Shared)/ })).toHaveText(visibility);
+            await page.mouse.move(900, 600);
+            await expect(tip).toHaveCount(0);
+        }
     });
 
     test('a collapsed thread panel reopens from the rail and with the bracket key', async ({ yak, page }) => {
@@ -249,12 +256,17 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
         await expect(page.getByTestId('mobile-tab-tasks')).toHaveAttribute('aria-current', 'page');
         await expect(page.getByTestId('mobile-tab-reviews')).toBeVisible();
-        await expect(page.getByTestId('mobile-tab-repos')).toBeVisible();
+        await expect(page.getByTestId('tab-new-task')).toBeVisible();
+        // Every other page has the bar, so only a thread has the button in its header.
+        await expect(page.getByTestId('mobile-nav-toggle')).toHaveCount(0);
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
 
         await page.getByTestId('mobile-nav-trigger').click();
         const drawer = page.getByTestId('mobile-nav');
         await expect(page.getByTestId('mobile-section-switcher')).toBeVisible();
+        // The threads have their own tab in the bar, so More starts at the next section.
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await page.getByTestId('mobile-section-threads').click();
         await expect(drawer.getByTestId('thread-list-panel')).toBeVisible();
         await expect(page.getByTestId('mobile-nav-user')).toBeVisible();
         await expect(drawer.getByTestId('sidebar-version')).toBeInViewport({ ratio: 1 });
@@ -265,7 +277,7 @@ test.describe('on a phone', () => {
         await drawer.locator('a[href="/repos"]').click();
 
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
-        await expect(page.getByTestId('mobile-tab-repos')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('mobile-tab-tasks')).not.toHaveAttribute('aria-current', 'page');
         expect(new URL(page.url()).pathname).toBe('/repos');
     });
 
@@ -281,7 +293,7 @@ test.describe('on a phone', () => {
         });
     }
 
-    test('the round button opens the new thread dialog from any page', async ({ yak, page }) => {
+    test('New thread in the bar opens the new thread sheet from any page', async ({ yak, page }) => {
         await yak.open('shell/repositories', dialogData);
 
         await page.getByTestId('tab-new-task').click();

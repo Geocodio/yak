@@ -48,7 +48,8 @@ class StepHolds
         }
 
         $input = is_array($line['input'] ?? null) ? $line['input'] : [];
-        $description = $input['description'] ?? null;
+        // The description of a built-in tool names the step; that of a connected service's tool is content, such as an issue's text.
+        $description = str_starts_with($toolName, 'mcp__') ? null : ($input['description'] ?? null);
         $reason = $line['reason'] ?? null;
 
         $kind = self::kindFor($line['reasonType'] ?? null);
@@ -196,7 +197,7 @@ class StepHolds
 
     private function notify(Thread $thread, StepHold $hold): void
     {
-        $title = (string) $hold->title;
+        $title = $hold->displayTitle();
 
         // After the surrounding transaction commits, and with the title as it is now: the agent may describe the step later.
         DB::afterCommit(function () use ($thread, $title): void {

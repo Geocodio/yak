@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
+use App\GitOperations;
 use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Thread;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -11,6 +12,7 @@ use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 /**
  * Pushes the commits a thread's turns left in its sandbox, and remembers on the thread when the push fails so the
@@ -18,7 +20,7 @@ use Illuminate\Support\Facades\Log;
  */
 class UnpushedCommits
 {
-    /** Failed pushes the sweep retries; the next turn's push still tries again after that. */
+    /** Failed pushes the sweep retries; the next turn's push tries again after that and starts the count anew. */
     public const SWEEP_ATTEMPTS = 6;
 
     private const SWEEP_BACKOFF_MINUTES = 5;
@@ -26,9 +28,30 @@ class UnpushedCommits
     public function __construct(private readonly EnsurePushedBranch $pushedBranch, private readonly ThreadSandbox $sandbox) {}
 
     /**
-     * Pushes the thread's branch when it is behind, and records the outcome. The sandbox must be awake.
+     * {@see push()} at the end of a turn, up to three times in all while the network fails. Only here: the sweep pushes
+     * thread after thread, so a wait there would hold up every other thread. Each turn gets its own retries by the
+     * sweep, also when those of an earlier one ran out.
      */
-    public function push(Thread $thread): void
+    public function pushAfterTurn(Thread $thread, bool $commitsLooseFiles = true): void
+    {
+        foreach ([2, 5, null] as $waitSeconds) {
+            $thread->refresh()->forceFill(['unpushed_commits_attempts' => 0])->save();
+
+            $this->push($thread, $commitsLooseFiles);
+
+            if ($waitSeconds === null || ! GitOperations::isNetworkError((string) $thread->unpushed_commits_error)) {
+                return;
+            }
+
+            Sleep::for($waitSeconds)->seconds();
+        }
+    }
+
+    /**
+     * Pushes the thread's branch when it is behind, and records the outcome. The sandbox must be awake. The files that a
+     * held thread left uncommitted are committed, unless its turn was stopped halfway (`$commitsLooseFiles` false).
+     */
+    public function push(Thread $thread, bool $commitsLooseFiles = true): void
     {
         // A publish after the turn may have flagged a changes repository on another copy of the thread.
         $thread->refresh();
@@ -57,7 +80,7 @@ class UnpushedCommits
 
         // A turn on a task that had already ended publishes nothing itself, so its commits in the changes repositories go out
         // here. Its loose files stay: the turn may have failed or stopped for a question halfway.
-        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld);
+        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld && $commitsLooseFiles);
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
             $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();

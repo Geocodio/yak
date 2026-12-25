@@ -17,7 +17,7 @@ it('me returns the contract fields and bumps last_seen_at', function () {
     $response = $this->getJson('/api/cli/v1/me', $this->headers)->assertOk()->assertJson([
         'device' => ['id' => $this->device->id, 'name' => $this->device->name, 'os' => 'darwin', 'arch' => 'arm64', 'last_teleport_thread_id' => null],
         'user' => ['id' => $this->device->user_id, 'email' => $this->device->user->email],
-        'protocol' => ['current' => 1, 'min' => 1],
+        'protocol' => ['current' => 2, 'min' => 1],
         'base_url' => config('app.url'),
     ])->assertJsonStructure(['device' => ['created_at', 'last_seen_at']]);
 

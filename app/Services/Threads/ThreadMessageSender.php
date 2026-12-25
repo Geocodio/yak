@@ -116,6 +116,10 @@ class ThreadMessageSender
             StepHold::query()->whereIn('id', $repliedIds)->update(['reply_message_id' => ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id')]);
         }
 
+        if ($input->isFromPerson()) {
+            app(ThreadIdeas::class)->growAgain($thread);
+        }
+
         if ($input->isFromPerson() && $input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
             ThreadDraft::forget($user, $thread);
             app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);
@@ -328,6 +332,10 @@ class ThreadMessageSender
                     WalkthroughTurn::INTENTS[0], WalkthroughTurn::INTENTS[1] => YakPromptBuilder::recordWalkthroughPrompt(),
                     default => $input->text,
                 };
+
+                if (! $input->isHoldAnswer && in_array($input->intent, WalkthroughTurn::INTENTS, true)) {
+                    app(WalkthroughTurn::class)->forgetSkip($thread);
+                }
 
                 try {
                     $run = $this->turns->start(

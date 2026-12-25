@@ -1,6 +1,8 @@
 <?php
 
 use App\Enums\DeploymentStatus;
+use App\Enums\TaskStatus;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\BranchDeployment;
 use App\Models\Connection;
 use App\Models\LinearOauthConnection;
@@ -8,7 +10,10 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Process\ProcessResult;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 
@@ -930,4 +935,133 @@ it('keeps a linear server of the host MCP config while Linear is not connected',
     $config = pushedMcpConfig(['mcpServers' => ['linear' => ['type' => 'http', 'url' => 'https://example.test']]]);
 
     expect($config['mcpServers']['linear'])->toBe(['type' => 'http', 'url' => 'https://example.test']);
+});
+
+it('copies the sandbox of a task to its server, saves the server and returns the joined name', function () {
+    reachableServer('runner-1');
+    $repo = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready', 'sandbox_base_version' => 2]);
+    $task = YakTask::factory()->create(['repo' => 'demo']);
+    Process::fake(['incus info *' => Process::result(exitCode: 1), '*systemctl is-system-running*' => Process::result(output: 'running'), '*' => Process::result()]);
+
+    $name = app(IncusSandboxManager::class)->create($task, $repo, false, 'runner-1');
+
+    expect($name)->toBe("runner-1:task-{$task->id}")
+        ->and($task->fresh()->sandbox_host)->toBe('runner-1')
+        ->and(firstCommandIndexContaining("incus copy yak-tpl-demo/ready runner-1:task-{$task->id}"))->not->toBe(-1);
+});
+
+it('copies the sandbox of a task on the main server with the command it always had', function () {
+    $repo = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready', 'sandbox_base_version' => 2]);
+    $task = YakTask::factory()->create(['repo' => 'demo']);
+    Process::fake(['incus info *' => Process::result(exitCode: 1), '*systemctl is-system-running*' => Process::result(output: 'running'), '*' => Process::result()]);
+
+    $name = app(IncusSandboxManager::class)->create($task, $repo, false);
+
+    expect($name)->toBe("task-{$task->id}")
+        ->and($task->fresh()->sandbox_host)->toBe('local')
+        ->and(recordedCommands())->toContain("incus copy yak-tpl-demo/ready task-{$task->id}");
+});
+
+it('starts no command for a sandbox on a server that does not answer', function () {
+    $repo = Repository::factory()->create(['slug' => 'demo', 'sandbox_snapshot' => 'yak-tpl-demo/ready']);
+    $task = YakTask::factory()->create(['repo' => 'demo']);
+    Process::fake();
+    $manager = app(IncusSandboxManager::class);
+
+    expect(fn () => $manager->create($task, $repo, false, 'runner-9'))->toThrow(SandboxServerUnreachable::class)
+        ->and($manager->containerExists('runner-9:task-1'))->toBeFalse();
+
+    $manager->destroy('runner-9:task-1');
+
+    Process::assertNothingRan();
+    expect($task->fresh()->sandbox_host)->toBeNull();
+});
+
+it('names the sandbox of a task with the server it runs on', function () {
+    $manager = app(IncusSandboxManager::class);
+
+    expect($manager->containerName(YakTask::factory()->create(['id' => 55, 'sandbox_host' => 'runner-1'])))->toBe('runner-1:task-55')
+        ->and($manager->containerName(YakTask::factory()->create(['id' => 56, 'sandbox_host' => null])))->toBe('task-56');
+});
+
+it('destroys a sandbox on the server that holds it', function () {
+    reachableServer('runner-1');
+    Process::fake();
+
+    app(IncusSandboxManager::class)->destroy('runner-1:task-55');
+
+    Process::assertRan('incus delete runner-1:task-55 --force 2>/dev/null');
+});
+
+it('cleanupStale deletes stopped and orphaned task containers of a reachable runner by their joined name', function () {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1,runner-2');
+    YakTask::factory()->create(['id' => 8, 'status' => TaskStatus::Running]);
+    YakTask::factory()->create(['id' => 7, 'status' => TaskStatus::Failed]);
+    YakTask::factory()->create(['id' => 6, 'status' => TaskStatus::Cancelled]);
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-9,STOPPED\ntask-8,RUNNING\ntask-7,RUNNING\ntask-6,RUNNING\ndeploy-1,STOPPED\nyak-thread-3,STOPPED\n"),
+        '*' => Process::result(),
+    ]);
+
+    $deleted = app(IncusSandboxManager::class)->cleanupStale();
+
+    expect($deleted)->toBe(3);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-9', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-7', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-1:task-6', '--force']);
+    Process::assertNotRan(['incus', 'delete', 'runner-1:task-8', '--force']);
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'deploy-1') && str_contains(implode(' ', (array) $process->command), 'delete'));
+    Process::assertNotRan(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-2'));
+});
+
+it('cleanupStale goes on with the next server when a listing fails', function () {
+    reachableServer('runner-1');
+    reachableServer('runner-2');
+    config()->set('yak.sandbox.servers', 'runner-1,runner-2');
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(exitCode: 1),
+        "'incus' 'list' 'runner-1:' *" => Process::result(exitCode: 1),
+        "'incus' 'list' 'runner-2:' *" => Process::result("task-9,STOPPED\n"),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
+    Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
+});
+
+it('cleanupStale deletes nothing of a runner whose names are not exact task names', function () {
+    reachableServer('runner-1');
+    config()->set('yak.sandbox.servers', 'runner-1');
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-9; touch /tmp/x,STOPPED\ntask-9\$(id),STOPPED\ntask-9\n,STOPPED\n"),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(0);
+    Process::assertNotRan(fn ($process) => in_array('delete', (array) $process->command, true));
+});
+
+it('cleanupStale leaves a server whose delete times out and goes on with the next one', function () {
+    Exceptions::fake();
+    reachableServer('runner-1');
+    reachableServer('runner-2');
+    config()->set('yak.sandbox.servers', 'runner-1,runner-2');
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(''),
+        "'incus' 'list' 'runner-1:' *" => Process::result("task-8,STOPPED\ntask-9,STOPPED\n"),
+        "'incus' 'list' 'runner-2:' *" => Process::result("task-9,STOPPED\n"),
+        "'incus' 'delete' 'runner-1:task-8' *" => fn () => throw new ProcessTimedOutException(
+            new Symfony\Component\Process\Exception\ProcessTimedOutException(new Symfony\Component\Process\Process(['x']), 1),
+            new ProcessResult(new Symfony\Component\Process\Process(['x'])),
+        ),
+        '*' => Process::result(),
+    ]);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1);
+    Process::assertNotRan(['incus', 'delete', 'runner-1:task-9', '--force']);
+    Process::assertRan(['incus', 'delete', 'runner-2:task-9', '--force']);
+    Exceptions::assertReportedCount(1);
 });

@@ -19,6 +19,13 @@ test('state groups follow the priority order and leave empty ones out', () => {
     assert.deepEqual(listGroups(data, by('state')).filter((group) => group.isLoud).map((group) => group.slug), ['needs-you', 'review-for-you']);
 });
 
+test('teleported threads have a quiet group of their own, right below Your turn', () => {
+    const groups = listGroups(list({ threads: [row('a', 'working'), row('b', 'teleported'), row('c', 'your_turn')] }), by('state'));
+
+    assert.deepEqual(groups.map((group) => group.title), ['Your turn', 'Teleported', 'Working']);
+    assert.equal(groups[1].isLoud, false);
+});
+
 test('threads without an owner sit below what needs the person, quiet and claimable, in both groupings', () => {
     const data = list({ needsYou: [row('a', 'needs_you')], threads: [row('b', 'ready_to_merge')], needsOwner: [row('free', 'needs_you')] });
     const [, unowned] = listGroups(data, by('state'));

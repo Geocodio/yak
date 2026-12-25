@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -52,8 +53,29 @@ func startProxy(ctx context.Context, socketPath string, logger *slog.Logger) (pr
 	return proxyHandle{Revoker: proxy, Addr: listener.Addr()}, nil
 }
 
+var serverNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
+
+// serverName validates YAK_BROKER_SERVER. Empty is the main server; any other
+// value becomes the key suffix, so a typing mistake must stop the start.
+func serverName(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	if raw == "local" || !serverNamePattern.MatchString(raw) {
+		return "", fmt.Errorf("YAK_BROKER_SERVER %q is not a server name (lowercase letters, digits and dashes, starting with a letter, at most 31 characters, not \"local\")", raw)
+	}
+	return raw, nil
+}
+
 // runProxy is what main calls: the credential socket default plus startProxy.
-func runProxy(ctx context.Context, logger *slog.Logger) (proxyHandle, error) {
+// A runner server runs no auth proxy: the real credentials stay on the main server.
+func runProxy(ctx context.Context, server string, logger *slog.Logger) (proxyHandle, error) {
+	if server != "" {
+		if os.Getenv("YAK_BROKER_PROXY_ADDR") != "" {
+			return proxyHandle{}, errors.New("YAK_BROKER_PROXY_ADDR is set on a runner server, which runs no auth proxy")
+		}
+		return proxyHandle{Revoker: noopRevoker{}}, nil
+	}
 	socket := os.Getenv("YAK_BROKER_CREDENTIAL_SOCKET")
 	if socket == "" {
 		socket = "/var/lib/yak/credentials/redeem.sock"

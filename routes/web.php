@@ -48,6 +48,7 @@ use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
+use App\Http\Controllers\Ideas\IdeaController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\Internal\DeploymentStatusController;
 use App\Http\Controllers\Internal\DeploymentWakeController;
@@ -73,6 +74,7 @@ use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\PrReviews\ReviewTuningSuggestionController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
 use App\Http\Controllers\Repositories\BulkRepositoryController;
+use App\Http\Controllers\Repositories\GitHubAccountsCheckController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
@@ -118,7 +120,6 @@ use App\Http\Controllers\Threads\SandboxWarmupController;
 use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
-use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
 use App\Http\Controllers\Threads\Stack\StackChildStoreController;
 use App\Http\Controllers\Threads\Stack\StackLimitController;
 use App\Http\Controllers\Threads\Stack\StackShowController;
@@ -148,6 +149,7 @@ use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
+use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadListViewController;
@@ -213,7 +215,7 @@ Route::get('letmein', function () {
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
 Route::post('app/embed/session', AppEmbedSessionController::class)->middleware('throttle:app-embed-redeem')->name('app.embed.session');
-// The Mac's main window: the hand-off (no session yet) that gives it a full web session.
+// The web view of a Mac or a phone: the hand-off (no session yet) that gives it a full web session.
 Route::post('desktop/session', DesktopSessionController::class)->middleware('throttle:app-desktop-redeem')->name('desktop.session');
 
 Route::get('app/embed/threads/{thread}', [ThreadController::class, 'show'])->middleware('auth:app-embed')->name('app.embed.threads.show');
@@ -258,6 +260,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->name('repos.bulk-store');
     Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->name('repos.adding');
     Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
+    Route::post('repos/github-accounts/check', GitHubAccountsCheckController::class)->middleware('throttle:20,1')->name('repos.github-accounts.check');
     Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')
@@ -360,6 +363,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('ideas', IdeaController::class)->name('ideas');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
@@ -515,8 +519,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');
         Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
-        Route::post('threads/{thread}/public-text/{check}/send', [PublicTextCheckController::class, 'send'])->name('threads.public-text.send');
-        Route::post('threads/{thread}/public-text/{check}/leave-out', [PublicTextCheckController::class, 'leaveOut'])->name('threads.public-text.leave-out');
         Route::patch('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'updatePart'])->name('threads.plan.parts.update');
         Route::delete('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'destroyPart'])->name('threads.plan.parts.destroy');
         Route::post('threads/{thread}/plan/parts/{key}/retry', [ThreadPlanController::class, 'retryPart'])->name('threads.plan.parts.retry');
@@ -536,6 +538,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
         Route::post('threads/{thread}/setup-and-continue', [ThreadTaskActionController::class, 'setUpRepositoryAndContinue'])->name('threads.setup-and-continue');
         Route::post('threads/{thread}/request-review', [ThreadTaskActionController::class, 'requestReview'])->name('threads.request-review');
+        Route::post('threads/{thread}/walkthrough/skip-filming', [ThreadTaskActionController::class, 'skipFilming'])->name('threads.walkthrough.skip-filming');
         Route::post('threads/{thread}/retry-render', [ThreadTaskActionController::class, 'retryRender'])->name('threads.retry-render');
         Route::post('threads/{thread}/clarification-answers', [ThreadTaskActionController::class, 'answerClarification'])->name('threads.clarification-answers.store');
         Route::post('threads/{thread}/holds/{hold:public_id}/answer', StepHoldAnswerController::class)->name('threads.holds.answer');
@@ -553,6 +556,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/queue/resume', [ThreadQueueController::class, 'resume'])->name('threads.queue.resume');
         Route::put('threads/{thread}/queue/order', [ThreadQueueController::class, 'order'])->name('threads.queue.order');
     });
+    Route::put('threads/{thread}/idea', ThreadIdeaController::class)->name('threads.idea.update');
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
     Route::post('threads/{thread}/wip-rescue/dismiss', WipRescueDismissController::class)

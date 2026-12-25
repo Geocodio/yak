@@ -27,17 +27,16 @@ type Input = {
     connectRun?: ActionRun | null;
     /** The `github` error of the page the person came back to, when they did not finish on GitHub. */
     connectError?: string;
-    isDesktopSession?: boolean;
 };
 
 /** Null when nothing is in the way. The first thing in the way wins: without a GitHub account no other reason matters. */
-export function accessView({ access, hasRepositories, connectRun = null, connectError, isDesktopSession = false }: Input): AccessView | null {
+export function accessView({ access, hasRepositories, connectRun = null, connectError }: Input): AccessView | null {
     if (access === null) {
         return null;
     }
 
     if (access.state === 'not_connected') {
-        return connectView(access, connectRun, connectError, isDesktopSession);
+        return connectView(access, connectRun, connectError);
     }
 
     if (hasRepositories) {
@@ -51,10 +50,10 @@ export function accessView({ access, hasRepositories, connectRun = null, connect
     return { kind: 'empty', login: access.login ?? '' };
 }
 
-function connectView(access: RepositoryAccess, run: ActionRun | null, error: string | undefined, isDesktopSession: boolean): AccessView {
+function connectView(access: RepositoryAccess, run: ActionRun | null, error: string | undefined): AccessView {
     // The account is saved a moment before the page hears of it, so a finished run still counts as connecting.
     if (run?.status === 'pending' || run?.status === 'done') {
-        return run.status === 'done' && !isFresh(run) ? connectStart(access, isDesktopSession) : { kind: 'connecting', step: run.status === 'done' ? null : run.message };
+        return run.status === 'done' && !isFresh(run) ? connectStart(access) : { kind: 'connecting', step: run.status === 'done' ? null : run.message };
     }
 
     if (error !== undefined) {
@@ -67,15 +66,16 @@ function connectView(access: RepositoryAccess, run: ActionRun | null, error: str
         return taken === undefined ? { kind: 'failed', message: run.message ?? 'GitHub did not accept the sign-in.' } : { kind: 'taken', ...taken };
     }
 
-    return connectStart(access, isDesktopSession);
+    return connectStart(access);
 }
 
-function connectStart(access: RepositoryAccess, isDesktopSession: boolean): AccessView {
-    if (!access.canConnect) {
-        return { kind: 'sign_in_missing' };
-    }
+function connectStart(access: RepositoryAccess): AccessView {
+    return { kind: access.canConnect ? 'connect' : 'sign_in_missing' };
+}
 
-    return isDesktopSession ? { kind: 'use_browser' } : { kind: 'connect' };
+/** The Mac and iPhone apps cannot connect an account, so each view with a button for it sends the person to the browser there. */
+export function viewInApp(view: AccessView): AccessView {
+    return ['connect', 'reconnect', 'cancelled', 'failed', 'taken'].includes(view.kind) ? { kind: 'use_browser' } : view;
 }
 
 /** A person who disconnected after a connect of this visit sees the start again, not a spinner. */

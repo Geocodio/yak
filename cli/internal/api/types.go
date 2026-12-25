@@ -226,8 +226,34 @@ type CompleteUpRepo struct {
 }
 
 type CompleteUpRequest struct {
-	Repos   []CompleteUpRepo `json:"repos"`
-	Message string           `json:"message,omitempty"`
+	Repos     []CompleteUpRepo `json:"repos"`
+	Message   string           `json:"message,omitempty"`
+	Agents    []MovedAgent     `json:"agents,omitempty"`
+	Worktrees []MovedWorktree  `json:"worktrees,omitempty"`
+}
+
+// MovedAgent is a subagent that was stopped in the middle of its work, for Claude to continue on Yak.
+type MovedAgent struct {
+	ID          string `json:"id"`
+	Description string `json:"description,omitempty"`
+	// Restart means its worktree is gone: continued, it would work in the checkout of the main session, so Claude
+	// starts it again in a new worktree.
+	Restart bool `json:"restart,omitempty"`
+}
+
+// SavedWorktree is a moved worktree on its way back. SavedBranch is the branch on GitHub with its work, or empty
+// while the thread's branch or the default branch has it.
+type SavedWorktree struct {
+	MovedWorktree
+	SavedBranch string `json:"saved_branch"`
+}
+
+// MovedWorktree is a subagent's git worktree, by its path in the primary repo. Its head is pushed to
+// refs/yak/worktrees/<branch>.
+type MovedWorktree struct {
+	Path    string `json:"path"`
+	Branch  string `json:"branch"`
+	HeadSHA string `json:"head_sha"`
 }
 
 type Marker struct {
@@ -253,12 +279,13 @@ type Sandbox struct {
 }
 
 type CompleteUpResponse struct {
-	Teleport            Teleport `json:"teleport"`
-	Ownership           string   `json:"ownership"`
-	Sandbox             Sandbox  `json:"sandbox"`
-	TurnStarted         bool     `json:"turn_started"`
-	HeldEventsDelivered int      `json:"held_events_delivered"`
-	Marker              Marker   `json:"marker"`
+	Teleport  Teleport `json:"teleport"`
+	Ownership string   `json:"ownership"`
+	Sandbox   Sandbox  `json:"sandbox"`
+	// TurnStarted is nil while Yak still starts the first turn.
+	TurnStarted         *bool  `json:"turn_started"`
+	HeldEventsDelivered int    `json:"held_events_delivered"`
+	Marker              Marker `json:"marker"`
 }
 
 type CancelRequest struct {
@@ -324,7 +351,9 @@ type DownManifest struct {
 	// ContextRepos are the slugs of context repos that were not brought down.
 	ContextRepos []string    `json:"context_repos,omitempty"`
 	LastUp       *DownLastUp `json:"last_up"`
-	Session      struct {
+	// Worktrees are the subagent worktrees that an earlier teleport up moved.
+	Worktrees []SavedWorktree `json:"worktrees,omitempty"`
+	Session   struct {
 		SessionID       string        `json:"session_id"`
 		Files           []SessionFile `json:"files"`
 		OtherSessionIDs []string      `json:"other_session_ids"`

@@ -2,11 +2,13 @@
 
 A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
-The icon rail on the left has four sections: Threads, Operations, Insights and Settings.
+The icon rail on the left has four sections: Threads, Operations, Insights and Settings. Ideas, Automations and Observations have an icon of their own.
+
+On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with all four sections. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
 
 ## Home
 
-The Yak logo and `/` open home. When you can see at least one thread, home opens the most recently active one. When you can see none, home shows a Welcome page. It first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
+The Yak logo and `/` open home, where you start a new thread. On a phone, home is your list of threads as soon as you have one. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 ## Command palette and keyboard shortcuts
 
@@ -16,7 +18,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 
 - Press `Cmd+K` on a Mac or `Ctrl+K` elsewhere. Press it again to close the palette.
 - Select the search icon button beside **New thread** at the top of the thread list in the sidebar.
-- On a phone, open the navigation drawer. The Threads tab has the same search icon button beside **New thread**.
+- On a phone, tap the search icon at the top of **Threads**. In a thread, open the drawer first.
 
 ### The empty palette
 
@@ -78,6 +80,8 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread that needs an owner is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
+The second line of a row starts with two icons: what the thread is for (a change, research or an idea) and where it came from. The repository follows, without its owner unless the list also holds a repository of the same name from another owner, then the state in one or two words. Hover a row, or move the keyboard focus to it, to see each icon with its name, the full state and who can read the thread.
+
 Rows show the pull request numbers of the thread and its sub-threads, in merge order. **Needs you** counts only what waits for you: a question to you, a repository question, a co-owner ask, an early warning, an access request, a blocked thread you own, and a failure that stayed after two tries in a thread you drive. Other failures show as a state on the row. Threads that failed with the same title become one row with a count. **Review** lists every open pull request, also those of closed threads.
 
 ### Keyboard shortcuts
@@ -117,6 +121,15 @@ Keys inside the open palette:
 | `Esc` | Close |
 
 `G O` opens every open pull request of the thread and its sub-threads, one tab each, in merge order. If the browser blocks the extra tabs, the pull request list says so; allow pop-ups for Yak and press the button again. The Board keys work when the thread has a plan board. The Thread keys act on the thread you are viewing. They do nothing on other pages, and the row of an action that cannot run now is skipped.
+
+## Ideas
+
+The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that work on an idea (see [Ideas](threads.md#ideas)). On a phone it is in the Operations section. Write one sentence in the box to start one. It runs on your default account and only you can see it. When it cannot start, the start form opens with your text.
+
+- You see your own ideas and those that are shared with you or with the team. Ideas you asked to see again come first, then the others by latest activity, then the resting ones.
+- A card shows the picture of the idea, its title and one state: Yak is working, it asks something, it rests, or when it was last touched. The card opens the thread.
+- **Let it rest** in the card's menu puts an idea away until a day you pick or until you open it.
+- **Let it go** takes an idea off the page and out of the thread list. Nothing is deleted. **Undo** is in the message that follows, and **Bring it back** is in the list of ideas let go at the bottom of the page. Writing in the thread also brings it back.
 
 ## Thread log
 

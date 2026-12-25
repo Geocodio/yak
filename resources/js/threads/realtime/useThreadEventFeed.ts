@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { ThreadEventEnvelope, ThreadEventPointer } from '../../types/thread-events';
-import { fetchEvent, fetchEventsAfter } from './catchUp';
+import { fetchEvent } from './catchUp';
 import { reduceHeldFeed, type ThreadEventFeed } from './feedReducer.ts';
 import { createCatchUpRunner, linkKind, needsHttpCatchUp, type LinkState } from './catchUpRunner';
 import { isBrowserOnline } from '@/embed/connectivity';
 import { getEcho } from './echo';
 import { pollWhileVisible } from './pollWhileVisible';
 import { rememberFeed, startingFeed } from './feedCache.ts';
+import { fetchOpenThreadEvents } from './loadFeedAhead.ts';
 import { findGap, initialEventState, type EventAction } from './reducer';
 
 export { initialFeed, reduceFeed, type ThreadEventFeed } from './feedReducer.ts';
@@ -65,7 +66,7 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
         lastSequence.current = start.state.lastSequence;
 
         const runner = createCatchUpRunner({
-            fetchAfter: (after) => fetchEventsAfter(threadId, after),
+            fetchAfter: (after) => fetchOpenThreadEvents(threadId, after),
             getLastSequence: () => lastSequence.current,
             onResult: ({ events, latestSequence }) => {
                 hasCaughtUp = true;

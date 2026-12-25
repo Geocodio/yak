@@ -117,7 +117,7 @@ func TestCompleteUpRequiresPushedHead(t *testing.T) {
 	if err := f.c.Do(ctx, "POST", path, good, &done); err != nil {
 		t.Fatal(err)
 	}
-	if done.Ownership != "yak" || done.Marker.Owner != "yak" || !done.TurnStarted || done.Teleport.State != "completed" {
+	if done.Ownership != "yak" || done.Marker.Owner != "yak" || done.TurnStarted == nil || !*done.TurnStarted || done.Teleport.State != "completed" {
 		t.Fatalf("%+v", done)
 	}
 	if f.s.Threads[tp.Thread.ID].OwnerSide != "yak" {

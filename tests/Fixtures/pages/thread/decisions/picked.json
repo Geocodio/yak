@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Group the deal board",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "running",
                     "isQueued": false,

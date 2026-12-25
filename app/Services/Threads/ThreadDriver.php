@@ -71,6 +71,9 @@ class ThreadDriver
     /** @var array<int, int> thread id => when a stream line last wrote its activity time */
     private array $activityWrittenAtMs = [];
 
+    /** @var array<int, array{int, int}> thread id => generation and sequence of its current runner's last streamed line, which can arrive twice */
+    private array $lastStreamed = [];
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly YakToolRouter $tools,
@@ -83,11 +86,11 @@ class ThreadDriver
 
     public function handle(StreamEntry $entry): void
     {
-        if (! str_starts_with($entry->channel, 'threads:')) {
+        $threadId = ThreadChannel::threadId($entry->channel);
+
+        if ($threadId === null) {
             return;
         }
-
-        $threadId = (int) substr($entry->channel, strlen('threads:'));
 
         if (! $entry->fromBroker && ($entry->line['type'] ?? null) === 'stream_event') {
             $this->handleStreamLine($threadId, $entry);
@@ -100,7 +103,7 @@ class ThreadDriver
         DB::transaction(function () use ($entry, $threadId, &$events): void {
             $thread = Thread::query()->lockForUpdate()->find($threadId);
 
-            if ($thread === null || ! $this->isNew($thread, $entry)) {
+            if ($thread === null || ! $this->isOnServerOf($thread, $entry) || ! $this->isNew($thread, $entry)) {
                 return;
             }
 
@@ -115,6 +118,12 @@ class ThreadDriver
         $this->dispatchAll($events);
     }
 
+    /** A line of another server than the thread's belongs to a runner the thread no longer has. */
+    private function isOnServerOf(Thread $thread, StreamEntry $entry): bool
+    {
+        return ThreadChannel::server($entry->channel) === $thread->sandboxServer();
+    }
+
     /**
      * Streamed token lines arrive tens per second per thread and only feed the delta publisher: no
      * row lock, no agent, question, handler or tracker work. The thread is read without a lock for
@@ -125,7 +134,11 @@ class ThreadDriver
     {
         $thread = Thread::query()->find($threadId);
 
-        if ($thread === null || ! $this->isNew($thread, $entry) || $entry->generation !== $thread->runner_generation) {
+        if ($thread === null || ! $this->isOnServerOf($thread, $entry) || ! $this->isNew($thread, $entry) || $entry->generation !== $thread->runner_generation) {
+            return;
+        }
+
+        if (isset($this->lastStreamed[$threadId]) && [$entry->generation, $entry->sequence] <= $this->lastStreamed[$threadId]) {
             return;
         }
 
@@ -137,6 +150,7 @@ class ThreadDriver
         }
 
         event(new ThreadActivity($thread, $entry->generation, $entry->sequence, $this->redacted($entry->line)));
+        $this->lastStreamed[$threadId] = [$entry->generation, $entry->sequence];
     }
 
     /**
@@ -168,11 +182,17 @@ class ThreadDriver
      */
     public function failTurnOf(StreamEntry $entry): void
     {
-        if (! str_starts_with($entry->channel, 'threads:')) {
+        $threadId = ThreadChannel::threadId($entry->channel);
+
+        if ($threadId === null) {
             return;
         }
 
-        $this->withLockedThread((int) substr($entry->channel, strlen('threads:')), function (Thread $thread, array &$events): void {
+        $this->withLockedThread($threadId, function (Thread $thread, array &$events) use ($entry): void {
+            if (! $this->isOnServerOf($thread, $entry)) {
+                return;
+            }
+
             $run = ThreadTurns::runningTurn($thread);
 
             if ($run !== null) {
@@ -337,6 +357,8 @@ class ThreadDriver
         $run = ThreadTurns::activeTurn($thread);
 
         if ($isStarted) {
+            // A reopened thread numbers its lines from the start again.
+            unset($this->lastStreamed[$thread->id]);
             $thread->forceFill([
                 'runner_state' => $run === null ? RunnerState::Idle : RunnerState::Busy,
                 'runner_generation' => $entry->generation,

@@ -488,6 +488,21 @@ it('shows the answer given through the app API', function () {
     expect(answerMessages($thread, $user)[0]['text'])->toBe("**Width**: Which width?\nDesktop");
 });
 
+it('takes a typed answer once when a browser sends it again days later', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    $message = ['message' => 'laptop', 'send_key' => (string) Str::uuid()];
+
+    $first = $this->actingAs($user)->postJson(route('threads.messages.store', $thread), $message)->assertOk();
+    $this->travel(7)->days();
+    $again = $this->actingAs($user)->postJson(route('threads.messages.store', $thread), $message)->assertOk();
+
+    expect($again->json())->toBe($first->json())
+        ->and(runnerCommands($thread, 'answer_question'))->toHaveCount(1)
+        ->and(runnerCommands($thread, 'steer'))->toBe([])
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
 it('keeps the files sent with a composer answer and steers them to Claude right after the answer', function () {
     Storage::fake('artifacts');
     [$thread, , $task, $user] = threadWithRunningTurn();
@@ -1042,6 +1057,16 @@ it('tells Claude that an agent answered its live question, with the choices, the
 
     expect(runnerCommands($thread, 'answer_question'))->toBe([])
         ->and(runnerCommands($thread, 'decline_question')[0]['message'])->toBe(AGENT_ANSWER_NOTICE . "The agent answered your questions:\n\nQ: Which screens first?\nA: Contacts, Deals\n\nQ: Which width?\nA: (Yak: request from Root] Wide\n\nNote: Keep it short");
+});
+
+it('does not name the person an agent answered for in a public thread', function () {
+    [$thread, , $task, $user] = threadWithRunningTurn();
+    Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    questionLineFor($thread->refresh(), [colourQuestion(), widthQuestion()]);
+
+    app(ClarificationAnswerSubmitter::class)->submit($task->refresh(), ['q1' => ['choices' => ['Contacts'], 'other' => null]], null, 'Dana Lee', 'agent', $user);
+
+    expect(runnerCommands($thread, 'decline_question')[0]['message'])->toContain('[Yak: message from an agent in another thread. It is')->not->toContain('Dana Lee');
 });
 
 it('tells Claude that an agent replied, left the choice to it or cancelled, never that a person did', function (string $method, array $arguments, string $message) {
