@@ -143,3 +143,22 @@ it('keeps a cancelled steer in the conversation where its person sent it', funct
 
     expect($message)->toMatchArray(['text' => 'Update the changelog date too', 'state' => 'cancelled', 'readAfterSequence' => 5]);
 });
+
+it('places a steer where Claude took it in, not at the start of its turn', function () {
+    [$thread, $task, $run] = threadWithRun();
+    $this->freezeSecond();
+    $event = fn (int $sequence, int $minutesAgo, string $type = 'entry', array $payload = ['role' => 'assistant']) => ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => $sequence, 'type' => $type, 'payload' => $payload, 'created_at' => now()->subMinutes($minutesAgo)]);
+    $event(3, 9, 'turn', ['state' => 'running', 'turnId' => $run->id]);
+    $event(5, 8);
+    $event(7, 3);
+    $event(9, 1);
+
+    $absorbed = PendingSteeringMessage::query()->create(['root_task_id' => $task->id, 'text' => 'Absorbed', 'source' => 'thread', 'mode' => 'steer', 'uuid' => (string) Str::uuid(), 'absorbed_at' => now()->subMinutes(2)]);
+    $steer = fn (string $text, int $minutesAgo, array $extra = []) => ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'text' => $text, 'state' => TurnMessageState::Completed, 'created_at' => now()->subMinutes($minutesAgo), ...$extra]);
+    $steer('Queued before the turn', 20);
+    $steer('Handed over', 5);
+    $steer('Absorbed', 4, ['uuid' => $absorbed->uuid, 'pending_steering_message_id' => $absorbed->id, 'state' => TurnMessageState::Started]);
+
+    expect(collect(ThreadMessagesData::for($thread))->pluck('readAfterSequence', 'text')->all())
+        ->toBe(['Queued before the turn' => 3, 'Handed over' => 5, 'Absorbed' => 7]);
+});
