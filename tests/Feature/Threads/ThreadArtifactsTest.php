@@ -37,7 +37,7 @@ beforeEach(function () {
 });
 
 /** Queues the sandbox answers for a `.yak-artifacts` folder holding the given files. */
-function queueRecording(FakeSandboxManager $sandboxes, array $files): void
+function queueRecording(FakeSandboxManager $sandboxes, array $files, ?string $archive = null): void
 {
     $source = sys_get_temp_dir() . '/yak-rec-' . uniqid();
 
@@ -46,7 +46,7 @@ function queueRecording(FakeSandboxManager $sandboxes, array $files): void
         File::put("{$source}/.yak-artifacts/{$name}", $content);
     }
 
-    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    $archive ??= Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
     File::deleteDirectory($source);
 
     $sandboxes->queueExecResult(Process::result('', '', 0));
@@ -203,7 +203,7 @@ it('keeps that run when the turn-end collection sees the same file unchanged', f
 });
 
 /** A recording turn in the given state, with the files of a shoot that was under way in the sandbox. */
-function recordingWithFootage(TurnState $state): TaskRun
+function recordingWithFootage(TurnState $state, ?string $archive = null): TaskRun
 {
     $test = test();
     $run = TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->task->id, 'turn_state' => $state]);
@@ -215,7 +215,7 @@ function recordingWithFootage(TurnState $state): TaskRun
         'stills/intro.png' => 'png',
         'screenshots/form.png' => 'png',
         'shared/report.csv' => 'a,b',
-    ]);
+    ], $archive);
 
     return $run;
 }
@@ -268,3 +268,26 @@ it('collects nothing of a recording that starts again later', function () {
     expect($this->task->artifacts()->pluck('role')->all())->toBe(['shared']);
     Queue::assertNotPushed(RenderWalkthroughJob::class);
 });
+
+it('never follows a link of the sandbox to other files on the host', function (string $link) {
+    $disk = Storage::disk('artifacts');
+    $disk->put('999/shots/other.webm', 'of another thread');
+    $source = sys_get_temp_dir() . '/yak-link-' . uniqid();
+
+    if ($link === '.yak-artifacts') {
+        File::ensureDirectoryExists($source);
+        symlink($disk->path('999'), "{$source}/.yak-artifacts");
+    } else {
+        File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
+        File::put("{$source}/.yak-artifacts/screenshots/form.png", 'png');
+        symlink($disk->path('999/shots'), "{$source}/.yak-artifacts/{$link}");
+    }
+
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    $run = recordingWithFootage(TurnState::Interrupted, $archive);
+
+    app(ThreadArtifacts::class)->collect($this->thread, $run);
+
+    expect($disk->get('999/shots/other.webm'))->toBe('of another thread')
+        ->and($this->task->artifacts()->role('shot')->count())->toBe(0);
+})->with(['shots', 'stills', 'screenshots/more', '.yak-artifacts']);

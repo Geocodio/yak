@@ -4,10 +4,13 @@ namespace App\Services;
 
 use App\Contracts\SandboxShell;
 use App\Models\YakTask;
+use FilesystemIterator;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 /**
  * Collects .yak-artifacts/ from a sandbox container to host storage.
@@ -77,6 +80,33 @@ class SandboxArtifactCollector
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+        } finally {
+            self::removeLinks($staleDir);
+        }
+    }
+
+    /**
+     * The agent writes the folder, so a link in it can point anywhere on this host, and whatever reads, moves or
+     * deletes the collected files would follow it there. No link is kept, the folder itself included.
+     */
+    private static function removeLinks(string $path): void
+    {
+        if (is_link($path)) {
+            unlink($path);
+
+            return;
+        }
+
+        if (! is_dir($path)) {
+            return;
+        }
+
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+
+        foreach (iterator_to_array($files) as $file) {
+            if ($file->isLink()) {
+                unlink($file->getPathname());
+            }
         }
     }
 }
