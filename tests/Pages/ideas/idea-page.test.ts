@@ -116,7 +116,10 @@ test.describe('with room beside the conversation', () => {
         await write();
         await cancel();
         await expect(page.getByTestId('note-editor')).toHaveCount(0);
-        await expect(shown(page)).toBeVisible();
+        // Pointing is still on. A second note needs a picture that stayed: one that closes is still there for a moment.
+        await inPage(page).getByRole('heading').click();
+        await page.getByTestId('note-editor-body').fill('Bigger');
+        await expect(page.getByTestId('note-editor-body')).toHaveValue('Bigger');
     });
 
     test('a page that did not load well says so, and Try again loads it once more', async ({ yak, page }) => {
