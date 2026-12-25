@@ -689,7 +689,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 />
                 {notice && <ThreadNotice notice={notice} threadId={threadId} repo={repo} branch={branch} readonly={readonly} />}
             </div>
-            <div ref={footerRef} className={cn('z-[1]', isFooterPinned ? 'thread-footer-pinned sticky -bottom-5 -mx-4 -mb-5 bg-app px-4 pb-3 sm:-mx-8 sm:px-8' : 'relative')}>
+            <div ref={footerRef} data-thread-footer className={cn('z-[1]', isFooterPinned ? 'thread-footer-pinned sticky -bottom-5 -mx-4 -mb-5 bg-app px-4 pb-3 sm:-mx-8 sm:px-8' : 'relative')}>
                 {isFooterPinned && jumpButton}
                 {footer}
             </div>
