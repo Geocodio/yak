@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 
 /**
  * The turn that makes a Linear ticket from the text of an idea, which a person read first. The message that starts the
- * turn says where it stands; a ticket counts as its result when it was linked after that message.
+ * turn says where it stands; a ticket counts as its result when Yak linked it in
+ * that very turn, so a ticket that a person or a sub-thread links never does.
  */
 final class IdeaTicketTurn
 {
@@ -37,30 +38,36 @@ final class IdeaTicketTurn
             return [];
         }
 
-        $linkedAt = ThreadLinearIssue::query()->where('thread_id', $idea->id)->pluck('created_at');
+        $linkedIds = ThreadLinearIssue::query()->whereKey($messages->pluck('thread_linear_issue_id')->filter()->all())->pluck('id');
         $activeRunId = ThreadTurns::activeTurn($idea)?->id;
         $states = [];
 
         foreach (IdeaPages::requestsOf($idea) as $request) {
             $name = (string) $request->filename;
-            $index = $messages->reverse()->search(fn (ThreadTurnMessage $message): bool => $message->text === self::message($name));
-
-            $asked = is_int($index) ? $messages->get($index) : null;
+            $asked = $messages->reverse()->first(fn (ThreadTurnMessage $message): bool => $message->text === self::message($name));
 
             if ($asked === null) {
                 continue;
             }
 
-            // A ticket that was linked after the next request for one belongs to that request.
-            $nextAt = $messages->get((int) $index + 1)?->created_at;
             $states[$name] = match (true) {
-                $linkedAt->contains(fn ($at): bool => $at >= $asked->created_at && ($nextAt === null || $at < $nextAt)) => 'linked',
+                $linkedIds->contains($asked->thread_linear_issue_id) => 'linked',
                 $activeRunId !== null && $activeRunId === $asked->task_run_id => 'running',
                 default => 'missing',
             };
         }
 
         return $states;
+    }
+
+    /** Yak linked a ticket in this thread. When its running turn was asked for one, that is the result. */
+    public static function recordLinked(Thread $thread, ThreadLinearIssue $issue): void
+    {
+        $run = ThreadTurns::activeTurn($thread);
+
+        if ($run !== null) {
+            ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('intent', self::INTENT)->latest('id')->first()?->update(['thread_linear_issue_id' => $issue->id]);
+        }
     }
 
     public static function prompt(Artifact $request, string $text, bool $isAgain): string

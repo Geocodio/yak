@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\ThreadVisibility;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -13,6 +14,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadEventWindow;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -38,6 +40,10 @@ beforeEach(function (): void {
     $this->pageOf = fn (string $name): ?array => collect($this->actingAs($this->jane)->get(route('threads.show', $this->idea))->viewData('page')['props']['sharedFiles'])->firstWhere('name', $name)['page'];
     $this->tickets = fn (): array => (array) $this->actingAs($this->jane)->get(route('threads.show', $this->idea))->viewData('page')['props']['idea']['tickets'];
     $this->makeTicket = fn (string $name = 'build.md', int $version = 1) => $this->actingAs($this->jane)->post(route('threads.linear-issues.create', $this->idea), ['version' => $version, 'file' => Artifact::query()->where('filename', $name)->value('public_id')]);
+    $this->linkTicket = function (): void {
+        Http::fake(['*' => Http::response(['data' => ['issue' => ['id' => 'issue-a', 'identifier' => 'ENG-123', 'title' => 'Dark invoices', 'createdAt' => now()->toIso8601String(), 'url' => 'https://linear.app/t/issue/ENG-123', 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null]]])]);
+        expect(app(YakToolRouter::class)->handle($this->idea, new YakToolCall('call-1', 'link_linear_issue', ['issue' => 'ENG-123', 'created' => true]))->isError)->toBeFalse();
+    };
     $this->parts = fn (string $open): string => '<title>Where we are</title><section data-yak-part="decided"><h2>You decided</h2><ul><li>Blue <b>it is</b> (Jane)</li><li>Two themes<ul><li>dark</li></ul></li></ul></section>'
         . $open . '<section data-yak-part="looked"><ul><li><a href="https://example.com/a">A page</a></li><li><a href="javascript:alert(1)">Bad</a></li></ul></section><section data-yak-part="tested"><h2>Tested</h2><ul></ul></section>';
 });
@@ -101,10 +107,16 @@ it('looks for the ticket of the last try before it makes another one', function 
     Thread::query()->whereKey($this->idea->id)->update(['lock_holder' => 'none']);
     expect(($this->tickets)())->toBe(['build.md' => 'missing']);
 
+    // A ticket that a person links is not the result of the turn, and neither is one that Yak links later.
+    ThreadLinearIssue::factory()->create(['thread_id' => $this->idea->id, 'linked_by_user_id' => $this->jane->id]);
+    ($this->linkTicket)();
+    expect(($this->tickets)())->toBe(['build.md' => 'missing']);
+
     ($this->makeTicket)()->assertSessionMissing('error');
     expect((string) ThreadTurnMessage::query()->where('intent', 'create_idea_ticket')->latest('id')->first()?->taskRun?->prompt)->toContain('An earlier try may have created this ticket already. First search Linear');
 
-    ThreadLinearIssue::factory()->create(['thread_id' => $this->idea->id, 'refreshed_at' => now()]);
+    // The next try finds the ticket that is linked already.
+    ($this->linkTicket)();
     expect(($this->tickets)())->toBe(['build.md' => 'linked']);
 });
 
@@ -150,9 +162,9 @@ it('keeps the tickets of two builds apart', function (): void {
     $endTurn();
     $this->travel(5)->minutes();
     ($this->makeTicket)('build-site.md')->assertSessionMissing('error');
+    ($this->linkTicket)();
     $endTurn();
     $this->travelBack();
-    ThreadLinearIssue::factory()->create(['thread_id' => $this->idea->id, 'refreshed_at' => now()]);
 
     expect(($this->tickets)())->toBe(['build-site.md' => 'linked', 'build-api.md' => 'missing']);
     ($this->makeTicket)('builder.md')->assertSessionHas('error', 'The text for the ticket is not there yet.');

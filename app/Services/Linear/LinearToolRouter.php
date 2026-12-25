@@ -7,6 +7,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
+use App\Services\Threads\IdeaTicketTurn;
 use App\Services\Threads\YakToolRouter;
 
 /**
@@ -64,6 +65,7 @@ class LinearToolRouter implements YakToolRouter
 
         $row = $this->issues->link($thread, $snapshot, $isTrustedCreation ? 'created' : 'linked', null, extraAttributes: $isTrustedCreation ? [] : ['check_state' => 'asking']);
 
+        IdeaTicketTurn::recordLinked($thread, $row);
         $this->sync->linked($row);
 
         return new YakToolResult(false, "Linked {$snapshot->identifier}." . ($row->check_state === 'asking' ? ' A person needs to confirm before Yak updates it.' : ''));
