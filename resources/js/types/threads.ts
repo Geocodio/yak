@@ -755,7 +755,7 @@ export type RepositorySetupState = 'pending' | 'running' | 'ready' | 'failed';
 
 /** Props of the `Threads/New` page; mirrors `App\Http\Controllers\Threads\NewThreadController`. */
 export type NewThreadPageData = {
-    repos: { slug: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null; setupFailure: string | null; isPublic: boolean; isVisibilityUnknown: boolean }[];
+    repos: { slug: string; /** Its name on GitHub, which can differ from the slug. */ fullName: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null; setupFailure: string | null; isPublic: boolean; isVisibilityUnknown: boolean }[];
     picker: {
         accounts: PickerAccount[];
         defaultsByRepo: Record<string, { accountId: number | null; brokenDefaultAccountId: number | null; model: string | null; effort: string | null }>;

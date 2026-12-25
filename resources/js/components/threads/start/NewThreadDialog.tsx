@@ -48,7 +48,7 @@ export function NewThreadDialog({
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
     const isReady = data !== undefined && loading === null;
     const panel = (isSheet: boolean) => isReady && (
-        <StartThreadPanel {...data} {...(idea === undefined ? {} : { ideaFiles: idea.files, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos.map(({ slug }) => slug))} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
+        <StartThreadPanel {...data} {...(idea === undefined ? {} : { ideaFiles: idea.files, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos)} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {

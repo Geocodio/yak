@@ -33,10 +33,11 @@ test('any other end of a reply stays as it is', () => {
 });
 
 test('the first repository that the text names is picked, by its whole name', () => {
-    const repositories = ['acme/app', 'acme/app-ios', 'acme/docs'];
+    const repositories = ['acme/app', 'acme/app-ios', 'acme/docs'].map((slug) => ({ slug, fullName: slug }));
     assert.equal(repositoryIn('Needs `acme/app-ios` first, then acme/app.', repositories), 'acme/app-ios');
     assert.equal(repositoryIn('See https://github.com/Acme/Docs.', repositories), 'acme/docs');
     assert.equal(repositoryIn('Needs acme/other and my-acme/app', repositories), undefined);
+    assert.equal(repositoryIn('Needs acme/web.', [{ slug: 'acme-web', fullName: 'acme/web' }]), 'acme-web');
 });
 
 test('the text is being written until a file newer than the request arrives', () => {

@@ -68,8 +68,8 @@ export function suggestionsOf(html: string): { suggestions: string[]; rest: stri
         : { suggestions, rest: html.slice(0, match.index) };
 }
 
-/** The first repository of the list that the text names by its whole name. */
-export function repositoryIn(text: string, repositories: string[]): string | undefined {
+/** The slug of the first repository of the list that the text names by its whole name, on GitHub or in Yak. */
+export function repositoryIn(text: string, repositories: { slug: string; fullName: string }[]): string | undefined {
     const lowered = text.toLowerCase();
     const placeOf = (repository: string): number => {
         const escaped = repository.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -78,9 +78,9 @@ export function repositoryIn(text: string, repositories: string[]): string | und
     };
 
     return repositories
-        .map((repository) => ({ repository, place: placeOf(repository) }))
+        .flatMap(({ slug, fullName }) => [fullName, slug].map((name) => ({ slug, place: placeOf(name) })))
         .filter(({ place }) => place !== -1)
-        .sort((first, second) => first.place - second.place)[0]?.repository;
+        .sort((first, second) => first.place - second.place)[0]?.slug;
 }
 
 const WRITE = 'Write the full request of this idea';

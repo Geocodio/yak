@@ -46,7 +46,7 @@ test.describe('somebody new', () => {
 
         yak.props.repositoryAccess = connected;
         yak.props.setup.hasLinkedGitHub = true;
-        yak.props.repos = [{ slug: 'acme/app', name: 'app', setupStatus: 'ready', setupStep: null, setupFailure: null, isPublic: false, isVisibilityUnknown: false }];
+        yak.props.repos = [{ slug: 'acme/app', fullName: 'acme/app', name: 'app', setupStatus: 'ready', setupStep: null, setupFailure: null, isPublic: false, isVisibilityUnknown: false }];
         yak.props.welcome.hasRepository = true;
         yak.props.userActionRuns = run('github.connect', 'done', { result: { login: 'jane-cooper', repositories: 1 }, finishedAt: await yak.page.evaluate(() => new Date().toISOString()) });
         await yak.page.clock.runFor(16_000);
