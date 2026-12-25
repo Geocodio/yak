@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\IdeaPages;
 use Illuminate\Support\Collection;
 
 /**
@@ -13,12 +14,14 @@ use Illuminate\Support\Collection;
  * for `SharedFile` in `resources/js/types/threads.ts`. `askedBy` names the requester and the steerers of the run that
  * saved a version (the file's `askedBy` is its latest version's, `firstAskedBy` its first), taken from the page's run summaries so one rule says who
  * a run was for, and then the authors of the notes in the note sets of that run; it is empty when that run shows no
- * attribution or no run is known. `keptFromVersion` is the first version whose bytes Yak keeps.
+ * attribution or no run is known. `keptFromVersion` is the first version whose bytes Yak keeps. Only the files of an idea have `page`.
+ *
+ * @phpstan-import-type IdeaPage from IdeaPages
  */
 final class ThreadSharedFilesData
 {
     /**
-     * @return list<array{id: string, name: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', sizeBytes: int, url: string, sharedWithTeam: bool, anchorSequence: ?int, createdAt: string, updatedAt: ?string, keptFromVersion: ?int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, firstAskedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, versions: list<array{version: int, anchorSequence: ?int, createdAt: string, sizeBytes: int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>}>}>
+     * @return list<array{id: string, name: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', sizeBytes: int, url: string, sharedWithTeam: bool, anchorSequence: ?int, createdAt: string, updatedAt: ?string, keptFromVersion: ?int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, firstAskedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, versions: list<array{version: int, anchorSequence: ?int, createdAt: string, sizeBytes: int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>}>, page?: IdeaPage}>
      */
     public static function for(Thread $thread): array
     {
@@ -49,7 +52,7 @@ final class ThreadSharedFilesData
                 ];
             }
 
-            $shared[] = [
+            $row = [
                 'id' => (string) $file->public_id,
                 'name' => $file->filename,
                 'kind' => $file->sharedKind(),
@@ -64,6 +67,12 @@ final class ThreadSharedFilesData
                 'firstAskedBy' => $firstAskedBy,
                 'versions' => $versions,
             ];
+
+            if ($thread->is_idea) {
+                $row['page'] = IdeaPages::read($file);
+            }
+
+            $shared[] = $row;
         }
 
         return $shared;

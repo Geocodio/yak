@@ -160,6 +160,7 @@
     },
     "repos": [
         {
+            "fullName": "example/api",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "name": "API",

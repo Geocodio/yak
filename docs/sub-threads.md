@@ -17,6 +17,8 @@ Claude starts a sub-thread with a name, a kind, a brief, and optionally a model.
 
 An Implement or Mockup sub-thread works on a branch named `yak/<parent branch>/<name>`.
 
+Claude can send shared files along with a brief, such as a mockup to follow. The sub-thread gets a copy of each with its first message, within the size and number limits of attachments. Claude names each file one by one. When a file cannot come along, the sub-thread is told which one.
+
 ## One job with several pull requests
 
 A thread can change several repositories itself (see [Multi-repo threads](multi-repo.md)). When the work is better done side by side, Yak splits it. The thread you wrote in becomes the **main thread**: it plans, answers you and tests the result, and writes no code. Each part gets a sub-thread with its own pull request, also the part in the main thread's own repository.

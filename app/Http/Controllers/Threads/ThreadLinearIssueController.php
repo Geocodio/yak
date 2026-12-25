@@ -13,6 +13,7 @@ use App\Jobs\Threads\AnswerThreadLinearIssueJob;
 use App\Jobs\Threads\LinkThreadLinearIssueJob;
 use App\Jobs\Threads\UnlinkThreadLinearIssueJob;
 use App\Models\ActionRun;
+use App\Models\Artifact;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
@@ -20,6 +21,8 @@ use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\IdeaPages;
+use App\Services\Threads\IdeaTicketTurn;
 use App\Services\Threads\ThreadMessageSender;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -109,12 +112,41 @@ class ThreadLinearIssueController extends Controller
         }
 
         try {
-            $result = $sender->send($thread, $user, new ThreadMessageInput(self::CREATE_MESSAGE, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true));
+            $input = $thread->is_idea && ! $thread->isChild()
+                ? self::ideaTicketInput($request, $thread)
+                : new ThreadMessageInput(self::CREATE_MESSAGE, null, null, null, MessageDelivery::Steer, null, queueWithoutRepository: true);
+            $result = $sender->send($thread, $user, $input);
         } catch (ThreadActionRefused $refusal) {
             return back()->with('error', $refusal->getMessage());
         }
 
         return $result->threadId !== null ? redirect()->route('threads.show', $result->threadId) : back();
+    }
+
+    /**
+     * The ticket of an idea is made from the text that the person has read, so the request names the file and the version they saw.
+     *
+     * @throws ThreadActionRefused
+     */
+    private static function ideaTicketInput(Request $request, Thread $idea): ThreadMessageInput
+    {
+        $requested = $request->string('file')->toString();
+        $file = collect(IdeaPages::requestsOf($idea))->first(fn (Artifact $file): bool => $file->public_id === $requested);
+        $text = $file === null ? null : IdeaPages::text($file);
+
+        if ($idea->hasPublicRepoLimits()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'You cannot create tickets from this thread.');
+        }
+
+        if ($file === null || blank($text)) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The text for the ticket is not there yet.');
+        }
+
+        if ($request->integer('version') !== $file->currentVersion()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The text changed since you opened it. Read it again first.');
+        }
+
+        return new ThreadMessageInput(IdeaTicketTurn::message((string) $file->filename), null, IdeaTicketTurn::INTENT, null, MessageDelivery::Steer, null, prompt: IdeaTicketTurn::prompt($file, $text, isAgain: (IdeaTicketTurn::states($idea)[$file->filename] ?? null) === 'missing'));
     }
 
     public function answer(AnswerThreadLinearIssueRequest $request, Thread $thread, ThreadLinearIssue $row): RedirectResponse

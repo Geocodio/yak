@@ -46,6 +46,7 @@ test('there is no menu to open for a viewer, nor on a desktop in a closed thread
     const menu = (over) => mergeMenuOf({ isFamily: false, only: link(7) }, { isDesktop: true, canDrive: true, isThreadOpen: true, pullRequest: link(7), ...over });
 
     assert.equal(menu({ canDrive: false }), null);
+    assert.equal(menu({ isIdea: true }), null);
     assert.equal(menu({ isThreadOpen: false }), null);
     assert.equal(menu({ isThreadOpen: false, isDesktop: false }), 'phone-pull-request');
     assert.equal(menu({ pullRequest: null }), null);

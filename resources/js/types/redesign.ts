@@ -45,6 +45,8 @@ export type BoardRow = {
     modelLabel: string | null;
     effort: string | null;
     brief: string;
+    /** The shared files that go along with the brief. A page of the previous release has no list. */
+    files?: string[];
     why: string | null;
     state: BoardRowState;
     stateText: string;

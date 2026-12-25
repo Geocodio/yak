@@ -165,12 +165,11 @@ test.describe('the Ideas page', () => {
     });
 });
 
-test('an idea rests from the menu of its thread, and only an arrival counts as opening it', async ({ yak, page }) => {
+test('an idea rests from its own screen, and only an arrival counts as opening it', async ({ yak, page }) => {
     await yak.open('ideas/thread');
     expect((await yak.waitForSent('POST', '/threads/dream010/seen')).query).toEqual({ opened: '1' });
 
-    await page.getByTestId('thread-menu').click();
-    await page.getByTestId('thread-menu-rest').click();
+    await page.getByTestId('idea-rest').click();
     await page.getByTestId('idea-rest-open').click();
     expect((await yak.waitForSent('PUT', '/threads/dream010/idea')).body).toMatchObject({ action: 'rest', until: null });
 

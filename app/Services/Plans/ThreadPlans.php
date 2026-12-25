@@ -16,6 +16,7 @@ use App\Models\ThreadPlanPart;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Stacks\BriefFiles;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackRules;
@@ -92,7 +93,7 @@ class ThreadPlans
                 $row->forceFill([...Arr::except($part, ['key']), 'left_out_at' => null, 'start_error' => null]);
 
                 // The model, the order and the reason are not the text: they leave the part with the person who wrote it.
-                if (! $row->exists || $row->isDirty(['name', 'title', 'repo', 'brief'])) {
+                if (! $row->exists || $row->isDirty(['name', 'title', 'repo', 'brief', 'files'])) {
                     $row->writtenBy($requester?->id);
                 }
 
@@ -255,12 +256,12 @@ class ThreadPlans
                 $child = $findChild($spawnKey);
             }
 
-            $child ??= $this->spawner->spawn($root, $part->name, $part->brief, ThreadKind::Implement, $part->model, $run, $part->repo, $requester, $spawnKey, $part->effort, $part->title, opensPullRequest: true);
+            $child ??= $this->spawner->spawn($root, $part->name, $part->brief, ThreadKind::Implement, $part->model, $run, $part->repo, $requester, $spawnKey, $part->effort, $part->title, opensPullRequest: true, files: $part->files ?? []);
 
             DB::transaction(function () use ($child, $part, $requester): void {
                 // A part that no person wrote works for nobody: it never gets the person of the turn or the owner instead.
                 $child->tasks()->update(['started_by_user_id' => $requester?->id, 'description' => $part->brief]);
-                $child->forceFill(['brief' => $part->brief, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
+                $child->forceFill(['brief' => $part->brief, 'brief_files' => $part->files, 'asked_by_user_ids' => $part->asked_by_user_ids, 'title' => $part->title, 'title_source' => ThreadTitleSource::Typed, 'opens_pull_request' => true])->save();
                 $child->primaryRepository()->update(['merge_position' => $part->position, 'merge_reason' => $part->why]);
                 $part->forceFill(['child_thread_id' => $child->id, 'start_error' => null])->save();
             });
@@ -347,7 +348,7 @@ class ThreadPlans
 
     /**
      * @param  Collection<int, ThreadPlanPart>  $started  the parts of the stored plan that have a sub-thread; new parts may merge after them
-     * @return list<array{key: string, name: string, title: string, repo: string, brief: string, model: string, effort: ?string, merge_after: list<string>, why: ?string}>
+     * @return list<array{key: string, name: string, title: string, repo: string, brief: string, model: string, effort: ?string, merge_after: list<string>, files: ?list<string>, why: ?string}>
      *
      * @throws StackRuleViolation
      */
@@ -411,6 +412,7 @@ class ThreadPlans
                 'model' => $model,
                 'effort' => isset($part['effort']) && is_string($part['effort']) ? EffortLevel::tryFrom($part['effort'])?->value : null,
                 'merge_after' => array_values(array_map('strval', (array) ($part['merge_after'] ?? []))),
+                'files' => BriefFiles::names($part['files'] ?? null) ?: null,
                 'why' => isset($part['why']) && is_string($part['why']) && trim($part['why']) !== '' ? Str::limit(trim($part['why']), 250, '') : null,
             ];
         }
