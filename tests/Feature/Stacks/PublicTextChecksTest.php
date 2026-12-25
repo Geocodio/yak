@@ -29,6 +29,7 @@ use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
+use App\Services\Stacks\StackText;
 use App\Services\Tasks\TaskActions;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -314,4 +315,8 @@ it('queues one job for each sub-thread and wakes nothing in the command', functi
 
     expect($watch->turns)->toBe(0)
         ->and(Queue::pushed(DeliverPublicTextsJob::class)->pluck('childThreadId')->sort()->values()->all())->toBe([$first->id, $second->id]);
+});
+
+it('names a message that waits in the queue of the public part as a message', function () {
+    expect(StackText::line(StackMessenger::UNNAMED_FRAME . "\n\nPlease hurry."))->toBe('Message from another thread');
 });

@@ -53,7 +53,7 @@ class StackMessenger
     }
 
     /**
-     * Stores the message, shows it on both pages and delivers it for `$asker`. A message from private work to a public
+     * Stores the message, shows it on the page of the main thread and delivers it for `$asker`. A message from private work to a public
      * sub-thread does not name the thread it comes from.
      */
     public function carry(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind, ?User $asker): StackThreadMessage
