@@ -862,8 +862,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     {/* An older thread has no scrolling conversation to hold the questions, so they stand above the composer. */}
                     {isLegacy && hasQuestions && <div className="max-h-[60dvh] shrink-0 overflow-y-auto px-4 pb-3 sm:px-8">{questionCards}</div>}
                     {!isPhone && restCards}
+                    {/* The recap shrinks to its smallest height before the cards above it lose any room: their buttons matter more. */}
                     {!isPhone && recapCard !== null && (
-                        <div className="flex max-h-[max(40dvh,11rem)] min-h-44 flex-col px-4 pb-2 sm:px-8">
+                        <div className="flex max-h-[max(40dvh,11rem)] min-h-44 shrink-[9999] flex-col px-4 pb-2 sm:px-8">
                             <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-col">{recapCard}</div>
                         </div>
                     )}

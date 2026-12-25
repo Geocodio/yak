@@ -82,6 +82,16 @@ for (const height of [669, 600]) {
     });
 }
 
+test('gives way to a stop card, which keeps its buttons in view', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await yak.open('thread/families/recap-many-comments');
+
+    await expect(page.getByTestId('stop-retry')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('stop-show-log')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-recap-item').first()).toBeInViewport({ ratio: 0.99 });
+});
+
 test('keeps the card and the line through a reload of the props, hides the card on Dismiss, and opens no card when a comment arrives while Priya reads', async ({ yak, page }) => {
     await yak.open(returning);
     await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
