@@ -24,6 +24,13 @@ const scrollUp = async (page: Page, pixels = 700) => {
     await expect.poll(top).toBeLessThanOrEqual(before - pixels);
 };
 
+/** Clicks the line once it has moved into place: a click that retries on a moving button scrolls the thread itself. */
+const followLine = async (page: Page) => {
+    await expect(line(page)).not.toHaveAttribute('inert', /.*/);
+    await line(page).evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    await page.getByTestId('answer-line-go').click();
+};
+
 test.describe('in a short window', () => {
     test.use({ viewport: short });
 
@@ -38,7 +45,7 @@ test.describe('in a short window', () => {
         await expect(line(page)).not.toHaveAttribute('inert', /.*/);
         await expect(line(page)).toContainText('Yak needs your answer · 0 of 2 answered');
 
-        await page.getByTestId('answer-line-go').click();
+        await followLine(page);
 
         await expect(cards(page)).toBeInViewport({ ratio: 0.99 });
         await expect(line(page)).toHaveAttribute('inert', '');
@@ -100,7 +107,7 @@ test.describe('in a short window', () => {
         await yak.open('thread/conversation/long', (props) => Object.assign(props, { openQuestions }));
         await scrollUp(page);
         await expect(line(page)).toContainText('Yak asks · Should I also change the export?');
-        await page.getByTestId('answer-line-go').click();
+        await followLine(page);
         await expect(page.getByTestId('open-question')).toBeInViewport({ ratio: 0.99 });
 
         await pin(page).click();
@@ -203,7 +210,7 @@ test.describe('on a phone', () => {
 
         await scroller(page).evaluate((element) => element.scrollTo(0, 0));
         await expect(line(page)).not.toHaveAttribute('inert', /.*/);
-        await page.getByTestId('answer-line-go').click();
+        await followLine(page);
 
         await expect(cards(page)).toBeInViewport({ ratio: 0.99 });
     });
