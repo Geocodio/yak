@@ -1,16 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Yak" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yak"
-          }
-        }
-      }
-    },
     "address.cancel" : {
       "localizations" : {
         "en" : {
@@ -112,7 +102,6 @@
       }
     },
     "common.cancel" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -153,7 +142,6 @@
       }
     },
     "common.ok" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -265,7 +253,6 @@
       }
     },
     "download.failed" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -276,7 +263,6 @@
       }
     },
     "notice.appTooOld %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -287,7 +273,6 @@
       }
     },
     "notice.appTooOld.detail" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -298,7 +283,6 @@
       }
     },
     "notice.couldNotSignIn %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -309,7 +293,6 @@
       }
     },
     "notice.doesNotAnswer %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -320,7 +303,6 @@
       }
     },
     "notice.offline" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -331,7 +313,6 @@
       }
     },
     "notice.offline.detail %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -342,7 +323,6 @@
       }
     },
     "notice.opening %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -353,7 +333,6 @@
       }
     },
     "notice.pairAgain" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -364,7 +343,6 @@
       }
     },
     "notice.remove %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -375,7 +353,6 @@
       }
     },
     "notice.signedOut %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -386,7 +363,6 @@
       }
     },
     "notice.slow" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -397,7 +373,6 @@
       }
     },
     "notice.stopped %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -408,7 +383,6 @@
       }
     },
     "notice.tryAgain" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -418,19 +392,7 @@
         }
       }
     },
-    "notice.tryNow" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try now"
-          }
-        }
-      }
-    },
     "notice.trying" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -441,7 +403,6 @@
       }
     },
     "notice.tryingIn %lld" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -451,8 +412,17 @@
         }
       }
     },
+    "notice.tryNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try now"
+          }
+        }
+      }
+    },
     "notice.yakTooOld %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -463,7 +433,6 @@
       }
     },
     "notice.yakTooOld.detail" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -474,7 +443,6 @@
       }
     },
     "over.reload" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -524,22 +492,22 @@
         }
       }
     },
-    "pairLink.confirm.pairLabel %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pair with %@"
-          }
-        }
-      }
-    },
     "pairLink.confirm.pairing" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pairing"
+          }
+        }
+      }
+    },
+    "pairLink.confirm.pairLabel %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair with %@"
           }
         }
       }
@@ -604,26 +572,6 @@
         }
       }
     },
-    "problem.appTooOld.body" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This instance is newer than the app. Install the latest build from TestFlight."
-          }
-        }
-      }
-    },
-    "problem.appTooOld.title" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The app needs an update"
-          }
-        }
-      }
-    },
     "problem.approvalExpired.body" : {
       "localizations" : {
         "en" : {
@@ -640,6 +588,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The sign-in timed out"
+          }
+        }
+      }
+    },
+    "problem.appTooOld.body" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This instance is newer than the app. Install the latest build from TestFlight."
+          }
+        }
+      }
+    },
+    "problem.appTooOld.title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app needs an update"
           }
         }
       }
@@ -905,12 +873,171 @@
       }
     },
     "settings.addYak" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add a Yak"
+          }
+        }
+      }
+    },
+    "settings.notify.header %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify me on %@ when"
+          }
+        }
+      }
+    },
+    "settings.notify.loadFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your notification settings could not be loaded."
+          }
+        }
+      }
+    },
+    "settings.notify.noKey %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has no key to send notifications."
+          }
+        }
+      }
+    },
+    "settings.notify.off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off in iOS Settings."
+          }
+        }
+      }
+    },
+    "settings.notify.openSettings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open iOS Settings"
+          }
+        }
+      }
+    },
+    "settings.notify.otherBuild %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sends notifications to another version of this app."
+          }
+        }
+      }
+    },
+    "settings.notify.saveFailed %@ %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save \"%1$@\". %2$@"
+          }
+        }
+      }
+    },
+    "settings.notify.turnOn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on notifications"
+          }
+        }
+      }
+    },
+    "settings.reason.busy" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak does not answer. Try again."
+          }
+        }
+      }
+    },
+    "settings.reason.generic" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again in a moment."
+          }
+        }
+      }
+    },
+    "settings.reason.noToken" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This phone is not registered for notifications yet. Try again in a moment."
+          }
+        }
+      }
+    },
+    "settings.reason.offline" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline."
+          }
+        }
+      }
+    },
+    "settings.reason.pairAgain" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair again first."
+          }
+        }
+      }
+    },
+    "settings.reason.rateLimited" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many tests in a row. Wait a minute and try again."
+          }
+        }
+      }
+    },
+    "settings.reason.updateApp" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update the app."
+          }
+        }
+      }
+    },
+    "settings.reason.updateYak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Yak on the server."
           }
         }
       }
@@ -926,7 +1053,6 @@
       }
     },
     "settings.removeYak %@" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -946,6 +1072,76 @@
         }
       }
     },
+    "settings.switch.needsYou" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A thread needs me"
+          }
+        }
+      }
+    },
+    "settings.switch.pullRequest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A PR opens or its checks change"
+          }
+        }
+      }
+    },
+    "settings.switch.stackUsage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A stack passes a usage mark"
+          }
+        }
+      }
+    },
+    "settings.switch.turnFinished" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A turn finishes"
+          }
+        }
+      }
+    },
+    "settings.test.send" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send a test notification"
+          }
+        }
+      }
+    },
+    "settings.test.sending" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending"
+          }
+        }
+      }
+    },
+    "settings.test.sent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent"
+          }
+        }
+      }
+    },
     "settings.title" : {
       "localizations" : {
         "en" : {
@@ -957,7 +1153,6 @@
       }
     },
     "settings.yaks" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -968,7 +1163,6 @@
       }
     },
     "shell.settings" : {
-      "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -994,6 +1188,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remove %@ from this device?"
+          }
+        }
+      }
+    },
+    "Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak"
           }
         }
       }

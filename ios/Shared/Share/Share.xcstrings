@@ -31,6 +31,39 @@
         }
       }
     },
+    "share.failed.noAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak does not answer. Try again."
+          }
+        }
+      }
+    },
+    "share.failed.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline. Try again when the connection returns."
+          }
+        }
+      }
+    },
+    "share.failed.other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak did not take this. Try again."
+          }
+        }
+      }
+    },
     "share.instance.menu" : {
       "localizations" : {
         "en" : {
@@ -131,16 +164,6 @@
         }
       }
     },
-    "share.notReady %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setup failed for %@. Open the repository in Yak and run setup again."
-          }
-        }
-      }
-    },
     "share.notice.links" : {
       "localizations" : {
         "en" : {
@@ -191,12 +214,23 @@
         }
       }
     },
-    "share.offline" : {
+    "share.notReady %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Offline. It sends when you are back online."
+            "value" : "Setup failed for %@. Open the repository in Yak and run setup again."
+          }
+        }
+      }
+    },
+    "share.offline" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are offline."
           }
         }
       }
@@ -267,16 +301,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retry"
-          }
-        }
-      }
-    },
-    "share.saveFailed" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This could not be saved for sending. Try again."
           }
         }
       }

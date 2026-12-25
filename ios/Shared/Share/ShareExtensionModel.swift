@@ -10,14 +10,14 @@ final class ShareExtensionModel {
         case signedOut(String)
         /// The Keychain could not be read: not the same as signed out, and worth another try.
         case unreadable
-        case loading, ready, saving
+        case loading, ready, sending
     }
 
     private(set) var phase: Phase = .loading
-    /// True after a send that could not be saved; the sheet is ready again with everything kept.
-    private(set) var didFailToSave = false
+    /// Why the last send failed; the sheet is ready again with everything kept.
+    private(set) var failure: APIFailure?
     /// Counts failed sends, so the error haptic fires once per failure.
-    private(set) var saveFailureCount = 0
+    private(set) var failureCount = 0
     private(set) var context: ShareContext?
     private(set) var progress: ShareImportProgress?
     private(set) var isOffline = false
@@ -220,15 +220,17 @@ final class ShareExtensionModel {
                     OutboxInbox.attachmentPath(instance: instance.id, item: key, fileName: name)
                 })
         else { return false }
-        phase = .saving
-        didFailToSave = false
+        phase = .sending
+        failure = nil
         do {
-            try await sender.send(outbox, stagingFolder: stagingFolder, instance: instance.id, token: token)
+            try await sender.send(outbox, stagingFolder: stagingFolder, to: instance, token: token)
+            removeStaging()
+            rememberRepository(on: instance)
             return true
         } catch {
             phase = .ready
-            didFailToSave = true
-            saveFailureCount += 1
+            failure = error
+            failureCount += 1
             return false
         }
     }
@@ -237,8 +239,21 @@ final class ShareExtensionModel {
         importTask?.cancel()
         importTask = nil
         progress = nil
+        removeStaging()
+    }
+
+    private func removeStaging() {
         do { try files.remove(stagingFolder) } catch {
             // A leftover folder is removed by the app after an hour.
+        }
+    }
+
+    /// The next share starts with the repository of this one.
+    private func rememberRepository(on instance: Instance) {
+        guard target == .newThread, var context, let repository = form?.repo else { return }
+        context.lastRepo = repository
+        do { try ShareContextStore.write(context, instance: instance.id, files: files) } catch {
+            // The next share asks for the repository again.
         }
     }
 }

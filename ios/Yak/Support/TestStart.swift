@@ -25,6 +25,7 @@
             let instances = InstanceStore(
                 defaults: UserDefaults(suiteName: suite) ?? .standard, tokens: tokens, now: { Date() })
             let yaks = yaks
+            let files = InMemoryFileStore()
             return AppModel(
                 instances: instances, tokens: tokens,
                 makeClient: { url in
@@ -32,6 +33,12 @@
                         baseURL: url, token: nil, transport: URLSessionTransport(), appVersion: version,
                         systemDescription: system)
                 },
+                push: PushController(
+                    instances: instances,
+                    registrar: PushRegistrar(
+                        instances: instances, tokens: tokens,
+                        environment: .app(version: version, system: system, files: files))),
+                files: files,
                 prepare: {
                     for yak in yaks.reversed() {
                         _ = try? await instances.add(url: yak.url, name: yak.name, userName: "Test", token: yak.token)

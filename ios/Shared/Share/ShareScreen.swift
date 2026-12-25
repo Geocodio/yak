@@ -31,8 +31,8 @@ struct ShareScreen: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .background(Color(.systemBackground))
-        .sensoryFeedback(.error, trigger: model.saveFailureCount)
-        .interactiveDismissDisabled(model.phase == .saving)
+        .sensoryFeedback(.error, trigger: model.failureCount)
+        .interactiveDismissDisabled(model.phase == .sending)
     }
 
     private var topRow: some View {
@@ -44,7 +44,7 @@ struct ShareScreen: View {
                 ShareText.text("share.cancel").foregroundStyle(.primary).frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.plain)
-            .disabled(model.phase == .saving)
+            .disabled(model.phase == .sending)
             .accessibilityIdentifier("share.cancel")
             Spacer()
             instanceTitle
@@ -54,7 +54,7 @@ struct ShareScreen: View {
                     Task { if await model.send() { finish(true) } }
                 } label: {
                     Group {
-                        if model.phase == .saving { ProgressView() } else { ShareText.text("share.send") }
+                        if model.phase == .sending { ProgressView() } else { ShareText.text("share.send") }
                     }
                     .frame(minWidth: 44, minHeight: 44)
                 }
@@ -122,7 +122,7 @@ struct ShareScreen: View {
                 .buttonStyle(.bordered).accessibilityIdentifier("share.retryStart")
             }
         case .loading: ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-        case .ready, .saving: sheet
+        case .ready, .sending: sheet
         }
     }
 
@@ -144,15 +144,15 @@ struct ShareScreen: View {
         } label: {
             ShareText.text("share.target")
         }
-        .pickerStyle(.segmented).disabled(model.phase == .saving).accessibilityIdentifier("share.target")
+        .pickerStyle(.segmented).disabled(model.phase == .sending).accessibilityIdentifier("share.target")
         preview
         TextField(text: $model.typed, axis: .vertical) {
             ShareText.text("share.text.placeholder")
         }
         .lineLimit(1...6).focused($isTyping).padding(12).frame(minHeight: 44)
         .background(Color(.secondarySystemFill), in: .rect(cornerRadius: 14))
-        .disabled(model.phase == .saving).accessibilityIdentifier("share.text")
-        if model.target == .newThread { ShareChips(model: model).disabled(model.phase == .saving) }
+        .disabled(model.phase == .sending).accessibilityIdentifier("share.text")
+        if model.target == .newThread { ShareChips(model: model).disabled(model.phase == .sending) }
         lines
     }
 
@@ -193,9 +193,7 @@ struct ShareScreen: View {
 
     @ViewBuilder private var lines: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if model.didFailToSave {
-                warning(ShareText.text("share.saveFailed"))
-            }
+            if let failure = model.failure { warning(failureLine(failure)) }
             ForEach(Array(model.notices.enumerated()), id: \.offset) { _, notice in
                 warning(noticeLine(notice))
             }
@@ -206,7 +204,7 @@ struct ShareScreen: View {
                 warning(Text(ShareText.resource("share.notice.tooLarge \(name)")))
             }
             if let problem = model.problem, model.progress == nil { problemLine(problem).foregroundStyle(.primary) }
-            if model.isOffline { ShareText.text("share.offline").foregroundStyle(.primary) }
+            if model.isOffline, model.failure == nil { ShareText.text("share.offline").foregroundStyle(.primary) }
         }
         .font(.footnote).accessibilityIdentifier("share.notice")
     }
@@ -216,6 +214,18 @@ struct ShareScreen: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
             text.foregroundStyle(.primary)
+        }
+    }
+
+    private func failureLine(_ failure: APIFailure) -> Text {
+        switch failure {
+        case .network(.notConnectedToInternet), .network(.networkConnectionLost):
+            ShareText.text("share.failed.offline")
+        case .network: ShareText.text("share.failed.noAnswer")
+        case .unauthorized: ShareText.text("share.signedOut.body")
+        case .server(let error) where [403, 404, 409, 422].contains(error.status) && !error.message.isEmpty:
+            Text(verbatim: error.message)
+        default: ShareText.text("share.failed.other")
         }
     }
 

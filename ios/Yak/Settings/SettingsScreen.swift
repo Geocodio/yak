@@ -7,6 +7,7 @@ struct SettingsScreen: View {
 
     @State private var showsAdd = false
     @State private var confirmingRemoval: Instance?
+    @State private var notifications: NotificationSettingsModel?
 
     private var active: Instance? {
         if case .yak(let yak) = app.route { yak } else { nil }
@@ -18,6 +19,9 @@ struct SettingsScreen: View {
                 Section("settings.yaks") {
                     ForEach(app.yaks) { row($0) }
                     Button("settings.addYak") { showsAdd = true }.accessibilityIdentifier("settings.addYak")
+                }
+                if let active, let notifications {
+                    NotificationSettings(push: app.push, yak: active, model: notifications)
                 }
                 if let active {
                     Section {
@@ -43,6 +47,9 @@ struct SettingsScreen: View {
             }
         }
         .accessibilityIdentifier("settings.screen")
+        .onAppear {
+            if let active { notifications = NotificationSettingsModel(registrar: app.push.registrar, yak: active.id) }
+        }
         .sheet(isPresented: $showsAdd) { ConnectSheet(app: app, sheetDepth: 2, onClose: { showsAdd = false }) }
         .removalConfirmation(
             name: confirmingRemoval?.name ?? "",

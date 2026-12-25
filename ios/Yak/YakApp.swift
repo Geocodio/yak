@@ -4,6 +4,7 @@ import YakKit
 
 @main
 struct YakApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var delegate
     @State private var model: AppModel
 
     init() {
@@ -11,7 +12,9 @@ struct YakApp: App {
         let system = "iOS \(UIDevice.current.systemVersion)"
         #if DEBUG
             if let test = TestStart(environment: ProcessInfo.processInfo.environment) {
-                _model = State(initialValue: test.makeModel(version: version, system: system))
+                let model = test.makeModel(version: version, system: system)
+                PushAppDelegate.push = model.push
+                _model = State(initialValue: model)
                 return
             }
         #endif
@@ -21,17 +24,28 @@ struct YakApp: App {
         let defaults: any KeyValueStore = storage?.defaults ?? UserDefaults.standard
         let instances = InstanceStore(
             defaults: defaults, tokens: tokens, now: { Date() }, build: PushBuild.current())
-        _model = State(
-            initialValue: AppModel(
-                instances: instances, tokens: tokens,
-                makeClient: { url in
-                    APIClient(
-                        baseURL: url, token: nil, transport: URLSessionTransport(), appVersion: version,
-                        systemDescription: system)
-                }))
+        let files: any FileStore = storage?.files ?? InMemoryFileStore()
+        let model = AppModel(
+            instances: instances, tokens: tokens,
+            makeClient: { url in
+                APIClient(
+                    baseURL: url, token: nil, transport: URLSessionTransport(), appVersion: version,
+                    systemDescription: system)
+            },
+            push: PushController(
+                instances: instances,
+                registrar: PushRegistrar(
+                    instances: instances, tokens: tokens,
+                    environment: .app(version: version, system: system, files: files))), files: files)
+        PushAppDelegate.push = model.push
+        _model = State(initialValue: model)
     }
 
     var body: some Scene {
         WindowGroup { RootView(model: model) }
+            .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
+                BackgroundRefresh.schedule()
+                await model.refreshYaks()
+            }
     }
 }

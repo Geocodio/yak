@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import UIKit
+import WidgetKit
 import YakKit
 import os
 
@@ -38,23 +39,30 @@ final class AppModel {
     let instances: InstanceStore
     let network: NetworkMonitor
     let pairing: Pairing
+    let push: PushController
+    /// The files the widgets and the share sheet read too.
+    private let files: any FileStore
     private let tokens: any TokenStore
     private let makeClient: @Sendable (URL) -> APIClient
     /// Runs before the first Yak is read.
     private let prepare: () async -> Void
-    /// A link that arrived before the first Yak was read.
-    @ObservationIgnored private var launchLink: URL?
+    /// A link or a tap that arrived before the first Yak was read.
+    @ObservationIgnored private var afterLaunch: (() async -> Void)?
 
     init(
         instances: InstanceStore, tokens: any TokenStore, makeClient: @escaping @Sendable (URL) -> APIClient,
-        network: NetworkMonitor = NetworkMonitor(), prepare: @escaping () async -> Void = {}
+        push: PushController, files: any FileStore, network: NetworkMonitor = NetworkMonitor(), prepare: @escaping () async -> Void = {}
     ) {
         self.instances = instances
         self.tokens = tokens
         self.makeClient = makeClient
         self.network = network
         self.prepare = prepare
+        self.push = push
+        self.files = files
         pairing = Pairing(makeClient: makeClient, instances: instances, sleep: { try await Task.sleep(for: $0) })
+        push.open = { [weak self] in await self?.open($0) }
+        push.visibleThread = { [weak self] in self?.visibleThread }
     }
 
     // MARK: Yaks
@@ -65,10 +73,13 @@ final class AppModel {
         do { try await instances.persistMissingTints() } catch { log("Yak tints were not saved") }
         await eraseReplaced()
         await showActiveYak()
-        if let launchLink {
-            self.launchLink = nil
-            await open(launchLink)
+        if let afterLaunch {
+            self.afterLaunch = nil
+            await afterLaunch()
         }
+        removeOldShares()
+        await push.start()
+        await refreshYaks()
     }
 
     private func showActiveYak(at path: String? = nil) async {
@@ -88,7 +99,6 @@ final class AppModel {
         shell = makeShell(for: active, kind: .yak, start: ShellSignIn.url(path: path ?? "/", on: active.url))
         route = .yak(active)
         if await instances.state(of: active.id) == .needsPairing { shell?.showSignedOut() }
-        Task { await refresh(active) }
     }
 
     /// True when the app now shows `yak`.
@@ -148,11 +158,22 @@ final class AppModel {
         }
     }
 
+    /// Asks every Yak for its state, for the badge, the widgets, push and the share sheet.
+    func refreshYaks() async {
+        await withDiscardingTaskGroup { group in
+            for yak in await instances.all() { group.addTask { await self.refresh(yak) } }
+        }
+        await push.yaksRefreshed()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     /// Asks the Yak for its name, its previews and who this phone belongs to.
     private func refresh(_ yak: Instance) async {
         do {
             guard let client = try await client(for: yak) else { return }
-            try await instances.update(yak.id, from: try await client.send(.me()))
+            let me = try await client.send(.me())
+            try await instances.update(yak.id, from: me)
+            await updateShareSheet(for: yak, limits: ShareLimits(me.attachments), client: client)
         } catch APIFailure.unauthorized(let code) where Self.isRevoked(code) {
             return await revoked(yak)
         } catch { return }
@@ -163,12 +184,49 @@ final class AppModel {
         shell?.links = ShellLinks(instanceURL: updated.url, previewHostSuffix: updated.previewHostSuffix)
     }
 
+    /// The share sheet offers the thread that the person last had open.
+    private func updateShareSheet(for yak: Instance, limits: ShareLimits, client: APIClient) async {
+        let saved = ShareContextStore.read(instance: yak.id, files: files)
+        var context = ShareContext(
+            instanceName: yak.name, limits: limits, lastThread: saved?.lastThread, options: saved?.options,
+            lastRepo: saved?.lastRepo, updatedAt: Date())
+        if let thread = openThread(of: yak), let show = try? await client.send(.thread(thread)) {
+            context.lastThread = ShareContextStore.lastThread(from: show)
+        }
+        do { try ShareContextStore.write(context, instance: yak.id, files: files) } catch {
+            log("The share sheet's data was not saved")
+        }
+    }
+
+    /// Pictures of a share that iOS ended before it was sent.
+    private func removeOldShares() {
+        let names = (try? files.list(InstanceFolders.shareStaging)) ?? []
+        for name in ShareStaging.expired(names, now: Date()) {
+            try? files.remove("\(InstanceFolders.shareStaging)/\(name)")
+        }
+    }
+
+    private func openThread(of yak: Instance) -> String? {
+        guard case .yak(let shown) = route, shown.id == yak.id, let shell else { return nil }
+        let parts = shell.address.pathComponents
+        guard parts.count == 3, parts[1] == "threads", ThreadIdentifier.isValid(parts[2]) else { return nil }
+        return parts[2]
+    }
+
+    private var visibleThread: VisibleThread? {
+        guard case .yak(let yak) = route, over == nil, !showsSettings, !showsConnect, shell?.notice == nil,
+            let thread = openThread(of: yak)
+        else { return nil }
+        return VisibleThread(instance: yak.url, id: thread)
+    }
+
     private static func isRevoked(_ code: String) -> Bool { code == "device_revoked" || code == "invalid_token" }
 
     /// Someone removed this phone in Yak. Its pages and drafts leave the phone too.
     private func revoked(_ yak: Instance) async {
         do { try await instances.markRevoked(yak.id) } catch { log("Marking a Yak as signed out failed") }
         await WebStorage.erase(yak.id)
+        await push.forget(yak)
         guard case .yak(let shown) = route, shown.id == yak.id else { return }
         over = nil
         shell?.showSignedOut()
@@ -191,12 +249,23 @@ final class AppModel {
         }
         await showActiveYak()
         await WebStorage.erase(yak.id)
+        await push.forget(yak)
+        eraseFiles(of: yak.id)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func eraseFiles(of yak: UUID) {
+        do { try files.remove(InstanceFolders.folder(yak)) } catch { log("The files of a Yak were not removed") }
     }
 
     /// Another person signed in to the same Yak: nothing of the person before stays.
     private func eraseReplaced() async {
         for replaced in await instances.replacedInstances() {
             await WebStorage.erase(replaced.old)
+            if let yak = await instances.all().first(where: { $0.id == replaced.new }) {
+                await push.forget(yak, id: replaced.old)
+            }
+            eraseFiles(of: replaced.old)
             await instances.forgetReplaced(replaced.old)
         }
     }
@@ -204,6 +273,7 @@ final class AppModel {
     // MARK: The app and the network
 
     func networkChanged(isOnline: Bool) {
+        Task { await push.registrar.networkChanged(isOnline: isOnline) }
         shell?.networkChanged(isOnline: isOnline)
         over?.networkChanged(isOnline: isOnline)
     }
@@ -211,11 +281,24 @@ final class AppModel {
     func becameActive() {
         shell?.appBecameActive()
         over?.appBecameActive()
+        guard route != .loading else { return }
+        Task {
+            await push.registerIfAllowed()
+            await refreshYaks()
+        }
     }
 
     func resigned() {
         shell?.appResigned()
         over?.appResigned()
+        BackgroundRefresh.schedule()
+        // What the person did in the app changes the badge and the widgets.
+        let task = Task { await refreshYaks() }
+        let assertion = UIApplication.shared.beginBackgroundTask { task.cancel() }
+        Task {
+            await task.value
+            UIApplication.shared.endBackgroundTask(assertion)
+        }
     }
 
     // MARK: Links
@@ -223,7 +306,7 @@ final class AppModel {
     /// A `yak://` link: a pairing code, a thread, a task or a new thread.
     func open(_ url: URL) async {
         guard route != .loading else {
-            launchLink = url
+            afterLaunch = { [weak self] in await self?.open(url) }
             return
         }
         guard let link = DeepLink(url: InstanceMatch.pairedLink(url, instances: yaks)) else { return }
@@ -236,13 +319,31 @@ final class AppModel {
         }
     }
 
-    private func open(path: String, on address: URL) async {
+    /// What a push points at.
+    private func open(_ destination: PushDestination) async {
+        guard route != .loading else {
+            afterLaunch = { [weak self] in await self?.open(destination) }
+            return
+        }
+        switch destination {
+        case .thread(let yak, let id, let fragment):
+            await open(path: "/threads/\(id)" + (fragment.map { "#\($0)" } ?? ""), on: yak.url)
+        case .task(let yak, let id): await open(path: "/tasks/\(id)", on: yak.url)
+        case .webPage(let yak, let url):
+            await open(path: url.path() + (url.query().map { "?\($0)" } ?? ""), on: yak.url)
+        case .instance(let yak): await open(path: nil, on: yak.url)
+        case .unknownInstance(let address): await open(path: nil, on: address)
+        }
+    }
+
+    private func open(path: String?, on address: URL) async {
         guard let yak = yaks.first(where: { $0.url == address }) else {
             addressToConnect = address
             if route != .connect { showsConnect = true }
             return
         }
         showsSettings = false
+        showsConnect = false
         over = nil
         await show(yak, at: path)
     }
@@ -266,6 +367,8 @@ final class AppModel {
         shell = nil
         await showActiveYak()
         pairingCount += 1
+        await refreshYaks()
+        if let yak = await instances.all().first(where: { $0.id == yak.id }) { await push.paired(yak) }
     }
 
     func pairAgain(_ yak: Instance) {
