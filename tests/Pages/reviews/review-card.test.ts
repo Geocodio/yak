@@ -60,20 +60,26 @@ test('the bar has Merge while a pinned question lies over the card', async ({ ya
     await expect(page.getByTestId('thread-questions')).toHaveAttribute('data-pinned', 'true');
 
     // The saved thread is short, so space around the card lets it scroll to a place behind the question.
-    const scrollCardTo = (place: 'behind' | 'above') => card.evaluate((element, to) => {
+    await card.evaluate((element) => {
         for (const side of ['before', 'after'] as const) {
-            if (document.querySelector(`[data-spacer="${side}"]`) === null) {
-                const spacer = document.createElement('div');
-                spacer.dataset.spacer = side;
-                spacer.style.cssText = 'height: 100vh; flex: none';
-                element[side](spacer);
-            }
+            const spacer = document.createElement('div');
+            spacer.style.cssText = 'height: 100vh; flex: none';
+            element[side](spacer);
         }
-        const scroller = element.closest('.thread-scroller')!;
-        const questions = document.getElementById('thread-questions')!.getBoundingClientRect();
-        const box = element.getBoundingClientRect();
-        scroller.scrollTop += to === 'behind' ? box.top - questions.top - 20 : box.bottom - questions.top + 40;
-    }, place);
+    });
+    // Above means clear of the question also while the bar is open, which moves the question up.
+    // The thread follows its end when it grows, which can undo a scroll that comes too early.
+    const scrollCardTo = (place: 'behind' | 'above') => expect(async () => {
+        const distance = await card.evaluate(async (element, to) => {
+            const questions = document.getElementById('thread-questions')!;
+            const left = () => (to === 'behind' ? element.getBoundingClientRect().top - questions.getBoundingClientRect().top - 20 : element.getBoundingClientRect().bottom - questions.getBoundingClientRect().top + 140);
+            element.closest('.thread-scroller')!.scrollTop += left();
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+            return Math.abs(left());
+        }, place);
+        expect(distance).toBeLessThan(3);
+    }).toPass();
 
     await scrollCardTo('above');
     await expect(barMerge).toHaveCount(0);
