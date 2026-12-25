@@ -163,6 +163,25 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('teleport-stop-now')).toHaveCount(0);
     });
 
+    test('Cancel teleport in the dialog cancels a move that is under way, and closes the dialog', async ({ yak, page, live }) => {
+        await yak.open('thread/cards/teleport-from-yak');
+        await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('overview-fold-summary').click();
+        await page.getByTestId('teleport-button').click();
+        yak.props.teleport.state = 'teleporting';
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-1' });
+        await expect(page.getByTestId('teleport-moving')).toBeVisible();
+
+        yak.answer('DELETE', '/threads/thread01/teleport-request', () => {
+            yak.props.teleport.state = 'none';
+        });
+        await page.getByTestId('teleport-cancel').click();
+
+        await yak.waitForSent('DELETE', '/threads/thread01/teleport-request');
+        await expect(page.getByTestId('teleport-dialog')).toHaveCount(0);
+        await expect(page.getByTestId('teleport-notice')).toHaveCount(0);
+    });
+
     test('shows the environment note and the divider after a teleport up and one back down', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-there-and-back');
 
