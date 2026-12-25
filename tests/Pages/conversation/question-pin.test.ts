@@ -10,10 +10,10 @@ const short = { width: 951, height: 669 };
 const tall = { width: 1440, height: 1000 };
 
 /** A long thread that ends with the questions of another saved page. */
-const openLong = (yak: Yak, name: 'live' | 'attachments' | 'clarification' = 'live') => {
+const openLong = (yak: Yak, name: 'live' | 'attachments' | 'clarification' = 'live', at?: string) => {
     const { question, card, composer } = savedPage(`thread/questions/${name}`).props;
 
-    return yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer }));
+    return yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer }), at);
 };
 
 const scrollUp = async (page: Page, pixels = 700) => {
@@ -60,11 +60,62 @@ test.describe('in a short window', () => {
         await expect.poll(async () => (await cards(page).boundingBox())!.height).toBeGreaterThan(short.height);
     });
 
+    test('a link to a question that is taller than the window opens its first line', async ({ yak, page }) => {
+        await openLong(yak, 'attachments', '/threads/thread01#card-question');
+        await expect(page.locator('#card-question[data-fragment-target]')).toBeVisible();
+
+        // The scroll to a link repeats for a second while the thread settles.
+        await page.clock.runFor(1500);
+
+        await expect(page.getByTestId('questions-form').getByText('Yak needs your answer')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('no request lies over a question at the top of the view', async ({ yak, page }) => {
+        await openLong(yak, 'attachments');
+        await cards(page).evaluate((element) => element.scrollIntoView({ block: 'start' }));
+        await page.clock.runFor(200);
+
+        await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-shown', 'false');
+    });
+
+    test('a scroll that the browser makes while the history loads does not leave the question', async ({ yak, page }) => {
+        let showHistory = () => {};
+        const isHistoryAllowed = new Promise<void>((resolve) => {
+            showHistory = resolve;
+        });
+        yak.answer('GET', '/threads/thread01/events', async () => {
+            await isHistoryAllowed;
+
+            return undefined;
+        });
+        await openLong(yak, 'attachments');
+        await expect(scroller(page)).toHaveAttribute('aria-busy', 'true');
+        await expect.poll(() => scroller(page).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+        // WebKit goes back to the top by itself here.
+        await scroller(page).evaluate((element) => new Promise((resolve) => {
+            element.addEventListener('scroll', resolve, { once: true });
+            element.scrollTop = 0;
+        }));
+
+        showHistory();
+
+        await expect(scroller(page)).toHaveAttribute('aria-busy', 'false');
+        await expect(page.getByTestId('questions-form').getByText('Yak needs your answer')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('an older thread, whose history is stored text, shows its question too', async ({ yak, page }) => {
+        const { question, card, composer } = savedPage('thread/questions/live').props;
+        await yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer, isLegacy: true, legacyAnswers: [] }));
+
+        await expect(page.getByTestId('legacy-conversation')).toBeVisible();
+        await expect(page.getByTestId('questions-next')).toBeInViewport({ ratio: 0.99 });
+        await expect(pin(page)).toHaveCount(0);
+    });
+
     test('the checklist leads to the first line of a question that is taller than the window', async ({ yak, page }) => {
         const { question, card, composer } = savedPage('thread/questions/attachments').props;
         const checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
         await yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer, checklist }));
-        await scrollUp(page, 300);
 
         await page.getByTestId('checklist-go').click();
 

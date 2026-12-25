@@ -104,7 +104,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
     }
 
     return (
-        <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] shrink-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
+        <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] min-h-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
                 {proposal}
