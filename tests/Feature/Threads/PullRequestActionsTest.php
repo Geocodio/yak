@@ -22,6 +22,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\PullRequests\ArmedMerges;
+use App\Services\Threads\PullRequests\PullRequestMerger;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
 use App\Services\Threads\ThreadAccess;
@@ -814,6 +815,30 @@ it('blocks a red pull request on a base without required checks, and merges it a
     (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, true))->handle();
 
     expect($run->refresh()->result['outcome'])->toBe('merged');
+});
+
+it('stops at a missing approval or requested changes even when GitHub would let an admin merge at once', function (string $decision, array $checks, bool $force) {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'CLEAN', 'reviewDecision' => $decision, 'viewerCanMergeAsAdmin' => true, 'latestOpinionatedReviews' => ['nodes' => $decision === 'CHANGES_REQUESTED' ? [['state' => 'CHANGES_REQUESTED', 'author' => ['login' => 'ana']]] : []]], 'ADMIN', $checks))]);
+
+    $result = app(PullRequestMerger::class)->attempt($world['user'], $world['row'], 'abc123def', null, false, $force);
+
+    expect($result)->toMatchArray(['outcome' => 'blocked', 'canMergeAnyway' => false])
+        ->and(array_column($result['blockers'], 'kind'))->toContain('missing_approval');
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'PUT');
+})->with(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'])->with([
+    'a merge' => [[], false],
+    'a forced merge past a failing check' => [fn (): array => [failedCheck('lint', false)], true],
+]);
+
+it('merges past requested changes that no rule requires for a person who cannot skip the rules', function () {
+    $world = mergeWorld();
+    Http::fake([
+        'api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'CLEAN', 'reviewDecision' => 'CHANGES_REQUESTED', 'viewerCanMergeAsAdmin' => false, 'latestOpinionatedReviews' => ['nodes' => [['state' => 'CHANGES_REQUESTED', 'author' => ['login' => 'ana']]]]])),
+        'api.github.com/repos/*' => Http::response(['merged' => true]),
+    ]);
+
+    expect(runMerge($world)->result['outcome'])->toBe('merged');
 });
 
 it('does not let force skip what GitHub enforces', function () {

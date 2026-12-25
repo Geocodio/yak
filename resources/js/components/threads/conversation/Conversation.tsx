@@ -82,7 +82,7 @@ import { ToolSteps } from './ToolSteps';
 import { EarlierWalkthroughCard, WalkthroughCard, WalkthroughRecordingRow } from './WalkthroughCard';
 import { placeWalkthroughs } from './placeWalkthroughs';
 import { ResearchReportCard } from './ResearchReportCard';
-import { SharedFilesCard, SharedFileUpdate } from './SharedFilesCard';
+import { SharedFilesCard, SharedFileUpdates } from './SharedFilesCard';
 import { placeFileUpdates, placeSharedFiles } from '@/components/threads/files/sharedFiles';
 import type { ConversationItem } from './conversationItem';
 import { placeContinuedRows } from './placeContinuedRows';
@@ -301,9 +301,6 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
     const choiceFileIds = new Set(decisions.filter((decision) => decision.kind === 'choice').flatMap((decision) => Object.values(variantFiles(decision, sharedFiles)).flatMap((file) => (file === null ? [] : [file.id]))));
     const { after: filesAfter, trailing: trailingFiles } = placeSharedFiles(entries, isSettled ? sharedFiles.filter((file) => !choiceFileIds.has(file.id)) : []);
     const { after: updatesAfter, trailing: trailingUpdates } = placeFileUpdates(entries, sharedFiles);
-    const renderUpdate = ({ file, version }: { file: SharedFile; version: SharedFile['versions'][number] }) => (
-        <SharedFileUpdate key={`${file.id}-v${version.version}`} file={file} version={version} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
-    );
     const continuedBefore = placeContinuedRows(entries, runs, continuedByRun(agents?.rows ?? []));
     const { after: reportAfter, trailing: trailingReport } = placeWalkthroughs(entries, researchReport === null ? [] : [...researchReport.earlier, researchReport].map((report) => ({ report, anchorSequence: report.afterSequence })));
     // The wrapper is where "Show in thread" scrolls to, so it opens the newest report.
@@ -616,7 +613,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                                 {(filesAfter.get(index) ?? []).map((group) => (
                                     <SharedFilesCard key={group[0].id} files={group} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />
                                 ))}
-                                {(updatesAfter.get(index) ?? []).map(renderUpdate)}
+                                {updatesAfter.has(index) && <SharedFileUpdates updates={updatesAfter.get(index)!} onOpenSharedFile={onOpenSharedFile} />}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
                                 {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
@@ -674,7 +671,7 @@ export function Conversation({ holds = NO_HOLDS, canAddDetails = true, working =
                 {trailingWalkthroughs.map(renderWalkthrough)}
                 {walkthrough?.isRecording === true && <WalkthroughRecordingRow walkthrough={walkthrough} threadId={threadId} canDrive={!readonly} />}
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
-                {trailingUpdates.map(renderUpdate)}
+                {trailingUpdates.length > 0 && <SharedFileUpdates updates={trailingUpdates} onOpenSharedFile={onOpenSharedFile} />}
                 {work}
                 <CollapsingWaitingRow waiting={sendStatus === 'failed' ? null : waiting} />
                 {!entries.some(isLiveLine) && runningLog}

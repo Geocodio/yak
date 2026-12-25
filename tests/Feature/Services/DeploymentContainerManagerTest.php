@@ -489,7 +489,7 @@ it('does not report a failed refresh command of the repo to the error tracker', 
         "incus exec 'deploy-fail' -- bash -c *" => Process::result(exitCode: 0),
         "incus exec 'deploy-fail' -- sudo -u yak -H bash -c *docker build*" => Process::result(
             exitCode: 1,
-            errorOutput: '#0 building with "default" instance using docker driver',
+            errorOutput: "\e[31m#0 building\e[0m with \"default\" instance using docker driver",
         ),
         "incus exec 'deploy-fail' -- sudo -u yak -H bash -c *" => Process::result(exitCode: 0),
         '*test -f*' => Process::result(exitCode: 1),
@@ -501,7 +501,7 @@ it('does not report a failed refresh command of the repo to the error tracker', 
     $deployment = BranchDeployment::factory()->for($repo)->running()->create(['container_name' => 'deploy-fail']);
 
     expect(fn () => app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha'))
-        ->toThrow(PreviewCommandFailed::class, '(phase=refresh)');
+        ->toThrow(PreviewCommandFailed::class, '(phase=refresh): #0 building with');
     expect(new PreviewCommandFailed)->toBeInstanceOf(ShouldntReport::class);
 });
 

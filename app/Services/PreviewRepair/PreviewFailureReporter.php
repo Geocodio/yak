@@ -227,7 +227,7 @@ class PreviewFailureReporter
      */
     private static function details(BranchDeployment $deployment, ?string $headSha, ?PreviewFailureFingerprint $fingerprint = null): array
     {
-        $lines = explode("\n", (string) preg_replace('/\e\[[0-9;]*m/', '', $fingerprint->excerpt ?? ''));
+        $lines = explode("\n", $fingerprint->excerpt ?? '');
         $lastLine = (string) array_last(array_filter(array_map(trim(...), $lines)));
 
         return array_filter([
