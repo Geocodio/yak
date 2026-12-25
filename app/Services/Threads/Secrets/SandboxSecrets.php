@@ -345,14 +345,14 @@ class SandboxSecrets
         preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
-        $parts = array_filter([...array_filter([...$long[0], ...$longValues[0]], $isRandom), ...$announced], self::isRecognisable(...));
+        $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...$auth, ...self::inBase64([...$announced, ...$auth, ...self::filesInBase64($bothForms)], $levels)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter($longValues[0], $isRandom), ...$auth, ...self::inBase64([...$announced, ...$auth, ...self::filesInBase64($bothForms)], $levels)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
