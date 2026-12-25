@@ -24,12 +24,10 @@ type Props = {
     showsNames: boolean;
     /** Opens a view on the thread that did the work. */
     onOpenPanel: (panel: 'preview' | 'files', threadId: string) => void;
-    /** Unfolds the question card. */
-    onOpenQuestion: () => void;
 };
 
 /** What a person still has to look at before the merge: three things at most, each with a box and the way there. */
-export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPanel, onOpenQuestion }: Props) {
+export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPanel }: Props) {
     const [saving, setSaving] = useState<{ position: number; done: boolean } | null>(null);
 
     if (items.length === 0) {
@@ -58,14 +56,6 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
     const go = (item: ChecklistItem) => {
         if (item.href === '#preview' || item.href === '#files') {
             onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
-
-            return;
-        }
-
-        if (item.target === 'question') {
-            onOpenQuestion();
-            // A folded card is in the page only after the next render.
-            window.requestAnimationFrame(() => show(item));
 
             return;
         }

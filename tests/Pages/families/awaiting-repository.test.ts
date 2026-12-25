@@ -123,8 +123,8 @@ test('scrolls a long repository list so the start button stays reachable on a sh
     await yak.open('thread/families/awaiting-repository-many');
     await expect(page.getByTestId('card-repository-question')).toBeVisible();
 
-    await page.getByTestId('thread-cards').evaluate((cards) => {
-        cards.scrollTop = cards.scrollHeight;
+    await page.getByTestId('thread-conversation-scroller').evaluate((scroller) => {
+        scroller.scrollTop = scroller.scrollHeight;
     });
 
     await expect(page.getByTestId('repository-start')).toBeInViewport();

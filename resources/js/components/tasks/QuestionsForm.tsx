@@ -1,12 +1,14 @@
 import { useForm } from '@inertiajs/react';
 import { Button, Textarea, cn } from '@geocodio/console-ui';
-import { ArrowLeft, ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { store as storeThreadAnswers } from '@/routes/threads/clarification-answers';
 import { answerNote, emptyAnswer, hasPictures, isAnswered, type QuestionAnswer } from '@/components/tasks/questions/answers';
 import { QuestionBody } from '@/components/tasks/questions/QuestionBody';
 import { QuestionPictures } from '@/components/tasks/questions/QuestionPictures';
 import { firstQuestionWithError, nextStep, visibleStep } from '@/components/tasks/questions/steps';
+import type { FormStatus } from '@/components/threads/cards/answerLine';
+import { PinButton } from '@/components/threads/cards/PinButton';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import type { QuestionData } from '@/types/tasks';
 
@@ -16,13 +18,12 @@ type Props = {
     who?: string;
     footer?: string;
     isLive?: boolean;
-    /** Folded to one line, so the person can read the conversation first. The answers so far are kept. */
-    isFolded?: boolean;
-    onFoldChange: (isFolded: boolean) => void;
+    /** Told how far the person is, for the line that stands in for the form while it is out of view. */
+    onStatusChange?: (status: FormStatus) => void;
 };
 
 /** The questions Yak waits on: answers at the left, the picture that helps to decide at the right. Only the answers scroll, so the picture and the buttons stay in view. */
-export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your answers are sent as your next message.', isLive = false, isFolded = false, onFoldChange }: Props) {
+export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your answers are sent as your next message.', isLive = false, onStatusChange }: Props) {
     const form = useForm<{ answers: Record<string, { choices: string[]; other: string | null }>; note: string }>({ answers: {}, note: '' });
     // The questions are part of the key, so a new round never starts with the answers of the one before.
     const draft = (field: string) => cardDraftKey(threadId, 'question', `${questions.map((question) => `${question.id}=${question.question}`).join('|')}:${field}`);
@@ -108,25 +109,13 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
 
     const title = `${who} needs your answer`;
     const errorText = errors.answers ?? failure?.message;
-
-    if (isFolded) {
-        return (
-            <section id="card-question" aria-labelledby="questions-title" className="flex items-center gap-2 rounded-card border border-hair-strong bg-panel py-2 pr-2 pl-4 shadow-card" data-testid="questions-folded">
-                <span aria-hidden className="size-2 flex-none rounded-full bg-warn" />
-                <h2 id="questions-title" className="min-w-0 flex-1 text-[14px] font-semibold">
-                    {title} · {questions.length} {questions.length === 1 ? 'question' : 'questions'}
-                </h2>
-                <Button variant="primary" onClick={() => onFoldChange(false)} data-testid="questions-unfold">
-                    Answer
-                </Button>
-            </section>
-        );
-    }
+    const hasFailed = errorText != null;
+    useEffect(() => onStatusChange?.({ answered: answeredCount, hasFailed }), [answeredCount, hasFailed, onStatusChange]);
 
     return (
         // A window as low as a phone on its side cannot hold the card, so the card keeps its height there and scrolls as a whole.
         // Focusable, so a click anywhere on the card brings Cmd+Enter to it, also in Safari, which does not focus a clicked button.
-        <section id="card-question" aria-labelledby="questions-title" tabIndex={-1} onKeyDown={onKeyDown} className="@container flex min-h-0 flex-col [@media(max-height:500px)]:min-h-fit rounded-card border border-hair-strong bg-panel shadow-card outline-none" data-testid="questions-form">
+        <section id="card-question" aria-labelledby="questions-title" tabIndex={-1} onKeyDown={onKeyDown} className="row-enter @container flex min-h-0 flex-auto flex-col [@media(max-height:500px)]:not-in-data-[pinned=true]:min-h-fit rounded-card border border-hair-strong bg-panel shadow-card outline-none" data-testid="questions-form">
             <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hair px-4 py-2 short:lg:py-1.5">
                 <h2 id="questions-title" className="flex items-center gap-2 text-[14px] font-semibold" data-testid={isLive ? 'questions-live' : undefined}>
                     <span aria-hidden className="size-2 flex-none rounded-full bg-warn" />
@@ -159,10 +148,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 )}
                 <div className="ml-auto flex items-center gap-1">
                     <span className="whitespace-nowrap text-[12px] text-muted @max-[480px]:hidden">{answeredCount} of {questions.length} answered</span>
-                    <Button variant="tertiary" onClick={() => onFoldChange(true)} className="h-7 px-2 text-[12px] max-lg:h-10" data-testid="questions-fold">
-                        <ChevronDown className="size-3.5" aria-hidden />
-                        Fold
-                    </Button>
+                    <PinButton className="max-lg:h-10" />
                 </div>
             </div>
 
@@ -172,12 +158,13 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 const hasContext = question.context.length > 0;
 
                 return (
-                    <fieldset
+                    <div
                         key={question.id}
+                        role="group"
                         hidden={index !== step}
                         aria-labelledby={`question-${question.id}-label`}
                         className={cn(
-                            'flex min-h-40 min-w-0 flex-col overflow-y-auto',
+                            'dock-view-enter flex min-h-40 in-data-[pinned=true]:min-h-0 min-w-0 flex-auto flex-col overflow-y-auto',
                             hasContext && '@min-[720px]:grid @min-[720px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @min-[720px]:grid-rows-[minmax(0,1fr)] @min-[720px]:overflow-hidden short:@min-[720px]:grid-cols-[minmax(0,11fr)_minmax(0,9fr)]',
                         )}
                         data-testid={`question-${question.id}`}
@@ -199,7 +186,7 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                             </div>
                         </div>
                         {hasContext && <QuestionPictures attachments={question.context} className="p-4 @max-[720px]:h-60 @max-[720px]:flex-none @max-[720px]:py-3 @min-[720px]:min-h-80 @min-[720px]:border-l @min-[720px]:border-hair @min-[720px]:bg-app @min-[720px]:p-3 short:@min-[720px]:min-h-0 @min-[720px]:[@media(max-height:500px)]:self-start" />}
-                    </fieldset>
+                    </div>
                 );
             })}
 
@@ -209,8 +196,8 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 {errors.note && <p role="alert" className="text-[12px] text-fail">{errors.note}</p>}
             </div>}
 
-            {/* The card scrolls below desktop width, with the conversation, and in a low window; its buttons stay at the bottom edge, past the padding of the scroller. */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-b-card border-t border-hair bg-app px-4 py-2 short:lg:py-1.5 sticky -bottom-5 z-[1] lg:-bottom-3 short:lg:-bottom-1.5">
+            {/* A card that scrolls with the conversation can be taller than the view; its buttons stay at the bottom edge, past the padding of the scroller. */}
+            <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-b-card border-t border-hair bg-app px-4 py-2 short:lg:py-1.5 sticky -bottom-5 z-[1]">
                 <Button variant="tertiary" onClick={cancel} pending={form.processing && isCancelling} disabled={form.processing} className="-ml-2 px-2" data-testid="questions-cancel">
                     Cancel questions
                 </Button>

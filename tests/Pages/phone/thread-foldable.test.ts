@@ -103,13 +103,13 @@ test.describe('a large phone on its side', () => {
 
     test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
         await yak.open('thread/questions/clarification');
-        const cards = page.getByTestId('thread-cards');
+        const scroller = page.getByTestId('thread-conversation-scroller');
 
         for (const button of ['questions-cancel', 'questions-next']) {
             await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
         }
 
-        await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
         await expect(page.getByTestId('questions-note')).toBeInViewport({ ratio: 1 });
         const [note, next] = [await boxOf(page.getByTestId('questions-note')), await boxOf(page.getByTestId('questions-next'))];
         expect(note.y + note.height).toBeLessThanOrEqual(next.y);

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, ConfirmDialog, cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, CircleQuestionMark } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { PinButton } from '@/components/threads/cards/PinButton';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { cancel } from '@/routes/threads';
 import { store } from '@/routes/threads/repository-answer';
@@ -78,6 +79,7 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
             <p className="mb-1 flex items-center gap-1.5 text-[12px] text-muted">
                 <CircleQuestionMark size={14} className="shrink-0 text-accent-text" aria-hidden />
                 Yak asks
+                <PinButton className="-my-1 -mr-1.5 ml-auto h-[26px]" />
             </p>
             <h2 id="repository-question-title" className="text-[14px] leading-snug font-semibold">{question.prompt}</h2>
             <p className="mt-0.5 mb-3 text-[12.5px] text-muted">
