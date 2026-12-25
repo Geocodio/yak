@@ -6,7 +6,9 @@ use App\DataTransferObjects\YakToolResult;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -87,4 +89,18 @@ it('tells the menu what is left, and what holds the thread open besides its own 
     mergingPullRequest(Thread::factory()->child($root)->create(['repo' => $root->repo]), 8);
 
     expect($panel())->toMatchArray(['staysOpenBecause' => 'A pull request is still open.', 'otherOpenPullRequests' => 1]);
+});
+
+it('does not count the review fix turn that the merge stops as work that holds the thread open', function () {
+    $thread = Thread::factory()->create();
+    $row = mergingPullRequest($thread, 7);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Running, 'pr_url' => $row->pull_request_url, 'pr_number' => 7]);
+    $fixTurn = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    $reason = fn (): ?string => app(ThreadPullRequestsPanel::class)->build($thread->refresh(), null)['afterMerge']['staysOpenBecause'];
+
+    expect($reason())->toBe('A turn is running or waits for its start.');
+
+    $row->forceFill(['review_fix_run_id' => $fixTurn->id])->save();
+
+    expect($reason())->toBeNull();
 });

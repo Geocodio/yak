@@ -68,7 +68,10 @@ class ThreadFamilyWork
             return 'A question is waiting for an answer.';
         }
 
-        if (TaskRun::query()->whereIn('thread_id', $openIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->exists()) {
+        // A merge stops the turn that fixes the review of its own pull request.
+        $stoppedByMerge = $mergingUrls === [] ? collect() : ThreadRepository::query()->whereIn('thread_id', $openIds)->whereIn('pull_request_url', $mergingUrls)->whereNotNull('review_fix_run_id')->pluck('review_fix_run_id');
+
+        if (TaskRun::query()->whereIn('thread_id', $openIds)->whereNotIn('id', $stoppedByMerge)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->exists()) {
             return 'A turn is running or waits for its start.';
         }
 
