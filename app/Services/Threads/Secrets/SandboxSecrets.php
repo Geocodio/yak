@@ -462,8 +462,9 @@ class SandboxSecrets
             ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
         ];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
-        // define('DB_PASSWORD', '...') and ['password' => '...'], but not the next name in JSON
-        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:)/i", $value)[1]);
+        // define('DB_PASSWORD', '...') and ['password' => '...'], but not the next name in JSON. It only looks
+        // ahead, because the value can be the name of the next one: set('credentials', 'password', '...')
+        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?=(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:))/i", $value)[1]);
         $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
         array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
 
@@ -478,7 +479,7 @@ class SandboxSecrets
      */
     private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
     {
-        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|login|salt)';
+        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|login(?:-[\w-]+)?|salt)';
         // The lines of a block stand further in than its name, also when a dash of a list stands before that name.
         $text = (string) preg_replace_callback('/^[ \t]*(?:-[ \t]+)+/m', fn (array $dashes): string => strtr($dashes[0], '-', ' '), strtr($value, ["\r\n" => "\n"]));
         $pattern = "/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi";
