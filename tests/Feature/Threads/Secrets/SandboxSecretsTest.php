@@ -116,6 +116,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a password under the name auth beside others' => ["APP_KEY=short-key-1\n{auth: hunter22!, db: 1}", ['short-key-1', 'hunter22!, db: 1}', 'hunter22!,', 'hunter22!']],
     'a way to sign in beside others' => ["APP_KEY=short-key-1\n{auth: scram-sha-256, db: 1}", ['short-key-1', 'scram-sha-256, db: 1}'], ['scram-sha-256,']],
     'a quoted password under the name auth' => ["APP_KEY=short-key-1\n\"auth\": \"ab\\\"cd12345\"", ['short-key-1', 'ab\\"cd12345', 'ab"cd12345']],
+    'ordinary text behind the word password' => ["APP_KEY=short-key-1\n# give a password authentication-method-2 accepts", ['short-key-1'], ['authentication-method-2']],
     'a way to sign in above a password' => ["smtp_auth=cram-md5\nsecond-half-2", ['smtp_auth=cram-md5', 'second-half-2']],
     'a password with a backslash at the end' => ['{"password":"hunter22\\\\"}', ['{"password":"hunter22\\\\"}', 'hunter22\\\\', 'hunter22\\']],
     'a quoted password with a backslash at the end' => ['PASSWORD="hunter22\\"', ['PASSWORD="hunter22\\"', 'hunter22\\']],
@@ -210,6 +211,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'the login of OpenVPN' => ['auth.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a login under another name' => ['login.conf', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a login in a file named pass' => ['pass.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
+    'a .netrc of one line' => ['.netrc', 'machine git.example.com login sam password hunter222!', ['hunter222!']],
     'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
 ]);
