@@ -108,8 +108,8 @@ function UnreadDot({ id }: { id: string }) {
 
 /** What a main row says about its state, in a word or two: what it needs first, then what its family does. Null when it has nothing to say. */
 function statusOf(row: ThreadListRow, isQuiet: boolean): ReactNode {
-    // It never shrinks beside the repository, and ends in an ellipsis only when it is wider than the whole space but the gap.
-    const line = (text: string, tone?: string | false | null, testId?: string) => <span className={cn('max-w-[calc(100%-6px)] shrink-0 truncate', tone)} data-testid={testId}>{shortLine(text)}</span>;
+    // It never shrinks beside the repository, and ends in an ellipsis only when it is wider than the whole space.
+    const line = (text: string, tone?: string | false | null, testId?: string) => <span className={cn('max-w-full shrink-0 truncate', tone)} data-testid={testId}>{shortLine(text)}</span>;
 
     if (row.viewerState !== undefined && row.stateLine) {
         return line(row.stateLine, row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : !isQuiet && STATE_LINE_TONE[row.viewerState], `thread-state-line-${row.id}`);
@@ -236,9 +236,9 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                         </span>
                         <span className={cn('flex items-center gap-2 text-[11.5px]', hasSecondLine ? 'min-h-5' : 'empty:hidden', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
                             {hasSecondLine ? <RowMarks row={row} showsSource={shows('source')} /> : null}
-                            <span className="flex min-w-0 items-center gap-1.5 overflow-hidden empty:hidden">
-                                {/* The repository, with its globe and the dot, gives all its room to the state when it must. */}
-                                <span className="flex min-w-0 items-center gap-1.5 overflow-hidden empty:hidden">
+                            <span className="flex min-w-0 items-center overflow-hidden empty:hidden">
+                                {/* The repository, its globe, the dot and the space after them give all their room to the state when they must. */}
+                                <span className="flex min-w-0 items-center gap-1.5 overflow-hidden after:content-[''] empty:hidden">
                                     {!showsRepository ? null : isRepositorySlug(row.repo) ? (
                                         <span className="truncate font-mono text-[11px] text-body" data-testid={`thread-repo-${row.id}`}>{repository}</span>
                                     ) : status === null ? (

@@ -89,11 +89,11 @@ test('a row shows its type, source, repository and state in short, and names the
 });
 
 for (const [stateLine, short, viewerState] of [['Checks passed · your review', 'Review', 'review_for_you'], ['Waiting on Priya Shah', 'Priya’s turn', 'waiting_on_others']]) {
-    for (const isPublic of [false, true]) {
-        test(`the repository gives way to "${short}" on a teammate's ${isPublic ? 'public' : 'private'} row with a pull request and its review`, async ({ yak, page }) => {
+    for (const [kind, repo, isPublic] of [['private', 'acme/customer-notifications-service', false], ['public', 'acme/customer-notifications-service', true], ['repository-less', 'workspace', false]] as const) {
+        test(`"${short}" is whole on a teammate's ${kind} row with a pull request and its review`, async ({ yak, page }) => {
             await yak.open('threads/new', (props) => {
                 const pullRequest = { number: 1826, url: 'https://github.com/acme/app/pull/1826', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1, review: { tone: 'ok', mustFix: 0, activity: null } };
-                Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo: 'acme/customer-notifications-service', isPublic, viewerState, stateLine, pullRequests: [pullRequest], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null } });
+                Object.assign(props.threadList.threads.find((row: { id: string }) => row.id === 'unread01'), { repo, isPublic, viewerState, stateLine, pullRequests: [pullRequest], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null } });
             });
             const state = page.getByTestId('thread-state-line-unread01');
 
