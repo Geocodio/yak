@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\GitHubVisibility;
 use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
@@ -341,6 +342,12 @@ class Thread extends Model
         return $this->sandbox_container !== null
             || $this->sandbox_state !== ThreadSandboxState::None
             || $this->runs()->exists();
+    }
+
+    /** The Incus server the sandbox lives on; the main server counts when none is stored. */
+    public function sandboxServer(): string
+    {
+        return $this->sandbox_host === null || $this->sandbox_host === '' ? SandboxReference::LOCAL : $this->sandbox_host;
     }
 
     private function primaryRepositoryRow(): ?Repository

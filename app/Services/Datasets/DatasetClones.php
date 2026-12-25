@@ -2,6 +2,7 @@
 
 namespace App\Services\Datasets;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\DatasetRefresh;
 use App\Exceptions\DatasetCommandFailed;
 use App\Models\BranchDeployment;
@@ -48,6 +49,10 @@ class DatasetClones
      */
     public function attach(Thread|BranchDeployment $owner, Repository $repository, string $container): ?DatasetClone
     {
+        if ($this->runsWithoutData($owner)) {
+            return null;
+        }
+
         $ownsDeadline = $this->deadline === null;
         $this->deadline ??= now()->getTimestamp() + self::DATA_STEP_SECONDS;
 
@@ -101,6 +106,10 @@ class DatasetClones
      */
     public function refresh(Thread|BranchDeployment $owner, Repository $repository, string $container, bool $mayChangeData = true, ?int $deadline = null): DatasetRefresh
     {
+        if ($this->runsWithoutData($owner)) {
+            return DatasetRefresh::None;
+        }
+
         $this->deadline = $deadline ?? now()->getTimestamp() + self::DATA_STEP_SECONDS;
 
         try {
@@ -174,6 +183,15 @@ class DatasetClones
     public function mayHoldData(Thread|BranchDeployment $owner, Repository $repository, Dataset $dataset): bool
     {
         return ! $this->isLimitedOwner($owner, $repository) && ! $dataset->isWithheld();
+    }
+
+    /**
+     * Datasets live on the main server only, so a sandbox on another server never has a data disk. The container
+     * name would find nothing here, or the container of the same name on the main server.
+     */
+    private function runsWithoutData(Thread|BranchDeployment $owner): bool
+    {
+        return $owner instanceof Thread && $owner->sandboxServer() !== SandboxReference::LOCAL;
     }
 
     private function isLimitedOwner(Thread|BranchDeployment $owner, Repository $repository): bool
@@ -254,6 +272,10 @@ class DatasetClones
      */
     public function giveOwnCopy(Thread $parent, Thread $child, string $childContainer): void
     {
+        if ($this->runsWithoutData($child)) {
+            return;
+        }
+
         $this->volumes->detach($childContainer);
 
         $repository = Repository::where('slug', $child->repo)->first();
@@ -277,6 +299,10 @@ class DatasetClones
      */
     public function settleStarted(Thread|BranchDeployment $owner, string $container): bool
     {
+        if ($this->runsWithoutData($owner)) {
+            return false;
+        }
+
         $row = $this->rowFor($owner);
 
         if ($row === null || $row->destroyed_at !== null || $row->settled_at !== null) {

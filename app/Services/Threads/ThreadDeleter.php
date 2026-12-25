@@ -65,6 +65,7 @@ class ThreadDeleter
 
         app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
+        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
 
         DB::transaction(function () use ($ids): void {
             $taskIds = YakTask::query()->whereIn('thread_id', $ids)->pluck('id');
@@ -84,9 +85,9 @@ class ThreadDeleter
         // The mass deletes above fire no model events.
         app(WidgetReloads::class)->somethingChanged();
 
-        foreach ($ids as $id) {
-            $this->streams->unregister("threads:{$id}");
-            $this->streams->delete("threads:{$id}");
+        foreach ($channels as $channel) {
+            $this->streams->unregister($channel);
+            $this->streams->delete($channel);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
@@ -10,6 +11,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
@@ -44,7 +46,7 @@ class IncusThreadSandboxManager implements SandboxManager
     /**
      * @param  (Closure(string): ?string)|null  $reader  Returns a file's contents or null; replaced in tests.
      */
-    public function __construct(private IncusSandboxManager $taskSandboxes, ?Closure $reader = null)
+    public function __construct(private IncusSandboxManager $taskSandboxes, private SandboxServers $servers, ?Closure $reader = null)
     {
         $this->reader = $reader ?? static fn (string $path): ?string => is_readable($path)
             ? (file_get_contents($path) ?: null)
@@ -54,12 +56,20 @@ class IncusThreadSandboxManager implements SandboxManager
     public function containerName(Thread $thread): string
     {
         // A research child shares its parent's container.
-        return $thread->sandbox_container ?? "yak-thread-{$thread->id}";
+        return (string) SandboxReference::of($thread);
+    }
+
+    /** The name Incus takes for the thread's sandbox, after the server is known to answer. */
+    private function target(Thread $thread): string
+    {
+        $this->servers->assertReachable($thread->sandboxServer());
+
+        return $this->containerName($thread);
     }
 
     public function create(Thread $thread): void
     {
-        $container = $this->containerName($thread);
+        $container = $this->target($thread);
         $repository = Repository::where('slug', $thread->repo)->firstOrFail();
         $source = $this->taskSandboxes->resolveSource($repository);
 
@@ -71,7 +81,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->mustRun('create', ['incus', 'copy', $source, $container]);
         $this->applyLimits($container);
 
-        $this->recordContainer($thread, $container);
+        $this->recordContainer($thread, SandboxReference::of($thread)->container);
     }
 
     private function applyLimits(string $container): void
@@ -85,7 +95,7 @@ class IncusThreadSandboxManager implements SandboxManager
 
     public function start(Thread $thread): void
     {
-        $container = $this->containerName($thread);
+        $container = $this->target($thread);
         $isLimited = $thread->hasPublicRepoLimits();
 
         if ($isLimited) {
@@ -99,7 +109,7 @@ class IncusThreadSandboxManager implements SandboxManager
         do {
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
             if ($probe->successful()) {
-                $this->ensureOwnHostKey($container);
+                $this->ensureOwnHostKey($container, SandboxReference::of($thread)->container);
                 $this->recordAddress($thread);
                 $this->taskSandboxes->pushYakBrowser($container);
                 $this->taskSandboxes->pushPlugins($container);
@@ -141,19 +151,20 @@ class IncusThreadSandboxManager implements SandboxManager
         }
 
         $workspace = (string) config('yak.sandbox.workspace_path', '/workspace');
-        $this->mustRun('prepare workspace', ['incus', 'exec', $this->containerName($thread), '--', 'sh', '-c', 'mkdir -p "$1" && chown ' . self::SANDBOX_USER . ' "$1"', 'sh', $workspace]);
-        $this->mustRun('prepare workspace', ['incus', 'exec', $this->containerName($thread), '--cwd', $workspace, '--env', 'HOME=/home/yak', '--', 'setpriv', '--reuid=' . self::SANDBOX_USER, '--regid=' . self::SANDBOX_USER, '--init-groups', '--', 'git', 'init', '--quiet']);
+        $container = $this->containerName($thread);
+        $this->mustRun('prepare workspace', ['incus', 'exec', $container, '--', 'sh', '-c', 'mkdir -p "$1" && chown ' . self::SANDBOX_USER . ' "$1"', 'sh', $workspace]);
+        $this->mustRun('prepare workspace', ['incus', 'exec', $container, '--cwd', $workspace, '--env', 'HOME=/home/yak', '--', 'setpriv', '--reuid=' . self::SANDBOX_USER, '--regid=' . self::SANDBOX_USER, '--init-groups', '--', 'git', 'init', '--quiet']);
     }
 
     public function pause(Thread $thread): void
     {
-        $this->mustRun('pause', ['incus', 'pause', $this->containerName($thread)]);
+        $this->mustRun('pause', ['incus', 'pause', $this->target($thread)]);
     }
 
     /** A container that is already running counts as resumed: the row can lag behind Incus. */
     public function resume(Thread $thread): void
     {
-        $result = Process::timeout(self::COMMAND_TIMEOUT)->run(['incus', 'resume', $this->containerName($thread)]);
+        $result = Process::timeout(self::COMMAND_TIMEOUT)->run(['incus', 'resume', $this->target($thread)]);
 
         if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'already running')) {
             throw SandboxCommandFailed::for('resume', $result);
@@ -166,12 +177,12 @@ class IncusThreadSandboxManager implements SandboxManager
 
     public function pushRecorder(Thread $thread): void
     {
-        $this->taskSandboxes->pushYakBrowser($this->containerName($thread));
+        $this->taskSandboxes->pushYakBrowser($this->target($thread));
     }
 
     public function stop(Thread $thread, int $timeoutSeconds): void
     {
-        $container = $this->containerName($thread);
+        $container = $this->target($thread);
         $result = Process::timeout($timeoutSeconds + 30)->run(['incus', 'stop', $container, '--timeout', (string) $timeoutSeconds]);
 
         if ($result->failed()) {
@@ -183,12 +194,12 @@ class IncusThreadSandboxManager implements SandboxManager
 
     public function setMemoryLimit(Thread $thread, string $limit): void
     {
-        $this->mustRun('memory limit', ['incus', 'config', 'set', $this->containerName($thread), "limits.memory={$limit}"]);
+        $this->mustRun('memory limit', ['incus', 'config', 'set', $this->target($thread), "limits.memory={$limit}"]);
     }
 
     public function destroy(Thread $thread): void
     {
-        $result = Process::timeout(300)->run(['incus', 'delete', $this->containerName($thread), '--force']);
+        $result = Process::timeout(300)->run(['incus', 'delete', $this->target($thread), '--force']);
 
         if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'not found')) {
             throw SandboxCommandFailed::for('destroy', $result);
@@ -205,7 +216,7 @@ class IncusThreadSandboxManager implements SandboxManager
      */
     public function exec(Thread $thread, array $command, #[\SensitiveParameter] ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
     {
-        $argv = ['incus', 'exec', $this->containerName($thread), '--cwd', (string) config('yak.sandbox.workspace_path', '/workspace'), '--env', 'HOME=/home/yak'];
+        $argv = ['incus', 'exec', $this->target($thread), '--cwd', (string) config('yak.sandbox.workspace_path', '/workspace'), '--env', 'HOME=/home/yak'];
         foreach ($env as $name => $value) {
             array_push($argv, '--env', "{$name}={$value}");
         }
@@ -232,9 +243,11 @@ class IncusThreadSandboxManager implements SandboxManager
 
     public function copyFrom(Thread $source, Thread $target): void
     {
+        $target->sandbox_host = $source->sandboxServer();
+        $this->servers->assertReachable($target->sandboxServer());
         $container = $this->containerName($target);
         $this->mustRun('copy', ['incus', 'copy', $this->containerName($source), $container, '--stateless']);
-        $this->recordContainer($target, $container);
+        $this->recordContainer($target, SandboxReference::of($target)->container);
     }
 
     /** Containers warmed while a person types a new thread are named with this prefix. */
@@ -261,7 +274,7 @@ class IncusThreadSandboxManager implements SandboxManager
             $probe = Process::timeout(10)->run(['incus', 'exec', $container, '--', 'true']);
 
             if ($probe->successful()) {
-                $this->ensureOwnHostKey($container);
+                $this->ensureOwnHostKey($container, $container);
 
                 return;
             }
@@ -290,6 +303,7 @@ class IncusThreadSandboxManager implements SandboxManager
     /** The thread takes a running warmed container: it gets what a thread's start gives after the container is ready. */
     public function adoptWarm(Thread $thread, string $container): void
     {
+        $thread->sandbox_host = SandboxReference::LOCAL;
         $this->recordContainer($thread, $container);
         $this->recordAddress($thread);
         $this->taskSandboxes->pushYakBrowser($container);
@@ -337,6 +351,10 @@ class IncusThreadSandboxManager implements SandboxManager
     /** One `incus info`, for the sweep to catch a container changed behind our back. */
     public function reconcile(Thread $thread): ThreadSandboxState
     {
+        if (! $this->servers->isReachable($thread->sandboxServer())) {
+            return $thread->sandbox_state;
+        }
+
         $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'info', $this->containerName($thread)]);
 
         if ($result->failed()) {
@@ -439,7 +457,7 @@ class IncusThreadSandboxManager implements SandboxManager
      * A clone carries the host key of the image it was copied from, so every sandbox would share one key. The first
      * start under a new container name replaces the keys; the marker keeps them stable across later restarts.
      */
-    private function ensureOwnHostKey(string $container): void
+    private function ensureOwnHostKey(string $container, string $name): void
     {
         $script = <<<'SH'
             marker=/etc/ssh/yak-host-key-owner
@@ -450,7 +468,7 @@ class IncusThreadSandboxManager implements SandboxManager
             systemctl try-restart ssh.service || true
             SH;
 
-        $this->mustRun('host key', ['incus', 'exec', $container, '--', 'sh', '-c', $script, 'sh', $container]);
+        $this->mustRun('host key', ['incus', 'exec', $container, '--', 'sh', '-c', $script, 'sh', $name]);
     }
 
     private function recordAddress(Thread $thread): void
@@ -466,7 +484,7 @@ class IncusThreadSandboxManager implements SandboxManager
     {
         $thread->update([
             'sandbox_container' => $container,
-            'sandbox_host' => (string) config('yak.sandbox.incus_remote', 'local'),
+            'sandbox_host' => $thread->sandboxServer(),
         ]);
     }
 

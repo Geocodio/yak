@@ -273,6 +273,18 @@ it('stops git and leaves nothing behind when the script is terminated', function
         ->and(posix_kill($slow, 0))->toBeFalse();
 })->with([[SIGTERM], [SIGHUP]]);
 
+it('leaves nothing behind when a signal arrives as the cleanup starts', function () {
+    $temporary = "{$this->tempDir}/tmp";
+    mkdir($temporary);
+    $script = str_replace("cleanup() {\n", "cleanup() {\n  [ -n \"\$signalled\" ] || { signalled=1; kill -TERM \$\$; }\n", CodeFingerprint::SCRIPT, $replaced);
+
+    $result = Process::path($this->git->workspace)->env(['TMPDIR' => $temporary])->run(['bash', '-c', $script, 'yak-fingerprint', '.']);
+
+    expect($replaced)->toBe(1)
+        ->and($result->exitCode())->toBe(143)
+        ->and(glob("{$temporary}/yak-fingerprint.*"))->toBe([]);
+});
+
 it('gives null while another fingerprint of the thread runs and never lets an older one replace a newer one', function () {
     $stored = ($this->take)();
     file_put_contents("{$this->git->workspace}/new.txt", "x\n");

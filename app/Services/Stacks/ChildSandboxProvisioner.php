@@ -2,6 +2,7 @@
 
 namespace App\Services\Stacks;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -56,7 +57,10 @@ class ChildSandboxProvisioner
             throw new LogicException('A research child runs in its parent sandbox; use ResearchChildRunner.');
         }
 
-        $this->removeLeftover($child);
+        if (! $this->removeLeftover($child)) {
+            return;
+        }
+
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
         if ($child->repo !== $parent->repo) {
@@ -77,7 +81,7 @@ class ChildSandboxProvisioner
             return;
         }
 
-        $this->recordContainer($child);
+        $this->recordContainer($child, $parent);
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
@@ -89,7 +93,9 @@ class ChildSandboxProvisioner
             ])->save();
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
-            $this->removeLeftover($child);
+            if (! $this->removeLeftover($child)) {
+                return;
+            }
 
             if ($this->mustWaitForTemplate($child)) {
                 return;
@@ -145,16 +151,26 @@ class ChildSandboxProvisioner
      * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. The name is recorded
      * before the copy, so a copy that was cut off is found too. Only a child that never had a turn is provisioned, so the
      * container holds no work, unless a person took the child over.
+     *
+     * False when a copy on another server could not be deleted. It can hold the parent's private files, and only the child's
+     * row says where it is, so the row stays as it is and the child waits in the queue, which tries again.
      */
-    private function removeLeftover(Thread $child): void
+    private function removeLeftover(Thread $child): bool
     {
         if ($child->sandbox_container === null || $child->taken_over_at !== null || $child->runs()->exists() || $this->isSharedContainer($child)) {
-            return;
+            return true;
         }
 
-        $this->destroyOwnCopy($child);
+        if (! $this->destroyOwnCopy($child) && $child->sandboxServer() !== SandboxReference::LOCAL) {
+            $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
+
+            return false;
+        }
+
         $child->restoreSteps()->delete();
-        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now(), 'settings_changed_at' => null])->save();
+
+        return true;
     }
 
     /**
@@ -272,18 +288,22 @@ class ChildSandboxProvisioner
 
     /**
      * Destroys the copy this call made, never a container that another thread uses: a name that the child shares
-     * with its parent or any other thread is left alone.
+     * with its parent or any other thread is left alone. False when the copy could not be destroyed.
      */
-    private function destroyOwnCopy(Thread $child): void
+    private function destroyOwnCopy(Thread $child): bool
     {
         if ($this->isSharedContainer($child)) {
-            return;
+            return true;
         }
 
         try {
             $this->sandboxes->destroy($child);
+
+            return true;
         } catch (Throwable $destroyFailure) {
             report($destroyFailure);
+
+            return false;
         }
     }
 
@@ -300,12 +320,16 @@ class ChildSandboxProvisioner
     }
 
     /** The real manager records the container itself; a manager that does not leaves the conventional name. */
-    private function recordContainer(Thread $child): void
+    private function recordContainer(Thread $child, ?Thread $parent = null): void
     {
         $child->refresh();
 
         if ($child->sandbox_container === null) {
-            $child->forceFill(['sandbox_container' => "yak-thread-{$child->id}"])->save();
+            // A copy lands on the parent's server, so the child records it with the name before the copy starts.
+            $child->forceFill([
+                'sandbox_container' => "yak-thread-{$child->id}",
+                ...($parent !== null ? ['sandbox_host' => $parent->sandbox_host] : []),
+            ])->save();
         }
     }
 
