@@ -666,6 +666,7 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
             "gjq08e6y": "message-88fc0dec-eb4e-48a6-843a-0340170679da"
         },

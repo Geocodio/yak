@@ -677,6 +677,7 @@
         },
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
             "task0001": "message-f2212bdd-a1e9-408e-8a7f-66ab776e9abf"
         },

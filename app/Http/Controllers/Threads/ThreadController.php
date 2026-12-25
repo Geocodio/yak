@@ -95,6 +95,8 @@ class ThreadController extends Controller
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
+            // shortcut: a tab of the previous release still reads this, remove it in the next release.
+            'publicReview' => null,
             ...(($appNotes = ThreadAppNotesData::for($thread)) === null ? [] : ['appNotes' => $appNotes]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),

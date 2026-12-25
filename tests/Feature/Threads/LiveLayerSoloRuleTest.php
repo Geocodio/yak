@@ -89,6 +89,7 @@ it('renders the thread page with the same props as before the live layer', funct
             'reviews',
             'request',
             'progress',
+            'publicReview',
             'runDetails',
             'repositoryQuestion',
             'earlyWarning',

@@ -27,6 +27,7 @@ use App\Services\Threads\ThreadList;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../Support/PlanHelpers.php';
@@ -386,4 +387,17 @@ it('marks the row of a public part and shows that it starts', function () {
         ->and($rows['cli']['repoIsPublic'])->toBeTrue()
         ->and($rows['cli']['state'])->toBe($rows['api']['state'])
         ->and($rows['cli']['actions']['canStop'])->toBeTrue();
+});
+
+it('still sends what a tab of the previous release reads on the page of a thread', function () {
+    $owner = User::factory()->create();
+    $parent = planParent(['owner_user_id' => $owner->id]);
+    proposePlan($parent, [planPart('api')]);
+
+    $this->actingAs($owner)->get(route('threads.show', $parent))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('publicReview', null)
+        ->where('board.rows.0.publicTextChecks', [])
+        ->where('board.rows.0.publicTextIsSentAndWaits', false)
+        ->where('board.rows.0.publicTextDecider', null)
+        ->etc());
 });
