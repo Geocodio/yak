@@ -9,6 +9,8 @@ $role = fn (string $path): string => base_path("ansible/roles/redis/{$path}");
 
 $withoutAnsible = fn () => Process::run('command -v ansible-playbook')->failed();
 
+afterEach(fn () => stopStartedLocalRedis());
+
 /**
  * Runs tasks with real Ansible on this machine, with stand-ins for commands first on the PATH.
  *
@@ -129,6 +131,86 @@ it('closes Redis to every address but those of the runners', function () use ($a
 
     expect($close(['10.90.0.2']))->toBe("delete allow in on wg-yak from 10.90.0.3 to 10.90.0.1 port 6379 proto tcp\n")
         ->and($close([]))->toContain('from 10.90.0.2 ')->toContain('from 10.90.0.3 ')->not->toContain('51820');
+})->skip($withoutAnsible);
+
+it('keeps Redis open to exactly the link addresses of the runners', function () use ($ansible, $role) {
+    $tasks = collect(Yaml::parseFile($role('tasks/runners.yml')))->keyBy('name');
+    $open = $tasks['Open Redis to the runners'];
+    $close = [...$tasks['Close Redis to addresses that are gone'], 'ansible.builtin.include_tasks' => $role('tasks/ufw-close.yml')];
+    $rule = fn (string $from): string => "ufw allow in on wg-yak from {$from} to 10.90.0.1 port 6379 proto tcp comment 'Yak Redis link'";
+    $added = implode("\n", array_map($rule, ['10.90.0.2', '10.90.0.3', '10.90.0.4']));
+
+    $deleted = $ansible([$close], [
+        'yak_runner_names' => ['runner-1', 'runner-2'],
+        'yak_servers' => [
+            'runner-1' => ['link' => '10.90.0.2', 'subnet' => '10.101.0.0/24', 'public' => '198.51.100.2'],
+            'runner-2' => ['link' => '10.90.0.3', 'subnet' => '10.102.0.0/24', 'public' => '198.51.100.3'],
+        ],
+    ], ['ufw' => "if [ \"\$1\" = show ]; then cat <<'END'\n{$added}\nEND\nelse echo \"\$*\" >> \"\$(dirname \"\$0\")/../deleted\"; fi"])['deleted'];
+
+    expect($deleted)->toBe("delete allow in on wg-yak from 10.90.0.4 to 10.90.0.1 port 6379 proto tcp\n")
+        ->and($open['community.general.ufw']['from_ip'])->toBe('{{ yak_servers[item].link }}');
+})->skip($withoutAnsible);
+
+it('lets a runner use its own keys in a real Redis and nothing else', function () use ($render) {
+    $admin = localRedisClient();
+    $rule = (string) collect(explode("\n", $render(['runner-1'])))->first(fn (string $line): bool => str_starts_with($line, 'user runner-1 '));
+
+    // Redis before 7.2 does not know this command and refuses a rule that names it.
+    if (version_compare($admin->info('server')['redis_version'], '7.2', '<')) {
+        $rule = str_replace(' +client|setinfo', '', $rule);
+    }
+
+    // The parentheses of a selector belong to one argument.
+    preg_match_all('/\([^)]*\)|\S+/', substr($rule, strlen('user ')), $arguments);
+    expect($admin->rawCommand('ACL', 'SETUSER', ...$arguments[0]))->toBeTrue();
+
+    $runner = new Redis;
+    $runner->connect('127.0.0.1', (int) config('database.redis.streams_test.port'));
+    $runner->auth(['runner-1', 'one']);
+    $refused = function (string ...$command) use ($runner): bool {
+        try {
+            $runner->clearLastError();
+            $runner->rawCommand(...$command);
+        } catch (RedisException $exception) {
+            return str_starts_with($exception->getMessage(), 'NOPERM');
+        }
+
+        return str_starts_with((string) $runner->getLastError(), 'NOPERM');
+    };
+
+    // What the broker sends.
+    foreach ([
+        ['XGROUP', 'CREATE', 'threads:5:in@runner-1', 'broker', '0', 'MKSTREAM'],
+        ['XREADGROUP', 'GROUP', 'broker', 'b', 'COUNT', '1', 'STREAMS', 'threads:5:in@runner-1', '>'],
+        ['XRANGE', 'threads:5:in@runner-1', '-', '+'],
+        ['XADD', 'runs:7:out@runner-1', '*', 'line', '{}'],
+        ['XACK', 'threads:5:in@runner-1', 'broker', '1-1'],
+        ['XDEL', 'threads:5:in@runner-1', '1-1'],
+        ['DEL', 'threads:5:in@runner-1', 'threads:5:out@runner-1', 'threads:5:dead@runner-1'],
+        ['SMEMBERS', 'broker:channels@runner-1'],
+        ['SISMEMBER', 'broker:channels@runner-1', 'threads:5'],
+        ['HSET', 'broker:containers@runner-1', 'threads:5', 'c'],
+        ['HGET', 'broker:containers@runner-1', 'threads:5'],
+        ['HDEL', 'broker:containers@runner-1', 'threads:5'],
+        ['SET', 'broker:alive@runner-1', '1', 'EX', '15'],
+        ['SET', 'broker:host@runner-1', '{}', 'EX', '30'],
+    ] as $command) {
+        expect($refused(...$command))->toBeFalse(implode(' ', $command));
+    }
+
+    foreach ([
+        ['XADD', 'threads:5:out', '*', 'line', '{}'],
+        ['XADD', 'threads:5:out@runner-10', '*', 'line', '{}'],
+        ['SET', 'threads:5:out@runner-1', 'not a stream'],
+        ['HSET', 'runs:7:out@runner-1', 'not', 'a stream'],
+        ['SADD', 'broker:channels@runner-1', 'threads:5'],
+        ['GET', 'broker:host@runner-1'],
+        ['KEYS', '*'],
+        ['CONFIG', 'GET', 'requirepass'],
+    ] as $command) {
+        expect($refused(...$command))->toBeTrue(implode(' ', $command));
+    }
 })->skip($withoutAnsible);
 
 it('lets the link proxy hold 2048 connections to the Redis on loopback without its own user', function () use ($role) {
