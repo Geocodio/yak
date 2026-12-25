@@ -33,6 +33,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
@@ -374,4 +375,27 @@ it('waits with the restart while GitHub does not give the settings baseline', fu
     expect($run->refresh()->restart_count)->toBe(1)
         ->and($run->turn_state)->toBe(TurnState::Running)
         ->and($thread->runner_restart_at)->not->toBeNull();
+});
+
+it('counts the restarts of a runner on a server that does not answer, up to the cap', function () {
+    Event::fake([TurnFailed::class]);
+    Process::fake();
+    config(['yak.threads.runner_restart_cap' => 2]);
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Do the thing']);
+    $thread->forceFill(['runner_state' => RunnerState::None, 'sandbox_container' => 'yak-thread-1', 'sandbox_host' => 'runner-1', 'sandbox_state' => 'running'])->save();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => TurnMessageState::Started]);
+
+    app(RunnerRecovery::class)->recover($thread);
+    $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    $this->travel(3)->seconds();
+    app(RunnerRecovery::class)->recover($thread);
+    $thread->forceFill(['runner_state' => RunnerState::None])->save();
+    $this->travel(5)->seconds();
+    $events = [];
+    app(RunnerRecovery::class)->recover($thread, $events);
+    app(ThreadDriver::class)->tick();
+
+    Process::assertNothingRan();
+    expect($run->refresh()->restart_count)->toBe(2)
+        ->and($run->turn_state)->toBe(TurnState::Failed);
 });

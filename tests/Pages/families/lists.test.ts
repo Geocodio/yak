@@ -16,11 +16,13 @@ for (const [name, viewport, button] of [['the header', { width: 1280, height: 80
         await page.setViewportSize(viewport);
         await yak.open('thread/families/pull-requests');
         const menu = savedPage('thread/pull-request-menu/one-clean').answers!['/threads/thread01/pull-requests'];
-        yak.answer('GET', '/threads/thread01/pull-requests', { json: { ...menu, pullRequests: [{ ...menu.pullRequests[0], number: 7, url: yak.props.familyPullRequests[0].url }] } });
+        yak.answer('GET', '/threads/thread01/pull-requests', { json: { ...menu, afterMerge: { remainingWork: null, staysOpenBecause: 'A pull request is still open.', otherOpenPullRequests: 1 }, pullRequests: [{ ...menu.pullRequests[0], number: 7, url: yak.props.familyPullRequests[0].url }] } });
         await page.getByTestId(button).click();
 
         await expect(page.getByTestId('pull-requests-heading')).toHaveText('2 pull requests');
-        await expect(page.getByTestId('merge-row-7')).toBeVisible();
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('merge-button-other')).toHaveCount(0);
+        await expect(page.getByTestId('after-merge')).toHaveText('The thread stays open: a pull request is still open.');
         await expect(page.getByTestId('pull-requests-apart').getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
     });
 

@@ -11,7 +11,12 @@ const DOCK_TABS: PhoneTab[] = [
 ];
 
 /** Chat and Overview always show, first; Preview, Files, Terminal, Subagents and Review show only when a dock panel with that id is registered. */
-export function phoneTabs(registeredDockIds: string[]): PhoneTab[] {
+export function phoneTabs(registeredDockIds: string[], isIdea = false): PhoneTab[] {
+    // An idea is its talk and its picture; what else there is opens from the talk.
+    if (isIdea) {
+        return [{ id: 'chat', label: 'Talk' }, { id: 'preview', label: 'Picture' }];
+    }
+
     return [{ id: 'chat', label: 'Chat' }, { id: 'overview', label: 'Overview' }, ...DOCK_TABS.filter((tab) => registeredDockIds.includes(tab.id))];
 }
 

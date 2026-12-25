@@ -102,6 +102,17 @@ test.describe('on an unfolded iPhone Duo on its side', () => {
         await expect.poll(async () => { const { y, height } = await boxOf(dialog); return y >= 0 && y + height <= 219; }).toBe(true);
         expect(await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight; return element.scrollTop > 0; })).toBe(true);
 
+        // iOS moves the page up to a field low in the dialog: here so far that the page ends at the keyboard.
+        const move = (offset: number) => page.evaluate((offset) => {
+            Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, get: () => offset });
+            window.visualViewport?.dispatchEvent(new Event('scroll'));
+        }, offset);
+        await showKeyboard(300);
+        await move(300);
+        await expect.poll(async () => { const { y, height } = await boxOf(dialog); return y >= 300 && y + height <= 669; }).toBe(true);
+        await expect.poll(middle).toBeCloseTo(484.5, -1);
+
+        await move(0);
         await showKeyboard(0);
         await expect.poll(middle).toBeCloseTo(334.5, -1);
     });

@@ -89,7 +89,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `list_threads` | `StackToolRouter` | Lists the stack |
 | `add_repository` | `MultiRepoToolRouter` (`AddRepository`) | Clones another repository into the sandbox |
 | `set_merge_order` | `MultiRepoToolRouter` (`MergeOrder`) | Records the order to merge the PRs |
-| `propose_plan`, `update_steps`, `set_checklist`, `report_joint_test`, `offer_choice`, `request_walkthrough` | `PlanToolRouter` | Plans with several sub-threads, steps, the checklist, the joint test, a choice between two pages and the walkthrough request |
+| `propose_plan`, `update_steps`, `set_checklist`, `set_remaining_work`, `report_joint_test`, `offer_choice`, `request_walkthrough` | `PlanToolRouter` | Plans with several sub-threads, steps, the checklist, the work that is left after a merge, the joint test, a choice between two pages and the walkthrough request |
 | `request_refresh` | `RefreshToolRouter` | Runs the refresh commands from `.yak/` |
 | `send_api_request` | `ApiRequestToolRouter` | Sends a request to the thread's running app and answers with the stored, redacted response |
 | `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
@@ -229,7 +229,7 @@ What bounds the agent:
 - **The sandbox is the boundary.** Claude runs with `permissionMode: bypassPermissions`, so it never waits for a tool approval. It can do anything inside its sandbox, and the walls are Incus system containers: own Docker daemon, own network namespace, own filesystem, own process tree.
 - **Network ACL.** A sandbox cannot reach the Yak app, MariaDB, Redis or the host's other services. The only host port open to it is the auth proxy.
 - **No standing credentials.** The sandbox holds a placeholder and short-lived repo-scoped GitHub tokens (see [Credentials](#credentials)).
-- **No merge authority.** Yak opens PRs. Humans merge them. Keep the GitHub App out of your branch protection bypass list. Risk-based review approval grants no merge authority either.
+- **No merge authority.** Yak opens PRs. Humans merge them. Keep the GitHub App out of your branch protection bypass list. Risk-based review approval grants no merge authority either. When a person asks Yak to merge, `PullRequestMerger` treats a missing required approval as a blocker of its own, whatever GitHub's merge state says, because the merge runs with the person's token and an admin's token can skip the rules. Only the **Bypass and merge** button sends a bypass.
 - **No production access.** Previews are the only thing Yak serves, and nothing deploys on merge.
 - **Private threads.** A private thread (`ThreadVisibility::Private`) is hidden from other users; notifications and sharing check visibility (`ThreadNotificationGuard`, `ThreadAccess`).
 - **Runaway guard.** `RunawayGuard` stops a turn after `YAK_MAX_TURNS` assistant turns (default 300) or `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` minutes (default 240). The turn becomes `stopped_by_guard`, the thread shows "Stopped" and Continue starts a new turn. A turn has no spend budget.

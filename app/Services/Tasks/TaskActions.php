@@ -235,7 +235,8 @@ class TaskActions
         Telemetry::feature('dashboard.cancel', ['status' => $statusBefore->value], task: $task);
 
         try {
-            app(IncusSandboxManager::class)->destroy('task-' . $task->id);
+            $sandbox = app(IncusSandboxManager::class);
+            $sandbox->destroy($sandbox->containerName($task));
         } catch (Throwable $e) {
             Log::channel('yak')->warning('Sandbox destroy failed during cancel', ['task_id' => $task->id, 'error' => $e->getMessage()]);
         }
@@ -424,7 +425,8 @@ class TaskActions
 
         if ($moved['wasInFlight']) {
             try {
-                app(IncusSandboxManager::class)->destroy('task-' . $task->id);
+                $sandbox = app(IncusSandboxManager::class);
+                $sandbox->destroy($sandbox->containerName($task));
             } catch (Throwable $e) {
                 Log::channel('yak')->warning('Sandbox destroy failed during reroute', ['task_id' => $task->id, 'error' => $e->getMessage()]);
             }

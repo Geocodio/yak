@@ -1,10 +1,7 @@
 import type { TeleportData, ThreadComposer, ThreadNotice } from '@/types/threads';
 
-/** Composer copy while a teleport is requested or the thread is on a computer. */
-export const teleportComposerHint = {
-    waiting: 'Yak keeps working until you run the command on your computer.',
-    onDevice: (name: string) => `This thread is on ${name}. Teleport it to Yak to message here.`,
-};
+/** The hint while a teleport to a computer is requested. */
+export const TELEPORT_WAITING_HINT = 'Yak keeps working until you run the command on your computer.';
 
 export const DEFAULT_HINT = 'Enter to send, Shift+Enter for a new line';
 const DEFAULT = { placeholder: 'Message Yak', hint: DEFAULT_HINT, isDefaultHint: true };
@@ -16,12 +13,9 @@ const savedFor = (when: string) => ({
 });
 
 /** The composer placeholder and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
-export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
+export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false, isIdea = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
     if (teleportState === 'waiting') {
-        return { ...DEFAULT, hint: teleportComposerHint.waiting, isDefaultHint: false };
-    }
-    if (teleportState === 'on_device') {
-        return { ...DEFAULT, hint: teleportComposerHint.onDevice('another computer'), isDefaultHint: false };
+        return { ...DEFAULT, hint: TELEPORT_WAITING_HINT, isDefaultHint: false };
     }
     switch (notice?.kind) {
         case 'restoring':
@@ -45,7 +39,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
     if (state === 'working') {
         return { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' };
     }
-    return DEFAULT;
+    return isIdea ? { ...DEFAULT, placeholder: 'Say anything about this idea' } : DEFAULT;
 }
 
 /**

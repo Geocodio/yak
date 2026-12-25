@@ -7,6 +7,7 @@ use App\DataTransferObjects\YakToolResult;
 use App\Enums\ToolSource;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolPending;
+use App\Mcp\Tools\ThreadOnlyTool;
 use App\Mcp\YakToolCatalog;
 use App\Models\Thread;
 use Laravel\Mcp\Request;
@@ -14,7 +15,8 @@ use Laravel\Mcp\Response;
 
 /**
  * Runs the tool classes of the catalog for a thread's runner, in the name of the person of the running turn. A
- * thread-only tool, one hidden in the thread and an unknown tool go to the router it wraps.
+ * {@see ThreadOnlyTool}, which has no code of its own, a tool hidden in the thread and an unknown tool go to the router
+ * it wraps.
  */
 class McpToolRouter implements YakToolRouter
 {
@@ -24,7 +26,7 @@ class McpToolRouter implements YakToolRouter
     {
         $tool = YakToolCatalog::find($call->tool);
 
-        if ($tool === null || $tool->threadOnly() || $tool->hiddenIn($thread)) {
+        if ($tool === null || $tool instanceof ThreadOnlyTool || $tool->hiddenIn($thread)) {
             return $this->inner->handle($thread, $call);
         }
 

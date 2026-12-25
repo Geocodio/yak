@@ -9,6 +9,9 @@ const sideways = { width: 951, height: 620 };
 test.describe('a thread on a phone that folds', () => {
     test.use({ viewport: sideways, isMobile: true, hasTouch: true });
 
+    // Without motion the arrows on the divider are at their place at once, so a click cannot land where they were.
+    test.beforeEach(({ page }) => page.emulateMedia({ reducedMotion: 'reduce' }));
+
     test('shows the conversation beside the files when it is unfolded on its side', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
         await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
@@ -58,6 +61,60 @@ test.describe('a thread on a phone that folds', () => {
         await toggles.last().click();
         await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
         await expect.poll(splitWidth).toBeLessThan(600);
+    });
+
+    test('brings the hidden thread back for a command that goes to it', async ({ yak, page }) => {
+        await yak.open('thread/families/board');
+        const hide = async () => {
+            await page.getByTestId('thread-dock-hide-thread').click();
+            await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
+        };
+        await page.getByTestId('thread-dock-toggles').getByRole('button').first().click();
+        await hide();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:board-command', { detail: { command: 'next' } })));
+        await expect(page.locator('[data-board-row-button]').first()).toBeFocused();
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
+
+        await hide();
+        await page.keyboard.press('ControlOrMeta+k');
+        await page.getByTestId('app-palette').fill('focus the composer');
+        await page.keyboard.press('Enter');
+        await expect(page.getByTestId('thread-composer-input')).toBeFocused();
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
+    });
+
+    test('marks the arrow that brings the thread back once Yak needs the person', async ({ yak, page }) => {
+        await yak.open('thread/questions/clarification', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+        await page.getByRole('button', { name: 'Show thread, Yak needs you' }).click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
+    test('marks that arrow for a sign-in that only this person can do', async ({ yak, page }) => {
+        await yak.open('thread/cards/connections', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+    });
+
+    test('marks that arrow while a sub-thread asks this person', async ({ yak, page }) => {
+        await yak.open('thread/families/stack', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+    });
+
+    test('shows no mark on that arrow for a question to somebody else', async ({ yak, page }) => {
+        await yak.open('thread/conversation/question', ({ openQuestions }) => openQuestions.forEach((question) => (question.forName = 'Priya')), '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
+    test('shows no mark on that arrow while Yak needs nothing', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
     });
 
     test('keeps the whole title beside the thread list', async ({ yak, page }) => {
@@ -162,13 +219,13 @@ test.describe('a large phone on its side', () => {
 
     test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
         await yak.open('thread/questions/clarification');
-        const cards = page.getByTestId('thread-cards');
+        const scroller = page.getByTestId('thread-conversation-scroller');
 
         for (const button of ['questions-cancel', 'questions-next']) {
             await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
         }
 
-        await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
         await expect(page.getByTestId('questions-note')).toBeInViewport({ ratio: 1 });
         const [note, next] = [await boxOf(page.getByTestId('questions-note')), await boxOf(page.getByTestId('questions-next'))];
         expect(note.y + note.height).toBeLessThanOrEqual(next.y);

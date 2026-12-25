@@ -27,6 +27,7 @@
                     "id": "thread01",
                     "title": "Fix flaky checkout test",
                     "repo": "acme/storefront",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,

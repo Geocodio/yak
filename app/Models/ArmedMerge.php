@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, mixed>|null $detail
  * @property bool $waits_for_review Yak's review was part of it at some check, so it merges only once the review is done
  * @property bool $tells_only the person pressed "Tell me when ready": it never merges
+ * @property bool|null $keeps_open whether the merge keeps the thread open; null leaves it to `threads.remaining_work`
  * @property CarbonImmutable $armed_at
  * @property CarbonImmutable|null $checked_at
  * @property CarbonImmutable|null $resolved_at
@@ -54,6 +55,7 @@ class ArmedMerge extends Model
             'detail' => 'array',
             'waits_for_review' => 'boolean',
             'tells_only' => 'boolean',
+            'keeps_open' => 'boolean',
             'armed_at' => 'immutable_datetime',
             'checked_at' => 'immutable_datetime',
             'resolved_at' => 'immutable_datetime',

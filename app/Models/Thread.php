@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\GitHubVisibility;
 use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
@@ -143,14 +144,17 @@ use Illuminate\Support\Str;
  * @property bool $opens_pull_request
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
+ * @property list<string>|null $brief_files Names from the shared folder of the parent that the sub-thread gets a copy of with its brief.
  * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
+ * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
  * @property CarbonImmutable|null $place_taken_at
  * @property CarbonImmutable|null $walkthrough_requested_at
  * @property int $walkthrough_interruptions
+ * @property CarbonImmutable|null $walkthrough_filming_skipped_at A person chose screenshots without a video for the recording in progress.
  * @property CarbonImmutable|null $all_ready_notified_at
  * @property int|null $continued_from_thread_id
  * @property int|null $follows_thread_id
@@ -263,6 +267,7 @@ class Thread extends Model
             'unpushed_commits_at' => 'immutable_datetime',
             'publish_acknowledged_at' => 'immutable_datetime',
             'asked_by_user_ids' => 'array',
+            'brief_files' => 'array',
             'title_source' => ThreadTitleSource::class,
             'opens_pull_request' => 'boolean',
             'steps' => 'array',
@@ -270,6 +275,7 @@ class Thread extends Model
             'waiting_priority_at' => 'immutable_datetime',
             'place_taken_at' => 'immutable_datetime',
             'walkthrough_requested_at' => 'immutable_datetime',
+            'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
             'is_idea' => 'boolean',
             'idea_let_go_at' => 'immutable_datetime',
@@ -336,6 +342,12 @@ class Thread extends Model
         return $this->sandbox_container !== null
             || $this->sandbox_state !== ThreadSandboxState::None
             || $this->runs()->exists();
+    }
+
+    /** The Incus server the sandbox lives on; the main server counts when none is stored. */
+    public function sandboxServer(): string
+    {
+        return $this->sandbox_host === null || $this->sandbox_host === '' ? SandboxReference::LOCAL : $this->sandbox_host;
     }
 
     private function primaryRepositoryRow(): ?Repository
@@ -1024,7 +1036,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
     }
 
     protected function threadIdForStates(): ?int

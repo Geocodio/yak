@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, Copy, Hand, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -21,12 +21,16 @@ import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimBut
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
+import { OnComputerBadge } from '@/components/threads/teleport/OnComputerBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
 import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
+import { IdeaRequestDialog } from '@/components/ideas/screen/IdeaRequestDialog';
+import { useBuildIdea } from '@/components/ideas/screen/useBuildIdea';
+import { ideas } from '@/routes';
 import { RestDialog } from '@/components/ideas/RestDialog';
 import type { IdeaRest } from '@/types/ideas';
 import type { ClosedInfo } from '@/types/redesign';
@@ -43,7 +47,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'teleport'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -65,6 +69,10 @@ type Props = {
     /** A thread made from an old task shows as closed on a phone. */
     isLegacy?: boolean;
     /** The teammate this person follows, and what a click on a teammate's face does. */
+    /** The page is the screen of an idea: no views, no pull requests and no rail, and the ways on from the idea in their place. */
+    isIdea?: boolean;
+    /** The idea has a page to show, so a ticket or a build can start from it. */
+    hasIdeaPage?: boolean;
     following?: number | null;
     onFollow?: (person: PersonRef) => void;
 };
@@ -83,9 +91,11 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
+/** The ways on from an idea are quiet: none of them is what the person has to do next. */
+const IDEA_BUTTON = 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none';
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
-export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
+export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, isIdea = false, hasIdeaPage = false, following = null, onFollow }: Props) {
     const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, reviews, familyLinearIssues, board, openQuestions, question } = page;
     const hasPendingLinearRun = Object.entries(useThreadRuns()).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
     useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting: hasPendingLinearRun });
@@ -105,7 +115,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [isAllowedOpen, setIsAllowedOpen] = useState(false);
     // On a wide screen the list sits in the Overview rail, which opens if it is shut; a narrower one opens it as a sheet.
     const showAllowed = () => {
-        if (!isDesktop) {
+        if (!isDesktop || isIdea) {
             setIsAllowedOpen(true);
 
             return;
@@ -182,7 +192,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         asksPerson: openQuestions.find(({ forName }) => forName !== null)?.forName,
         ownRequest,
         isHeldForCoOwner,
-        isWaitingForReview: page.publicReview !== null,
         isWorking: composer.state === 'working' || isQueued,
         rows: board?.rows,
         isWaitingForStart: board?.isWaitingForStart,
@@ -240,6 +249,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     }, [isRenaming]);
 
     const { openPullRequestCount = 0, closedInfo = null, idea } = usePage<{ openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: { rest: IdeaRest | null } }>().props;
+    const [ideaGoal, setIdeaGoal] = useState<'ticket' | 'build' | null>(null);
+    const { build, isPending: isOpeningBuild } = useBuildIdea(() => setIdeaGoal('build'));
+    const canUseIdea = isIdea && hasIdeaPage && canDrive && isOpen;
     const [isPickingRest, setIsPickingRest] = useState(false);
     const closeConfirm = closeThreadConfirm(subThreadCount, openPullRequestCount);
     // The count is not part of the page load; it comes when the person asks to close.
@@ -249,16 +261,20 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
     const isRecording = walkthrough?.isRecording ?? false;
     const menuItems = [
+        ...(canUseIdea && !isDesktop ? [
+            { key: 'idea-ticket', label: 'Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIdeaGoal('ticket'), testId: 'thread-menu-idea-ticket' },
+            { key: 'idea-build', label: 'Build it', icon: <Hammer size={14} />, onSelect: build, testId: 'thread-menu-idea-build' },
+        ] : []),
         ...(canStar && !isDesktop ? [{ key: 'star', label: thread.isStarred ? 'Remove star' : 'Star thread', icon: <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} />, onSelect: () => toggleStar(thread.id), testId: 'thread-menu-star' }] : []),
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
         ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
         ...(thread.canShare && (!isDesktop || isSnug) ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
-        ...(!isDesktop && hasLinearTickets && !hasLinearIssues ? [{ key: 'linear', label: 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
+        ...((isIdea ? hasLinearTickets : !isDesktop && hasLinearTickets && !hasLinearIssues) ? [{ key: 'linear', label: isIdea && hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
         ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
-        ...(idea !== undefined && canDrive ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
+        ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
         ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
@@ -286,6 +302,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
                 <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40">
                     <div className="flex min-w-0 items-center gap-2">
+                        {isIdea && (
+                            <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
+                                <ArrowLeft size={15} aria-hidden />
+                                <span className="max-sm:hidden">Ideas</span>
+                            </Link>
+                        )}
                         <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
                             {isRenaming ? (
                                 <input
@@ -321,10 +343,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                 <span title={thread.title}>{thread.title}</span>
                             )}
                         </h1>
+                        {isIdea && <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-muted" data-testid="idea-badge"><Lightbulb size={11} aria-hidden />Idea</span>}
+                        <OnComputerBadge teleport={page.teleport} />
                         {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
-                        {!isSnug && (
+                        {!isSnug && !isIdea && (
                             <span className="contents max-sm:hidden">
                                 <VisibilityBadge thread={thread} />
                             </span>
@@ -353,8 +377,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     )}
                     <div className={cn('flex min-w-0 items-center gap-2.5 max-lg:hidden', isSnug && 'overflow-hidden')}>
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
-                        {isSnug && <VisibilityBadge thread={thread} />}
-                        <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
+                        {isSnug && !isIdea && <VisibilityBadge thread={thread} />}
+                        {!isIdea && <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />}
+                        {isIdea && isPublicRepo && <PublicRepoHeaderBadge />}
                     </div>
                 </div>
 
@@ -363,12 +388,12 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
                     </span>
 
-                    <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} isTight={hasPullRequestFamily || hasReviewWords} onSelect={onSelectDock} />
+                    {!isIdea && <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} isTight={hasPullRequestFamily || hasReviewWords} onSelect={onSelectDock} />}
 
-                    {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
-                    {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
+                    {!isIdea && hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
+                    {!isIdea && isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
-                    {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
+                    {isIdea ? null : isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
                         hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
                             <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
                         ) : (
@@ -386,7 +411,15 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
                     <div className="ml-auto flex shrink-0 items-center gap-1.5">
                         {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
+                        {isIdea && isDesktop && <VisibilityBadge thread={thread} />}
                         {isDesktop && !isSnug && <ShareButton thread={thread} />}
+                        {isIdea && isDesktop && canDrive && <button type="button" onClick={() => setIsPickingRest(true)} className={IDEA_BUTTON} data-testid="idea-rest"><Moon size={13} className="text-muted" aria-hidden />Let it rest</button>}
+                        {canUseIdea && isDesktop && (
+                            <>
+                                <button type="button" onClick={() => setIdeaGoal('ticket')} className={IDEA_BUTTON} data-testid="idea-ticket"><SquareCheck size={13} className="text-muted" aria-hidden />Linear ticket</button>
+                                <button type="button" onClick={build} disabled={isOpeningBuild} aria-busy={isOpeningBuild || undefined} className={IDEA_BUTTON} data-testid="idea-build"><Hammer size={13} className="text-muted" aria-hidden />Build it</button>
+                            </>
+                        )}
                         <Menu
                             trigger={<MoreHorizontal size={15} aria-hidden />}
                             aria-label="More actions"
@@ -395,7 +428,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
                             data-testid="thread-menu"
                         />
-                        <button
+                        {!isIdea && <button
                             type="button"
                             aria-pressed={isRailOpen}
                             aria-label="Overview"
@@ -405,11 +438,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
                         >
                             <PanelRight size={14} aria-hidden />
-                        </button>
+                        </button>}
                     </div>
                 </div>
             </div>
-            {!isDesktop && (
+            {!isDesktop && !isIdea && (
                 <PhonePullRequestRow
                     thread={thread}
                     canRecord={canDrive && isOpen && pullRequest !== null}
@@ -421,7 +454,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     family={hasPullRequestFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address, review: familyReview } : null}
                 />
             )}
-            {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {!isIdea && hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             <ThreadLifecycleStrip threadId={thread.id} parentThreadId={thread.parentThreadId} />
             <ConfirmDialog
                 open={confirming === 'close'}
@@ -462,9 +495,10 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 confirmTestId="thread-request-review-confirm"
                 onConfirm={() => runConfirmed(requestReview.url(thread.id))}
             />
-            {!isDesktop && allowed.isShown && <AllowedSheet open={isAllowedOpen} onOpenChange={setIsAllowedOpen} />}
-            {!isDesktop && hasLinearTickets && <LinearTicketsSheet open={isLinkingTicket} onOpenChange={setIsLinkingTicket} data={familyLinearIssues} threadId={thread.id} />}
+            {(!isDesktop || isIdea) && allowed.isShown && <AllowedSheet open={isAllowedOpen} onOpenChange={setIsAllowedOpen} />}
+            {(!isDesktop || isIdea) && hasLinearTickets && <LinearTicketsSheet open={isLinkingTicket} onOpenChange={setIsLinkingTicket} data={isIdea ? { ...familyLinearIssues, canCreate: false } : familyLinearIssues} threadId={thread.id} />}
             {isPickingRest && idea !== undefined && <RestDialog idea={{ id: thread.id, title: thread.title, rest: idea.rest }} onClose={() => setIsPickingRest(false)} />}
+            {ideaGoal !== null && <IdeaRequestDialog goal={ideaGoal} onClose={() => setIdeaGoal(null)} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

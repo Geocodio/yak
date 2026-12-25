@@ -1,18 +1,12 @@
 import { Link, router } from '@inertiajs/react';
-import { Button, ConfirmDialog } from '@geocodio/console-ui';
-import { CloudUpload, Hourglass, Laptop, Square, Terminal } from 'lucide-react';
-import { useState } from 'react';
+import { Button } from '@geocodio/console-ui';
+import { Hourglass, Laptop, Terminal, TriangleAlert } from 'lucide-react';
 import { timeAgo } from '@/components/settings/ssh/KeyRow';
-import { useDocsUrl } from '@/lib/docsUrl';
+import { StopNowButton } from '@/components/threads/teleport/StopNowButton';
 import { formatTime } from '@/components/shell/formatTime';
-import { destroy, store } from '@/routes/threads/teleport-request';
-import { show, stop } from '@/routes/threads';
+import { destroy } from '@/routes/threads/teleport-request';
+import { show } from '@/routes/threads';
 import type { TeleportData, ThreadData } from '@/types/threads';
-
-/** The name shown for the machine that owns the thread. */
-export function ownerLabel(teleport: TeleportData): string {
-    return teleport.ownerDevice?.name ?? (teleport.ownerName ? `${teleport.ownerName.split(' ')[0]}'s computer` : 'another computer');
-}
 
 function Banner({ tone, icon, title, children, actions }: { tone: 'info' | 'warning'; icon?: React.ReactNode; title?: string; children: React.ReactNode; actions?: React.ReactNode }) {
     return (
@@ -32,34 +26,33 @@ function Banner({ tone, icon, title, children, actions }: { tone: 'info' | 'warn
     );
 }
 
-function firstName(teleport: TeleportData): string {
-    return (teleport.ownerName ?? 'its owner').split(' ')[0];
+/** The way back to the thread that this one goes on from. */
+export function ContinuedFromNotice({ teleport }: { teleport: TeleportData }) {
+    if (teleport.continuedFromThreadId === null) {
+        return null;
+    }
+
+    return (
+        <Banner tone="info">
+            <Link href={show.url(teleport.continuedFromThreadId)} className="text-accent-text hover:underline" data-testid="teleport-continued-from">
+                Continued from {teleport.continuedFromTitle ?? `thread ${teleport.continuedFromThreadId}`}
+            </Link>
+        </Banner>
+    );
 }
 
+/** What a teleport to a computer waits for, or why it failed, above the message box. Once a computer has the thread, TeleportCard takes over. */
 export function TeleportNotice({
     thread,
     teleport,
     onShowCommand,
-    onTeleportToYak,
 }: {
     thread: ThreadData;
     teleport: TeleportData;
     onShowCommand: () => void;
-    onTeleportToYak: () => void;
 }) {
-    const teleportDocs = useDocsUrl('teleport/');
-    const [confirmingStop, setConfirmingStop] = useState(false);
     const since = formatTime(teleport.since);
     const cancel = () => router.delete(destroy.url(thread.id), { preserveScroll: true });
-    const retry = () => router.post(store.url(thread.id), {}, { preserveScroll: true });
-    const stopNow = () => router.post(stop.url(thread.id), {}, { preserveScroll: true, onFinish: () => setConfirmingStop(false) });
-    const continuedFrom =
-        teleport.continuedFromThreadId !== null ? (
-            <Link href={show.url(teleport.continuedFromThreadId)} className="text-accent-text hover:underline" data-testid="teleport-continued-from">
-                Continued from {teleport.continuedFromTitle ?? `thread ${teleport.continuedFromThreadId}`}
-            </Link>
-        ) : null;
-
     if (teleport.state === 'waiting') {
         return (
             <Banner
@@ -78,75 +71,39 @@ export function TeleportNotice({
         );
     }
 
-    if (teleport.state === 'teleporting') {
+    if (teleport.state === 'teleporting' && !teleport.runningTurn) {
         return (
-            <>
-                <Banner
-                    tone="warning"
-                    icon={<Laptop size={16} />}
-                    title={`${teleport.ownerDevice?.name ?? 'A computer'} is waiting for this turn to finish`}
-                    actions={
-                        <>
-                            <Button variant="secondary" icon={<Square size={14} />} onClick={() => setConfirmingStop(true)} data-testid="teleport-stop-now">Stop now and teleport</Button>
-                            <Button variant="tertiary" onClick={cancel}>Cancel teleport</Button>
-                        </>
-                    }
-                >
-                    You ran <code className="font-mono">{teleport.command}</code>. Yak is finishing its turn, started {since ? timeAgo(teleport.since as string) : 'a moment ago'}, and the thread moves on its own after that. Stopping now keeps the work done so far.
-                </Banner>
-                <ConfirmDialog
-                    open={confirmingStop}
-                    onOpenChange={setConfirmingStop}
-                    title="Stop now and teleport?"
-                    body="Yak stops mid-turn and the thread moves to the computer. The work done so far is kept."
-                    confirmLabel="Stop now and teleport"
-                    confirmTestId="teleport-stop-now-confirm"
-                    onConfirm={stopNow}
-                />
-            </>
+            <Banner tone="info" icon={<Laptop size={16} />} title="On its way to a computer" actions={<Button variant="tertiary" onClick={cancel}>Cancel teleport</Button>}>
+                Yak pushes the work and hands over the conversation. The thread moves on its own after that.
+            </Banner>
         );
     }
 
-    if (teleport.state === 'on_device') {
-        const privateSuffix = thread.visibility === 'private' && ' Private to you.';
-
+    if (teleport.state === 'teleporting') {
         return (
             <Banner
-                tone="info"
+                tone="warning"
                 icon={<Laptop size={16} />}
-                title={teleport.viewerIsOwner ? `On ${ownerLabel(teleport)}${since ? ` since ${since}` : ''}` : `${teleport.ownerName ?? 'Its owner'} has this on their computer`}
+                title={`${teleport.ownerDevice?.name ?? 'A computer'} is waiting for this turn to finish`}
                 actions={
                     <>
-                        {continuedFrom}
-                        {teleport.viewerIsOwner && (
-                            <Button variant="primary" icon={<CloudUpload size={14} />} onClick={onTeleportToYak} data-testid="teleport-up-banner">Teleport to Yak</Button>
-                        )}
+                        <StopNowButton threadId={thread.id} testId="teleport-stop-now" />
+                        <Button variant="tertiary" onClick={cancel}>Cancel teleport</Button>
                     </>
                 }
             >
-                {teleport.viewerIsOwner ? (
-                    <>
-                        You are working on this in Claude Code. This page shows the thread as it was when it left Yak. New work appears here after you teleport it back.{' '}
-                        <a href={teleportDocs} className="text-accent-text underline" target="_blank" rel="noreferrer">How teleport works</a>
-                    </>
-                ) : (
-                    `${teleport.ownerName ?? 'Its owner'} is working on this in Claude Code${since ? ` since ${since}` : ''}. This page shows the thread as it was when it left Yak. Only ${firstName(teleport)} can teleport it back.`
-                )}
-                {privateSuffix}
+                You ran <code className="font-mono">{teleport.command}</code>. Yak is finishing its turn, started {since ? timeAgo(teleport.since as string) : 'a moment ago'}, and the thread moves on its own after that. Stopping now keeps the work done so far.
             </Banner>
         );
     }
 
-    if (teleport.failure !== null) {
+    if (teleport.state === 'none' && teleport.failure !== null) {
         return (
-            <Banner tone="warning">
-                <span>
-                    <strong className="font-medium">Teleport failed.</strong> {teleport.failure.message}
-                </span>
-                <Button variant="secondary" onClick={retry}>Retry</Button>
+            <Banner tone="warning" icon={<TriangleAlert size={16} className="text-warn" />} title="Teleport failed" actions={<Button variant="secondary" onClick={onShowCommand} data-testid="teleport-try-again">Try again</Button>}>
+                {teleport.failure.message} The thread is still on Yak.
             </Banner>
         );
     }
 
-    return continuedFrom === null ? null : <Banner tone="info">{continuedFrom}</Banner>;
+    return null;
 }

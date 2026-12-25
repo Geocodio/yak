@@ -17,6 +17,8 @@ Claude starts a sub-thread with a name, a kind, a brief, and optionally a model.
 
 An Implement or Mockup sub-thread works on a branch named `yak/<parent branch>/<name>`.
 
+Claude can send shared files along with a brief, such as a mockup to follow. The sub-thread gets a copy of each with its first message, within the size and number limits of attachments. Claude names each file one by one. When a file cannot come along, the sub-thread is told which one.
+
 ## One job with several pull requests
 
 A thread can change several repositories itself (see [Multi-repo threads](multi-repo.md)). When the work is better done side by side, Yak splits it. The thread you wrote in becomes the **main thread**: it plans, answers you and tests the result, and writes no code. Each part gets a sub-thread with its own pull request, also the part in the main thread's own repository.
@@ -124,7 +126,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 - In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
-- A question a sub-thread asks at the end of a reply shows on the parent as a card above the composer, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
+- A question a sub-thread asks at the end of a reply shows on the parent as a card at the end of the conversation, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
 - A sub-thread's page shows a banner that it is a sub-thread, a link to its parent, and its brief as one line. Select the line to read the whole brief.
 - The Preview panel gets a tab for each Implement or Mockup sub-thread that has a sandbox. See [Previews](previews.md#thread-previews).
 
@@ -136,7 +138,7 @@ When the main thread is private, its sub-threads work and commit as usual, but n
 
 Only the owner can give that answer. Until then each sandbox keeps the only copy of its work. Yak stops such a sandbox to free its place, but never removes it. Deleting the thread throws the work away.
 
-A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread waits for a person to check it. See [Public repos](public-repos.md).
+A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread goes there at once, so it can end up in public. See [Public repos](public-repos.md).
 
 ## Usage alerts
 

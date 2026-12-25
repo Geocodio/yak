@@ -95,8 +95,8 @@ final class ThreadMessagesData
                 continue;
             }
 
-            // A message Yak re-sends to a restarted runner is no request.
-            if ($row->intent === RunnerRecovery::INTENT) {
+            // A message Yak re-sends to a restarted runner is no request, and the recording card shows that the filming is skipped.
+            if (in_array($row->intent, [RunnerRecovery::INTENT, WalkthroughTurn::SKIP_INTENT], true)) {
                 continue;
             }
 
@@ -205,7 +205,7 @@ final class ThreadMessagesData
                 'sendKey' => $row->send_key,
                 'mode' => null,
                 'sentAt' => $sentAt?->toIso8601String() ?? '',
-                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? ($row->state === TurnMessageState::Cancelled ? self::sequenceAt($thread, $sentAt) : null) ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
+                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? ($row->state === TurnMessageState::Cancelled ? self::sequenceAt($thread, $sentAt) : null) ?? self::sequenceWhenSteered($thread, $row, $readAt['turns'][$run->id] ?? null) ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
                 'bodyHtml' => self::markMentions(AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references), $channelCard),
                 'attachments' => $attachments,
                 'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
@@ -760,9 +760,22 @@ final class ThreadMessagesData
             return null;
         }
 
-        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->max('sequence');
+        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->orderByDesc('sequence')->value('sequence');
 
         return $sequence === null ? null : (int) $sequence;
+    }
+
+    /**
+     * The place of a steer Claude has read that has no "started" event, as in older threads: after the events that were
+     * there when Claude took it in, never before its turn. Event times are whole seconds, so this can be off by a reply.
+     */
+    private static function sequenceWhenSteered(Thread $thread, ThreadTurnMessage $row, ?int $turnSequence): ?int
+    {
+        if ($row->kind !== TurnMessageKind::Steer || ! in_array($row->state, [TurnMessageState::Started, TurnMessageState::Completed], true)) {
+            return null;
+        }
+
+        return max($turnSequence, self::sequenceAt($thread, $row->pendingSteeringMessage->absorbed_at ?? $row->created_at));
     }
 
     /**
@@ -780,7 +793,7 @@ final class ThreadMessagesData
 
     /**
      * The event sequence at which Claude took in each message, so the conversation places a message right before the
-     * reply it started instead of with earlier history: a message's own "started" state, else its turn starting.
+     * reply it started instead of with earlier history: a message's own "started" state, and each turn's start.
      *
      * @return array{messages: array<string, int>, turns: array<int, int>}
      */

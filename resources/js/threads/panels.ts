@@ -83,7 +83,7 @@ export type PanelProps = {
     /** Opens the place a note was left and its pin there, by the note's number. */
     onShowNotePin?: (number: number) => void;
     /** Asks Preview to show a target, and a note's pin on it; a new `id` asks again. */
-    previewRequest?: { target: string; noteNumber: number | null; id: number; path?: string | null; app?: string | null; apiRequestId?: string; apiResponseId?: string; apiCompareWithId?: string } | null;
+    previewRequest?: { target: string; noteNumber: number | null; id: number; /** The version of a file to open; the latest without it. */ version?: number; path?: string | null; app?: string | null; apiRequestId?: string; apiResponseId?: string; apiCompareWithId?: string } | null;
     /** How many `api_requests.changed` events arrived; the Requests view reads its list again when it changes. */
     apiRequestsVersion?: number;
     /** Puts a message into the composer for the person to read and send; nothing is sent. */
@@ -96,8 +96,10 @@ export type PanelProps = {
     follow?: { person: PersonRef; scrollY: number | null; onStop: () => void } | null;
     /** What notes on the running app need; absent while the install setting is off, which keeps the Preview tab as it was. */
     appNotes?: ThreadAppNotes | null;
-    /** The person moved to another output by hand, which ends following. `target` says which one when they picked it from the list. */
-    onPersonNavigate?: (target?: string) => void;
+    /** The person moved to another output by hand, which ends following. `target` says which one when they picked it from the list, and `isPinned` that they chose one version of it. */
+    onPersonNavigate?: (target?: string, isPinned?: boolean) => void;
+    /** The thread is an idea with a screen of its own: Preview is its picture, over the row of everything made so far. */
+    isIdea?: boolean;
 };
 
 /** What the page knows beyond the thread that a dock panel's visibility may read. */

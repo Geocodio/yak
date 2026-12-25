@@ -45,7 +45,6 @@ import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand
 
 const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
     disabled_closed: 'This thread is closed.',
-    disabled_computer: 'Your computer is working on this thread',
     disabled_blocked: 'Sending is paused until the problem above is fixed.',
     readonly: 'You can read this thread but not send messages.',
 };
@@ -55,7 +54,7 @@ const COMMENT_PLACEHOLDER = 'Comment for the team. Yak reads it but does not act
 const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Yak.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isWaitingForReview = false, isSlim = false, onFocusChange }: { /** One line until the person uses it, also on a desktop screen: a card above needs the height. */ isSlim?: boolean; onFocusChange?: (isFocused: boolean) => void; isWaitingForReview?: boolean; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isSlim = false, onFocusChange, onBeforeFocus }: { /** Runs before a command puts the focus here, so the page can bring a hidden thread back. */ onBeforeFocus?: () => void; /** One line until the person uses it, also on a desktop screen: a card above needs the height. */ isSlim?: boolean; onFocusChange?: (isFocused: boolean) => void; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -63,7 +62,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         attachments: [],
         attachment_refs: [],
     });
-    const holds = usePage<Partial<ThreadPageData> & Record<string, unknown>>().props.holds ?? [];
+    const { holds = [], idea } = usePage<Partial<ThreadPageData> & Record<string, unknown>>().props;
     const typing = useTypingSignal(thread);
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
@@ -84,7 +83,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const pendingCaret = useRef<number | null>(null);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    const disabled = isWaitingForReview || composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
+    const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
     const bar = composerBar(composer, queued.length > 0, notice?.kind);
     const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
@@ -94,12 +93,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         setMode('ask');
     }, [thread.id]);
     const isOwnerless = thread.canClaim === true && thread.parentThreadId === null && request?.starter.key === 'yak';
-    const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
-    const hint = isWaitingForReview ? '' : DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
+    const copy = composerCopy(notice, composer.state, teleportState, isOwnerless, idea !== undefined);
+    const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
-    const placeholder = isWaitingForReview ? 'Send the brief first' : isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? 'Message Yak to take over this thread' : copy.placeholder;
+    const placeholder = isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? 'Message Yak to take over this thread' : copy.placeholder;
     const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
@@ -115,9 +114,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                 canStop: !disabled,
                 canContinue,
                 canFocus: !disabled,
-                focusComposer: () => focusAfterPaletteCloses(inputRef.current),
+                focusComposer: () => {
+                    onBeforeFocus?.();
+                    focusAfterPaletteCloses(inputRef.current);
+                },
             }),
-        [thread.id, working, disabled, canContinue],
+        [thread.id, working, disabled, canContinue, onBeforeFocus],
     );
     useCommandPaletteActions(THREAD_GROUP, actions);
     const errors = form.errors as Record<string, string | undefined>;

@@ -38,6 +38,15 @@ class RepositoryMix
         return $parent !== null && $parent->hasPublicRepoLimits() && strcasecmp($parent->repo, $thread->repo) !== 0;
     }
 
+    /**
+     * Whether text of `$from` goes from private work into a public repository. Yak then adds no name of a person or of
+     * the private thread to it.
+     */
+    public static function leavesPrivateWork(Thread $from, Thread $to): bool
+    {
+        return $to->hasPublicRepoLimits() && ! $from->hasPublicRepoLimits();
+    }
+
     public static function publicChanges(string $repo): string
     {
         return "{$repo} counts as public. Add it with role context to read it, and give its work to a sub-thread.";

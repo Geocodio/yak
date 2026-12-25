@@ -5,6 +5,8 @@ use App\Enums\TeleportStep;
 use App\Models\HeldThreadEvent;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Services\Threads\ThreadShowChanged;
 
 it('stores a ulid and defaults expires_at', function () {
     $teleport = Teleport::factory()->up()->create();
@@ -77,4 +79,17 @@ it('keeps a step detail only while the step reports one', function () {
 
     $teleport->progressStep(TeleportStep::Push, 'done');
     expect($teleport->progress)->toBe([['step' => 'push', 'status' => 'done']]);
+});
+
+it('reloads the open thread page when a teleport starts and when it fails', function () {
+    $thread = Thread::factory()->create();
+    $keys = [ThreadShowChanged::key($thread->id)];
+
+    $teleport = Teleport::factory()->down()->create(['thread_id' => $thread->id]);
+    $keys[] = ThreadEvent::query()->where('thread_id', $thread->id)->latest('sequence')->firstOrFail()->payload['showKey'];
+
+    $teleport->update(['state' => TeleportState::Failed]);
+    $keys[] = ThreadEvent::query()->where('thread_id', $thread->id)->latest('sequence')->firstOrFail()->payload['showKey'];
+
+    expect(array_unique($keys))->toHaveCount(3);
 });

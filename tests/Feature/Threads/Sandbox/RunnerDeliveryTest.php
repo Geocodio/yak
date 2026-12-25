@@ -256,3 +256,13 @@ it('holds the container lock while it checks and pushes the bundle', function ()
     expect($this->sandbox->lockHeld)->toBe([true, true, true])
         ->and(Cache::lock('runner-delivery:yak-thread-1:lock', 1)->get())->toBeTrue();
 });
+
+it('forgets the delivery of a sandbox on a runner server under its joined name', function () {
+    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+    $this->delivery->ensure('runner-1:yak-thread-5');
+    expect(Cache::has('runner-delivery:runner-1:yak-thread-5'))->toBeTrue();
+
+    RunnerDelivery::forget($thread);
+
+    expect(Cache::has('runner-delivery:runner-1:yak-thread-5'))->toBeFalse();
+});

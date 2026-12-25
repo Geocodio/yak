@@ -57,7 +57,6 @@ test.describe('a private thread of its owner', () => {
             list.threads[0].isShared = true;
             yak.answer('GET', '/threads/list', { json: list });
         });
-        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Private');
 
         await page.getByTestId('share-button').click();
         await page.getByTestId('share-mode-people').check();
@@ -69,7 +68,8 @@ test.describe('a private thread of its owner', () => {
         expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'people', user_ids: teammates.slice(0, 2).map((teammate: { id: number }) => teammate.id) });
         await expect(page.getByTestId('share-dialog')).toBeHidden();
         await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with 2 people');
-        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Shared');
+        await page.getByTestId('thread-title-thread01').hover();
+        await expect(page.getByRole('tooltip')).toContainText('Shared with some people');
     });
 
     test('Everyone on the team turns the thread into a team thread', async ({ yak, page }) => {
@@ -157,7 +157,6 @@ test.describe('a thread that is shared with people', () => {
 
         await expect.poll(() => yak.sentTo('PUT', '/threads/thread01/share').at(-1)?.body).toEqual({ mode: 'only_me', user_ids: [] });
         await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
-        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Private');
         await expect(page.getByTestId('shared-people')).toHaveCount(0);
     });
 

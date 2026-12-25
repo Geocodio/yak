@@ -1,6 +1,7 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
 import { AppWindow, Bot, ChevronLeft, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createPortal } from 'react-dom';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
@@ -150,7 +151,8 @@ function useKeptTerminal(shown: Panel | null, panelProps: PanelProps): { slot: (
 const ARROW = 'grid h-11 w-full cursor-pointer place-items-center text-muted transition-colors hover:bg-panel-2 hover:text-body focus-visible:-outline-offset-2';
 
 /** The open view, to the right of the conversation, with the handle on its divider that gives the whole page to the conversation or to the view. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
-export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, isThreadHidden, onHideThread }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; onClose: () => void; isThreadHidden: boolean; onHideThread: (isHidden: boolean) => void }) {
+export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, closeLabel = 'Show full thread', isThreadHidden, needsYou, onHideThread }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; /** Null for a view that always stays, as the picture of an idea. */ onClose: (() => void) | null; closeLabel?: string; isThreadHidden: boolean; needsYou: boolean; onHideThread: (isHidden: boolean) => void }) {
+    const leftArrow = useRef<HTMLButtonElement>(null);
     const rightArrow = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (active === null) {
@@ -174,6 +176,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, i
         return <>{terminal.portal}</>;
     }
 
+    const showLabel = needsYou ? 'Show thread, Yak needs you' : 'Show thread';
     const hasTray = notes !== undefined && (shown.id === 'files' || shown.id === 'preview');
     // A turn works through a set that is not waiting in the queue; a set that waits is not being worked on yet.
     const runningSendKey = notes !== undefined && panelProps.thread.runnerState === 'busy' ? (notes.notes.find((note) => note.state === 'sent' && note.sendKey !== null && !notes.waitingSendKeys.includes(note.sendKey))?.sendKey ?? null) : null;
@@ -191,11 +194,12 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, i
                     {!isThreadHidden && (
                         <Tooltip label="Hide thread">
                             <button
+                                ref={leftArrow}
                                 type="button"
                                 aria-label="Hide thread"
                                 onClick={() => {
-                                    onHideThread(true);
-                                    // This arrow goes away; the one that brings the thread back stays.
+                                    // This arrow goes away; the one that brings the thread back is there after the update.
+                                    flushSync(() => onHideThread(true));
                                     rightArrow.current?.focus();
                                 }}
                                 data-testid="thread-dock-hide-thread"
@@ -205,18 +209,31 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, i
                             </button>
                         </Tooltip>
                     )}
-                    <Tooltip label={isThreadHidden ? 'Show thread' : 'Show full thread'}>
-                        <button
-                            ref={rightArrow}
-                            type="button"
-                            aria-label={isThreadHidden ? 'Show thread' : 'Show full thread'}
-                            onClick={isThreadHidden ? () => onHideThread(false) : onClose}
-                            data-testid={isThreadHidden ? 'thread-dock-show-thread' : 'thread-dock-close'}
-                            className={ARROW}
-                        >
-                            <ChevronRight size={14} aria-hidden />
-                        </button>
-                    </Tooltip>
+                    {(isThreadHidden || onClose !== null) && (
+                        <Tooltip label={isThreadHidden ? showLabel : closeLabel}>
+                            <button
+                                ref={rightArrow}
+                                type="button"
+                                aria-label={isThreadHidden ? showLabel : closeLabel}
+                                onClick={
+                                    isThreadHidden
+                                        ? () => {
+                                            flushSync(() => onHideThread(false));
+                                            // Without a view to close, this arrow goes away.
+                                            if (onClose === null) {
+                                                leftArrow.current?.focus();
+                                            }
+                                        }
+                                        : (onClose ?? undefined)
+                                }
+                                data-testid={isThreadHidden ? 'thread-dock-show-thread' : 'thread-dock-close'}
+                                className={ARROW}
+                            >
+                                <ChevronRight size={14} aria-hidden />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {isThreadHidden && needsYou && <span className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full border-0 bg-accent" aria-hidden data-testid="thread-dock-needs-you" />}
                 </div>
             </div>
             <section

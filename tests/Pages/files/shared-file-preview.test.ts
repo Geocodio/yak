@@ -1,5 +1,6 @@
 import { as, expect, jane, test } from '../support/yak.ts';
-import { answerNoteStore, boardCard, boardHtml, frameOf, openSharedFile, pickCard, previewTab, serveFrames } from './helpers.ts';
+import { answerNoteStore, boardCard, boardHtml, frameOf, openSharedFile, pickCard, previewTab, serveFrames, showFromList } from './helpers.ts';
+import type { SharedFile } from '@/types/threads';
 
 test.beforeEach(({ yak }) => {
     serveFrames(yak);
@@ -100,23 +101,91 @@ test('opens the file with its version pill, the idle hint and a sandboxed frame'
     await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /notes=1/);
 });
 
-test('compares Before and After', async ({ yak, page }) => {
+test('dismisses the idle hint for good, and keeps the note mode hint', async ({ yak, page }) => {
     await yak.open('thread/files/shared-files', undefined, previewTab);
     await openSharedFile(page);
-    await page.getByTestId('shared-file-before').click();
-    await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /version=1/);
+    await page.getByTestId('notes-hint-dismiss').click();
+    await expect(page.getByTestId('notes-hint')).toHaveCount(0);
+
+    await yak.open('thread/files/shared-files', undefined, previewTab);
+    await openSharedFile(page);
+    await expect(page.getByTestId('note-mode-toggle')).toBeVisible();
+    await expect(page.getByTestId('notes-hint')).toHaveCount(0);
+
+    await page.getByTestId('note-mode-toggle').click();
+    await expect(page.getByTestId('notes-hint')).toHaveAttribute('data-hint', 'mode');
+});
+
+/** Gives the shared file three versions: Jane asked for the first two and Priya for the last. */
+const threeVersions = (props: { sharedFiles: SharedFile[] }): void => {
+    const file = props.sharedFiles[0];
+    file.versions = [{ ...file.versions[0], askedBy: file.firstAskedBy }, { ...file.versions[0], version: 3 }];
+};
+
+test('opens any version from the version menu and goes back to the latest', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', threeVersions, previewTab);
+    await openSharedFile(page);
+    const pill = page.getByTestId('shared-file-version-pill');
+    const frame = page.getByTestId('output-frame');
+    const askedBy = page.getByTestId('shared-file-bar').getByTestId('person-chip');
+    await expect(pill).toHaveText('Version 3');
+    await expect(askedBy).toHaveText(/Priya/);
+
+    await pill.click();
+    await page.getByTestId('shared-file-version-1').click();
+    await expect(frame).toHaveAttribute('src', /version=1/);
+    await expect(pill).toHaveText('Version 1 of 3');
+    await expect(askedBy).toHaveText(/Jane/);
     await expect(page.getByTestId('note-mode-toggle')).toBeDisabled();
 
-    await page.getByTestId('shared-file-after').click();
+    await pill.click();
+    await page.getByTestId('shared-file-version-3').click();
+    await expect(frame).toHaveAttribute('src', /version=3/);
+    await expect(pill).toHaveText('Version 3');
+    await expect(page.getByTestId('note-mode-toggle')).toBeEnabled();
+});
+
+test('keeps an earlier version open while a new version arrives', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', threeVersions, previewTab);
+    await openSharedFile(page);
+    await page.getByTestId('shared-file-version-pill').click();
+    await page.getByTestId('shared-file-version-2').click();
+
+    yak.props.sharedFiles[0].versions.push({ version: 4, anchorSequence: 6, createdAt: '2026-03-02T09:31:00+00:00', sizeBytes: 0, askedBy: [] });
+    await page.clock.fastForward(10_000);
+
+    await expect(page.getByTestId('shared-file-version-pill')).toHaveText('Version 2 of 4');
     await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /version=2/);
 });
 
-test('says why Before is not there for a file saved before Yak kept versions', async ({ yak, page }) => {
+test('goes back to the latest version when a note is picked from the list', async ({ yak, page }) => {
+    await yak.open('thread/files/preview', undefined, previewTab);
+    await openSharedFile(page);
+    await page.getByTestId('shared-file-version-pill').click();
+    await page.getByTestId('shared-file-version-1').click();
+    await expect(page.getByTestId('note-pin')).toHaveCount(0);
+
+    await showFromList(page, 1);
+
+    await expect(page.locator('[data-testid="note-pin"][data-note-number="1"]')).toBeVisible();
+    await expect(page.getByTestId('shared-file-version-pill')).not.toHaveText(/ of /);
+});
+
+test('disables the versions that Yak did not keep', async ({ yak, page }) => {
     await yak.open('thread/files/shared-files', (props) => void (props.sharedFiles[0].keptFromVersion = null), previewTab);
     await openSharedFile(page);
-    await expect(page.getByTestId('shared-file-before')).toBeDisabled();
-    await page.getByTestId('shared-file-before-wrap').hover();
-    await expect(page.getByText('Yak did not keep the version before this one, so there is nothing to compare.')).toBeVisible();
+    await page.getByTestId('shared-file-version-pill').click();
+
+    await expect(page.getByTestId('shared-file-version-1')).toHaveText('Version 1 · not kept');
+    await expect(page.getByTestId('shared-file-version-1')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('shared-file-version-2')).toHaveText(/Version 2 \(latest\)/);
+});
+
+test('shows no version menu for a file with one version', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', (props) => void (props.sharedFiles[0].versions = []), previewTab);
+    await openSharedFile(page);
+    await expect(page.getByTestId('shared-file-version-pill')).toHaveText('Shared file');
+    await expect(page.getByTestId('shared-file-bar').getByRole('button', { name: /Version/ })).toHaveCount(0);
 });
 
 test('lists the running app and each shared HTML file in the picker, with the version', async ({ yak, page }) => {

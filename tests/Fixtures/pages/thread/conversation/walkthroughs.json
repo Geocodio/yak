@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Fix the login redirect",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -365,6 +366,8 @@
             "isRecording": false,
             "recordingStartedAt": null,
             "recordingSteps": [],
+            "isFilmingSkipped": false,
+            "canSkipFilming": false,
             "isRendering": false,
             "video": {
                 "url": "/artifacts/task0001/walkthrough.mp4?expires=1773050400&signature=da094516cb3ed61a824cd22ffe481cd423aaae07637179e866f223bb6674b1d8",

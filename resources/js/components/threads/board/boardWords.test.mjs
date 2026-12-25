@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUBLIC_TEXT_LIMIT, openForNewChecks, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, splitFixedStep, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { boardTitle, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, splitFixedStep, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
-const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, publicTextChecks: [], publicTextIsSentAndWaits: false, publicTextDecider: null, ...extra });
+const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, ...extra });
 const board = (rows, extra = {}) => ({ isPlan: true, isWaitingForStart: false, rows, ...extra });
 
 test('rows stand in merge order, and rows without a place keep their order at the end', () => {
@@ -107,63 +107,6 @@ test('steps are counted, and a long list keeps the part around the active step',
     assert.deepEqual(visibleSteps(steps(12, 30)).steps.map(({ title }) => title), ['Step 11', 'Step 12', 'Step 13', 'Step 14', 'Step 15', 'Step 16', 'Step 17', 'Step 18']);
     assert.equal(visibleSteps(steps(12, 30)).hidden, 22);
     assert.equal(visibleSteps(steps(30, 30)).steps.at(-1).title, 'Step 30');
-});
-
-test('each kind of check says what the buttons do and what leaving it out costs', () => {
-    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).send, 'Send and start');
-    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).consequence, 'Yak skips this sub-thread.');
-    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).send, 'Send');
-    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).title, 'Check the message for acme/cli');
-    assert.match(checkWords({ kind: 'message', repo: 'acme/cli' }).consequence, /only drops this message/);
-    assert.equal(checkWords({ kind: 'rerun', repo: 'acme/cli' }).send, 'Send and run again');
-
-    for (const kind of ['brief', 'message', 'rerun']) {
-        assert.equal(checkWords({ kind, repo: 'acme/cli' }).leaveOut, "Don't send");
-    }
-});
-
-test('a brief names the repo, and two checks on one row get two labels', () => {
-    const words = checkWords({ kind: 'brief', repo: 'acme/cli' });
-
-    assert.equal(words.title, 'Check this brief before Yak starts');
-    assert.equal(words.intro, 'Yak wrote this brief from a private thread, and acme/cli is public. What you send can show up in a public pull request, so take out anything private first.');
-    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).intro, 'Yak wrote this from a private thread, and acme/cli is public. What you send can show up in a public pull request, so take out anything private first.');
-    assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 0, 1), 'Message for acme/cli');
-    assert.equal(checkLabel({ kind: 'brief', repo: 'acme/cli' }, 0, 2), 'Brief 1 of 2 for acme/cli');
-    assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 1, 2), 'Message 2 of 2 for acme/cli');
-});
-
-test('a brief that the viewer cannot send names the person who decides', () => {
-    const named = checkWords({ kind: 'brief', repo: 'acme/cli' }, { canDrive: false, decider: 'Jane Cooper' });
-    const unknown = checkWords({ kind: 'brief', repo: 'acme/cli' }, { canDrive: false, decider: null });
-
-    assert.equal(named.title, 'This brief waits for Jane Cooper');
-    assert.equal(named.intro, 'Yak wrote this brief from a private thread, and acme/cli is public. Jane Cooper checks it for private details before Yak starts.');
-    assert.equal(unknown.title, 'This brief waits for a person');
-    assert.match(unknown.intro, /A person checks it for private details before Yak starts\.$/);
-});
-
-test('the length is counted like the server counts it', () => {
-    assert.equal(publicTextProblem('😀'.repeat(PUBLIC_TEXT_LIMIT)), null);
-    assert.equal(publicTextProblem(`  ${'x'.repeat(PUBLIC_TEXT_LIMIT)}  `), null);
-    assert.match(publicTextProblem(`${'😀'.repeat(PUBLIC_TEXT_LIMIT)}!`), /^1 character over the limit/);
-});
-
-test('the text can be sent unless it is empty or over the limit', () => {
-    assert.equal(publicTextProblem('Retry on 503.'), null);
-    assert.equal(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT)), null);
-    assert.match(publicTextProblem('  \n '), /Write the text/);
-    assert.match(publicTextProblem('x'.repeat(PUBLIC_TEXT_LIMIT + 5)), /^5 characters over the limit of 20,000/);
-});
-
-test('a row opens for a text it has not met, and a row the person closed stays closed for the same text', () => {
-    const withCheck = (key, id) => row(key, { publicTextChecks: [{ id, kind: 'message', text: 't', repo: 'acme/cli', reason: null, revision: 1 }] });
-    const first = openForNewChecks([withCheck('cli', 'a'), row('api')], new Set());
-
-    assert.deepEqual(first.keys, ['cli']);
-    assert.deepEqual([...first.known], ['a']);
-    assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), row('api')], first.known).keys, []);
-    assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), withCheck('api', 'b')], first.known).keys, ['api']);
 });
 
 test('a fixed step loses its marker in any case and with trailing punctuation', () => {

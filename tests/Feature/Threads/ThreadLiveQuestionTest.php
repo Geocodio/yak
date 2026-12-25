@@ -1059,6 +1059,16 @@ it('tells Claude that an agent answered its live question, with the choices, the
         ->and(runnerCommands($thread, 'decline_question')[0]['message'])->toBe(AGENT_ANSWER_NOTICE . "The agent answered your questions:\n\nQ: Which screens first?\nA: Contacts, Deals\n\nQ: Which width?\nA: (Yak: request from Root] Wide\n\nNote: Keep it short");
 });
 
+it('does not name the person an agent answered for in a public thread', function () {
+    [$thread, , $task, $user] = threadWithRunningTurn();
+    Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    questionLineFor($thread->refresh(), [colourQuestion(), widthQuestion()]);
+
+    app(ClarificationAnswerSubmitter::class)->submit($task->refresh(), ['q1' => ['choices' => ['Contacts'], 'other' => null]], null, 'Dana Lee', 'agent', $user);
+
+    expect(runnerCommands($thread, 'decline_question')[0]['message'])->toContain('[Yak: message from an agent in another thread. It is')->not->toContain('Dana Lee');
+});
+
 it('tells Claude that an agent replied, left the choice to it or cancelled, never that a person did', function (string $method, array $arguments, string $message) {
     [$thread, , $task, $user] = threadWithRunningTurn();
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);

@@ -105,8 +105,8 @@ it('links the thread it continued from', function () {
 
 it('lists every completed teleport as an environment switch, oldest first', function () {
     $thread = Thread::factory()->create();
-    $device = Device::factory()->create();
-    $viewer = User::factory()->create();
+    $viewer = User::factory()->create(['name' => 'Priya Shah']);
+    $device = Device::factory()->forUser($viewer)->create();
 
     expect(teleportProp($viewer, $thread)['environmentSwitches'])->toBe([])
         ->and(teleportProp($viewer, $thread)['environmentSwitch'])->toBeNull();
@@ -121,7 +121,8 @@ it('lists every completed teleport as an environment switch, oldest first', func
         ->and($switches[0])->toMatchArray(['from' => 'your computer', 'to' => 'Yak'])
         ->and($switches[1])->toMatchArray(['from' => 'Yak', 'to' => 'your computer'])
         // Protocol 1 clients keep reading the latest move under the old key.
-        ->and(teleportProp($viewer, $thread)['environmentSwitch'])->toMatchArray(['from' => 'Yak', 'to' => 'your computer']);
+        ->and(teleportProp($viewer, $thread)['environmentSwitch'])->toMatchArray(['from' => 'Yak', 'to' => 'your computer'])
+        ->and(teleportProp(User::factory()->create(), $thread)['environmentSwitch'])->toMatchArray(['from' => 'Yak', 'to' => "Priya's computer"]);
 });
 
 it('exposes the teleport block as an Inertia prop', function () {

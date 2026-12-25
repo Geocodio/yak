@@ -43,6 +43,7 @@ use Throwable;
  * @property string|null $held_job
  * @property list<int>|null $answers_hold_ids
  * @property string|null $effort
+ * @property CarbonImmutable|null $absorbed_at When Claude read the message.
  * @property string|null $intent The intent of the turn this request starts, so an answer to a recording's question continues the recording.
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
@@ -788,7 +789,7 @@ class PendingSteeringMessage extends Model
         $text = (string) $this->text;
 
         if ($this->source === self::AGENT_SOURCE) {
-            return SpeakerLine::fromAgent($verifiedName ?? $this->author_name, $text);
+            return SpeakerLine::fromAgent(SpeakerLine::agentSendsFor($thread, $verifiedName ?? $this->author_name), $text);
         }
 
         if ($this->isFromYak() || $this->isWrittenInAPersonsName() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {

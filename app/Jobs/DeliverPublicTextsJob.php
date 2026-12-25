@@ -8,7 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Delivers the texts of one public sub-thread that a person sent and that did not arrive. It can wake a sandbox, so
+ * Delivers the texts of one public sub-thread that the previous release left waiting. It can wake a sandbox, so
  * each sub-thread has its own job. The minute sweep queues it again while a text is missing.
  */
 final class DeliverPublicTextsJob implements ShouldBeUnique, ShouldQueue

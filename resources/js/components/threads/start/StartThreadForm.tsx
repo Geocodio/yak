@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { ArrowUpRight, CornerDownRight, Lightbulb, Search, Wrench } from 'lucide-react';
+import { ArrowUpRight, CornerDownRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
@@ -8,6 +8,7 @@ import { useStartField, type StartExample, type StartWork } from '@/components/s
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { useIdeaFiles } from '@/components/ideas/screen/useIdeaFiles';
 import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
@@ -20,6 +21,7 @@ import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartMode } from './startDraft';
+import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, store } from '@/routes/threads';
@@ -27,15 +29,18 @@ import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData } from '@/types/threads';
+import type { NewThreadPageData, SharedFile } from '@/types/threads';
 
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
 
-const MODES: { mode: StartMode; label: string; icon: typeof Wrench }[] = [
-    { mode: 'fix', label: 'Change', icon: Wrench },
-    { mode: 'research', label: 'Research', icon: Search },
-    { mode: 'idea', label: 'Idea', icon: Lightbulb },
+/** Mirrors the limit in `StoreThreadRequest`. */
+const MAX_DESCRIPTION = 10_000;
+
+const MODES: ({ mode: StartMode } & (typeof WORK_TYPES)['change'])[] = [
+    { mode: 'fix', ...WORK_TYPES.change },
+    { mode: 'research', ...WORK_TYPES.research },
+    { mode: 'idea', ...WORK_TYPES.idea },
 ];
 
 /**
@@ -62,9 +67,12 @@ export function StartThreadForm({
     initialPullRequest,
     isEmbedded = false,
     isSheet = false,
+    ideaFiles,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
     isSheet?: boolean;
+    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. These are the files the text names. */
+    ideaFiles?: SharedFile[];
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -88,7 +96,8 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
-    const [savedDraft] = useState(() => withLastPicks(readStartDraft(), lastPicks));
+    const isFromIdea = ideaFiles !== undefined;
+    const [savedDraft] = useState(() => (isFromIdea ? { ...EMPTY_DRAFT, claudeAccountId: lastPicks?.claudeAccountId ?? null } : withLastPicks(readStartDraft(), lastPicks)));
     const form = useForm<{ repo: string; mode: StartMode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         ...restoreStartDraft(savedDraft, {
             repos: repos.map((repo) => repo.slug),
@@ -151,6 +160,13 @@ export function StartThreadForm({
      */
     const pendingCaret = useRef<number | null>(null);
     const draft = useAttachmentDraft({ enabled: true, onAdd: (added) => editorRef.current?.insertTokens(added) });
+    const broughtFiles = useIdeaFiles(ideaFiles, (files) => {
+        // The marks of the files go behind the request, so its first words stay the first words of the thread.
+        const end = textareaRef.current?.value.length ?? 0;
+        textareaRef.current?.setSelectionRange(end, end);
+
+        return draft.add(files);
+    });
     const errors = form.errors as Record<string, string | undefined>;
 
     const noAccounts = picker.accounts.every((account) => account.usable === false);
@@ -170,7 +186,9 @@ export function StartThreadForm({
     const mix = repositoryMix([activeRepo, ...extras.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
-    const canSubmit = !noAccounts && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
+    const characters = [...form.data.description].length;
+    const isTooLong = characters > MAX_DESCRIPTION;
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && form.data.description.trim().length >= 3 && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -180,10 +198,10 @@ export function StartThreadForm({
     const [hasSent, setHasSent] = useState(false);
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
-        if (!hasSent) {
+        if (!hasSent && !isFromIdea) {
             saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent, isFromIdea]);
     useWarmSandbox({ repo: activeRepo === '' || activeRepo === NO_REPOSITORY ? null : activeRepo, description: form.data.description, isSent: isStarting || hasSent });
 
     useEffect(() => {
@@ -358,7 +376,9 @@ export function StartThreadForm({
         form.post(store.url(), {
             onSuccess: () => {
                 setHasSent(true);
-                saveStartDraft(EMPTY_DRAFT);
+                if (!isFromIdea) {
+                    saveStartDraft(EMPTY_DRAFT);
+                }
                 onStarted?.();
             },
         });
@@ -432,6 +452,8 @@ export function StartThreadForm({
                 </div>
                 {mention && !noRepos && <AtRepositoryMenu slugs={mentionSlugs} publicSlugs={badgedSlugs} activeIndex={Math.min(activeIndex, Math.max(mentionSlugs.length - 1, 0))} onPick={pickMention} />}
                 <DraftAttachments draft={draft} errors={errors} progress={form.processing && draft.items.length > 0 ? (form.progress?.percentage ?? 0) : null} />
+                {broughtFiles.isLoading && <p role="status" className="m-0 px-4 pt-1 text-[12.5px] text-muted" data-testid="start-files-loading">Adding the files that the text names…</p>}
+                {broughtFiles.left.length > 0 && <p role="alert" className="m-0 px-4 pt-1 text-[12.5px] text-fail [overflow-wrap:anywhere]" data-testid="start-files-left">These files cannot come along: {broughtFiles.left.join(', ')}. The build does not see them.</p>}
                 <div className="flex flex-wrap items-center gap-2 px-3 pb-3 pt-2">
                     <div className="inline-flex gap-0.5 rounded-[10px] border border-hair bg-panel-2/60 p-0.5" role="group" aria-label="Mode">
                         {MODES.map(({ mode, label, icon: Icon }) => {
@@ -535,6 +557,7 @@ export function StartThreadForm({
                 {work !== null && existingThread !== null && (
                     <ExistingThreadPanel key={existingThread.id} work={work} thread={existingThread} text={form.data.description} hasFiles={draft.items.length > 0} onStartAnyway={() => setIsStartingAnyway(true)} onOpened={onStarted} />
                 )}
+                {isTooLong && <p id="start-too-long" role="alert" className="border-t border-hair bg-warn-soft px-3.5 py-2.5 text-[12.5px] leading-normal text-body" data-testid="start-too-long">The text has {characters.toLocaleString('en-US')} characters. A thread starts with at most {MAX_DESCRIPTION.toLocaleString('en-US')}. Shorten it to start.</p>}
                 {error && <StartErrorBanner message={error} />}
             </div>
 

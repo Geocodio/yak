@@ -12,6 +12,8 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Datasets\DatasetClones;
+use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -230,7 +232,7 @@ it('never removes the sandbox of a sub-thread that a person took over', function
 });
 
 it('removes what a copy that was cut off left behind', function () {
-    $sandbox = Mockery::mock(IncusThreadSandboxManager::class)->makePartial();
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class, [app(IncusSandboxManager::class), app(SandboxServers::class)])->makePartial();
     $sandbox->shouldReceive('copyFrom')->once()->andThrow(new RuntimeException('The command timed out'));
     app()->instance(SandboxManager::class, $sandbox);
     $this->child->forceFill(['opens_pull_request' => true])->save();
@@ -283,4 +285,73 @@ it('destroys the copy and falls back to a fresh sandbox when the parent disk can
     $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
     expect($operations)->toContain('destroy')->toContain('create')
         ->and(array_search('destroy', $operations, true))->toBeLessThan(array_search('start', $operations, true));
+});
+
+it('has the server of the parent on the child before the copy, and drops it when the child is rebuilt from the template', function () {
+    reachableServer('runner-1');
+    $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $hostDuringCopy = null;
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class, [app(IncusSandboxManager::class), app(SandboxServers::class)])->makePartial();
+    $sandbox->shouldReceive('copyFrom')->once()->andReturnUsing(function (Thread $parent, Thread $child) use (&$hostDuringCopy): void {
+        $hostDuringCopy = $child->fresh()->sandbox_host;
+
+        throw new RuntimeException('The command timed out');
+    });
+    app()->instance(SandboxManager::class, $sandbox);
+
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
+
+    expect($hostDuringCopy)->toBe('runner-1')
+        ->and($this->child->fresh()->sandbox_host)->toBeNull();
+});
+
+it('keeps the server of the parent on a copied child', function () {
+    $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+    Process::swap(new ProcessFactory);
+    Process::fake(fn () => Process::result(errorOutput: 'Error: Instance not found', exitCode: 1));
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id), 'operation');
+    expect($this->child->fresh()->sandbox_host)->toBe('runner-1')
+        ->and($operations)->toBe(['copyFrom', 'start', 'exec']);
+});
+
+it('remembers a copy on another server that could not be deleted, and queues the child', function () {
+    reachableServer('runner-1');
+    $this->parent->forceFill(['sandbox_host' => 'runner-1'])->save();
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class, [app(IncusSandboxManager::class), app(SandboxServers::class)])->makePartial();
+    $sandbox->shouldReceive('copyFrom')->once()->andThrow(new RuntimeException('The command timed out'));
+    $built = 0;
+    $sandbox->shouldReceive('create')->andReturnUsing(function () use (&$built): void {
+        $built++;
+
+        throw new RuntimeException('stop here');
+    });
+    app()->instance(SandboxManager::class, $sandbox);
+    $isDown = true;
+    Process::swap(new ProcessFactory);
+    Process::fake(function () use (&$isDown) {
+        return $isDown ? Process::result(errorOutput: 'Error: connection refused', exitCode: 1) : Process::result();
+    });
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+    // The next try stops at the same copy.
+    app(ChildSandboxProvisioner::class)->provision($this->child->refresh());
+
+    $child = $this->child->fresh();
+    expect($child->sandbox_host)->toBe('runner-1')
+        ->and($child->sandbox_container)->toBe("yak-thread-{$child->id}")
+        ->and($child->queued_for_slot_at)->not->toBeNull()
+        ->and($built)->toBe(0);
+
+    $isDown = false;
+    $sandbox->shouldReceive('copyFrom')->once()->andThrow(new RuntimeException('stop here'));
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($child), report: false);
+
+    Process::assertRan(fn ($process): bool => $process->command === ['incus', 'delete', "runner-1:yak-thread-{$child->id}", '--force']);
+    expect($this->child->fresh()->sandbox_host)->toBeNull()
+        ->and($built)->toBe(1);
 });

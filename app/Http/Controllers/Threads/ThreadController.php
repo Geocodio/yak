@@ -15,7 +15,6 @@ use App\Http\Resources\Redesign\ThreadClosedData;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
-use App\Http\Resources\Redesign\ThreadPublicReviewData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadActionRunsData;
@@ -45,6 +44,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\IdeaTicketTurn;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
@@ -96,8 +96,8 @@ class ThreadController extends Controller
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
-            ...(($reviewProgress = ThreadRequestData::reviewProgress($thread, $page['progress'])) === null ? [] : ['progress' => $reviewProgress]),
-            'publicReview' => ThreadPublicReviewData::for($thread, $viewer),
+            // shortcut: a tab of the previous release still reads this, remove it in the next release.
+            'publicReview' => null,
             ...(($appNotes = ThreadAppNotesData::for($thread)) === null ? [] : ['appNotes' => $appNotes]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),
@@ -126,7 +126,7 @@ class ThreadController extends Controller
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
-            ...($thread->is_idea ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer)]] : []),
+            ...($thread->is_idea && ! $thread->isChild() ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer), 'tickets' => (object) IdeaTicketTurn::states($thread), 'isLimited' => $thread->hasPublicRepoLimits()]] : []),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

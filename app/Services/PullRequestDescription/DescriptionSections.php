@@ -537,7 +537,7 @@ final class DescriptionSections
 
         return $task->source === 'ci-failure'
             ? Str::chopStart($trigger['label'], 'CI job ')
-            : ($trigger['lines'][0]['text'] ?? $trigger['label']);
+            : ($trigger['lines'][0]['text'] ?? Str::chopStart($trigger['label'], 'Failed preview of '));
     }
 
     /** `: [`title`](url)` for an automated run, or an empty string when the source has nothing to name. */

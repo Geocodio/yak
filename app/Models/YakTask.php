@@ -93,6 +93,7 @@ use Illuminate\Support\Str;
  * @property string|null $slack_follow_up_user_id
  * @property CarbonImmutable|null $clarification_reminder_at
  * @property CarbonImmutable|null $resume_after_setup_at set when a person asks the task to continue once its repository's setup finishes
+ * @property string|null $sandbox_host the server that runs the review sandbox; empty means local
  */
 #[ScopedBy(VisibleTaskScope::class)]
 #[ObservedBy([YakTaskThreadObserver::class, BuiltInRunObserver::class])]

@@ -21,7 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('merge_pull_request')]
-#[Description('Merge a pull request of this thread for the person of this turn, with their GitHub account, once its checks pass. Call it only when that person asked for a merge in their own message. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn. It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested or the branch conflicts: it stops and asks the person. Name `repo` when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person\'s usual one. `cancel: true` cancels a waiting merge.')]
+#[Description('Merge a pull request of this thread for the person of this turn, with their GitHub account, once its checks pass. Call it only when that person asked for a merge in their own message. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn. It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person\'s usual one. `cancel: true` cancels a waiting merge.')]
 class MergePullRequest extends YakTool
 {
     /**

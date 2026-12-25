@@ -110,3 +110,12 @@ test('renders a legacy storyboard task only with the legacy job', function () {
     Queue::assertPushed(RenderVideoJob::class, 1);
     Queue::assertNotPushed(RenderWalkthroughJob::class);
 });
+
+test('renders footage again that a later walkthrough set aside', function () {
+    $task = YakTask::factory()->success()->create();
+    Artifact::factory()->for($task, 'task')->create(['type' => 'file', 'role' => 'waiting_manifest', 'filename' => 'manifest.json', 'disk_path' => "{$task->id}/walkthroughs/1/manifest.json"]);
+
+    $this->artisan('yak:video:rerender', ['--task' => $task->id])->assertSuccessful();
+
+    Queue::assertPushed(RenderWalkthroughJob::class, fn (RenderWalkthroughJob $job) => $job->taskId === $task->id);
+});

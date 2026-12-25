@@ -1,7 +1,10 @@
 import { cn } from '@geocodio/console-ui';
+import { usePage } from '@inertiajs/react';
 import { rebuildProgress } from '@/threads/threadStatus';
+import { ownerLabel } from '@/components/threads/teleport/ownerLabel';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadEnvironment } from '@/types/thread-changes';
+import type { ThreadPageData } from '@/types/threads';
 import { OverviewGroup } from './OverviewRow';
 import { StatusCard } from './StatusCard';
 
@@ -49,14 +52,18 @@ function sandboxSentence(state: SandboxState, stoppedAfterMinutes: number, isWor
 
 /** The state of the sandbox and what it means for the next message. */
 export function SandboxState({ composerState, environment }: Pick<PanelProps, 'composerState'> & { environment: ThreadEnvironment }) {
+    const { teleport } = usePage<ThreadPageData & Record<string, unknown>>().props;
+
     if (composerState === 'disabled_computer') {
+        const place = teleport.viewerIsOwner ? 'your computer' : ownerLabel(teleport);
+
         return (
             <div data-testid="environment-sandbox-state">
                 <div className="flex items-center gap-2 text-[13px] font-medium text-body">
                     <span className="inline-block size-1.5 rounded-pill bg-idle" aria-hidden />
-                    On your computer
+                    On {place}
                 </div>
-                <p className="mt-0.5 text-[12px] text-muted">This thread is on your computer, so the Yak sandbox is not running it.</p>
+                <p className="mt-0.5 text-[12px] text-muted">This thread is on {place}, so the Yak sandbox is not running it.</p>
             </div>
         );
     }
@@ -86,7 +93,7 @@ export function StatusGroup({ thread, notice, composerState, environmentSwitch =
                 <StatusCard thread={thread} notice={notice} composerState={composerState} />
                 {environmentSwitch?.to === 'Yak' && (
                     <p className="text-[12px] text-muted" data-testid="environment-built-note">
-                        Built today at {new Date(environmentSwitch.at).toLocaleTimeString(undefined, { timeStyle: 'short' })} from your computer. See the note.
+                        Built today at {new Date(environmentSwitch.at).toLocaleTimeString(undefined, { timeStyle: 'short' })} from {environmentSwitch.from}. See the note.
                     </p>
                 )}
             </div>

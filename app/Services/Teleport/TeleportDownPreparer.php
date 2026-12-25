@@ -94,7 +94,7 @@ class TeleportDownPreparer
         }
 
         $teleport->progressStep(TeleportStep::StopTurn, 'running');
-        $this->turns->stop($thread);
+        $this->turns->stop($thread, keepsRecording: true);
 
         if (ThreadTurns::activeTurn($thread) !== null) {
             return false;

@@ -7,6 +7,7 @@ use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -61,9 +62,10 @@ class PullRequestMerger
     ) {}
 
     /**
+     * @param  bool|null  $keepsOpen  whether the thread stays open after the merge; null leaves it to what the agent says is left
      * @return MergeResult
      */
-    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass, bool $force = false): array
+    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass, bool $force = false, ?bool $keepsOpen = null): array
     {
         $repoName = Repository::githubNameFor($row->repo);
         $number = (int) $row->pull_request_number;
@@ -107,9 +109,16 @@ class PullRequestMerger
 
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
+        // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
+        $row->forceFill(['merge_keeps_open' => $keepsOpen ?? $this->choiceInPlaceOfWaitingMerge($row)])->save();
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
+            // A 5xx can hide a merge that went through: the webhook then still needs the choice.
+            if ($merge['status'] < 500 || $this->isStillOpen($user, $repoName, $number)) {
+                $row->forceFill(['merge_keeps_open' => null])->save();
+            }
+
             // GitHub answers 409 when the head commit is no longer the one sent.
             return $merge['status'] === 409
                 ? $this->result($row, 'head_moved')
@@ -130,6 +139,34 @@ class PullRequestMerger
     }
 
     /**
+     * This merge says nothing about the thread, as one from the desktop app, while another merge of the pull request waits
+     * with a choice. That choice is for a merge on GitHub ({@see ThreadPullRequestSync::recordOutcome()}); here what the agent
+     * says is left decides, so it goes on the row. Null when no such merge waits.
+     */
+    private function choiceInPlaceOfWaitingMerge(ThreadRepository $row): ?bool
+    {
+        if (! ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->whereNotNull('keeps_open')->exists()) {
+            return null;
+        }
+
+        return filled(Thread::query()->withoutGlobalScopes()->find($row->thread_id)?->rootThread()->remaining_work);
+    }
+
+    /**
+     * Whether GitHub says, a moment after an answer that was lost, that the pull request did not merge. False when it does not answer.
+     */
+    private function isStillOpen(User $user, string $repoName, int $number): bool
+    {
+        Sleep::sleep(2);
+
+        try {
+            return ($this->github->pullRequest($user, $repoName, $number)['state'] ?? null) === 'OPEN';
+        } catch (GitHubNeedsToken|GitHubRequestFailed) {
+            return false;
+        }
+    }
+
+    /**
      * A fix turn that runs now would push to a merged branch: it stops, and stays stopped for this person.
      */
     private function stopFixTurn(ThreadRepository $row, User $user): void
@@ -143,20 +180,20 @@ class PullRequestMerger
     }
 
     /**
-     * Whether the merge ends the thread: nothing keeps its family open, so the queued close goes through. A closed
+     * Whether the merge ends the thread: nothing and nobody keeps its family open, so the queued close goes through. A closed
      * sub-thread whose main thread still has work does not count. The page then leaves the thread at once instead of waiting for the sandbox to stop.
      */
     private function closesThread(ThreadRepository $row): bool
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null;
+        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null && ! $this->familyWork->isKeptOpenAfterMerge($thread);
     }
 
     /**
      * What stops a merge now, empty when GitHub lets it through.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<Blocker>
      */
     private function blockers(array $state): array
@@ -165,7 +202,7 @@ class PullRequestMerger
         $running = array_values(array_filter($state['checks'], fn (array $check): bool => $check['isRequired'] && $check['isRunning']));
         $status = $state['mergeStateStatus'];
 
-        if (! $state['isDraft'] && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
+        if (! $state['isDraft'] && ! $this->needsReview($state) && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
             return [];
         }
 
@@ -209,6 +246,17 @@ class PullRequestMerger
     }
 
     /**
+     * Whether a review still stands in the way. Checked apart from GitHub's merge state, which can let a person through
+     * whose role skips the rules. For a person who cannot skip them, a clean state means requested changes break no rule.
+     *
+     * @param  array{reviewDecision: string|null, canBypass: bool}  $state
+     */
+    private function needsReview(array $state): bool
+    {
+        return $state['reviewDecision'] === 'REVIEW_REQUIRED' || ($state['reviewDecision'] === 'CHANGES_REQUESTED' && $state['canBypass']);
+    }
+
+    /**
      * The failing checks that stop a merge: the required ones, or every failing one when no check is required (a base
      * without branch protection, where GitHub itself would merge a red pull request).
      *
@@ -236,11 +284,12 @@ class PullRequestMerger
     /**
      * Whether GitHub lets the pull request merge and only Yak's own failing-check rule stands in the way.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      */
     private function isOnlyYaksOwnBlocker(array $state): bool
     {
         return ! $state['isDraft']
+            && ! $this->needsReview($state)
             && in_array($state['mergeStateStatus'], self::MERGEABLE, true)
             && ! array_any($state['checks'], fn (array $check): bool => $check['isRequired'])
             && $this->failingChecks($state) !== [];

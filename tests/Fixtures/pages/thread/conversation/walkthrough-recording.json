@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Fix the login redirect",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "running",
                     "isQueued": false,
@@ -380,6 +381,8 @@
                     "state": "pending"
                 }
             ],
+            "isFilmingSkipped": false,
+            "canSkipFilming": true,
             "isRendering": false,
             "video": null,
             "screenshots": [],

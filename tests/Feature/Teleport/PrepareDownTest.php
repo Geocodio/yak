@@ -171,7 +171,7 @@ it('releases while a turn runs and proceeds after it ends', function () {
 it('stops the turn and still commits and pushes first', function () {
     $run = startRunningTurn($this->thread);
     $turns = Mockery::mock(ThreadTurns::class);
-    $turns->shouldReceive('stop')->once()->andReturnUsing(fn () => $run->update(['turn_state' => TurnState::Interrupted]));
+    $turns->shouldReceive('stop')->once()->withArgs(fn (Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false, bool $keepsRecording = false): bool => $keepsRecording)->andReturnUsing(fn () => $run->update(['turn_state' => TurnState::Interrupted]));
     app()->instance(ThreadTurns::class, $turns);
 
     $teleport = runDown(downTeleport($this, ['running_turn' => 'stop']));
