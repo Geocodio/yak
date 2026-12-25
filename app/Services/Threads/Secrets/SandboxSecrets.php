@@ -38,7 +38,7 @@ class SandboxSecrets
     private const int RECOGNISABLE_LETTERS = 12;
 
     /** Names that announce a secret, as a pattern. */
-    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|salt|credentials?';
+    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
 
     /** Names of files that hold a key, such as credentials.json, as a pattern. */
     private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
@@ -367,7 +367,7 @@ class SandboxSecrets
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...array_map(trim(...), self::announced('salt', $bothForms)), ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -441,10 +441,13 @@ class SandboxSecrets
 
         // Redis reads \x21 and other signs behind a backslash as C does.
         $inRedis = self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)|\'((?:[^\'\\\\\r\n]++|\\\\.)++)\'(?=\s|$)|(\S+))/mi', $value)[1];
-        // user alice on >password ~* +@all
-        $ofRedisUsers = self::allMatches('/(?:^[ \t]*user[ \t]+\S+|\G(?!^))[^\r\n>]*?[ \t]>(\S+)/m', $value)[1];
-        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis), ...$ofRedisUsers);
-        $names = self::NAMES_OF_SECRETS;
+        // user alice on >password ">two words" ~* +@all
+        foreach (self::allMatches('/^[ \t]*user[ \t]+([^\r\n]+)/mi', $value)[1] as $rules) {
+            array_push($inRedis, ...self::allMatches('/(?<!\S)(?|">((?:[^"\\\\]++|\\\\.)++)"|\'>((?:[^\'\\\\]++|\\\\.)++)\'|>(\S+))(?!\S)/', $rules)[1]);
+        }
+
+        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
+        $names = self::NAMES_OF_SECRETS . '|salt';
         $inXml = self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)</i", $value)[1];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
         // define('DB_PASSWORD', '...') and ['password' => '...']
@@ -464,13 +467,17 @@ class SandboxSecrets
     private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
     {
         $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . ')';
-        $blocks = $levels > 0 ? self::allMatches("/^([ \\t]*+)(?:-[ \\t]+)*[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi", strtr($value, ["\r\n" => "\n", '\\"' => '"']))[2] : [];
+        // The lines of a block stand further in than its name, also when a dash of a list stands before that name.
+        $text = (string) preg_replace_callback('/^[ \t]*(?:-[ \t]+)+/m', fn (array $dashes): string => strtr($dashes[0], '-', ' '), strtr($value, ["\r\n" => "\n"]));
+        $pattern = "/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi";
+        // In JSON a backslash stands before the quotes.
+        $blocks = $levels > 0 ? [...self::allMatches($pattern, $text)[2], ...self::allMatches($pattern, strtr($text, ['\\"' => '"']))[2]] : [];
 
         return array_merge(...array_map(fn (string $block): array => self::parts($block, $levels - 1), array_unique($blocks)));
     }
 
     /**
-     * Long texts in base64 that hold several lines or JSON, whatever their name is. The parts of a token also hold JSON,
+     * Long texts in base64 that hold several lines, JSON or an announced password, whatever their name is. The parts of a token also hold JSON,
      * with ordinary words in it: they stand beside a dot.
      *
      * @return list<string>
@@ -482,7 +489,7 @@ class SandboxSecrets
         return array_values(array_filter($found[0], function (string $text): bool {
             $decoded = trim((string) base64_decode($text, true));
 
-            return str_contains($decoded, "\n") || is_array(json_decode($decoded, true));
+            return str_contains($decoded, "\n") || is_array(json_decode($decoded, true)) || self::announced(self::NAMES_OF_SECRETS, $decoded) !== [] || self::passwordsOfFiles($decoded) !== [];
         }));
     }
 

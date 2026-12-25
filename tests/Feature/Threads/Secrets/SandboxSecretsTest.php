@@ -207,6 +207,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a redis.conf' => ['redis.conf', "maxmemory 100mb\n# requirepass foobared-old\nrequirepass hunter222!\nmasterauth \"second pass-2\"\n", ['hunter222!', 'second pass-2']],
     'a redis.conf with escaped signs' => ['redis.conf', "requirepass \"two words, \\\"1\\\"\\x21\"\nmasterauth 'it\\'s-pass-2'\n", ['two words, "1"!', "it's-pass-2"]],
     'a redis.conf with users' => ['redis.conf', "requirepass hunter222!\nuser alice on >second-pass-2 >third-pass-3 ~* +@all\n", ['hunter222!', 'second-pass-2', 'third-pass-3']],
+    'a redis.conf with quoted users' => ['redis.conf', "USER alice on ~a>b >second-pass-2 \">two words, \\\"1\\\"\\x21\" '>it\\'s-pass-3' +@all\n", ['second-pass-2', 'two words, "1"!', "it's-pass-3"]],
     'the salts of a wp-config.php' => ['wp-config.php', "define('DB_PASSWORD', 'hunter222!');\ndefine('AUTH_SALT', 'x{ #second-pass-2');\n", ['hunter222!', 'x{ #second-pass-2']],
     'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
     'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
@@ -214,6 +215,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'the login of OpenVPN' => ['auth.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a login under another name' => ['login.conf', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a login in a file named pass' => ['pass.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
+    'an .env of one line' => ['.env', 'APP_PASSWORD=hunter222!', ['hunter222!']],
     'a .netrc of one line' => ['.netrc', 'machine git.example.com login sam password hunter222!', ['hunter222!']],
     'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
@@ -232,13 +234,21 @@ it('recognises a key file in a block of YAML, but not the block beside it', func
     'with signs behind it and quotes' => ['"credentials.txt": >2-  # the old one', "\n"],
     'with Windows line ends' => ['app.key: |-', "\r\n"],
     'under a name for a password' => ['passphrase: |', "\n"],
-    'in a list' => ['- password: |', "\n"],
 ]);
 
-it('still counts a line that nothing announces beside a password in a file', function () {
-    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["requirepass hunter222!\nsecond-half-2\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+it('still counts a line that nothing announces beside a password in a file', function (string $line) {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["{$line}\nsecond-half-2\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
     expect($patterns)->toContain('hunter222!', 'second-half-2');
+})->with(['in a redis.conf' => ['requirepass hunter222!'], 'a salt' => ['APP_SALT=hunter222!']]);
+
+it('reads a block in a list only up to the next name', function () {
+    $value = "password: hunter222!\nusers:\n  - password: |\n      first-half-1\n    note: listen 80 default\n  - app.key: |\n      say \\\"second-half-2\\\"\n";
+
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-half-1', 'say \\"second-half-2\\"', 'say "second-half-2"')
+        ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, 'listen 80')))->toBe([]);
 });
 
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
