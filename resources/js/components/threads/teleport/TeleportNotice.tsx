@@ -71,6 +71,14 @@ export function TeleportNotice({
         );
     }
 
+    if (teleport.state === 'teleporting' && !teleport.runningTurn) {
+        return (
+            <Banner tone="info" icon={<Laptop size={16} />} title="On its way to a computer" actions={<Button variant="tertiary" onClick={cancel}>Cancel teleport</Button>}>
+                Yak pushes the work and hands over the conversation. The thread moves on its own after that.
+            </Banner>
+        );
+    }
+
     if (teleport.state === 'teleporting') {
         return (
             <Banner

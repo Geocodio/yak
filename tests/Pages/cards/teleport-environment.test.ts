@@ -143,6 +143,15 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('teleport-stop-now')).toBeVisible();
     });
 
+    test('says that the thread is on its way when no turn runs', async ({ yak, page }) => {
+        await yak.open('thread/cards/teleport-waits-for-turn', ({ teleport }) => {
+            teleport.runningTurn = false;
+        });
+
+        await expect(page.getByTestId('teleport-notice')).toContainText('On its way to a computer');
+        await expect(page.getByTestId('teleport-stop-now')).toHaveCount(0);
+    });
+
     test('shows the environment note and the divider after a teleport up and one back down', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-there-and-back');
 

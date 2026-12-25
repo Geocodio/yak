@@ -93,7 +93,7 @@ export function StatusGroup({ thread, notice, composerState, environmentSwitch =
                 <StatusCard thread={thread} notice={notice} composerState={composerState} />
                 {environmentSwitch?.to === 'Yak' && (
                     <p className="text-[12px] text-muted" data-testid="environment-built-note">
-                        Built today at {new Date(environmentSwitch.at).toLocaleTimeString(undefined, { timeStyle: 'short' })} from your computer. See the note.
+                        Built today at {new Date(environmentSwitch.at).toLocaleTimeString(undefined, { timeStyle: 'short' })} from {environmentSwitch.from}. See the note.
                     </p>
                 )}
             </div>
