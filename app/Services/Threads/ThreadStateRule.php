@@ -34,6 +34,8 @@ use Carbon\CarbonInterface;
  *     hasOpenCard: bool,
  *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
+ *     computerLine: string|null,
+ *     isOnOwnComputer: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
@@ -88,11 +90,16 @@ class ThreadStateRule
 
         $own = self::ownState($facts);
         // The main row takes the most urgent child state. Ready to merge and Merged need every pull request,
-        // and the family's pull requests already decide those, so a child's say on them does not count.
+        // and the family's pull requests already decide those, so a child's say on them does not count. A child on a
+        // computer says nothing about where the main thread is. An idle child does not take the main row out of Teleported.
         $urgentChild = null;
 
         foreach ($facts['childStates'] as $childState) {
-            if (in_array($childState, [ThreadState::ReadyToMerge, ThreadState::Merged, ThreadState::Closed], true)) {
+            if (in_array($childState, [ThreadState::ReadyToMerge, ThreadState::Teleported, ThreadState::Merged, ThreadState::Closed], true)) {
+                continue;
+            }
+
+            if ($own[0] === ThreadState::Teleported && $childState === ThreadState::YourTurn) {
                 continue;
             }
 
@@ -129,6 +136,16 @@ class ThreadStateRule
 
         $live = array_values(array_filter($facts['pullRequests'], fn (array $pr): bool => $pr['state'] === 'open' || $pr['state'] === 'draft'));
         $ready = array_values(array_filter($live, fn (array $pr): bool => $pr['state'] === 'open'));
+        $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
+
+        // Yak does nothing on a thread that a computer has, so its checks and its pull request are up to that person.
+        if ($facts['isOnOwnComputer']) {
+            return [ThreadState::Teleported, $facts['computerLine']];
+        }
+
+        if ($facts['computerLine'] !== null && $requested === []) {
+            return [ThreadState::WaitingOnOthers, $facts['computerLine']];
+        }
 
         // A run on the thread is about to change the head commit, so reviewing or merging now would be early.
         if ($facts['isWorking'] || $facts['isQueued']) {
@@ -153,8 +170,6 @@ class ThreadStateRule
 
             return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }
-
-        $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
 
         if ($requested !== []) {
             return [ThreadState::ReviewForYou, 'Review requested'];

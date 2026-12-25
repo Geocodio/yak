@@ -264,13 +264,10 @@ test.describe('sending', () => {
 
 test.describe('where the composer is closed', () => {
     test('explains why a thread on a computer cannot take a message', async ({ yak, page }) => {
-        await yak.open('thread/composer/idle', (props) => {
-            props.composer.state = 'disabled_computer';
-        });
+        await yak.open('thread/cards/teleport-on-computer');
 
-        await expect(page.getByText('Your computer is working on this thread')).toBeVisible();
-        await expect(page.getByTestId('thread-composer-input')).toBeDisabled();
-        await expect(page.getByTestId('thread-send')).toBeDisabled();
+        await expect(page.getByTestId('teleport-card')).toContainText('you cannot message Yak');
+        await expect(page.getByTestId('thread-composer-input')).toHaveCount(0);
     });
 
     test('shows the closed card in place of the composer', async ({ yak, page }) => {

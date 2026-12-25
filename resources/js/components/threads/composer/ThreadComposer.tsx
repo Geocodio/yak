@@ -45,7 +45,6 @@ import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand
 
 const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
     disabled_closed: 'This thread is closed.',
-    disabled_computer: 'Your computer is working on this thread',
     disabled_blocked: 'Sending is paused until the problem above is fixed.',
     readonly: 'You can read this thread but not send messages.',
 };

@@ -16,6 +16,7 @@ use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadListStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
@@ -51,6 +52,7 @@ use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -566,6 +568,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
+        (new EloquentCollection($all->all()))->loadMissing('ownerDevice.user:id,name');
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -1294,6 +1297,9 @@ class ThreadList
         // A stopped stack keeps the mark of what a sub-thread waited for, but nothing starts it any more.
         $isUnderWay = $boardState !== 'stopped';
 
+        $computer = $thread->owner_side === ThreadOwnerSide::Device ? $thread->ownerDevice : null;
+        $isOnOwnComputer = $computer !== null && $computer->user_id === $viewer->id;
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
@@ -1309,6 +1315,13 @@ class ThreadList
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
+            // Only its owner reads the name of a computer.
+            'computerLine' => match (true) {
+                $computer === null => null,
+                $isOnOwnComputer => "On {$computer->name}",
+                default => 'On ' . Str::before((string) $computer->user?->name, ' ') . '’s computer',
+            },
+            'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
@@ -1400,6 +1413,11 @@ class ThreadList
         }
 
         $isOwnedByViewer = ($thread->owner_user_id ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId()) === $viewer->id;
+
+        // What stopped Yak does not stop the computer that has the thread now.
+        if ($thread->owner_side === ThreadOwnerSide::Device) {
+            return $ownWait;
+        }
 
         if ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed) {
             return $isOwnedByViewer ? [NeedsYouReason::Blocked, 'Repository setup failed'] : [null, null];

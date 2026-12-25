@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 test.describe('teleport', () => {
     test('shows the dialog with the command for a thread that Yak owns', async ({ yak, page }) => {
@@ -42,14 +42,15 @@ test.describe('teleport', () => {
         expect((await yak.waitForSent('POST', '/threads/thread01/teleport-request')).body).toMatchObject({ acknowledged_private_publish: true });
     });
 
-    test('shows the on-device notice and the held events, and the dialog to teleport back', async ({ yak, page }) => {
+    test('shows the card in place of the message box with the held events, and the dialog to teleport back', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-on-computer');
 
-        await expect(page.getByTestId('teleport-notice')).toContainText('On Work Mac since');
-        await expect(page.getByTestId('teleport-up-banner')).toBeVisible();
-        await expect(page.getByTestId('teleport-show-command')).toHaveCount(0);
-        await expect(page.getByTestId('held-events-count')).toHaveText('1');
-        await expect(page.getByTestId('held-events')).toBeVisible();
+        await expect(page.getByTestId('teleport-card')).toContainText('This thread is on Work Mac');
+        await expect(page.getByTestId('on-computer-badge')).toHaveText('On Work Mac');
+        await expect(page.getByTestId('teleport-up-card')).toBeVisible();
+        await expect(page.getByTestId('thread-composer')).toHaveCount(0);
+        await expect(page.getByTestId('teleport-notice')).toHaveCount(0);
+        await expect(page.getByTestId('thread-group-teleported')).toContainText('On Work Mac');
         await expect(page.getByTestId('held-event-card')).toContainText('CI failed on the pull request');
 
         await page.getByTestId('overview-fold-summary').click();
@@ -64,10 +65,66 @@ test.describe('teleport', () => {
     test('shows a teammate who has the thread, without a teleport button', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-teammate');
 
-        await expect(page.getByTestId('teleport-notice')).toContainText('Priya Shah has this on their computer');
-        await expect(page.getByTestId('teleport-notice')).toContainText('Only Priya can teleport it back');
-        await expect(page.getByTestId('teleport-up-banner')).toHaveCount(0);
-        await expect(page.getByTestId('held-events')).toContainText('It told Priya.');
+        await expect(page.getByTestId('teleport-card')).toContainText('Priya Shah has this thread on their computer');
+        await expect(page.getByTestId('teleport-card')).toContainText('Only Priya can teleport it back');
+        await expect(page.getByTestId('on-computer-badge')).toHaveText("On Priya's computer");
+        await expect(page.getByTestId('teleport-up-card')).toHaveCount(0);
+        await expect(page.getByTestId('held-events')).toContainText('Waiting for Priya.');
+    });
+
+    test('the open dialog follows the thread to the computer, says so and closes itself', async ({ yak, page, live }) => {
+        await yak.open('thread/cards/teleport-from-yak');
+        await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('overview-fold-summary').click();
+        await page.getByTestId('teleport-button').click();
+        const dialog = page.getByTestId('teleport-dialog');
+        await expect(dialog.getByTestId('teleport-live-line')).toContainText('Waiting for your computer');
+
+        // The command ran, and the thread waits for the turn.
+        Object.assign(yak.props.teleport, { state: 'teleporting', runningTurn: true });
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-1' });
+        await expect(dialog.getByTestId('teleport-moving')).toContainText('Yak finishes its turn first');
+        await expect(dialog.getByTestId('teleport-dialog-stop-now')).toBeVisible();
+
+        const arrived = savedPage('thread/cards/teleport-on-computer').props;
+        yak.props.teleport = arrived.teleport;
+        yak.props.composer = arrived.composer;
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-2' });
+        await expect(dialog.getByTestId('teleport-arrived')).toContainText('Teleported to Work Mac');
+        await expect(dialog).not.toContainText('/yak:yak teleport');
+
+        await page.clock.fastForward(3000);
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByTestId('teleport-card')).toBeVisible();
+    });
+
+    test('the open dialog follows the thread back to Yak', async ({ yak, page, live }) => {
+        await yak.open('thread/cards/teleport-on-computer');
+        await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('teleport-up-card').click();
+        const dialog = page.getByTestId('teleport-dialog');
+        await expect(dialog.getByTestId('teleport-live-line')).toContainText('Waiting for Work Mac');
+
+        const back = savedPage('thread/cards/teleport-from-yak').props;
+        yak.props.teleport = back.teleport;
+        yak.props.composer = back.composer;
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-3' });
+        await expect(dialog.getByTestId('teleport-arrived')).toContainText('Back on Yak');
+
+        await page.clock.fastForward(3000);
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByTestId('thread-composer')).toBeVisible();
+    });
+
+    test('says why a teleport failed, and offers the command again', async ({ yak, page }) => {
+        await yak.open('thread/cards/teleport-from-yak', ({ teleport }) => {
+            teleport.failure = { code: 'expired', message: 'Your computer went offline.' };
+        });
+
+        await expect(page.getByTestId('teleport-notice')).toContainText('Your computer went offline. The thread is still on Yak.');
+        await page.getByTestId('teleport-try-again').click();
+        await expect(page.getByTestId('teleport-dialog').getByTestId('teleport-failure')).toContainText('Your computer went offline.');
+        await expect(page.getByTestId('teleport-command')).toBeVisible();
     });
 
     test('opens the command dialog from the waiting banner', async ({ yak, page }) => {

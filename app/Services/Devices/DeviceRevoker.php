@@ -4,6 +4,7 @@ namespace App\Services\Devices;
 
 use App\Enums\ThreadOwnerSide;
 use App\Events\DeviceRevoked;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\Device;
 use App\Models\Thread;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,13 @@ class DeviceRevoker
                 ->whereIn('id', $handedBackThreadIds)
                 ->update(['owner_side' => ThreadOwnerSide::Yak->value, 'owner_device_id' => null]);
 
-            DB::afterCommit(fn () => DeviceRevoked::dispatch($device, $handedBackThreadIds));
+            DB::afterCommit(function () use ($device, $handedBackThreadIds): void {
+                DeviceRevoked::dispatch($device, $handedBackThreadIds);
+
+                foreach ($handedBackThreadIds as $threadId) {
+                    RecordThreadStatesJob::dispatchFor($threadId);
+                }
+            });
         });
     }
 }
