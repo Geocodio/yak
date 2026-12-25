@@ -54,28 +54,27 @@ function extraCheckout(string $name, RepositoryRole $role): string
     return $directory;
 }
 
-/** Runs the callback once, just before the first command in an extra repository. */
-function whileReadingExtra(Closure $callback): LocalGitSandboxManager
+/** A sandbox that runs whenExtraIsRead once, just before the first command in an extra repository. */
+function sandboxWithExtraReadHook(): LocalGitSandboxManager
 {
-    $sandbox = new class extends LocalGitSandboxManager
+    mkdir(test()->tempDir . '/hooked');
+    $sandboxes = (new class extends LocalGitSandboxManager
     {
-        public ?Closure $whileReadingExtra = null;
+        public ?Closure $whenExtraIsRead = null;
 
         public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
         {
-            if ($this->whileReadingExtra !== null && in_array('-C', $command, true)) {
-                [$callback, $this->whileReadingExtra] = [$this->whileReadingExtra, null];
+            if (($command[1] ?? null) === '-C' && $this->whenExtraIsRead !== null) {
+                [$callback, $this->whenExtraIsRead] = [$this->whenExtraIsRead, null];
                 $callback();
             }
 
             return parent::exec($thread, $command, $stdin, $env, $timeout);
         }
-    };
-    $sandbox->workspace = test()->git->workspace;
-    $sandbox->whileReadingExtra = $callback;
-    app()->instance(SandboxManager::class, $sandbox);
+    })::withRepository(test()->tempDir . '/hooked');
+    app()->instance(SandboxManager::class, $sandboxes);
 
-    return $sandbox;
+    return $sandboxes;
 }
 
 it('keeps per-repo diffs and excludes the context repo from totals', function () {
@@ -136,31 +135,35 @@ it('keeps the primary diff when an extra cannot be read', function () {
     expect($diff)->not->toBeNull()->and($diff->files_count)->toBe(1)->and($diff->repositories)->toHaveCount(0);
 });
 
-it('stores every repository when another capture finishes while an extra is read', function () {
+it('keeps every repo when a second capture finishes while the first reads an extra', function () {
     Exceptions::fake();
+    $sandboxes = sandboxWithExtraReadHook();
     $web = extraCheckout('web', RepositoryRole::Changes);
     file_put_contents("{$web}/web.txt", "hello\n");
+    $second = null;
+    $sandboxes->whenExtraIsRead = function () use (&$second): void {
+        $second = app(ThreadDiffCapture::class)->capture($this->thread);
+    };
 
-    $sandbox = whileReadingExtra(fn () => app(ThreadDiffCapture::class)->capture($this->thread));
-
-    $diff = app(ThreadDiffCapture::class)->capture($this->thread);
+    $first = app(ThreadDiffCapture::class)->capture($this->thread);
 
     Exceptions::assertNotReported(QueryException::class);
-    expect($sandbox->whileReadingExtra)->toBeNull()
-        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$diff->id])
-        ->and($diff->repositories()->pluck('repo')->all())->toBe(['acme/web'])
-        ->and($diff->files()->pluck('path')->all())->toBe(['web.txt']);
+    expect($second)->not->toBeNull()
+        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$first->id])
+        ->and($first->repositories()->pluck('repo')->all())->toBe(['acme/web'])
+        ->and($first->files()->pluck('path')->all())->toBe(['web.txt']);
 });
 
-it('keeps the previous diff with its extras when the sandbox is paused while an extra is read', function () {
+it('keeps the previous diff when the sandbox is paused while an extra is read', function () {
     Exceptions::fake();
-    extraCheckout('web', RepositoryRole::Changes);
+    $sandboxes = sandboxWithExtraReadHook();
+    $web = extraCheckout('web', RepositoryRole::Changes);
+    file_put_contents("{$web}/web.txt", "hello\n");
     $previous = app(ThreadDiffCapture::class)->capture($this->thread);
-    whileReadingExtra(fn () => throw SandboxFrozen::in('exec', Process::result(errorOutput: 'Error: Instance is frozen', exitCode: 1)));
+    $sandboxes->whenExtraIsRead = fn () => throw SandboxFrozen::in('exec', Process::result(errorOutput: 'Error: Instance is frozen', exitCode: 1));
 
     expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeNull()
-        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->value('id'))->toBe($previous->id)
+        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$previous->id])
         ->and($previous->repositories()->pluck('repo')->all())->toBe(['acme/web']);
-
     Exceptions::assertNotReported(SandboxFrozen::class);
 });

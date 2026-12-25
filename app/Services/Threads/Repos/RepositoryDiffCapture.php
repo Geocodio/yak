@@ -22,9 +22,9 @@ class RepositoryDiffCapture
     public function __construct(private readonly ThreadDiffCapture $capture) {}
 
     /**
-     * Reads the diff of each extra repository from the sandbox without storing anything.
+     * Reads the extras without storing anything; one that cannot be read is reported and left out.
      *
-     * @return list<array{repository: ThreadRepository, baseSha: string, headSha: string, rows: list<array<string, mixed>>, isTruncated: bool}>
+     * @return list<array{repository: ThreadRepository, snapshot: array{baseSha: string, headSha: string, rows: list<array<string, mixed>>, isTruncated: bool}}>
      */
     public function inspect(Thread $thread, string $index): array
     {
@@ -37,9 +37,9 @@ class RepositoryDiffCapture
 
         foreach ($extras as $repository) {
             try {
-                $snapshots[] = ['repository' => $repository, ...$this->capture->inspect($thread, $index, $repository->repo, $repository->sandbox_path)];
+                $snapshots[] = ['repository' => $repository, 'snapshot' => $this->capture->inspect($thread, $index, $repository->repo, $repository->sandbox_path)];
             } catch (SandboxFrozen $exception) {
-                // Nothing more can be read, so the caller keeps the previous diff.
+                // A paused sandbox ends the whole capture, so the previous diff stays.
                 throw $exception;
             } catch (Throwable $exception) {
                 report($exception);
@@ -50,18 +50,19 @@ class RepositoryDiffCapture
     }
 
     /**
-     * Stores what inspect() read. Runs in the transaction that creates the diff, so the diff cannot be replaced in between.
+     * Call it in the transaction that creates the diff: another capture of the thread may delete a committed diff at any time.
      *
-     * @param  list<array{repository: ThreadRepository, baseSha: string, headSha: string, rows: list<array<string, mixed>>, isTruncated: bool}>  $snapshots
+     * @param  list<array{repository: ThreadRepository, snapshot: array{baseSha: string, headSha: string, rows: list<array<string, mixed>>, isTruncated: bool}}>  $snapshots
      */
     public function store(ThreadDiff $diff, array $snapshots): void
     {
-        foreach ($snapshots as ['repository' => $repository, 'baseSha' => $baseSha, 'headSha' => $headSha, 'rows' => $rows]) {
+        foreach ($snapshots as ['repository' => $repository, 'snapshot' => $snapshot]) {
+            $rows = $snapshot['rows'];
             $repositoryDiff = $diff->repositories()->create([
                 'repo' => $repository->repo,
                 'role' => $repository->role,
-                'base_sha' => $baseSha,
-                'head_sha' => $headSha,
+                'base_sha' => $snapshot['baseSha'],
+                'head_sha' => $snapshot['headSha'],
                 'files_count' => count($rows),
                 'additions' => array_sum(array_column($rows, 'additions')),
                 'deletions' => array_sum(array_column($rows, 'deletions')),
