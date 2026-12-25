@@ -48,13 +48,15 @@ A thread that works in a private repo can read a public repo, but it cannot writ
 
 See [Multi-repo threads](multi-repo.md) and [Sub-threads](sub-threads.md).
 
-### Check what goes to the repo
+### What goes to the repo
 
-Text that the main thread writes for the public sub-thread waits until a person has read it. This covers the brief, a message and the text of a new try after a failed joint test. The board row of the sub-thread shows "Check what goes to {repo}". Remove anything private, then send it. The first line of the brief becomes the title of the public pull request, so check that too. If you leave the text out, Yak does not send it: a brief that is left out stops that part of the plan.
+Text that the main thread writes for the public sub-thread goes there at once: the brief, a message, an answer to its questions and the text of a new try after a failed joint test. Nobody has to approve it. Yak tells Claude to leave private facts out of these texts, and adds no name of a person or of the main thread, but nothing checks what Claude wrote. The first line of the brief becomes the title of the public pull request.
+
+To read the briefs before anything starts, ask Yak to show you the plan first. Nothing starts until you select Start.
 
 The joint test runs the code of the public part in the sandbox of the private thread, so read what the public part changed before you start it.
 
-Text that you write yourself needs no check. Results that come back from the sub-thread need none either. They are marked as information, not instructions.
+Results that come back from the sub-thread are marked as information, not instructions.
 
 ## When a repo becomes public
 
@@ -67,7 +69,7 @@ Other threads that list the repo as an extra with the role Changes keep it as Co
 - **The internet is open.** A sandbox can reach the internet, so a trick that gets through could still send data out of a private thread.
 - **A Sentry alert thread reads Sentry before a person looks.** Strangers can shape the text of an error. A trick in it could make Yak read other issues that the shared Sentry account can see, also of private projects. Use a Sentry account for the connection that sees only what may reach a public repo thread, or allow fewer of its tools.
 - **Text a person sends can end up in public.** The request itself can hold private text, for example an issue tracker ticket or a Slack thread about the public repo. It goes into the limited thread as written. Teleport brings the whole local conversation too. A later turn in the same repo that no person asked for can read such a thread, because Yak cannot tell which text a person brought is private.
-- **Text of another thread can end up in public.** A thread in a public repo can read threads of private repos. Yak tells Claude to keep private text from them out of commits, branches and pull requests, but nothing checks that. This is also a way around the text check above: a sub-thread that has the id of its main thread can read it. Read the diff and the pull request text before they go out.
-- **A private thread can read public content.** A result from a public sub-thread can carry a trick written by an outsider. Check what goes to the public part, and review what comes back.
+- **Text of another thread can end up in public.** A thread in a public repo can read threads of private repos. Yak tells Claude to keep private text from them out of commits, branches and pull requests, but nothing checks that. The same goes for the brief and the messages that a private main thread writes for its public sub-thread. Read the diff and the pull request text before they go out.
+- **A private thread can read public content.** A result from a public sub-thread can carry a trick written by an outsider. The trick could make the main thread write something private into its next message to that sub-thread, and nobody reads that message first. Review what comes back.
 - **The branch is public from the first push.** The branch and its commits are visible to everyone before anybody opens the pull request. Read the diff before Yak pushes, and again before you open the pull request.
 - **The sandbox holds your Claude account credentials**, as every sandbox does.

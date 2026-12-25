@@ -120,7 +120,6 @@ use App\Http\Controllers\Threads\SandboxWarmupController;
 use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
-use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
 use App\Http\Controllers\Threads\Stack\StackChildStoreController;
 use App\Http\Controllers\Threads\Stack\StackLimitController;
 use App\Http\Controllers\Threads\Stack\StackShowController;
@@ -520,8 +519,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');
         Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
-        Route::post('threads/{thread}/public-text/{check}/send', [PublicTextCheckController::class, 'send'])->name('threads.public-text.send');
-        Route::post('threads/{thread}/public-text/{check}/leave-out', [PublicTextCheckController::class, 'leaveOut'])->name('threads.public-text.leave-out');
         Route::patch('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'updatePart'])->name('threads.plan.parts.update');
         Route::delete('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'destroyPart'])->name('threads.plan.parts.destroy');
         Route::post('threads/{thread}/plan/parts/{key}/retry', [ThreadPlanController::class, 'retryPart'])->name('threads.plan.parts.retry');

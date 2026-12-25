@@ -3,11 +3,8 @@
 namespace App\Http\Resources\Redesign;
 
 use App\Enums\JointTestState;
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
-use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -34,12 +31,11 @@ use Throwable;
  * @phpstan-import-type BoardRowState from SubThreadState
  * @phpstan-import-type SubThread from SubThreadState
  * @phpstan-import-type PullRequestLink from PullRequestLinkData
- * @phpstan-import-type PublicTextCheckRow from PublicTextCheckData
  *
  * @phpstan-type Step array{title: string, state: 'pending'|'active'|'done'}
  * @phpstan-type BoardMessage array{id: int, direction: 'sent'|'received', kind: string, text: string, at: string}
  * @phpstan-type BoardSpan array{kind: 'waiting'|'working'|'checks'|'recording', from: string, to: ?string}
- * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, repoIsPublic: bool, publicTextChecks: list<PublicTextCheckRow>, publicTextIsSentAndWaits: bool, publicTextDecider: ?string, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
+ * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, repoIsPublic: bool, publicTextChecks: array{}, publicTextIsSentAndWaits: false, publicTextDecider: null, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
  * @phpstan-type ThreadBoard array{headline: ?string, isPlan: bool, isWaitingForStart: bool, canStart: bool, readyCount: int, totalCount: int, anchorSequence: ?int, rows: list<BoardRow>, jointTest: ?array{state: 'waiting'|'running'|'passed'|'failed', summary: ?string}}
  */
 final class ThreadBoardData
@@ -125,7 +121,7 @@ final class ThreadBoardData
      * Everything the rows read from other tables, in one query each for all rows.
      *
      * @param  Collection<int, Thread>  $children
-     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>, checks: Collection<int, Collection<int, PublicTextCheck>>, sentChecks: Collection<int, int>}
+     * @return array{repositories: Collection<int, ThreadRepository>, states: array<int, SubThread>, runs: Collection<int, Collection<int, TaskRun>>, messages: Collection<int, Collection<int, StackThreadMessage>>, walkthroughs: Collection<int, ThreadWalkthrough>, labels: array<string, string>}
      */
     private static function context(Thread $thread, Collection $children, User $viewer, bool $canDrive): array
     {
@@ -138,8 +134,6 @@ final class ThreadBoardData
             'messages' => $ids->isEmpty() ? collect() : StackThreadMessage::query()->where('root_thread_id', $thread->id)->orderBy('id')->get()->groupBy(fn (StackThreadMessage $message): int => $message->from_thread_id === $thread->id ? $message->to_thread_id : $message->from_thread_id),
             'walkthroughs' => $ids->isEmpty() ? collect() : ThreadWalkthrough::query()->whereIn('thread_id', $ids)->orderBy('id')->get()->groupBy('thread_id')->map(fn (Collection $rows) => $rows->last()),
             'labels' => self::modelLabels(),
-            'checks' => $ids->isEmpty() ? collect() : PublicTextCheck::query()->where('root_thread_id', $thread->id)->where('state', PublicTextCheckState::Waiting)->orderBy('id')->get()->groupBy('to_thread_id'),
-            'sentChecks' => $ids->isEmpty() ? collect() : PublicTextCheck::query()->where('root_thread_id', $thread->id)->where('state', PublicTextCheckState::Sent)->whereNull('delivered_at')->pluck('to_thread_id', 'id')->flip(),
         ];
     }
 
@@ -160,8 +154,6 @@ final class ThreadBoardData
         $hasEnded = $hasFindingsOpen || in_array($state, self::ENDED_STATES, true);
         $finishedAt = $hasEnded ? ($runs->max('finished_at') ?? $child?->closed_at) : null;
         $hasStarted = $child !== null;
-        $checks = $child === null ? collect() : $context['checks']->get($child->id, collect());
-        $waitsForBrief = $checks->contains(fn (PublicTextCheck $check): bool => $check->kind === PublicTextCheckKind::Brief);
 
         return [
             'key' => $part->key ?? (string) $child?->name,
@@ -185,9 +177,10 @@ final class ThreadBoardData
             'question' => $subThread['question'] ?? null,
             'takenOver' => $subThread['takenOver'] ?? null,
             'repoIsPublic' => $child?->hasPublicRepoLimits() ?? false,
-            'publicTextChecks' => $checks->map(fn (PublicTextCheck $check): array => PublicTextCheckData::row($check, (string) $child?->repo))->values()->all(),
-            'publicTextIsSentAndWaits' => $child !== null && $context['sentChecks']->has($child->id),
-            'publicTextDecider' => $checks->isEmpty() || $canDrive || $child === null ? null : ThreadPublicReviewData::deciderName($child, $child->rootThread()),
+            // shortcut: a tab of the previous release still reads these three, remove them in the next release.
+            'publicTextChecks' => [],
+            'publicTextIsSentAndWaits' => false,
+            'publicTextDecider' => null,
             'createdAt' => $child?->created_at?->toIso8601String(),
             'startedAt' => $startedAt?->toIso8601String(),
             'finishedAt' => $finishedAt?->toIso8601String(),
@@ -196,7 +189,7 @@ final class ThreadBoardData
                 'canRerun' => $canDrive && $child !== null && ($hasFindingsOpen || in_array($state, self::RERUN_STATES, true)) && $child->rootThread()->stack_stopped_at === null && Route::has('threads.rerun'),
                 'canEdit' => $canDrive && $part !== null && ! $hasStarted,
                 'canLeaveOut' => $canDrive && $part !== null && ! $hasStarted,
-                'canStop' => $canDrive && $hasStarted && ! $waitsForBrief && ! $hasFindingsOpen && in_array($state, ['starting', 'waiting', 'working', 'needs_you'], true),
+                'canStop' => $canDrive && $hasStarted && ! $hasFindingsOpen && in_array($state, ['starting', 'waiting', 'working', 'needs_you'], true),
                 // Red checks and a failed setup read as failed too, but taking over, splitting and dropping answer a reported failure.
                 'canOverride' => $canDrive && $state === 'failed' && ($subThread['stackState'] ?? null) === 'failed' && $subThread['takenOver'] === null,
             ],

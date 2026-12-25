@@ -183,7 +183,7 @@ class ThreadLiveQuestions
             // The tool's own answer has no room for who gave it, and Claude reads it as the person's. Claude's answer goes in words, under its notice.
             if ($via === PendingSteeringMessage::AGENT_SOURCE) {
                 $lines = array_map(fn (string $question, string $answer): string => "Q: {$question}\nA: {$answer}", array_keys($texts), $texts);
-                $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], SpeakerLine::fromAgent($answeredBy, implode("\n\n", ['The agent answered your questions:', ...$lines, ...(trim((string) $note) === '' ? [] : ["Note: {$note}"])])));
+                $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], SpeakerLine::fromAgent(SpeakerLine::agentSendsFor($thread, $answeredBy), implode("\n\n", ['The agent answered your questions:', ...$lines, ...(trim((string) $note) === '' ? [] : ["Note: {$note}"])])));
             } else {
                 $this->commands->answerQuestion($thread, (string) $round['runner_question_id'], array_map(SpeakerLine::neutralise(...), $texts));
             }
@@ -509,7 +509,7 @@ class ThreadLiveQuestions
 
         if (! $isGap) {
             $task->markClarificationAnswersConsumed();
-            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $via === PendingSteeringMessage::AGENT_SOURCE ? SpeakerLine::fromAgent($answeredBy, $message) : $message);
+            $this->commands->declineQuestion($thread, (string) $round['runner_question_id'], $via === PendingSteeringMessage::AGENT_SOURCE ? SpeakerLine::fromAgent(SpeakerLine::agentSendsFor($thread, $answeredBy), $message) : $message);
         }
 
         // Handing the choice to Claude or cancelling keeps the question card; a reply in words stays a plain message.

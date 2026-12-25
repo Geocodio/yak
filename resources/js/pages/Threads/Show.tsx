@@ -21,7 +21,6 @@ import { LegacyConversation } from '@/components/threads/conversation/LegacyConv
 import { Conversation } from '@/components/threads/conversation/Conversation';
 import { ChecklistCard } from '@/components/threads/board/ChecklistCard';
 import { StepsCard } from '@/components/threads/board/StepList';
-import { PublicReviewCard } from '@/components/threads/header/PublicReviewCard';
 import { ThreadBoardCard } from '@/components/threads/board/ThreadBoardCard';
 import { withLiveRows } from '@/components/threads/board/liveBoard';
 import { useBoardRefresh } from '@/components/threads/board/useBoardRefresh';
@@ -105,7 +104,7 @@ const DESKTOP_QUERY = '(min-width: 900px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview, idea }: Props) {
+export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, idea }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -272,10 +271,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
         return () => bridge?.setTabStatus('none');
     }, [viewerState]);
-    // A sub-thread whose brief a person read has a Review step after Received, and waits for an agent on the later of the two.
-    const isQueued = request.status.key === 'working' && progress?.steps[progress.steps[1]?.key === 'review' ? 1 : 0]?.state === 'current';
-    const isBriefWaiting = publicReview?.checks.some((check) => check.kind === 'brief') ?? false;
-    const [reviewAnnouncement, setReviewAnnouncement] = useState('');
+    const isQueued = request.status.key === 'working' && progress?.steps[0]?.state === 'current';
     const openQuestionCards = <OpenQuestionCards key={thread.id} questions={openQuestions} isShared={hasSharedWork} isOtherWorkRunning={board?.rows.some((row) => row.state === 'working' || row.state === 'starting')} isInline={isPhone} />;
     useEffect(() => clearCardDrafts(thread.id, card), [thread.id, card]);
     useEffect(() => clearClosedQuestionDrafts(openQuestions.map((openQuestion) => openQuestion.id)), [openQuestions]);
@@ -791,7 +787,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {isFrame && <PanelFrameHeader thread={thread} stack={stack} parentTitle={stackParent?.title ?? null} takenOver={takenOver} onBack={activeDock === null ? null : showConversation} following={following} onFollow={followPerson} />}
 
             {showsChrome && <ThreadHeader
-                page={{ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions, coOwner, stopped, familyPullRequests, reviews, familyLinearIssues, board, openQuestions, question, hasFailed, isPausedForUpdate, publicReview, teleport }}
+                page={{ thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions, coOwner, stopped, familyPullRequests, reviews, familyLinearIssues, board, openQuestions, question, hasFailed, isPausedForUpdate, teleport }}
                 dockPanels={dockPanels}
                 activeDock={activeDock}
                 diff={diff}
@@ -821,11 +817,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]')}
                     data-testid="thread-conversation"
                 >
-                    <p className="sr-only" role="status" data-testid="public-review-announcement">
-                        {reviewAnnouncement}
-                    </p>
-                    {publicReview !== null && stackParent !== null && <PublicReviewCard review={publicReview} parentId={stackParent.id} onDecided={setReviewAnnouncement} />}
-                    {!isBriefWaiting && brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
+                    {brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
                     <div className="px-4 py-3 empty:hidden sm:px-8">
                         <ContinuedFromNotice teleport={teleport} />
                     </div>
@@ -853,7 +845,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     <div className="mx-auto w-full max-w-[884px] px-4 pb-2 empty:hidden max-lg:px-3.5 lg:px-8">
                         <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setIsTeleportOpen(true)} />
                     </div>
-                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer isSlim={isQuestionOpen} isWaitingForReview={isBriefWaiting} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
                 {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={() => selectDock(null)} />}

@@ -173,8 +173,6 @@ function desktopCoverageAllowed(): array
             'threads.preview.heartbeat',
             'threads.preview.restore',
             'threads.preview.warm',
-            'threads.public-text.leave-out',
-            'threads.public-text.send',
             'threads.pull-request.store',
             'threads.pull-requests.fix',
             'threads.pull-requests.merge',

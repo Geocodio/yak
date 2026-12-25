@@ -11,7 +11,6 @@ import connections from './connections'
 import connectionRequests from './connection-requests'
 import apiRequests from './api-requests'
 import plan from './plan'
-import publicText from './public-text'
 import checklist from './checklist'
 import repositoryAnswer from './repository-answer'
 import continueWork from './continue-work'
@@ -1705,7 +1704,6 @@ const threads = {
     connectionRequests: Object.assign(connectionRequests, connectionRequests),
     apiRequests: Object.assign(apiRequests, apiRequests),
     plan: Object.assign(plan, plan),
-    publicText: Object.assign(publicText, publicText),
     checklist: Object.assign(checklist, checklist),
     repositoryAnswer: Object.assign(repositoryAnswer, repositoryAnswer),
     retry: Object.assign(retry, retry),
