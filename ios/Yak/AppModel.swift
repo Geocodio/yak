@@ -125,7 +125,9 @@ final class AppModel {
         case .yak:
             over = nil
             shell?.open(url)
-        case .over: over = makeShell(for: yak, kind: .over, start: url)
+        case .over:
+            // The web view can be older than what the server said about its previews.
+            over = makeShell(for: yaks.first { $0.id == yak.id } ?? yak, kind: .over, start: url)
         }
     }
 

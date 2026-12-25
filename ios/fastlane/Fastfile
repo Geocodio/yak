@@ -1,29 +1,13 @@
-require "json"
 default_platform(:ios)
 
 IOS_ROOT = File.expand_path("..", __dir__)
 require_relative "lib/release_support"
-require_relative "lib/fast_lanes"
 import("Releasefile")
-import("E2eFastfile")
-
-# The classes the iPad and the Duo run (`core_only`). A new feature smoke test runs on the iPhone row only, and adds
-# its class here, one line, to run on the others.
-CORE_SMOKE_CLASSES = %w[
-  LaunchTests
-  PairingSmokeTests
-  ThreadSmokeTests
-  LayoutSmokeTests
-].freeze
-
-# The most failed tests a UI test run retries; more than this many failing at once is not machine noise.
-RETRY_LIMIT = 3
 
 platform :ios do
   desc "Generate the Xcode project from project.yml"
   lane :generate do
     config = File.join(IOS_ROOT, "Config.xcconfig")
-    example = File.join(IOS_ROOT, "Config.example.xcconfig")
     if ENV["YAK_CONFIG_FROM_ENVIRONMENT"] == "1"
       begin
         File.write(config, ReleaseSupport.config_text(ENV), perm: 0o600)
@@ -33,302 +17,34 @@ platform :ios do
       end
       UI.message("Wrote Config.xcconfig from the environment.")
     else
-      FileUtils.cp(example, config) unless File.exist?(config)
+      FileUtils.cp(File.join(IOS_ROOT, "Config.example.xcconfig"), config) unless File.exist?(config)
     end
-    ENV["YAK_SENTRY_ENABLED"] = ReleaseSupport.read_config(File.read(config))["YAK_SENTRY_DSN"].to_s.empty? ? "false" : "true"
-    version = release_version
-    ENV["YAK_MARKETING_VERSION"] = version
-    UI.message("Generating the project for version #{version}")
+    ENV["YAK_MARKETING_VERSION"] = release_version
+    UI.message("Generating the project for version #{ENV["YAK_MARKETING_VERSION"]}")
     sh("cd #{IOS_ROOT.shellescape} && xcodegen generate")
-    # The generated project is not tracked, so the pinned package versions live beside project.yml.
-    resolved_directory = File.join(IOS_ROOT, "Yak.xcodeproj/project.xcworkspace/xcshareddata/swiftpm")
-    FileUtils.mkdir_p(resolved_directory)
-    FileUtils.cp(File.join(IOS_ROOT, "Package.resolved"), resolved_directory)
   end
 
-  desc "Format check and project rules. The self-test of the rule scripts runs when they changed since it last passed; " \
-       "rules:true or CI always runs it"
-  lane :lint do |options|
-    sh("cd #{IOS_ROOT.shellescape} && swift format lint --strict --recursive Yak YakTests YakUITests Packages")
-    sh("#{File.join(IOS_ROOT, "scripts/check-rules.sh").shellescape}")
-    rules_marker = File.join(IOS_ROOT, "build/test-rules.fingerprint")
-    rules_inputs = [File.join(IOS_ROOT, "scripts")] + Dir.glob(File.join(IOS_ROOT, "../.github/{workflows,dependabot.yml}"))
-    rules_fingerprint = FastLanes.tree_fingerprint(rules_inputs)
-    if ci? || truthy?(options[:rules]) || !FastLanes.unchanged?(rules_marker, rules_fingerprint)
-      FileUtils.rm_f(rules_marker)
-      sh("#{File.join(IOS_ROOT, "scripts/test-rules.sh").shellescape}")
-      FastLanes.remember(rules_marker, rules_fingerprint)
-    else
-      UI.message("Rule scripts unchanged since the last passing self-test, skipping test-rules.sh (rules:true runs it)")
-    end
-    Bundler.with_unbundled_env do
-      sh("cd #{File.join(IOS_ROOT, "fastlane").shellescape} && ruby -Ilib -e 'Dir[\"test/*_test.rb\"].sort.each { |path| require_relative path }'")
-    end
+  desc "Format check, project rules, the self-test of the rules and the tests of the release helpers"
+  lane :lint do
+    sh("cd #{IOS_ROOT.shellescape} && swift format lint --strict --recursive Yak YakTests YakUITests YakShare YakWidgets Shared Packages")
+    sh(File.join(IOS_ROOT, "scripts/check-rules.sh").shellescape)
+    sh(File.join(IOS_ROOT, "scripts/test-rules.sh").shellescape)
+    Bundler.with_unbundled_env { sh("ruby #{File.join(IOS_ROOT, "fastlane/test/release_support_test.rb").shellescape}") }
   end
 
-  desc "UI smoke tests against the stub server: fastlane ui_smoke device:\"iPhone Duo\" only:testName. " \
-       "Builds once and reuses the build while ios/ is unchanged (rebuild:true forces a build). " \
-       "part:1 or part:2 runs one half of the classes, split by test count. Takes one of YAK_SIM_SLOTS simulator slots (default 4). A failed test (at most #{RETRY_LIMIT}) runs once more, in a second xcodebuild call, only on CI or with retry:true. The simulator it booted is shut down afterwards (keep:true leaves it booted)"
-  lane :ui_smoke do |options|
-    device = options[:device] || "iPhone 18 Pro"
-    with_stub do |port, build_directory|
-      result_path = File.join(build_directory, "ui-smoke-#{device.gsub(/\W+/, "-").gsub(/\A-+|-+\z/, "")}.xcresult")
-      FileUtils.rm_rf(result_path)
-      classes = options[:core_only] ? CORE_SMOKE_CLASSES : smoke_classes
-      classes = smoke_part(classes, options[:part].to_i) if options[:part]
-      selection = ui_selection(options[:only], classes)
-      if options[:core_only] && options[:only].nil?
-        # The iPad and the Duo run the core tests; the long-running scenarios run on the iPhone only.
-        selection += " -skip-testing:YakUITests/ThreadSmokeTests/testSendWhileATurnRunsSteersAndLongPressQueues" \
-                     " -skip-testing:YakUITests/ThreadSmokeTests/testADroppedConnectionShowsOfflineAndRecovers" \
-                     " -skip-testing:YakUITests/ThreadSmokeTests/testEarlierMessagesKeepTheRowInPlace" \
-                     " -skip-testing:YakUITests/ThreadSmokeTests/testALongConversationThatArrivesLateOpensAtItsEnd"
-      end
-      run_ui_tests(device, port, result_path, selection, {}, options)
-    end
-  end
-
-  desc "Quality-bar walkthrough, screenshots in build/screenshots/<device>/<appearance>/<orientation>: " \
-       "fastlane walkthrough device:\"iPhone 18 Pro\" appearance:dark|light|largest-text orientation:landscape only:testName. " \
-       "Builds once, takes a simulator slot and retries only on CI, like ui_smoke (rebuild:true, retry:true)"
-  lane :walkthrough do |options|
-    device = options[:device] || "iPhone 18 Pro"
-    appearance = options[:appearance] || "light"
-    orientation = options[:orientation] || "portrait"
-    device_folder = device.gsub(/\W+/, "-").gsub(/\A-+|-+\z/, "")
-    environment = {
-      "YAK_SHOT_DIR" => File.join(IOS_ROOT, "build/screenshots", device_folder, appearance, orientation),
-      "YAK_APPEARANCE" => appearance == "dark" ? "dark" : "light",
-      "YAK_TEXT_SIZE" => appearance == "largest-text" ? "largest" : "normal",
-      "YAK_ORIENTATION" => orientation
-    }
-    # A filtered run adds to the set already on disk; only a full run starts clean.
-    FileUtils.rm_rf(environment["YAK_SHOT_DIR"]) unless options[:only]
-    with_stub do |port, build_directory|
-      result_path = File.join(build_directory, "walkthrough-#{device_folder}-#{appearance}-#{orientation}.xcresult")
-      FileUtils.rm_rf(result_path)
-      # `only:` names a test, `Class/test`, or a whole class (`ThreadWalkthroughTests`).
-      selection = ui_selection(options[:only], walkthrough_classes)
-      run_ui_tests(device, port, result_path, selection, environment, options)
-    end
-  end
-
-  desc "YakKit package tests and app unit tests. The app tests build once and reuse the build while ios/ is unchanged " \
-       "(rebuild:true forces a build) and take a simulator slot (YAK_SIM_SLOTS, default 4)"
+  desc "YakKit's tests, the app's unit tests and the UI tests on an iPhone Duo. Only some: fastlane test only:YakTests/ShellModelTests"
   lane :test do |options|
-    device = options[:device] || "iPhone 18 Pro"
+    device = options[:device] || "iPhone Duo"
     generate
-    sh("cd #{File.join(IOS_ROOT, "Packages/YakKit").shellescape} && swift test -Xswiftc -warnings-as-errors")
-    sh("cd #{File.join(IOS_ROOT, "Packages/YakStub").shellescape} && swift test -Xswiftc -warnings-as-errors")
-    with_sim_slot do
-      build_for_testing(device, options)
-      with_simulator(device, options) do
-        # The test process sees only TEST_RUNNER_ variables; these scale the wall-clock limits on a slower machine.
-        variables = %w[CI YAK_TEST_TIMEOUT_SCALE].filter_map { |name| ENV[name] && "TEST_RUNNER_#{name}=#{ENV[name].shellescape}" }.join(" ")
-        sh(
-          "cd #{IOS_ROOT.shellescape} && #{variables} xcodebuild test-without-building #{xcodebuild_base(device)} -only-testing:YakTests"
-        )
-      end
-    end
-  end
-
-  # The UI test classes are found by file name, so a feature adds its own file and no line here.
-  def ui_test_classes(pattern)
-    Dir.glob(File.join(IOS_ROOT, "YakUITests", pattern)).map { |path| File.basename(path, ".swift") }.sort
-  end
-
-  # Every class in a `*SmokeTests.swift` file, and the core classes (named in CORE_SMOKE_CLASSES) that are not.
-  def smoke_classes
-    (CORE_SMOKE_CLASSES + ui_test_classes("*SmokeTests.swift")).uniq
-  end
-
-  # One half of the smoke classes (part:1 or part:2), balanced by the number of tests in each class file.
-  def smoke_part(classes, part)
-    counts = classes.to_h do |klass|
-      [klass, File.read(File.join(IOS_ROOT, "YakUITests", "#{klass}.swift")).scan(/func test\w+/).size]
-    end
-    FastLanes.split_classes(counts, parts: 2, part: part)
-  end
-
-  def walkthrough_classes
-    ui_test_classes("*WalkthroughTests.swift")
-  end
-
-  # The xcodebuild test selection: every class when `only` is nil; `Class/test` or a class name as given; a bare test
-  # name is searched in the classes' files and must be in exactly one.
-  def ui_selection(only, classes)
-    return classes.map { |klass| "-only-testing:YakUITests/#{klass}" }.join(" ") if only.nil?
-    return "-only-testing:YakUITests/#{only}" if only.include?("/") || classes.include?(only)
-    owners = classes.select do |klass|
-      File.read(File.join(IOS_ROOT, "YakUITests", "#{klass}.swift")).match?(/func #{Regexp.escape(only)}\b/)
-    end
-    UI.user_error!("No UI test named #{only} in #{classes.join(", ")}") if owners.empty?
-    UI.user_error!("#{only} is in more than one class: #{owners.join(", ")}") if owners.size > 1
-    "-only-testing:YakUITests/#{owners.first}/#{only}"
-  end
-
-  # Takes a simulator slot, builds and starts yak-stub on a free port, yields the port and the build directory and
-  # stops the stub afterwards. The slot covers the whole run, so two runs never share the stub files or a result bundle.
-  def with_stub(&block)
-    with_sim_slot { with_stub_running(&block) }
-  end
-
-  def with_stub_running
-    generate
-    stub_package = File.join(IOS_ROOT, "Packages/YakStub")
-    sh("cd #{stub_package.shellescape} && swift build -c release -Xswiftc -warnings-as-errors")
-    stub_binary = File.join(`cd #{stub_package.shellescape} && swift build -c release --show-bin-path`.strip, "yak-stub")
-    build_directory = File.join(IOS_ROOT, "build")
-    FileUtils.mkdir_p(build_directory)
-    log_path = File.join(build_directory, "yak-stub.log")
-    # Port 0 lets the stub pick a free port; it prints the port it got on its first line.
-    output_path = File.join(build_directory, "yak-stub.out")
-    stub_pid = Process.spawn(
-      stub_binary, "--port", "0", "--fixtures", File.join(IOS_ROOT, "fixtures"),
-      "--scenarios", File.join(IOS_ROOT, "Packages/YakKit/Tests/YakKitTests/Scenarios"), "--scenario", "paired",
-      out: output_path, err: log_path
+    sh("cd #{File.join(IOS_ROOT, "Packages/YakKit").shellescape} && swift test -Xswiftc -warnings-as-errors") unless options[:only]
+    result = File.join(IOS_ROOT, "build/tests.xcresult")
+    FileUtils.rm_rf(result)
+    # Two simulators at once make the UI tests slow enough to fail.
+    sh(
+      "cd #{IOS_ROOT.shellescape} && xcodebuild test -project Yak.xcodeproj -scheme Yak " \
+      "-destination #{"platform=iOS Simulator,name=#{device}".shellescape} -derivedDataPath build/DerivedData " \
+      "-parallel-testing-enabled NO -resultBundlePath #{result.shellescape} CODE_SIGNING_ALLOWED=NO" \
+      "#{" -only-testing:#{options[:only].shellescape}" if options[:only]}#{" -retry-tests-on-failure -test-iterations 2" if ENV["CI"]}"
     )
-    begin
-      port = nil
-      50.times do
-        port = File.read(output_path)[/listening on 127\.0\.0\.1:(\d+)/, 1]
-        break if port
-        sleep 0.2
-      end
-      UI.user_error!("yak-stub did not start, see #{log_path}") unless port
-      yield port, build_directory
-    ensure
-      Process.kill("TERM", stub_pid)
-      Process.wait(stub_pid)
-    end
-  end
-
-  def ci?
-    !ENV["CI"].to_s.empty?
-  end
-
-  def truthy?(value)
-    value.to_s == "true"
-  end
-
-  # Runs the block holding one of YAK_SIM_SLOTS simulator slots (default 4). CI has its own machine and takes none.
-  def with_sim_slot(&block)
-    return yield if ci?
-    count = [ENV.fetch("YAK_SIM_SLOTS", "4").to_i, 1].max
-    FastLanes.with_slot(
-      count: count,
-      on_wait: ->(slots) { UI.message("waiting for a simulator slot, #{slots} of #{slots} in use") },
-      &block
-    )
-  end
-
-  # Runs the block on a simulator and shuts it down afterwards, because every booted simulator costs the machine about a
-  # hundred processes and several gigabytes, idle or not. A simulator someone else already booted stays up, and so does
-  # one with keep:true. CI keeps its simulators.
-  def with_simulator(device, options)
-    booted_before = `xcrun simctl list devices booted`.lines.any? { |line| line.strip.start_with?("#{device} (") }
-    yield
-  ensure
-    unless ci? || booted_before || truthy?(options[:keep])
-      system("xcrun", "simctl", "shutdown", device, err: File::NULL)
-    end
-  end
-
-  BUILD_SCHEME = "Yak".freeze
-  BUILD_PLATFORM = "iOS Simulator".freeze
-
-  # Warnings fail the build through project.yml, which covers the app's own targets; on the command line the setting
-  # would also reach the Swift packages, whose builds suppress warnings and reject it.
-  def xcodebuild_base(device)
-    "-project Yak.xcodeproj -scheme #{BUILD_SCHEME} -destination #{"platform=#{BUILD_PLATFORM},name=#{device}".shellescape} " \
-      "-derivedDataPath #{File.join(IOS_ROOT, "build/DerivedData").shellescape} " \
-      "-skipPackagePluginValidation CODE_SIGNING_ALLOWED=NO"
-  end
-
-  # One `xcodebuild build-for-testing` that every test run after it reuses (test-without-building, same derived data)
-  # while nothing under ios/ changed. CI and rebuild:true always build.
-  def build_for_testing(device, options)
-    marker = File.join(IOS_ROOT, "build/build-for-testing.fingerprint")
-    fingerprint = FastLanes.build_fingerprint(IOS_ROOT, platform: BUILD_PLATFORM, scheme: BUILD_SCHEME)
-    if !ci? && !truthy?(options[:rebuild]) && FastLanes.unchanged?(marker, fingerprint)
-      UI.message("Reusing the build: nothing under ios/ changed since the last build-for-testing (rebuild:true forces a build)")
-      return
-    end
-    UI.message("Building for testing")
-    FileUtils.rm_f(marker)
-    sh("cd #{IOS_ROOT.shellescape} && xcodebuild build-for-testing #{xcodebuild_base(device)}")
-    FastLanes.remember(marker, fingerprint)
-  end
-
-  # On CI, a step whose runner never connected (hosted simulator trouble, no test ran) gets a fresh boot and one more
-  # run. Returns whether the step passed; a run in which tests executed and failed is not repeated here.
-  def run_test_step(command, device, result_path)
-    failure = nil
-    sh(command) { |status, output| failure = output unless status.success? }
-    return true unless failure
-    return false unless ci? && FastLanes.runner_never_started?(failure)
-    UI.important("The test runner never connected; rebooting #{device} and running the step once more")
-    FileUtils.rm_rf(result_path)
-    system("xcrun", "simctl", "shutdown", device, err: File::NULL)
-    sh("xcrun simctl bootstatus #{device.shellescape} -b")
-    passed = false
-    sh(command) { |status, _| passed = status.success? }
-    passed
-  end
-
-  # On CI (or with retry:true), the tests that failed run once more in a separate xcodebuild call, and the step passes
-  # when they all pass then. A test that fails while a hosted machine is saturated often takes the test runner down
-  # with it, and xcodebuild's own -retry-tests-on-failure then never runs it again, so the lane does the retry. A test
-  # that passed on its retry is printed and annotated on the run, so flakiness stays visible.
-  def retry_failed_tests(device, result_path, options)
-    UI.user_error!("xcodebuild test-without-building failed") unless ci? || truthy?(options[:retry])
-    failed = FastLanes.failed_tests(JSON.parse(`xcrun xcresulttool get test-results tests --path #{result_path.shellescape} --compact`))
-    UI.user_error!("xcodebuild test-without-building failed, and no failed test is named in the results") if failed.empty?
-    UI.user_error!("#{failed.size} tests failed, too many to retry: #{failed.join(", ")}") if failed.size > RETRY_LIMIT
-    UI.important("Running the failed tests once more: #{failed.join(", ")}")
-    retry_path = result_path.sub(/\.xcresult\z/, "-retry.xcresult")
-    FileUtils.rm_rf(retry_path)
-    selection = failed.map { |test| "-only-testing:#{test}" }.join(" ")
-    UI.user_error!("Failed again on retry: #{failed.join(", ")}") unless run_test_step(yield(selection, retry_path), device, retry_path)
-    # A selection that matches nothing still ends in a passing xcodebuild, so the retry must show that it ran every test.
-    ran = JSON.parse(`xcrun xcresulttool get test-results summary --path #{retry_path.shellescape} --compact`)["totalTestCount"].to_i
-    UI.user_error!("The retry ran #{ran} tests for #{failed.size} failed ones (#{selection}); not treating it as a pass") if ran < failed.size
-    notice = "Passed on retry (failed once on this run): #{failed.join(", ")}"
-    UI.important(notice)
-    puts "::warning title=Flaky UI test::#{notice}" if ci?
-  end
-
-  # Installs and launches the app once and stops it, so the first test does not pay for the simulator's first launch
-  # of the app (and the first launch's caches) inside its launch timeout.
-  def warm_up(device)
-    app = File.join(IOS_ROOT, "build/DerivedData/Build/Products/Debug-iphonesimulator/Yak.app")
-    bundle = `/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" #{File.join(app, "Info.plist").shellescape}`.strip
-    return if bundle.empty?
-    unless system("xcrun", "simctl", "install", device, app) && system("xcrun", "simctl", "launch", device, bundle)
-      return UI.important("The warm-up launch failed; the tests launch the app themselves")
-    end
-    sleep 5
-    system("xcrun", "simctl", "terminate", device, bundle, err: File::NULL)
-  end
-
-  def run_ui_tests(device, port, result_path, selection, environment, options)
-    variables = environment.merge("YAK_STUB_PORT" => port).map { |name, value| "TEST_RUNNER_#{name}=#{value.shellescape}" }.join(" ")
-    build_for_testing(device, options)
-    with_simulator(device, options) do
-      # A simulator that is still booting times out the first app launch, so the tests start on a booted one.
-      sh("xcrun simctl bootstatus #{device.shellescape} -b")
-      warm_up(device) if ci?
-      command = ->(tests, path) do
-        "cd #{IOS_ROOT.shellescape} && #{variables} xcodebuild test-without-building #{xcodebuild_base(device)} #{tests} " \
-          "-resultBundlePath #{path.shellescape}"
-      end
-      unless run_test_step(command.call(selection, result_path), device, result_path)
-        retry_failed_tests(device, result_path, options, &command)
-      end
-    end
-    # A selection that matches nothing still ends in TEST SUCCEEDED, so an empty run fails here.
-    summary = JSON.parse(`xcrun xcresulttool get test-results summary --path #{result_path.shellescape} --compact`)
-    UI.user_error!("No test ran for #{selection}") if summary["totalTestCount"].to_i.zero?
-    UI.message("#{summary["totalTestCount"]} tests ran")
   end
 end

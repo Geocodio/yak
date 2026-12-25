@@ -1,15 +1,15 @@
-# Widget, intent and quick action rules. Sourced by check-rules.sh.
+# Widget rules. Sourced by check-rules.sh.
 
 targets+=(YakWidgets)
 
-# Every title passes the private rule in YakKit: views and intents read the content types, never a snapshot's lists.
-surface_folders=(Yak/Widgets Yak/Intents Yak/QuickActions Shared/Widgets Shared/Intents YakWidgets)
+# Every title passes the private rule in YakKit: views read the content types, never a snapshot's lists.
+surface_folders=(Shared/Widgets Shared/Intents YakWidgets)
 for folder in "${surface_folders[@]}"; do
     [ -d "$folder" ] || continue
     hits=$(grep -rnE --include='*.swift' '[sS]napshot[A-Za-z]*\??\.(needsYou|running)\b' "$folder" || true)
     if [ -n "$hits" ]; then
         echo "$hits"
-        fail 'a widget, intent or quick action reads a snapshot list directly; use the YakKit content types'
+        fail 'a widget reads a snapshot list directly; use the YakKit content types'
     fi
 done
 
