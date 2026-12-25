@@ -380,6 +380,8 @@
                     "state": "pending"
                 }
             ],
+            "isFilmingSkipped": false,
+            "canSkipFilming": true,
             "isRendering": false,
             "video": null,
             "screenshots": [],

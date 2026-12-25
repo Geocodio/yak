@@ -88,6 +88,9 @@ final class AppEmbedRoutes
         'threads.setup-and-continue',
         'threads.request-review',
         'threads.retry-render',
+        // The buttons of the recording card.
+        'threads.stop',
+        'threads.walkthrough.skip-filming',
         'threads.run-next',
         'threads.rerun',
         'threads.continue',

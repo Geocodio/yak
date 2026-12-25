@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TurnState;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\Artifact;
 use App\Models\ArtifactVersion;
@@ -31,6 +32,9 @@ class ThreadArtifacts
     /** Roles that make up one recording; a newer recording archives what it shows and replaces all of them. */
     private const array RECORDING_ROLES = ['script', 'manifest', 'shot', 'still', 'voiceover', 'screenshot'];
 
+    /** What a render makes of a recording. */
+    private const array RENDERED_ROLES = ['cut', 'thumbnail', 'chapters', 'preview'];
+
     public function collect(Thread $thread, ?TaskRun $run = null): void
     {
         if ($thread->sharesParentSandbox()) {
@@ -56,8 +60,15 @@ class ThreadArtifacts
                 return null;
             }
 
-            $this->dropSupersededRecording($thread, $task, $collected);
+            $hasOnlyScreenshots = $this->dropFootage($thread, $task, $run, $collected);
+            $this->dropSupersededRecording($thread, $task, $collected, $hasOnlyScreenshots);
             $artifacts = ArtifactPersister::persist($task, $run);
+
+            // The manifest only carried the captions; a stored one reads as footage that waits for its render.
+            if ($hasOnlyScreenshots) {
+                $this->delete($task, ['manifest']);
+            }
+
             $this->anchorSharedFiles($thread, $artifacts);
 
             // `shared/` stays so Claude can open and edit its own files next turn; every other capture folder is cleared.
@@ -170,15 +181,60 @@ class ThreadArtifacts
         }
     }
 
-    private function dropSupersededRecording(Thread $thread, YakTask $task, string $collected): void
+    /**
+     * A recording whose filming was skipped, or that was stopped halfway, leaves no video behind. Its screenshots stay
+     * with their captions, except when it starts again later or when a finished walkthrough from before would make way
+     * for a half-done one. Returns whether screenshots are what is left.
+     */
+    private function dropFootage(Thread $thread, YakTask $task, ?TaskRun $run, string $collected): bool
     {
-        if (! File::exists("{$collected}/script.json")) {
+        // The filming may have been skipped after this copy of the thread was read.
+        $thread->refresh();
+        $isInterrupted = $run?->turn_state === TurnState::Interrupted;
+
+        if (! app(WalkthroughTurn::class)->isRecordingTurn($run) || (! $isInterrupted && $thread->walkthrough_filming_skipped_at === null)) {
+            return false;
+        }
+
+        $startsAgain = $isInterrupted && $thread->walkthrough_requested_at !== null;
+        $hasEarlierVideo = $isInterrupted && $task->artifacts()->whereIn('role', ['cut', 'script'])->exists();
+        $manifestPath = "{$collected}/manifest.json";
+        $manifest = File::exists($manifestPath) ? json_decode(File::get($manifestPath), true) : null;
+
+        File::delete(["{$collected}/script.json", $manifestPath]);
+
+        foreach (['shots', 'stills', 'vo', ...($startsAgain || $hasEarlierVideo ? ['screenshots'] : [])] as $directory) {
+            File::deleteDirectory("{$collected}/{$directory}");
+        }
+
+        if (! File::isDirectory("{$collected}/screenshots") || File::files("{$collected}/screenshots") === []) {
+            return false;
+        }
+
+        // Without its version the manifest starts no render.
+        File::put($manifestPath, (string) json_encode(['screenshots' => is_array($manifest) ? $manifest['screenshots'] ?? [] : []]));
+
+        return true;
+    }
+
+    private function dropSupersededRecording(Thread $thread, YakTask $task, string $collected, bool $hasOnlyScreenshots): void
+    {
+        if (! $hasOnlyScreenshots && ! File::exists("{$collected}/script.json")) {
             return;
         }
 
         app(ThreadWalkthroughs::class)->beginRecording($thread, $task);
 
-        foreach ($task->artifacts()->whereIn('role', self::RECORDING_ROLES)->get() as $artifact) {
+        // No render comes to replace the earlier video, which plays on from its archived copy.
+        $this->delete($task, $hasOnlyScreenshots ? [...self::RECORDING_ROLES, ...self::RENDERED_ROLES] : self::RECORDING_ROLES);
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    private function delete(YakTask $task, array $roles): void
+    {
+        foreach ($task->artifacts()->whereIn('role', $roles)->get() as $artifact) {
             Storage::disk('artifacts')->delete((string) $artifact->disk_path);
             $artifact->delete();
         }

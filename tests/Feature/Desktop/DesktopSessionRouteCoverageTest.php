@@ -232,6 +232,7 @@ function desktopCoverageAllowed(): array
             'threads.teleport-request.destroy',
             'threads.teleport-request.store',
             'threads.title.update',
+            'threads.walkthrough.skip-filming',
             'threads.idea.update',
             'threads.wip-rescue.dismiss',
         ],

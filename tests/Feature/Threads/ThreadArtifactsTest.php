@@ -2,11 +2,14 @@
 
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\SandboxArtifactCollector;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -20,6 +23,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -196,4 +200,71 @@ it('keeps that run when the turn-end collection sees the same file unchanged', f
 
     $file = $this->task->artifacts()->shared()->sole();
     expect($file->versions()->count())->toBe(1)->and($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
+});
+
+/** A recording turn in the given state, with the files of a shoot that was under way in the sandbox. */
+function recordingWithFootage(TurnState $state): TaskRun
+{
+    $test = test();
+    $run = TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->task->id, 'turn_state' => $state]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record', 'intent' => 'record_walkthrough']);
+    queueRecording($test->sandboxes, [
+        'script.json' => '{}',
+        'manifest.json' => json_encode(['version' => 3, 'screenshots' => [['id' => 'form', 'caption' => 'The form']]]),
+        'shots/intro.webm' => 'video',
+        'stills/intro.png' => 'png',
+        'screenshots/form.png' => 'png',
+        'shared/report.csv' => 'a,b',
+    ]);
+
+    return $run;
+}
+
+/** A finished walkthrough from before, with its video and a render that failed after it. */
+function earlierVideo(): Artifact
+{
+    $task = test()->task;
+    Storage::disk('artifacts')->put("{$task->id}/walkthrough.mp4", 'cut');
+
+    return Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 3]);
+}
+
+it('keeps the screenshots and drops the video when the filming was skipped or the recording was stopped', function (TurnState $state, bool $isSkipped) {
+    $this->thread->update(['walkthrough_filming_skipped_at' => $isSkipped ? now() : null]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage($state));
+
+    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe(['screenshot', 'shared'])
+        ->and($this->task->artifacts()->role('screenshot')->sole()->caption)->toBe('The form')
+        ->and(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['number' => 1, 'isRendering' => false, 'isRenderFailed' => false, 'video' => null]);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+})->with(['skipped' => [TurnState::Completed, true], 'stopped' => [TurnState::Interrupted, false]]);
+
+it('moves the earlier video to its own version when a new walkthrough has only screenshots', function () {
+    $this->thread->update(['walkthrough_filming_skipped_at' => now()]);
+    earlierVideo();
+    VideoMetric::create(['yak_task_id' => $this->task->id, 'status' => VideoMetric::STATUS_FAILED, 'render_ms' => 0, 'error' => 'Out of memory']);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Completed));
+
+    expect(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['number' => 2, 'isRenderFailed' => false, 'video' => null])
+        ->and(ThreadWalkthroughData::earlier($this->thread)[0]['video'])->not->toBeNull();
+});
+
+it('leaves an earlier video alone when a later recording is stopped halfway', function () {
+    $cut = earlierVideo();
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe(['cut', 'shared'])
+        ->and($cut->fresh())->not->toBeNull();
+});
+
+it('collects nothing of a recording that starts again later', function () {
+    $this->thread->update(['walkthrough_requested_at' => now()]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->pluck('role')->all())->toBe(['shared']);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
 });

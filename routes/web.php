@@ -541,6 +541,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
         Route::post('threads/{thread}/setup-and-continue', [ThreadTaskActionController::class, 'setUpRepositoryAndContinue'])->name('threads.setup-and-continue');
         Route::post('threads/{thread}/request-review', [ThreadTaskActionController::class, 'requestReview'])->name('threads.request-review');
+        Route::post('threads/{thread}/walkthrough/skip-filming', [ThreadTaskActionController::class, 'skipFilming'])->name('threads.walkthrough.skip-filming');
         Route::post('threads/{thread}/retry-render', [ThreadTaskActionController::class, 'retryRender'])->name('threads.retry-render');
         Route::post('threads/{thread}/clarification-answers', [ThreadTaskActionController::class, 'answerClarification'])->name('threads.clarification-answers.store');
         Route::post('threads/{thread}/holds/{hold:public_id}/answer', StepHoldAnswerController::class)->name('threads.holds.answer');

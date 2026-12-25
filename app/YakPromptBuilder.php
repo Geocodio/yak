@@ -538,9 +538,19 @@ class YakPromptBuilder
     /**
      * The prompt behind the "Record walkthrough" thread action.
      */
-    public static function recordWalkthroughPrompt(): string
+    public static function recordWalkthroughPrompt(bool $skipsFilming = false): string
     {
-        return Prompts::render('tasks-record-walkthrough', []);
+        $prompt = Prompts::render('tasks-record-walkthrough', []);
+
+        return $skipsFilming ? $prompt . "\n\n" . self::skipFilmingPrompt() : $prompt;
+    }
+
+    /**
+     * Tells a recording turn, also one that already runs, to finish its checks and take screenshots without a video.
+     */
+    public static function skipFilmingPrompt(): string
+    {
+        return trim(view('prompts.partials.skip-filming')->render());
     }
 
     /**

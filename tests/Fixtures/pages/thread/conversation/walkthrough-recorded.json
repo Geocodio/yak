@@ -367,6 +367,8 @@
             "isRecording": false,
             "recordingStartedAt": null,
             "recordingSteps": [],
+            "isFilmingSkipped": false,
+            "canSkipFilming": false,
             "isRendering": false,
             "video": {
                 "url": "/artifacts/task0001/cut.mp4?expires=1773050400&signature=dd9af221d4c558945d45e0ef5c2951f4cec64e2bada8a9111a50728b994e059b",

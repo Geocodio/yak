@@ -183,6 +183,10 @@ export type ThreadWalkthrough = {
     recordingStartedAt: string | null;
     /** The checks of the recording in progress, then the filming; empty while none runs. */
     recordingSteps: Step[];
+    /** A person chose screenshots without a video for the recording in progress. */
+    isFilmingSkipped: boolean;
+    /** The recording still checks the change, so the filming can be skipped. */
+    canSkipFilming: boolean;
     isRendering: boolean;
     video: { url: string; thumbnailUrl: string | null; durationSeconds: number; width: number | null; height: number | null; chapters: { title: string; startSeconds: number }[] } | null;
     screenshots: { url: string; caption: string | null }[];

@@ -12,6 +12,7 @@ use App\Jobs\AfterTurn\FinishResearchFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishResearchTurnJob;
 use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
+use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Jobs\PrepareShellUserJob;
 use App\Jobs\RetirePersonGhTokensJob;
@@ -22,12 +23,14 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Walkthroughs\WalkthroughTurn;
 
 /**
  * Queues the after-turn job for a turn that ended. A turn the runaway guard
- * stopped or a person interrupted is skipped, since nothing is pushed for it,
- * and so is a turn whose work was already queued, so a repeated event does
- * the work once. Review and setup turns have no finisher. Claude's reply to a finished agent waits for
+ * stopped or a person interrupted is skipped, since nothing is pushed for it
+ * (only a stopped recording has its fixes pushed), and so is a turn whose
+ * work was already queued, so a repeated event does the work once. Review and
+ * setup turns have no finisher. Claude's reply to a finished agent waits for
  * the last agent: while others still run, nothing is dispatched for it.
  */
 class DispatchAfterTurnWork
@@ -100,6 +103,10 @@ class DispatchAfterTurnWork
             // The review loop stops with its fix turn, and the page says so at once.
             if ($run->thread !== null && ReviewLoop::isFixTurn($run)) {
                 rescue(fn () => app(ReviewLoop::class)->afterTurn($run->thread, $run));
+            }
+
+            if (app(WalkthroughTurn::class)->isStoppedForGood($run)) {
+                rescue(fn () => FinishStoppedRecordingJob::dispatch($run->id));
             }
 
             app(StackProgress::class)->check($run->thread_id);
