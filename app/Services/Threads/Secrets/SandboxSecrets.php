@@ -327,15 +327,15 @@ class SandboxSecrets
      */
     private static function parts(#[\SensitiveParameter] string $value): array
     {
-        $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses($value), self::isRecognisable(...)));
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
+        $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses("{$value}\n{$unescaped}"), self::isRecognisable(...)));
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
         // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
         // up to a separator, with and without the & of a query, because a comment or another name can follow.
-        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"([^"\n]+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
+        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"((?:[^"\\\\\n]|\\\\.)+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$named[6]]), self::isRecognisable(...));
 
@@ -343,9 +343,10 @@ class SandboxSecrets
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
         $found = [...$lines, ...$parts, ...$inAddresses];
-        // An address holds a password with signs in another form than the program that signs in with it. A line break
-        // would make two patterns of one, and an empty pattern matches every commit.
-        $decoded = array_filter(array_map(rawurldecode(...), $found), fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
+        // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
+        // break would make two patterns of one, and an empty pattern matches every commit.
+        $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
+        $decoded = array_filter(array_map(rawurldecode(...), [...$found, ...$fromJson]), fn (string $text): bool => preg_match('/[\x00-\x1f]/', $text) !== 1 && self::isRecognisable($text));
 
         return [...$found, ...array_values($decoded)];
     }
