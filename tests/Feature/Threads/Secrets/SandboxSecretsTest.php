@@ -205,6 +205,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a .netrc with a quote in a password' => ['.netrc', "machine a.example.com login sam password \"hunter22\nmachine b.example.com login sam password \"\n\nx\"\nmachine c.example.com login sam password third\"pass-3\n", ['"hunter22', 'third"pass-3']],
     'a .pgpass with spaces, a colon and Windows line ends' => ['.pgpass', "db.example.com:5432:my app:sam\\:x:hunter\\:22 b!\r\n*:*:*:*:second-pass-2\r\n", ['hunter:22 b!', 'second-pass-2']],
     'a redis.conf' => ['redis.conf', "maxmemory 100mb\n# requirepass foobared-old\nrequirepass hunter222!\nmasterauth \"second pass-2\"\n", ['hunter222!', 'second pass-2']],
+    'a redis.conf with escaped signs' => ['redis.conf', "requirepass \"two words, \\\"1\\\"\\x21\"\nmasterauth 'it\\'s-pass-2'\n", ['two words, "1"!', "it's-pass-2"]],
     'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
     'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
     'a userlist.txt of PgBouncer' => ['userlist.txt', "\"app\" \"hunter222!\"\n\"sam\" \"second\"\"pass-2\"\n", ['hunter222!', 'second"pass-2']],

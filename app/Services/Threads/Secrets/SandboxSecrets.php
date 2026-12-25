@@ -427,7 +427,9 @@ class SandboxSecrets
             array_push($passwords, ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]);
         }
 
-        array_push($passwords, ...array_merge(...array_slice(self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"([^"\r\n]+)"|(\S+))/mi', $value), 1)));
+        // Redis reads \x21 and other signs behind a backslash as C does.
+        $inRedis = self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)|\'((?:[^\'\\\\\r\n]++|\\\\.)++)\'(?=\s|$)|(\S+))/mi', $value)[1];
+        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
         $names = self::NAMES_OF_SECRETS;
         $inXml = self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)</i", $value)[1];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
