@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerLineWords } from './answerLine.ts';
+import { answerLineWords } from './answerLineWords.ts';
 
 const form = (...texts) => texts.map((question, index) => ({ id: `q${index}`, header: 'Q', question, options: [], multiSelect: false, context: [] }));
 const open = (extra = {}) => ({ id: 'o1', threadId: 'thread01', from: null, forName: null, canAnswer: true, questions: [{ text: 'Open a pull request?', options: [] }], ...extra });

@@ -526,6 +526,15 @@
     }
 }
 
+/* A dialog is centred on the screen; while the on-screen keyboard is up, it is centred in the room above the keyboard and scrolls there. */
+[data-keyboard-up] .ui-popup.top-1\/2 {
+    --room-top: max(var(--visible-top), env(safe-area-inset-top));
+    --room: calc(var(--visible-bottom) - var(--room-top));
+    top: calc(var(--room-top) + var(--room) / 2);
+    max-height: calc(var(--room) - 1rem);
+    overflow-y: auto;
+}
+
 /* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
 @media (width < 900px) and (pointer: coarse) {
     .ui-floating[role='menu'] > [role^='menuitem'] {

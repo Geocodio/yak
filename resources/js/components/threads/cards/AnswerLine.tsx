@@ -1,6 +1,6 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
-import type { AnswerLineWords } from './answerLine';
+import type { AnswerLineWords } from './answerLineWords';
 import { goToQuestions, QUESTIONS_ID } from './questionPin';
 
 /** How much of the cards must show before the line makes room for them: about its own height. */
