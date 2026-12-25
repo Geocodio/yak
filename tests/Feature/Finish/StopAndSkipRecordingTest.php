@@ -204,6 +204,7 @@ it('refuses to skip once filming has started or the recording has ended', functi
     expect($this->thread->refresh()->walkthrough_filming_skipped_at)->toBeNull();
 })->with([
     'filming' => [fn () => $this->thread->update(['steps' => [['title' => 'Film the walkthrough', 'state' => 'active']]]), 'Filming has already started. Use Stop to end it.'],
+    'filming under another name' => [fn () => $this->thread->update(['steps' => [['title' => 'The note shows', 'state' => 'done'], ['title' => 'Record the video', 'state' => 'active']]]), 'Filming has already started. Use Stop to end it.'],
     'ended' => [fn () => $this->recording->update(['turn_state' => TurnState::Completed]), 'The recording has already ended.'],
 ]);
 

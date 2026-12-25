@@ -249,11 +249,15 @@ class WalkthroughTurn
     }
 
     /**
-     * Whether the recording in progress has come to its last step, the filming.
+     * Whether the recording in progress has come to its last step, the filming. A customized prompt can name that step
+     * otherwise, so without a step of the known name the last one counts.
      */
     public static function isFilming(Thread $thread): bool
     {
-        return collect($thread->steps ?? [])->contains(fn (array $step): bool => $step['state'] !== 'pending' && self::isFilmStep($step['title']));
+        $steps = $thread->steps ?? [];
+        $filming = array_find($steps, fn (array $step): bool => self::isFilmStep($step['title'])) ?? array_last($steps);
+
+        return $filming !== null && $filming['state'] !== 'pending';
     }
 
     public static function isFilmStep(string $title): bool
