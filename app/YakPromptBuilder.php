@@ -346,10 +346,21 @@ class YakPromptBuilder
             return [];
         }
 
-        $others = Repository::selectable()->where('is_active', true)->where('slug', '!=', $task->repo)->orderBy('slug')->get();
+        return self::repositoriesToOffer($task->thread, [$task->repo]);
+    }
+
+    /**
+     * The active repositories that Yak names to an agent: in a thread, only those that everyone who asked there can open.
+     *
+     * @param  list<string>  $taken  the repositories the agent already works with
+     * @return list<array{slug: string, description: string}>
+     */
+    public static function repositoriesToOffer(?Thread $thread, array $taken): array
+    {
+        $others = Repository::selectable()->where('is_active', true)->whereNotIn('slug', $taken)->orderBy('slug')->get();
 
         return array_values(
-            ($task->thread === null ? $others : app(RepositoryAccess::class)->openToEveryoneIn($task->thread, $others))
+            ($thread === null ? $others : app(RepositoryAccess::class)->openToEveryoneIn($thread, $others))
                 ->map(fn (Repository $repository): array => [
                     'slug' => $repository->slug,
                     'description' => trim((string) $repository->settings()->description()),

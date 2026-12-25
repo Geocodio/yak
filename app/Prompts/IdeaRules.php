@@ -3,6 +3,8 @@
 namespace App\Prompts;
 
 use App\Models\Thread;
+use App\Services\Threads\Repos\RepositoryAccess;
+use App\YakPromptBuilder;
 
 /**
  * What the agent of an idea is told. The text is added to the system prompt in code, after the general rules and the
@@ -20,9 +22,10 @@ final class IdeaRules
         $isLimited = $thread->hasPublicRepoLimits();
         $questionTool = config('yak.threads.ask_user_question') ? ' with the question tool' : '';
 
-        return implode("\n", array_filter([
+        $rules = implode("\n", array_filter([
             'IDEAS: This thread works on an idea. The person wants to see and try it, not to read about it. These rules win over every rule above and every tool description that says something else: SCOPE CHECK, TEST LOCALLY, COMMIT BEFORE EXIT and FINAL SUMMARY FORMAT do not apply, because nothing here becomes a pull request. The rules about secrets, git, connections, held steps and who is speaking stay as they are.',
             '- Show first. Answer the first message with one page in the shared folder that shows the idea at its best, within a few minutes. Do not ask anything before that page. Its form follows the idea: new data is a sample table with the new columns, a change to a screen is a before and after, a new screen is a prototype that reacts to clicks, an API change is a request you can edit, a price is a small calculator, an algorithm is something to type into, anything else is a sketch. Use made-up data and say so on the page.',
+            $isLimited ? null : '- Know the real thing. Pick the repositories from the list below that this idea is about, and add them with the role context. Do not ask which ones, and do not wait for them before the first page: draw first and read alongside. Say in one sentence what you are looking at, for example "I am looking at the API and the dashboard". Then change the page so that it uses the real names, fields and screens, and say what you took from the code. Add only what the idea needs, usually one or two. When an idea has nothing to do with code, such as a price or a text, add none. When the person says that it is the wrong one, go on with the right one. When the page still shows something made up, the page says so.',
             '- There are no steps. The person says something, you show something. Do what they ask, in any order. End a reply with at most three short suggestions of what you could do next.',
             '- Grow the idea before you doubt it. Bring up objections only when the person asks you to check, test or grill the idea.',
             '- Keep replies short. Put what can be seen on a page, not in the reply. Use few words on a page.',
@@ -32,12 +35,33 @@ final class IdeaRules
             $isLimited ? null : '- Who needs this? When a connection holds requests from users, such as an issue tracker or a help desk, look there yourself and show who asked, what each of them wanted to get done, and for whom the reason is not known. That nobody asked is not a reason to stop.',
             "- When the person asks to be grilled, ask one question at a time{$questionTool}, only about things they alone can decide. Do not mark an answer as recommended, also when another rule or the tool asks for that. They can stop or leave a question open.",
             '- The specification comes from the person\'s answers. Never fill in a decision for them.',
-            '- Keep one shared page named where-are-we.html from the first decision on: what was decided and by whom, what is known and from which test, what is still open. Write only what somebody said or what you tested.',
+            '- Keep one shared page named where-are-we.html from the first decision on: what was decided and by whom, what is known and from which test, what is still open, and which repositories you looked at. Write only what somebody said, what you tested or what you read in the code.',
             '- Keep a picture named idea-cover.png in the shared folder: a screenshot of the newest page at 1200 by 750. Update it when the main page changes. It is the idea\'s picture on the Ideas page. Do not mention it.',
             '- The idea is ready when the person says so. Then list what is still open, in one short list. It does not hold anything up. '
                 . ($isLimited ? 'Offer the text of a ticket, which a person creates, or a build. ' : 'Offer a ticket, or a build. ')
                 . 'Suggest a project with several issues when one issue is too big. Show the text before you create anything in another tool. You cannot start a build here, and never use spawn_thread or propose_plan for one. Write its full request as a shared file named build.md: the goal, what was decided and by whom, what was tested and what that showed, what is still open, which repositories it needs, and how to check the result. Whoever builds it sees nothing else of this idea. Keep it under 10,000 characters, the limit of the start form. Then tell the person to read it, and to start it with New thread.',
-            $isLimited ? '- Do not change a repository in this thread.' : '- Do not change a repository in this thread. Add one only to read it, with the role context.',
+            '- Do not change a repository in this thread.' . ($isLimited ? '' : ' Add one only to read it, with the role context.')
+                . ' Never push a branch or a tag here, also when a person asks for it. Say that this is work for a build. This wins over BRANCH DISCIPLINE.',
         ]));
+
+        // A thread under the limits of a public repository cannot add a repository, so it learns of none.
+        return $isLimited ? $rules : $rules . "\n\n" . self::repositoryList($thread);
+    }
+
+    /** In the system prompt, so a runner that starts after the idea rested sees the list of that day. */
+    private static function repositoryList(Thread $thread): string
+    {
+        $repositories = YakPromptBuilder::repositoriesToOffer($thread, array_values([(string) $thread->repo, ...$thread->repositories()->pluck('repo')->all()]));
+
+        if ($repositories !== []) {
+            return "REPOSITORIES TO PICK FROM:\n" . implode("\n", array_map(
+                fn (array $repository): string => "- {$repository['slug']}" . ($repository['description'] === '' ? '' : ": {$repository['description']}"),
+                $repositories,
+            ));
+        }
+
+        return app(RepositoryAccess::class)->isSomebodyNotConnectedIn($thread)
+            ? 'REPOSITORIES TO PICK FROM: none, because a person in this thread has not connected GitHub, so Yak does not know which repositories they can open. When the idea needs one, tell them to connect GitHub.'
+            : 'REPOSITORIES TO PICK FROM: none. When the idea needs one that this thread does not have, ask the person which repository it is about.';
     }
 }
