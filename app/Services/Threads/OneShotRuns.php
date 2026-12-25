@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Agents\StreamEventHandler;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
@@ -79,7 +80,7 @@ class OneShotRuns
         ])->save();
 
         $subject = 'run:' . $run->id;
-        $channel = 'runs:' . $run->id;
+        $channel = ThreadChannel::forRun($run->id, SandboxReference::parse($request->containerName)->server);
 
         try {
             $this->runnerDelivery->ensure($request->containerName);
@@ -255,7 +256,7 @@ class OneShotRuns
 
         return [
             'type' => 'start_runner',
-            'container' => $request->containerName,
+            'container' => SandboxReference::parse($request->containerName)->container,
             'uid' => self::SANDBOX_USER_ID,
             'cwd' => self::WORKING_DIRECTORY,
             'start' => [

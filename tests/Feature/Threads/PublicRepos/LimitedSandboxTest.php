@@ -27,6 +27,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\PreviewManifestResolver;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -100,7 +101,7 @@ it('takes the variables, MCP config and registry login out of a limited sandbox'
         $container = "yak-thread-{$thread->id}";
         Process::fake(['*' => Process::result()]);
 
-        $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class));
+        $manager = new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class));
         $manager->create($thread);
         $manager->start($thread);
     } else {
@@ -143,7 +144,7 @@ it('removes the variables and files before the container starts', function (stri
     } elseif ($kind === 'thread') {
         $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
         Process::fake(['*' => Process::result()]);
-        (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread);
+        (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread);
         $container = 'thread-7';
     } else {
         $deployment = fakePreview($repository);
@@ -200,7 +201,7 @@ it('does not start a limited sandbox when the removal fails', function (string $
         $thread = Thread::factory()->create(['repo' => $repository->slug]);
         Process::fake([...$denied, '*' => Process::result()]);
 
-        expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread))->toThrow(SandboxCommandFailed::class, 'public repo');
+        expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread))->toThrow(SandboxCommandFailed::class, 'public repo');
         Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'yak-thread.env'));
     } else {
         $deployment = fakePreview($repository, $denied);
@@ -243,7 +244,7 @@ it('does not destroy an existing thread sandbox whose start fails', function () 
     $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
     Process::fake(['*file*delete*' => Process::result('', 'denied', 1), '*' => Process::result()]);
 
-    expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread))->toThrow(SandboxCommandFailed::class);
+    expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread))->toThrow(SandboxCommandFailed::class);
 
     Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
 });
@@ -429,7 +430,7 @@ it('pushes no MCP config to a limited thread and starts its runner without one',
     $thread = Thread::factory()->create(['repo' => Repository::factory()->public()->create()->slug, 'sandbox_container' => 'thread-1', 'sandbox_state' => 'running', 'model' => 'opus']);
     Process::fake(['*' => Process::result()]);
 
-    (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread);
+    (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread);
 
     Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'mcp-config.json') && str_contains(commandText($process), 'file push'));
 
@@ -463,7 +464,7 @@ it('leaves the sandbox of a private repo as it is', function () {
     $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-2', 'sandbox_state' => 'running']);
     Process::fake(['*' => Process::result()]);
 
-    (new IncusThreadSandboxManager(app(IncusSandboxManager::class)))->start($thread);
+    (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread);
 
     Process::assertRan(fn ($process) => str_contains(commandText($process), 'mcp-config.json'));
     Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus config unset'));

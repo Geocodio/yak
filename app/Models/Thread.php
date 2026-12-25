@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\GitHubVisibility;
 use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
@@ -143,6 +144,7 @@ use Illuminate\Support\Str;
  * @property bool $opens_pull_request
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
+ * @property list<string>|null $brief_files Names from the shared folder of the parent that the sub-thread gets a copy of with its brief.
  * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
@@ -265,6 +267,7 @@ class Thread extends Model
             'unpushed_commits_at' => 'immutable_datetime',
             'publish_acknowledged_at' => 'immutable_datetime',
             'asked_by_user_ids' => 'array',
+            'brief_files' => 'array',
             'title_source' => ThreadTitleSource::class,
             'opens_pull_request' => 'boolean',
             'steps' => 'array',
@@ -339,6 +342,12 @@ class Thread extends Model
         return $this->sandbox_container !== null
             || $this->sandbox_state !== ThreadSandboxState::None
             || $this->runs()->exists();
+    }
+
+    /** The Incus server the sandbox lives on; the main server counts when none is stored. */
+    public function sandboxServer(): string
+    {
+        return $this->sandbox_host === null || $this->sandbox_host === '' ? SandboxReference::LOCAL : $this->sandbox_host;
     }
 
     private function primaryRepositoryRow(): ?Repository

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\Secrets;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Models\ThreadSecret;
@@ -125,7 +126,7 @@ class SandboxSecrets
         }
 
         $address = SandboxAddress::fromIpAddr($this->sandboxes->exec($holder, SandboxAddress::COMMAND)->output());
-        $result = $this->containers->run($container, 'bash -s', timeout: 60, asRoot: true, input: $script);
+        $result = $this->containers->run((string) SandboxReference::of($holder), 'bash -s', timeout: 60, asRoot: true, input: $script);
 
         if ($result->failed()) {
             // The script holds the keys, so only its last words go to the log.

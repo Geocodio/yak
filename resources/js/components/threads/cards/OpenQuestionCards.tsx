@@ -1,11 +1,13 @@
 import { router } from '@inertiajs/react';
-import { Button, IconButton, Textarea } from '@geocodio/console-ui';
+import { Button, IconButton, Textarea, cn } from '@geocodio/console-ui';
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleQuestionMark, PenLine } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answer as answerQuestion, dismiss as dismissQuestion } from '@/routes/threads/open-questions';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import type { OpenQuestion } from '@/types/redesign';
 import type { SharedProps } from '@/types/shared';
+import { PinButton } from './PinButton';
+import { QuestionPinContext } from './questionPin';
 import { cardDraftKey, useCardDraft } from './useCardDraft';
 
 type Props = {
@@ -14,16 +16,15 @@ type Props = {
     isShared: boolean;
     /** Whether another sub-thread works now, so the card can say that nothing waits for the answer. */
     isOtherWorkRunning?: boolean;
-    /** Inside the conversation's scroll area: the page lends it the scroller's padding. */
-    isInline?: boolean;
 };
 
 /**
- * The questions Yak asked at the end of a reply, and those of the sub-threads, one at a time above the composer. They
+ * The questions Yak asked at the end of a reply, and those of the sub-threads, one at a time at the end of the thread. They
  * hold nothing up: the person answers with a click or in their own words, or puts the question away.
  */
-export function OpenQuestionCards({ questions, isShared, isOtherWorkRunning = false, isInline = false }: Props) {
+export function OpenQuestionCards({ questions, isShared, isOtherWorkRunning = false }: Props) {
     const [chosen, setChosen] = useState(0);
+    const isPinned = useContext(QuestionPinContext)?.isPinned === true;
 
     if (questions.length === 0) {
         return null;
@@ -34,7 +35,7 @@ export function OpenQuestionCards({ questions, isShared, isOtherWorkRunning = fa
     const hasOthers = questions.length > 1;
 
     return (
-        <div className={isInline ? 'pt-4' : 'max-h-[50dvh] shrink-0 overflow-y-auto bg-app px-4 py-3 sm:px-8'} data-testid="open-questions">
+        <div className={cn('pt-4', isPinned && 'min-h-0 overflow-y-auto')} data-testid="open-questions">
             <div className="mx-auto max-w-[820px]">
                 <OpenQuestionCard
                     key={question.id}
@@ -153,6 +154,7 @@ function OpenQuestionCard({ question, isShared, isOtherWorkRunning, before, all,
                             </span>
                         )}
                         {pager}
+                        <PinButton className="h-[26px]" />
                         {question.canAnswer && (
                             <Button variant="tertiary" onClick={putAway} pending={pending === 'dismiss'} disabled={isBusy} className="-mr-2 h-[26px] px-2 text-[12px] max-sm:h-9" data-testid="open-question-dismiss">
                                 Not now

@@ -532,6 +532,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,

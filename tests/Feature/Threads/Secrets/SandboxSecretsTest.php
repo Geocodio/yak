@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSecretSandbox;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Secrets\SandboxSecrets;
@@ -59,6 +60,18 @@ it('writes a stand-in for a hidden key and the way to the proxy, once', function
         ->toContain('-d 10.100.0.1/32 -p tcp --dport 443 -j DNAT --to-destination 10.100.0.1:8787')
         ->and(ThreadSecretSandbox::query()->sole()->only('container', 'container_ip'))->toBe(['container' => 'yak-thread-1', 'container_ip' => '10.100.0.9']);
     Process::assertNotRan(fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'yaksec-'));
+});
+
+it('writes the keys to the server that the sandbox runs on', function () {
+    ($this->sandbox)();
+    $this->partialMock(SandboxServers::class, fn ($servers) => $servers->shouldReceive('isReachable')->andReturnTrue());
+    $this->thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    $isScript = fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'bash -s');
+    Process::assertRan(fn ($process): bool => $isScript($process) && str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'runner-1:yak-thread-1'));
 });
 
 it('writes a visible key, and the hooks that check a push for it', function () {

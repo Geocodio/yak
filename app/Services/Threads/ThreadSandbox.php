@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
@@ -174,7 +175,7 @@ class ThreadSandbox
             return;
         }
 
-        $this->streams->command("threads:{$thread->id}", ['type' => 'end']);
+        $this->streams->command(ThreadChannel::for($thread), ['type' => 'end']);
         $this->waitForRunnerExit($thread, (int) config('yak.threads.stop_timeout_seconds'));
         $thread->forceFill(['runner_state' => RunnerState::None])->save();
     }
@@ -195,6 +196,13 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+
+            if ($this->hasUndeletedCopy($thread)) {
+                $this->sandboxes->destroy($thread);
+                $this->record($thread, ThreadSandboxState::Destroyed);
+
+                return;
+            }
 
             if ($thread->isSandboxBusy() || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
                 return;
@@ -384,7 +392,7 @@ class ThreadSandbox
     {
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
-        $this->streams->command("threads:{$child->id}", ['type' => 'kill']);
+        $this->streams->command(ThreadChannel::for($child), ['type' => 'kill']);
 
         if (in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
             try {
@@ -651,7 +659,7 @@ class ThreadSandbox
                 return false;
             }
 
-            SandboxEviction::query()->create(['reason' => $reason, 'created_at' => now()]);
+            SandboxEviction::query()->create(['server' => $candidate->sandboxServer(), 'reason' => $reason, 'created_at' => now()]);
         }
 
         return $reason === true;
@@ -697,7 +705,7 @@ class ThreadSandbox
 
         $timeout = (int) config('yak.threads.stop_timeout_seconds');
         $this->storeDestroyDelay($thread);
-        $this->streams->command("threads:{$thread->id}", ['type' => 'end']);
+        $this->streams->command(ThreadChannel::for($thread), ['type' => 'end']);
         $this->waitForRunnerExit($thread, $timeout);
 
         try {
@@ -833,6 +841,17 @@ class ThreadSandbox
     private function exists(Thread $thread): bool
     {
         return ! in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true);
+    }
+
+    /**
+     * A sub-thread whose copy on another server failed part way and could not be deleted there keeps the name of that
+     * container. It never had a turn, so the copy holds no work, but it can hold private files of the parent.
+     */
+    private function hasUndeletedCopy(Thread $thread): bool
+    {
+        return $thread->sandbox_state === ThreadSandboxState::None
+            && $thread->sandbox_container !== null
+            && $thread->sandboxServer() !== SandboxReference::LOCAL;
     }
 
     private function revokeSharedPlaceholders(Thread $thread): void

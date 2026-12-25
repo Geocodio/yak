@@ -57,6 +57,9 @@ test('shows Priya the line and the card when she comes back', async ({ yak, page
 
 test('jumps to the first unread item', async ({ yak, page }) => {
     await yak.open('thread/families/recap-many-comments');
+    // A long recap scrolls in itself, so its buttons and the message box stay in the window.
+    await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-composer-input')).toBeInViewport({ ratio: 0.99 });
     await page.getByTestId('thread-recap-jump').click();
 
     await expect.poll(() => page.evaluate(() => {
@@ -65,6 +68,28 @@ test('jumps to the first unread item', async ({ yak, page }) => {
 
         return unread.top >= box.top && unread.bottom <= box.bottom;
     })).toBe(true);
+});
+
+for (const height of [669, 600]) {
+    test(`keeps a row and its buttons in view beside a stop card in a window ${height} px high`, async ({ yak, page }) => {
+        await page.setViewportSize({ width: 951, height });
+        await yak.open('thread/families/recap-many-comments');
+
+        await expect(page.getByTestId('thread-recap-jump')).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('thread-recap-item').first()).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('thread-send')).toBeInViewport({ ratio: 0.99 });
+    });
+}
+
+test('gives way to a stop card, which keeps its buttons in view', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await yak.open('thread/families/recap-many-comments');
+
+    await expect(page.getByTestId('stop-retry')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('stop-show-log')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
+    await expect(page.getByTestId('thread-recap-item').first()).toBeInViewport({ ratio: 0.99 });
 });
 
 test('keeps the card and the line through a reload of the props, hides the card on Dismiss, and opens no card when a comment arrives while Priya reads', async ({ yak, page }) => {

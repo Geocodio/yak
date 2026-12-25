@@ -151,6 +151,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "Ex Doloribus",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -160,6 +161,7 @@
             },
             {
                 "slug": "acme/api",
+                "fullName": "acme/api",
                 "name": "Sunt Provident",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -169,6 +171,7 @@
             },
             {
                 "slug": "acme/site",
+                "fullName": "acme/site",
                 "name": "Inventore Dolor",
                 "setupStatus": "ready",
                 "setupStep": null,

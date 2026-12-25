@@ -62,7 +62,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         attachments: [],
         attachment_refs: [],
     });
-    const holds = usePage<Partial<ThreadPageData> & Record<string, unknown>>().props.holds ?? [];
+    const { holds = [], idea } = usePage<Partial<ThreadPageData> & Record<string, unknown>>().props;
     const typing = useTypingSignal(thread);
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
@@ -93,7 +93,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         setMode('ask');
     }, [thread.id]);
     const isOwnerless = thread.canClaim === true && thread.parentThreadId === null && request?.starter.key === 'yak';
-    const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
+    const copy = composerCopy(notice, composer.state, teleportState, isOwnerless, idea !== undefined);
     const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';

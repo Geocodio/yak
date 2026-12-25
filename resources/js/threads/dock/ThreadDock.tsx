@@ -148,7 +148,7 @@ function useKeptTerminal(shown: Panel | null, panelProps: PanelProps): { slot: (
 }
 
 /** The open view, to the right of the conversation, with the handle on its divider that gives the conversation its full width back. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
-export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; onClose: () => void }) {
+export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, closeLabel = 'Show full thread' }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; /** Null for a view that always stays, as the picture of an idea. */ onClose: (() => void) | null; closeLabel?: string }) {
     useEffect(() => {
         if (active === null) {
             return;
@@ -178,11 +178,11 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
     return (
         <>
             {terminal.portal}
-            <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
-                <Tooltip label="Show full thread">
+            {onClose !== null && <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
+                <Tooltip label={closeLabel}>
                     <button
                         type="button"
-                        aria-label="Show full thread"
+                        aria-label={closeLabel}
                         onClick={onClose}
                         data-testid="thread-dock-close"
                         className="absolute top-1/2 -left-[13px] grid h-11 w-[26px] -translate-y-1/2 cursor-pointer place-items-center rounded-pill border border-hair bg-panel text-muted shadow-[0_1px_3px_rgb(0_0_0/0.08)] transition-colors hover:bg-panel-2 hover:text-body"
@@ -190,7 +190,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
                         <ChevronRight size={14} aria-hidden />
                     </button>
                 </Tooltip>
-            </div>
+            </div>}
             <section
                 key={shown.id}
                 inert={!isOpen}

@@ -22,7 +22,7 @@ test('files without an anchor, or before any loaded event, go at the end', () =>
     assert.deepEqual(trailing.map((f) => f.id), ['a', 'b']);
 });
 
-import { placeFileUpdates } from './sharedFiles.ts';
+import { newestUpdates, placeFileUpdates } from './sharedFiles.ts';
 
 test('a later version sits after the event it changed after, and an unanchored one goes last', () => {
     const entries = [event(1), event(5), event(9)];
@@ -32,6 +32,12 @@ test('a later version sits after the event it changed after, and an unanchored o
     assert.deepEqual(after.get(1).map((update) => update.version.version), [2]);
     assert.deepEqual(trailing.map((update) => update.version.version), [3]);
     assert.equal(placeFileUpdates(entries, [{ id: 'b', versions: [] }]).after.size, 0);
+});
+
+test('a file saved twice at one point is listed once, with its newest version', () => {
+    const update = (id, version) => ({ file: { id }, version: { version } });
+
+    assert.deepEqual(newestUpdates([update('a', 2), update('b', 5), update('a', 3)]), [update('a', 3), update('b', 5)]);
 });
 
 import { linkSharedImages } from './sharedFiles.ts';

@@ -19,6 +19,7 @@ class LinkLinearIssue extends ThreadOnlyTool
         return [
             'issue' => $schema->string()->description('Identifier such as ENG-123, or the ticket link.')->required(),
             'created' => $schema->boolean()->description('True when you created the ticket in this turn.')->required(),
+            'request' => $schema->string()->description('In an idea: the build file that the ticket was made from, such as build.md.'),
         ];
     }
 }

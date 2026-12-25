@@ -151,6 +151,7 @@
         "repos": [
             {
                 "slug": "acme/api",
+                "fullName": "acme/api",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -160,6 +161,7 @@
             },
             {
                 "slug": "acme/cli",
+                "fullName": "acme/cli",
                 "name": "Occaecati Nihil Quam",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -169,6 +171,7 @@
             },
             {
                 "slug": "acme/docs",
+                "fullName": "acme/docs",
                 "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -178,6 +181,7 @@
             },
             {
                 "slug": "acme/ops",
+                "fullName": "acme/ops",
                 "name": "Itaque Voluptatem Quis",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -187,6 +191,7 @@
             },
             {
                 "slug": "acme/sdk",
+                "fullName": "acme/sdk",
                 "name": "Ipsum Earum Vel",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -196,6 +201,7 @@
             },
             {
                 "slug": "acme/secret",
+                "fullName": "acme/secret",
                 "name": "Dicta Accusamus",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -205,6 +211,7 @@
             },
             {
                 "slug": "acme/web",
+                "fullName": "acme/web",
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -214,6 +221,7 @@
             },
             {
                 "slug": "beta/docs",
+                "fullName": "beta/docs",
                 "name": "Laboriosam Ad",
                 "setupStatus": "ready",
                 "setupStep": null,

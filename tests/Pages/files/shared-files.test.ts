@@ -52,11 +52,47 @@ test('shows who asked for each version and labels the one from before others joi
     await yak.open('thread/files/shared-files');
 
     await expect(page.getByTestId('thread-shared-files').getByTestId('shared-file-asked-by').first()).toContainText('asked by Jane');
-    await expect(page.getByTestId('thread-shared-files').getByTestId('shared-file-asked-by').last()).toContainText('asked by Priya');
+    await expect(page.getByTestId('shared-file-update')).toContainText('asked by Priya');
     await expect(page.locator('[data-testid="rail-shared-file"][data-file-name="board.html"]').getByTestId('rail-shared-file-asked-by')).toContainText('Priya');
     const board = page.locator('[data-testid="rail-shared-file"][data-file-name="board.html"]');
     await expect(board.getByTestId('rail-shared-file-version')).toHaveText([/2/, /1/]);
     await expect(board.locator('[data-testid="rail-shared-file-version"][data-version="1"]')).toContainText('Before others joined');
+});
+
+test('lists files updated together in one row, and opens each from its name', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', (props) => {
+        const { versions } = props.sharedFiles[0];
+        props.sharedFiles[1].versions = versions;
+        props.sharedFiles[2].versions = versions;
+    });
+    const update = page.getByTestId('shared-file-update');
+    const file = (name: string) => update.locator(`[data-file-name="${name}"]`);
+
+    await expect(update).toHaveCount(1);
+    await expect(update).toContainText('Updated 3 files');
+    await expect(page.locator(row('board.html'))).toHaveCount(1);
+    await expect(file('board.html')).toContainText('v2');
+    await expect(file('results.csv').getByRole('link', { name: /^Download\s*results\.csv/ })).toHaveAttribute('download', 'results.csv');
+
+    await file('latency.png').getByRole('button').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await file('board.html').getByRole('button').click();
+    await expect(page.getByTestId('shared-file-bar')).toBeVisible();
+});
+
+test('folds a long list of updated files behind Show more', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', (props) => {
+        const [board] = props.sharedFiles;
+        props.sharedFiles = Array.from({ length: 11 }, (_, index) => ({ ...board, id: `page${index}`, name: `page-${index}.html` }));
+    });
+    const files = page.getByTestId('shared-file-update-file');
+
+    await expect(files).toHaveCount(8);
+    await page.getByRole('button', { name: 'Show 3 more' }).click();
+    await expect(files).toHaveCount(11);
+    await page.getByRole('button', { name: 'Show fewer' }).click();
+    await expect(files).toHaveCount(8);
 });
 
 test.describe('sharing a file with the team', () => {

@@ -86,11 +86,11 @@ class ThreadDriver
 
     public function handle(StreamEntry $entry): void
     {
-        if (! str_starts_with($entry->channel, 'threads:')) {
+        $threadId = ThreadChannel::threadId($entry->channel);
+
+        if ($threadId === null) {
             return;
         }
-
-        $threadId = (int) substr($entry->channel, strlen('threads:'));
 
         if (! $entry->fromBroker && ($entry->line['type'] ?? null) === 'stream_event') {
             $this->handleStreamLine($threadId, $entry);
@@ -103,7 +103,7 @@ class ThreadDriver
         DB::transaction(function () use ($entry, $threadId, &$events): void {
             $thread = Thread::query()->lockForUpdate()->find($threadId);
 
-            if ($thread === null || ! $this->isNew($thread, $entry)) {
+            if ($thread === null || ! $this->isOnServerOf($thread, $entry) || ! $this->isNew($thread, $entry)) {
                 return;
             }
 
@@ -118,6 +118,12 @@ class ThreadDriver
         $this->dispatchAll($events);
     }
 
+    /** A line of another server than the thread's belongs to a runner the thread no longer has. */
+    private function isOnServerOf(Thread $thread, StreamEntry $entry): bool
+    {
+        return ThreadChannel::server($entry->channel) === $thread->sandboxServer();
+    }
+
     /**
      * Streamed token lines arrive tens per second per thread and only feed the delta publisher: no
      * row lock, no agent, question, handler or tracker work. The thread is read without a lock for
@@ -128,7 +134,7 @@ class ThreadDriver
     {
         $thread = Thread::query()->find($threadId);
 
-        if ($thread === null || ! $this->isNew($thread, $entry) || $entry->generation !== $thread->runner_generation) {
+        if ($thread === null || ! $this->isOnServerOf($thread, $entry) || ! $this->isNew($thread, $entry) || $entry->generation !== $thread->runner_generation) {
             return;
         }
 
@@ -176,11 +182,17 @@ class ThreadDriver
      */
     public function failTurnOf(StreamEntry $entry): void
     {
-        if (! str_starts_with($entry->channel, 'threads:')) {
+        $threadId = ThreadChannel::threadId($entry->channel);
+
+        if ($threadId === null) {
             return;
         }
 
-        $this->withLockedThread((int) substr($entry->channel, strlen('threads:')), function (Thread $thread, array &$events): void {
+        $this->withLockedThread($threadId, function (Thread $thread, array &$events) use ($entry): void {
+            if (! $this->isOnServerOf($thread, $entry)) {
+                return;
+            }
+
             $run = ThreadTurns::runningTurn($thread);
 
             if ($run !== null) {
@@ -852,7 +864,12 @@ class ThreadDriver
         }
 
         foreach ($change->uuidStates as $uuid => $state) {
-            $this->moveMessage($run, (string) $uuid, $state);
+            $isMoved = $this->moveMessage($run, (string) $uuid, $state);
+
+            // The start of a turn records its prompt. A message read later has no other record of its place among the replies.
+            if ($isMoved && $state === TurnMessageState::Started && (string) $uuid !== (string) $run->getAttribute('prompt_uuid')) {
+                $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'message.state', ['uuid' => (string) $uuid, 'state' => $state->value]);
+            }
 
             if ((string) $uuid !== (string) $run->getAttribute('prompt_uuid') || $run->agent_started_at !== null) {
                 continue;
@@ -910,12 +927,13 @@ class ThreadDriver
         }
     }
 
-    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): void
+    /** False when the turn has no message with this uuid. */
+    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): bool
     {
         $message = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $uuid)->first();
 
         if ($message === null) {
-            return;
+            return false;
         }
 
         $message->forceFill(['state' => $state])->save();
@@ -939,6 +957,8 @@ class ThreadDriver
         if ($column !== null && $message->pending_steering_message_id !== null) {
             PendingSteeringMessage::query()->whereKey($message->pending_steering_message_id)->whereNull($column)->update([$column => now()]);
         }
+
+        return true;
     }
 
     /**

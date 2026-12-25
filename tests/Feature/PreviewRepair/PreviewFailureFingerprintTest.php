@@ -83,3 +83,26 @@ it('ignores a command failure from an earlier run', function () {
 
     expect(PreviewFailureFingerprint::for($deployment)->phase)->toBe('health_probe');
 });
+
+it('keeps the error that follows colored dot lines, as plain text', function () {
+    $deployment = BranchDeployment::factory()->failed('rebuild: whatever')->create();
+    $log = DeploymentLog::record($deployment, 'error', 'refresh', '$ composer install && npm install');
+    $dotLine = '  spatie/laravel-ray ' . str_repeat("\e[90m.\e[39m", 120) . " \e[32;1mDONE\e[39;22m\n";
+    $log->chunks()->create(['chunk' => str_repeat($dotLine, 15) . "\e[31mnpm error\e[0m Exit handler never called!\n", 'created_at' => now()]);
+
+    $excerpt = PreviewFailureFingerprint::for($deployment)->excerpt;
+
+    expect($excerpt)->toEndWith("DONE\nnpm error Exit handler never called!")
+        ->not->toContain("\e")
+        ->not->toContain('[90m');
+});
+
+it('keeps the end of output that is too long', function () {
+    $deployment = BranchDeployment::factory()->failed('rebuild: whatever')->create();
+    $log = DeploymentLog::record($deployment, 'error', 'refresh', '$ make');
+    $log->chunks()->create(['chunk' => str_repeat('x', 5000) . "\nmake: the real error", 'created_at' => now()]);
+
+    $excerpt = PreviewFailureFingerprint::for($deployment)->excerpt;
+
+    expect($excerpt)->toEndWith('make: the real error')->and(mb_strlen($excerpt))->toBe(4000);
+});

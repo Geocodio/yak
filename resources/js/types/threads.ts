@@ -218,7 +218,16 @@ export type SharedFile = {
     askedBy: PersonRef[];
     /** Who asked for the first version, the one the card in the conversation shows. */
     firstAskedBy: PersonRef[];
+    /** Only on a file of an idea; mirrors `App\Services\Threads\IdeaPages`. */
+    page?: SharedFilePage;
 };
+
+/** What an idea's screen reads from a page: the title it gives itself, the four parts of "Where we are", and whether its file is gone. */
+export type SharedFilePage = { title: string | null; parts: IdeaParts | null; isGone: boolean };
+
+export type IdeaPoint = { text: string; url: string | null };
+
+export type IdeaParts = Record<'decided' | 'open' | 'looked' | 'tested', IdeaPoint[]>;
 
 /** One answer of Yak in a thread made from an old task; mirrors `App\Services\Threads\LegacyConversation`. */
 export type LegacyAnswer = { runTaskId: string; html: string; at: string };
@@ -393,7 +402,7 @@ export type ThreadPageData = {
     researchReport: ThreadResearchReport | null;
     sharedFiles: SharedFile[];
     /** Present only when the thread works on an idea. */
-    idea?: { rest: IdeaRest | null };
+    idea?: ThreadIdea;
     isLegacy: boolean;
     /** Yak's answers of a thread made from an old task, in time order; empty for other threads. */
     legacyAnswers: LegacyAnswer[];
@@ -629,7 +638,7 @@ export type ThreadMessage = {
     effort: string | null;
     state: 'pending' | 'read' | 'cancelled';
     canEditText: boolean;
-    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | 'held_step' | 'allowed_list' | null;
+    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | 'held_step' | 'allowed_list' | 'create_idea_ticket' | null;
     sendKey: string | null;
     mode: 'steer' | 'queue' | null;
     sentAt: string;
@@ -751,7 +760,7 @@ export type RepositorySetupState = 'pending' | 'running' | 'ready' | 'failed';
 
 /** Props of the `Threads/New` page; mirrors `App\Http\Controllers\Threads\NewThreadController`. */
 export type NewThreadPageData = {
-    repos: { slug: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null; setupFailure: string | null; isPublic: boolean; isVisibilityUnknown: boolean }[];
+    repos: { slug: string; /** Its name on GitHub, which can differ from the slug. */ fullName: string; name: string; setupStatus: RepositorySetupState; setupStep: string | null; setupFailure: string | null; isPublic: boolean; isVisibilityUnknown: boolean }[];
     picker: {
         accounts: PickerAccount[];
         defaultsByRepo: Record<string, { accountId: number | null; brokenDefaultAccountId: number | null; model: string | null; effort: string | null }>;
@@ -794,6 +803,9 @@ export type LinearIssueLinks = { canEdit: boolean; canCreate: boolean; issues: L
 export type LinearIssueCheck = { rowId: number; identifier: string; stateName: string | null; assigneeName: string | null };
 
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
+
+/** `ticket` is how the last try to make a ticket from the text ended; `isLimited` says that a public repository keeps Linear out. */
+export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

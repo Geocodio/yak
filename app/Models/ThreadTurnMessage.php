@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $author_user_id
  * @property string|null $author_name
  * @property string|null $intent
+ * @property int|null $thread_linear_issue_id The Linear ticket that Yak linked in the turn of this message, when the message asked for one.
  * @property string|null $text What the person typed, when it differs from the prompt sent to the runner.
  * @property array<string, mixed>|null $review_feedback A GitHub review as structured data, shown in place of its text.
  * @property array<string, mixed>|null $channel_card Where a Slack, Linear or email message came from, shown as a card around its text.

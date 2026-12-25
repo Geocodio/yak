@@ -3,9 +3,11 @@
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\IncusThreadSandboxManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
@@ -13,7 +15,7 @@ use Illuminate\Support\Sleep;
 
 function incusManager(array $files = []): IncusThreadSandboxManager
 {
-    return new IncusThreadSandboxManager(app(IncusSandboxManager::class), fn (string $path): ?string => $files[$path] ?? null);
+    return new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class), fn (string $path): ?string => $files[$path] ?? null);
 }
 
 test('start writes the thread values the welcome splash reads, with control characters removed', function () {
@@ -293,4 +295,98 @@ test('the recorder is not copied again when the sandbox already has the same fil
     }
 
     Process::assertNotRan(fn ($p) => is_string($p->command) && str_contains($p->command, 'incus file push'));
+});
+
+it('addresses the sandbox of a thread on a runner', function (string $method, string $command) {
+    Process::fake(['*' => Process::result()]);
+    reachableServer('runner-1');
+    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+
+    incusManager()->{$method}($thread);
+
+    Process::assertRan(fn ($process) => is_array($process->command) && implode(' ', $process->command) === $command);
+})->with([
+    ['pause', 'incus pause runner-1:yak-thread-5'],
+    ['resume', 'incus resume runner-1:yak-thread-5'],
+    ['destroy', 'incus delete runner-1:yak-thread-5 --force'],
+]);
+
+it('start on a runner passes the plain name to the host key script', function () {
+    Process::fake(['*' => Process::result()]);
+    reachableServer('runner-1');
+    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+
+    incusManager()->start($thread);
+
+    Process::assertRan(fn ($p) => is_array($p->command)
+        && array_slice($p->command, 0, 4) === ['incus', 'exec', 'runner-1:yak-thread-5', '--']
+        && str_contains($p->command[6] ?? '', 'ssh-keygen -A')
+        && end($p->command) === 'yak-thread-5');
+});
+
+it('copyFrom puts the child on the server of the parent', function () {
+    Process::fake(['*' => Process::result()]);
+    reachableServer('runner-1');
+    $parent = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5']);
+    $child = Thread::factory()->create(['sandbox_container' => null]);
+
+    incusManager()->copyFrom($parent, $child);
+
+    Process::assertRan(fn ($p) => implode(' ', $p->command) === "incus copy runner-1:yak-thread-5 runner-1:yak-thread-{$child->id} --stateless");
+    expect($child->fresh()->sandbox_host)->toBe('runner-1')
+        ->and($child->fresh()->sandbox_container)->toBe("yak-thread-{$child->id}");
+});
+
+it('create keeps a server that is set and writes local when there is none', function (?string $host, string $expected) {
+    Process::fake();
+    reachableServer('runner-1');
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => $host, 'sandbox_container' => null]);
+
+    incusManager()->create($thread);
+
+    expect($thread->fresh()->sandbox_host)->toBe($expected)
+        ->and($thread->fresh()->sandbox_container)->toBe("yak-thread-{$thread->id}");
+})->with([['runner-1', 'runner-1'], [null, 'local'], ['', 'local']]);
+
+it('sends no command to a server that does not answer', function (string $method) {
+    Process::fake();
+    Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/v3']);
+    $thread = Thread::factory()->create(['repo' => 'widgets', 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-5', 'sandbox_ip' => '10.0.0.5']);
+    $child = Thread::factory()->create(['sandbox_container' => null]);
+    $manager = incusManager();
+    $calls = [
+        'pause' => fn () => $manager->pause($thread),
+        'resume' => fn () => $manager->resume($thread),
+        'exec' => fn () => $manager->exec($thread, ['true']),
+        'start' => fn () => $manager->start($thread),
+        'stop' => fn () => $manager->stop($thread, 30),
+        'destroy' => fn () => $manager->destroy($thread),
+        'setMemoryLimit' => fn () => $manager->setMemoryLimit($thread, '4GB'),
+        'pushRecorder' => fn () => $manager->pushRecorder($thread),
+        'copyFrom' => fn () => $manager->copyFrom($thread, $child),
+        'create' => fn () => $manager->create($thread),
+    ];
+
+    expect($calls[$method])->toThrow(SandboxServerUnreachable::class);
+    Process::assertNothingRan();
+    expect($thread->fresh()->only('sandbox_state', 'sandbox_container', 'sandbox_ip'))->toBe($thread->only('sandbox_state', 'sandbox_container', 'sandbox_ip'));
+})->with(['pause', 'resume', 'exec', 'start', 'stop', 'destroy', 'setMemoryLimit', 'pushRecorder', 'copyFrom', 'create']);
+
+it('reconcile gives the recorded state of a server that does not answer', function () {
+    Process::fake();
+    $thread = Thread::factory()->paused()->create(['sandbox_host' => 'runner-1']);
+
+    expect(incusManager()->reconcile($thread))->toBe(ThreadSandboxState::Paused);
+    Process::assertNothingRan();
+});
+
+it('adopts a warm container on the main server', function () {
+    Process::fake(['*' => Process::result()]);
+    $thread = Thread::factory()->create(['sandbox_host' => 'runner-1', 'sandbox_container' => null]);
+
+    incusManager()->adoptWarm($thread, 'yak-warm-1');
+
+    expect($thread->fresh()->sandbox_host)->toBe('local')
+        ->and($thread->fresh()->sandbox_container)->toBe('yak-warm-1');
 });

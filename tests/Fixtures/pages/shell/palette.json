@@ -406,6 +406,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -415,6 +416,7 @@
             },
             {
                 "slug": "acme/site",
+                "fullName": "acme/site",
                 "name": "website",
                 "setupStatus": "ready",
                 "setupStep": null,

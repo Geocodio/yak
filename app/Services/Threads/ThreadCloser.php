@@ -74,7 +74,7 @@ class ThreadCloser
             report($exception);
         }
 
-        $channel = "threads:{$thread->id}";
+        $channel = ThreadChannel::for($thread);
         $this->streams->unregister($channel);
         $this->streams->delete($channel);
 

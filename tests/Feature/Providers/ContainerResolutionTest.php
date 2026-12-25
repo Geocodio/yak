@@ -2,9 +2,12 @@
 
 use App\Agents\BrokerAgentRunner;
 use App\Contracts\AgentRunner;
+use App\Providers\AppServiceProvider;
 use App\Services\IncusSandboxManager;
+use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\VideoRenderer;
 use Cbox\Telemetry\Instrumentation\LaravelAiInstrumentation;
+use Illuminate\Support\Facades\Redis;
 use Laravel\Ai\Ai;
 
 /**
@@ -25,6 +28,18 @@ it('can resolve AgentRunner through the container', function () {
 
 it('can resolve IncusSandboxManager through the container', function () {
     expect(app(IncusSandboxManager::class))->toBeInstanceOf(IncusSandboxManager::class);
+});
+
+it('reads the broker channels of every configured sandbox server', function () {
+    config(['yak.sandbox.servers' => 'runner-1']);
+    $client = Mockery::mock();
+    $client->shouldReceive('sMembers')->with('broker:channels')->andReturn(['threads:1']);
+    $client->shouldReceive('sMembers')->with('broker:channels@runner-1')->andReturn(['threads:2']);
+    Redis::shouldReceive('connection')->with('threads-commands')->andReturn(Mockery::mock(['client' => $client]));
+    // The test suite puts a fake in place of the binding.
+    (new AppServiceProvider(app()))->register();
+
+    expect(app(BrokerStreams::class)->channels('threads:'))->toBe(['threads:1', 'threads:2@runner-1']);
 });
 
 it('names the laravel/ai provider in the telemetry AI instrumentation without a TypeError', function () {

@@ -60,9 +60,27 @@ trait SeedsDemoIdeas
     private function darkInvoicesPages(YakTask $task): void
     {
         $page = Artifact::query()->shared()->where('yak_task_id', $task->id)->where('filename', 'dark-invoices.html')->firstOrFail();
-        Storage::disk('artifacts')->put((string) $page->disk_path, (string) file_get_contents(__DIR__ . '/pages/dark-invoices.html'));
+        $html = (string) file_get_contents(__DIR__ . '/pages/dark-invoices.html');
+        Storage::disk('artifacts')->put((string) $page->disk_path, $html);
         $page->forceFill(['size_bytes' => Storage::disk('artifacts')->size((string) $page->disk_path)])->save();
-        $this->sharedPage($task, 'where-are-we.html', 'Where are we', '<h2>Decided</h2><p>The invoice follows the theme of the reader. (Jane)</p><h2>Still open</h2><p>What a printed invoice looks like.</p>');
+        // Two earlier versions, so the page has something to compare.
+        $page->forceFill(['kept_from_version' => 1])->save();
+        Storage::disk('artifacts')->put($page->versionPath(1), '<!doctype html><html><head><title>First sketch</title></head><body style="font-family:sans-serif;margin:3rem"><h1>Invoice 1042</h1><p>Acme, 3 seats, $90</p></body></html>');
+
+        foreach ([2, 3] as $version) {
+            $page->versions()->create(['version' => $version, 'size_bytes' => strlen($html), 'content_hash' => md5((string) $version), 'created_at' => now()]);
+            Storage::disk('artifacts')->put($page->versionPath($version), $version === 2 ? str_replace('One invoice, two themes', 'One invoice, one theme', $html) : $html);
+        }
+
+        $list = fn (string ...$points): string => '<ul><li>' . implode('</li><li>', $points) . '</li></ul>';
+        $this->sharedPage($task, 'where-are-we.html', 'Where we are', '<section data-yak-part="decided"><h2>You decided</h2>' . $list('The invoice follows the theme of the reader (Jane)', 'The logo keeps its own colours (Jane)') . '</section>'
+            . '<section data-yak-part="open"><h2>Still open</h2>' . $list('What does a printed invoice look like?', 'Does the PDF follow the theme too?') . '</section>'
+            . '<section data-yak-part="looked"><h2>Looked at</h2>' . $list('<a href="https://developer.mozilla.org/docs/Web/CSS/@media/prefers-color-scheme">How a page knows the theme</a>') . '</section>'
+            . '<section data-yak-part="tested"><h2>Tested</h2>' . $list('12 made-up invoices in both themes: every amount is readable') . '</section>');
+        $path = "{$task->id}/shared/build.md";
+        $text = "# Dark invoices\n\n## Goal\n\nAn invoice follows the theme of the reader.\n\n## Decided\n\n- The invoice follows the theme of the reader (Jane)\n- The logo keeps its own colours (Jane)\n\n## Still open\n\n- What does a printed invoice look like?\n\n## Repositories\n\n- acme/app\n\n## Check\n\nOpen an invoice in both themes.\n";
+        Storage::disk('artifacts')->put($path, $text);
+        Artifact::factory()->shared('build.md')->create(['yak_task_id' => $task->id, 'disk_path' => $path, 'size_bytes' => strlen($text), 'created_at' => now()]);
     }
 
     /**
@@ -75,7 +93,7 @@ trait SeedsDemoIdeas
 
         if ($isAnswered) {
             $this->answered($idea, $task, 10, 14, $owner);
-            $this->say($idea, $this->assistant("I drew it with made-up data. Next I could:\n\n- Show it on a phone\n- Try it with a large customer\n- Look for people who asked for this"));
+            $this->say($idea, $this->assistant("I drew it with made-up data.\n\nNext:\n\n- Show it on a phone\n- Try it with a large customer\n- Look for people who asked for this"));
         }
 
         if ($hasCover) {

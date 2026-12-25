@@ -2,8 +2,10 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\StreamEntry;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Closure;
 use Illuminate\Support\Facades\Redis;
 
 class RedisBrokerStreams implements BrokerStreams
@@ -20,25 +22,32 @@ class RedisBrokerStreams implements BrokerStreams
     /**
      * @param  string  $connection  a Redis connection without a key prefix: the broker uses bare names
      * @param  ?string  $commandConnection  a prefix-less connection with a read timeout, for the calls made while a request holds a lock; defaults to $connection
+     * @param  ?Closure(): list<string>  $servers  the sandbox servers whose channel sets are read; null means the main server only
      */
-    public function __construct(private readonly string $connection = 'threads', private readonly ?string $commandConnection = null) {}
+    public function __construct(private readonly string $connection = 'threads', private readonly ?string $commandConnection = null, private readonly ?Closure $servers = null) {}
 
     public function register(string $channel): bool
     {
-        return (int) $this->commandClient()->sAdd(self::CHANNEL_SET, $channel) === 1;
+        return (int) $this->commandClient()->sAdd($this->setOf($channel), ThreadChannel::plain($channel)) === 1;
     }
 
     public function unregister(string $channel): void
     {
-        $this->commandClient()->sRem(self::CHANNEL_SET, $channel);
+        $this->commandClient()->sRem($this->setOf($channel), ThreadChannel::plain($channel));
     }
 
     public function channels(string $prefix): array
     {
-        $channels = array_values(array_filter(
-            (array) $this->commandClient()->sMembers(self::CHANNEL_SET),
-            fn (string $channel): bool => str_starts_with($channel, $prefix),
-        ));
+        $channels = [];
+
+        foreach ($this->servers !== null ? ($this->servers)() : [SandboxReference::LOCAL] as $server) {
+            foreach ((array) $this->commandClient()->sMembers($this->setOfServer($server)) as $member) {
+                if (str_starts_with($member, $prefix)) {
+                    $channels[] = $member . ($server === SandboxReference::LOCAL ? '' : '@' . $server);
+                }
+            }
+        }
+
         sort($channels);
 
         return $channels;
@@ -46,7 +55,7 @@ class RedisBrokerStreams implements BrokerStreams
 
     public function command(string $channel, array $command): string
     {
-        return (string) $this->commandClient()->xAdd($channel . ':in', '*', ['command' => json_encode($command, JSON_THROW_ON_ERROR)]);
+        return (string) $this->commandClient()->xAdd(ThreadChannel::key($channel, 'in'), '*', ['command' => json_encode($command, JSON_THROW_ON_ERROR)]);
     }
 
     public function read(array $channels, string $consumer, int $blockMilliseconds, int $count): array
@@ -58,13 +67,13 @@ class RedisBrokerStreams implements BrokerStreams
         $client = $this->client();
 
         foreach ($channels as $channel) {
-            $client->xGroup('CREATE', $channel . ':out', self::GROUP, '0', true);
+            $client->xGroup('CREATE', ThreadChannel::key($channel, 'out'), self::GROUP, '0', true);
         }
 
         $this->claimAbandoned($channels, $consumer, $count);
 
         foreach (['0', '>'] as $position) {
-            $streams = array_fill_keys(array_map(fn (string $channel): string => $channel . ':out', $channels), $position);
+            $streams = array_fill_keys(array_map(fn (string $channel): string => ThreadChannel::key($channel, 'out'), $channels), $position);
             $reply = $position === '>'
                 ? $client->xReadGroup(self::GROUP, $consumer, $streams, $count, $blockMilliseconds)
                 : $client->xReadGroup(self::GROUP, $consumer, $streams, $count);
@@ -80,7 +89,7 @@ class RedisBrokerStreams implements BrokerStreams
 
     public function ack(StreamEntry $entry): void
     {
-        $this->client()->xAck($entry->channel . ':out', self::GROUP, [$entry->id]);
+        $this->client()->xAck(ThreadChannel::key($entry->channel, 'out'), self::GROUP, [$entry->id]);
         $this->client()->hDel(self::ATTEMPTS_KEY, $this->attemptKey($entry));
     }
 
@@ -88,12 +97,12 @@ class RedisBrokerStreams implements BrokerStreams
     {
         // MINID trim: the entry itself stays, because a broker of the previous release
         // reads the last entry to continue its generation and sequence after a restart.
-        $this->client()->xTrim($channel . ':out', $entryId, false, true);
+        $this->client()->xTrim(ThreadChannel::key($channel, 'out'), $entryId, false, true);
     }
 
     public function delete(string $channel): void
     {
-        $this->commandClient()->del($channel . ':in', $channel . ':out', $channel . ':dead');
+        $this->commandClient()->del(ThreadChannel::key($channel, 'in'), ThreadChannel::key($channel, 'out'), ThreadChannel::key($channel, 'dead'));
     }
 
     public function recordFailure(StreamEntry $entry): int
@@ -119,7 +128,7 @@ class RedisBrokerStreams implements BrokerStreams
     {
         foreach ($channels as $channel) {
             try {
-                $this->client()->xAutoClaim($channel . ':out', self::GROUP, $consumer, $this->claimIdleMilliseconds, '0-0', $count);
+                $this->client()->xAutoClaim(ThreadChannel::key($channel, 'out'), self::GROUP, $consumer, $this->claimIdleMilliseconds, '0-0', $count);
             } catch (\RedisException) {
                 // XAUTOCLAIM needs Redis 6.2; without it, entries stay with their consumer.
             }
@@ -132,9 +141,9 @@ class RedisBrokerStreams implements BrokerStreams
     private function moveToDeadLetters(string $channel, string $id, array $fields, string $reason): void
     {
         $client = $this->client();
-        $client->xAdd($channel . ':dead', '*', ['entry_id' => $id, 'reason' => substr($reason, 0, 500), 'failed_at' => (string) time()] + $fields, 1000, true);
-        $client->xAck($channel . ':out', self::GROUP, [$id]);
-        $client->xDel($channel . ':out', [$id]);
+        $client->xAdd(ThreadChannel::key($channel, 'dead'), '*', ['entry_id' => $id, 'reason' => substr($reason, 0, 500), 'failed_at' => (string) time()] + $fields, 1000, true);
+        $client->xAck(ThreadChannel::key($channel, 'out'), self::GROUP, [$id]);
+        $client->xDel(ThreadChannel::key($channel, 'out'), [$id]);
     }
 
     /**
@@ -152,6 +161,16 @@ class RedisBrokerStreams implements BrokerStreams
         }
 
         return $scalars;
+    }
+
+    private function setOf(string $channel): string
+    {
+        return $this->setOfServer(ThreadChannel::server($channel));
+    }
+
+    private function setOfServer(string $server): string
+    {
+        return $server === SandboxReference::LOCAL ? self::CHANNEL_SET : self::CHANNEL_SET . '@' . $server;
     }
 
     private function attemptKey(StreamEntry $entry): string
@@ -183,7 +202,7 @@ class RedisBrokerStreams implements BrokerStreams
         $entries = [];
 
         foreach (is_array($reply) ? $reply : [] as $stream => $messages) {
-            $channel = substr((string) $stream, 0, -strlen(':out'));
+            $channel = ThreadChannel::fromKey((string) $stream, 'out');
 
             foreach ($messages as $id => $fields) {
                 $line = is_string($fields['line'] ?? null) ? json_decode($fields['line'], true) : null;

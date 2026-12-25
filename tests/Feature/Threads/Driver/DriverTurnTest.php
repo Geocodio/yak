@@ -4,8 +4,10 @@ use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnStarted;
+use App\Http\Resources\ThreadMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
+use App\Models\ThreadEvent;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
@@ -60,6 +62,24 @@ it('marks steers delivered then absorbed', function () {
     pushRunnerLine($thread, 2, lifecycleLine('00000000-0000-4000-8000-000000000003', 'started'));
 
     expect($steer->refresh()->absorbed_at)->not->toBeNull();
+});
+
+it('places a steer right before the reply to it, also when everything arrives in the same second', function () {
+    $this->freezeSecond();
+    [$thread, $run] = runningTurnFor(['agent_started_at' => now()]);
+    $uuid = '00000000-0000-4000-8000-000000000003';
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'text' => 'also the footer']);
+    $reply = fn (string $text): array => ['type' => 'assistant', 'message' => ['id' => $text, 'content' => [['type' => 'text', 'text' => $text]]]];
+
+    pushRunnerLine($thread, 1, $reply('before'));
+    pushRunnerLine($thread, 2, lifecycleLine($uuid, 'started'));
+    pushRunnerLine($thread, 3, $reply('after'));
+
+    $sequences = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'entry')->orderBy('sequence')->pluck('sequence');
+    $place = collect(ThreadMessagesData::for($thread))->firstWhere('uuid', $uuid)['readAfterSequence'];
+
+    expect($sequences)->toHaveCount(2)
+        ->and($place)->toBeGreaterThan($sequences[0])->toBeLessThan($sequences[1]);
 });
 
 it('adds cost per result and counts assistant turns', function () {
