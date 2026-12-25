@@ -31,7 +31,8 @@ class ArmedMerges
      * Arms a merge of the pull request on `$row` as `$user`. Without a head commit it waits for the next push after
      * the one the row knows, which is how Yak merges what it is about to push. An open merge of the same pull request
      * is replaced. Queues the first check at once. With `$tellsOnly` it never merges: it says when the pull request is
-     * ready. `$keepsOpen` is what the person chose for the thread after the merge, null when they did not say.
+     * ready. `$keepsOpen` is what the person chose for the thread after the merge, null when they did not say:
+     * the choice of the merge it replaces then stays.
      *
      * @param  'menu'|'thread'  $source
      */
@@ -44,6 +45,7 @@ class ArmedMerges
         foreach (ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->get() as $previous) {
             // A merge that goes on with the next push keeps waiting for the review it waited for.
             $waitsForReview = $waitsForReview || ($headSha === null && $previous->waits_for_review);
+            $keepsOpen ??= $previous->keeps_open;
             $this->move($previous, 'cancelled', 'replaced', null, $user, notify: false);
         }
 

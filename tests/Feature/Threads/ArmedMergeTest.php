@@ -389,6 +389,20 @@ it('the tool arms a merge as the person of the turn, pinned to the head or to th
         ->and(ArmedMerge::query()->open()->count())->toBe(0);
 });
 
+it('keeps the choice for the thread when the tool arms the merge again, and takes a new choice from the menu', function () {
+    [$thread, $priya] = recapWorld();
+    $priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_linked_at' => now()])->save();
+    $row = ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu', keepsOpen: true);
+    startRecapTurn($thread, recapAsk($thread, $priya, 'Fix the typo, then merge it'));
+
+    app(MergePullRequest::class)->handle(new Request(['after_push' => true]), new ToolCaller($priya, $thread, ToolSource::Thread));
+    expect(ArmedMerge::query()->open()->sole()->keeps_open)->toBeTrue();
+
+    app(ArmedMerges::class)->arm($thread, $row, $priya, 'abc123def', 'squash', 'menu', keepsOpen: false);
+    expect(ArmedMerge::query()->open()->sole()->keeps_open)->toBeFalse();
+});
+
 it('the tool refuses when no person asked, or the person has no GitHub account to merge with', function () {
     [$thread, $priya, $jonas] = recapWorld();
     ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
