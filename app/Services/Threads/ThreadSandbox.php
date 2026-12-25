@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
 use App\Enums\RunnerState;
@@ -194,6 +195,13 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+
+            if ($this->hasUndeletedCopy($thread)) {
+                $this->sandboxes->destroy($thread);
+                $this->record($thread, ThreadSandboxState::Destroyed);
+
+                return;
+            }
 
             if ($thread->isSandboxBusy() || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
                 return;
@@ -827,6 +835,17 @@ class ThreadSandbox
     private function exists(Thread $thread): bool
     {
         return ! in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true);
+    }
+
+    /**
+     * A sub-thread whose copy on another server failed part way and could not be deleted there keeps the name of that
+     * container. It never had a turn, so the copy holds no work, but it can hold private files of the parent.
+     */
+    private function hasUndeletedCopy(Thread $thread): bool
+    {
+        return $thread->sandbox_state === ThreadSandboxState::None
+            && $thread->sandbox_container !== null
+            && $thread->sandboxServer() !== SandboxReference::LOCAL;
     }
 
     private function revokeSharedPlaceholders(Thread $thread): void

@@ -8,6 +8,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\StartChildThreadJob;
@@ -16,16 +17,20 @@ use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\YakTask;
 use App\Services\Automations\Events\ThreadEventSource;
+use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildCardPublisher;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 function openThreadWithSandbox(array $attributes = []): Thread
@@ -77,6 +82,36 @@ it('stops, closes and deletes a thread of another server on the channel of that 
         ->not->toContain("threads:{$deleted->id}@runner-1")
         ->toContain("threads:{$closed->id}")
         ->toContain("threads:{$deleted->id}");
+});
+
+/** A sub-thread whose copy on another server could not be deleted, so it waits with the name of that container. */
+function childWithUndeletedCopy(): Thread
+{
+    app()->instance(SandboxManager::class, new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)));
+
+    return Thread::factory()->child(Thread::factory()->create())->create([
+        'sandbox_container' => 'yak-thread-77', 'sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::None, 'queued_for_slot_at' => now(),
+    ]);
+}
+
+it('deletes the leftover copy on another server when the waiting sub-thread is closed or deleted', function (string $action) {
+    reachableServer('runner-1');
+    Process::fake();
+    $child = childWithUndeletedCopy();
+
+    $action === 'close' ? app(ThreadCloser::class)->close($child, 'manual') : app(ThreadDeleter::class)->delete($child);
+
+    Process::assertRan(fn ($process): bool => $process->command === ['incus', 'delete', 'runner-1:yak-thread-77', '--force']);
+    expect($child->fresh()?->status)->toBe($action === 'close' ? ThreadStatus::Closed : null);
+})->with(['close', 'delete']);
+
+it('keeps the row of a waiting sub-thread while the leftover copy cannot be deleted', function () {
+    Process::fake();
+    $child = childWithUndeletedCopy();
+
+    expect(fn () => app(ThreadDeleter::class)->delete($child))->toThrow(SandboxServerUnreachable::class)
+        ->and($child->fresh()->sandbox_container)->toBe('yak-thread-77')
+        ->and($child->fresh()->queued_for_slot_at)->not->toBeNull();
 });
 
 it('is idempotent', function () {
