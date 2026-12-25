@@ -15,6 +15,7 @@ use App\Http\Resources\ThreadDecisionData;
 use App\Jobs\OfferChoiceJob;
 use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
@@ -363,3 +364,19 @@ it('the pick is sent as that person\'s message', function () {
         ->and($message?->decision)->toMatchArray(['role' => 'pick', 'pick' => 'b', 'kind' => 'choice', 'variantB' => 'b.html'])
         ->and(DecisionText::forClaude($message->decision))->toContain('picked Columns (b.html)');
 });
+
+it('the joint test says that its summary can end up in public only when a part works in a public repo', function (bool $isPublic) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn')->andReturnNull()->byDefault();
+    $parent = planParent();
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
+    proposePlan($parent, [planPart('api'), planPart('cli', ['repo' => $isPublic ? 'acme/open' : 'acme/website'])], ['needs_joint_test' => true]);
+
+    foreach (Thread::query()->where('parent_thread_id', $parent->id)->get() as $index => $child) {
+        ThreadRepository::query()->where('thread_id', $child->id)->first()->update(['pull_request_url' => "https://github.com/acme/app/pull/{$index}", 'pull_request_number' => $index + 1]);
+    }
+
+    app(JointTest::class)->checkStart(ThreadPlan::query()->sole());
+    $prompt = TaskRun::query()->where('thread_id', $parent->id)->sole()->prompt;
+
+    expect(str_contains($prompt, 'The work of `cli` is in a public repository, so the summary can end up in public. Leave out everything private'))->toBe($isPublic);
+})->with(['public part' => true, 'private parts' => false]);

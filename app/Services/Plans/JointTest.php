@@ -329,6 +329,7 @@ class JointTest
                 'key' => $part->key,
                 'name' => $part->name,
                 'repo' => $part->repo,
+                'isPublic' => $part->childThread?->hasPublicRepoLimits() ?? false,
                 'branch' => $part->childThread?->branch,
                 'pullRequest' => $part->childThread?->primaryRepository?->pull_request_url,
             ])->all(),
