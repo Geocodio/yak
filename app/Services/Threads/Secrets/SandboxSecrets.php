@@ -387,8 +387,9 @@ class SandboxSecrets
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
     {
-        // The first line of a private key is the same in every key.
+        // The first line of a private key and the first part of a token (eyJ...) are the same in many keys.
         return preg_match('/^"?-----BEGIN(?: [A-Z0-9 ]+-----)?$/', $text) !== 1
+            && ! (str_starts_with($text, 'eyJ') && str_contains((string) base64_decode(strtr($text, '-_', '+/'), true), '"alg"'))
             && strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
     }
 

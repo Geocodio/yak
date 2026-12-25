@@ -104,6 +104,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an address in JSON' => ['{"url":"mysql:\/\/app:hunter2horse@db"}', ['{"url":"mysql:\/\/app:hunter2horse@db"}', 'hunter2horse']],
     'a Docker config' => ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', 'c2FtOmh1bnRlcjIyMg==', 'hunter222'], ['ghcr.io']],
     'a password under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=hunter22!\nGCP_AUTH=service_account\nSMTP_AUTH=cram-md5", ['short-key-1', 'hunter22!'], ['service_account', 'cram-md5']],
+    'a token of three parts under the name auth' => ["APP_KEY=short-key-1\nauth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'short-key-1', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
     'a password of words under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=correct-horse-battery \r", ['short-key-1', 'correct-horse-battery']],
     'a password under the name auth beside others' => ["APP_KEY=short-key-1\n{auth: hunter22!, db: 1}", ['short-key-1', 'hunter22!, db: 1}', 'hunter22!,', 'hunter22!']],
     'a quoted password under the name auth' => ["APP_KEY=short-key-1\n\"auth\": \"ab\\\"cd12345\"", ['short-key-1', 'ab\\"cd12345', 'ab"cd12345']],
@@ -117,7 +118,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an address without a login' => ["url: https://db.example.com:8443/users/@me\ntoken: second-half-2", ['second-half-2']],
     'a name whose value is too short' => ["token: abc\nsecond-half-2", ['token: abc', 'second-half-2']],
     'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],
-    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ', 'eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:']],
+    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ']],
 ]);
 
 it('recognises a private key in JSON as the lines of its file', function (int $flags) {
