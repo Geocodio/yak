@@ -190,10 +190,11 @@ export function QuestionsForm({ threadId, questions, who = 'Yak', footer = 'Your
                 );
             })}
 
-            {!isLive && <div className="flex shrink-0 flex-col gap-1.5 border-t border-hair px-4 py-3">
+            {/* A pinned card has half of the thread at most, so the note takes one line there until it holds more. */}
+            {!isLive && <div className="flex shrink-0 flex-col gap-1.5 border-t border-hair px-4 py-3 in-data-[pinned=true]:flex-row in-data-[pinned=true]:flex-wrap in-data-[pinned=true]:items-center in-data-[pinned=true]:gap-x-3 in-data-[pinned=true]:py-2">
                 <label htmlFor="questions-note" className="text-[13px] font-semibold">Anything else? <span className="font-normal text-muted">(optional)</span></label>
-                <Textarea id="questions-note" rows={1} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} data-testid="questions-note" />
-                {errors.note && <p role="alert" className="text-[12px] text-fail">{errors.note}</p>}
+                <Textarea id="questions-note" className="in-data-[pinned=true]:field-sizing-content in-data-[pinned=true]:max-h-24 in-data-[pinned=true]:min-h-9 in-data-[pinned=true]:w-auto in-data-[pinned=true]:min-w-0 in-data-[pinned=true]:flex-1 in-data-[pinned=true]:resize-none in-data-[pinned=true]:py-1.5" rows={1} maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} data-testid="questions-note" />
+                {errors.note && <p role="alert" className="text-[12px] text-fail in-data-[pinned=true]:basis-full">{errors.note}</p>}
             </div>}
 
             {/* A card that scrolls with the conversation can be taller than the view; its buttons stay at the bottom edge, past the padding of the scroller. */}

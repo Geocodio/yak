@@ -10,7 +10,7 @@ const short = { width: 951, height: 669 };
 const tall = { width: 1440, height: 1000 };
 
 /** A long thread that ends with the questions of another saved page. */
-const openLong = (yak: Yak, name: 'live' | 'attachments' = 'live') => {
+const openLong = (yak: Yak, name: 'live' | 'attachments' | 'clarification' = 'live') => {
     const { question, card, composer } = savedPage(`thread/questions/${name}`).props;
 
     return yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer }));
@@ -115,6 +115,22 @@ test.describe('in a tall window', () => {
         await expect(line(page)).toContainText('Yak needs your answer · Which flow?');
         // The card that takes its place in the thread again is no news.
         await expect(page.getByTestId('thread-jump-to-newest')).toHaveCount(0);
+    });
+
+    test('a pinned question gives its room to the answers, and the note grows with its text', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 850 });
+        await openLong(yak, 'clarification');
+        const note = page.getByTestId('questions-note');
+
+        await expect(cards(page)).toHaveAttribute('data-pinned', 'true');
+        await expect(page.getByTestId('question-scope').getByText('Large')).toBeInViewport({ ratio: 0.99 });
+        const { height } = (await note.boundingBox())!;
+        expect(height).toBeLessThan(50);
+
+        await note.fill('One\nTwo\nThree');
+
+        await expect.poll(async () => (await note.boundingBox())!.height).toBeGreaterThan(height);
+        await expect(page.getByTestId('questions-next')).toBeInViewport({ ratio: 0.99 });
     });
 
     test('the last answer beside a picture can be reached, pinned and unpinned', async ({ yak, page }) => {
