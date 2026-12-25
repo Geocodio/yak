@@ -469,8 +469,14 @@ if [ "$1" = "api" ]; then
         case "$field" in
             QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
             BODY=*) ;;
-            [A-Z_]*=APPROVE | QUERY=*ADDPULLREQUESTREVIEW*APPROVE* | QUERY=*SUBMITPULLREQUESTREVIEW*APPROVE*) refuse_approval ;;
+            [A-Z_]*=APPROVE) refuse_approval ;;
             QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
+            QUERY=*ADDPULLREQUESTREVIEW* | QUERY=*SUBMITPULLREQUESTREVIEW*)
+                # Only the verdict counts: the text of a review or a reply can say "approve" too.
+                case "$(printf '%s' "$field" | tr -d '[:space:]')" in
+                    *EVENT:APPROVE* | *EVENT=APPROVE* | *EVENT!=APPROVE*) refuse_approval ;;
+                esac
+                ;;
             REPOS/*/PROTECTION* | /REPOS/*/PROTECTION* | HTTPS://*/PROTECTION*) hasRulesPath=1 ;;
             REPOS/*/RULESETS* | /REPOS/*/RULESETS* | ORGS/*/RULESETS* | /ORGS/*/RULESETS* | HTTPS://*/RULESETS*) hasRulesPath=1 ;;
         esac

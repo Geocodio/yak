@@ -28,6 +28,8 @@ it('passes ordinary commands to the real gh', function (array $arguments) {
     'rules read' => [['api', '-X', 'GET', 'repos/o/r/rulesets', '-f', 'per_page=100']],
     'graphql read' => [['api', 'graphql', '-f', 'query=query { repository(owner: "o", name: "r") { pullRequest(number: 1) { reviews(states: APPROVED) { totalCount } } } }']],
     'review with comments' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT']],
+    'thread reply that says approve' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: "x", body: "I approve of this name"}) { clientMutationId } }']],
+    'graphql comment review that says approve' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: COMMENT, body: "A person must approve"}) { clientMutationId } }']],
     'review that names a person' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT', '-f', 'body=@ana please look']],
     'comment from a file' => [['api', 'repos/o/r/issues/1/comments', '--input', 'body.json']],
     'repo flag first' => [['pr', '-R', 'o/r', 'view', '1']],
@@ -74,6 +76,7 @@ it('refuses to change the rules of a branch or to dismiss a review', function (a
     'attached field' => [['api', 'repos/o/r/rulesets', '-fname=x']],
     'review dismissal' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/reviews/9/dismissals', '-f', 'message=x']],
     'graphql protection' => [['api', 'graphql', '-f', 'query=mutation { updateBranchProtectionRule(input: {}) { clientMutationId } }']],
+    'graphql dismissal next to a comment review' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {event: COMMENT}) { clientMutationId } dismissPullRequestReview(input: {}) { clientMutationId } }']],
     'graphql dismissal' => [['api', 'graphql', '-f', 'query=mutation { dismissPullRequestReview(input: {}) { clientMutationId } }']],
 ]);
 
@@ -107,6 +110,8 @@ it('refuses an approving review but passes other reviews', function (array $argu
     'approve with an attached field' => [['api', 'repos/o/r/pulls/1/reviews', '-fevent=APPROVE'], 2],
     'approve with a long attached field' => [['api', 'repos/o/r/pulls/1/reviews', '--raw-field=event=APPROVE'], 2],
     'approve through a query variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent!) { addPullRequestReview(input: {event: $e}) { clientMutationId } }', '-f', 'e=APPROVE'], 2],
+    'approve through graphql on several lines' => [['api', 'graphql', '-f', "query=mutation {\n  submitPullRequestReview(input: {\n    event:\n      APPROVE\n  }) { clientMutationId }\n}"], 2],
+    'approve through a default of a variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent = APPROVE) { addPullRequestReview(input: {event: $e}) { clientMutationId } }'], 2],
     'approve through graphql' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'], 2],
     'comment' => [['pr', 'review', '1', '--comment', '-b', 'looks off'], 0],
     'request changes' => [['pr', 'review', '1', '-r', '-b', 'no'], 0],
