@@ -75,6 +75,8 @@ export type RoutedAccount = Appearance & {
     stop: { reason: 'limit' | 'secret'; window: 'five_hour' | 'seven_day' | null; resetsAt: string | null } | null;
     standIn: { accountId: number; until: string } | null;
     stoppedReviews: { repo: string; number: number }[];
+    /** Threads blocked at the limit of this account; 0 for one this person does not manage. */
+    waitingThreads: number;
 };
 
 export type RoutedRepository = { slug: string; cells: RouteCells; costs: Record<TeamWork, number> };
@@ -85,5 +87,7 @@ export type Routing = {
     defaults: RouteCells;
     repositories: RoutedRepository[];
     sharedAccountId: number | null;
+    /** The shared account that takes team work while another waits for its limit; null while that is off. */
+    fallbackAccountId: number | null;
     canRouteTeamWork: boolean;
 };

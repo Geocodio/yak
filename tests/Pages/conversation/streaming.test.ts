@@ -153,20 +153,23 @@ test('opens a thread caught mid-reply at the newest message, without easing down
     });
     await yak.open('thread/conversation/streaming');
 
-    // The gap in the first frame painted after the conversation shows.
+    // The gap in the first frame painted after the conversation shows. An observer runs just before the paint, after the
+    // page's own; an animation frame can also run without a paint.
     const gapWhenShown = page.evaluate((selector) => new Promise<number>((resolve) => {
         const box = document.querySelector(selector) as HTMLElement;
-        const check = (): void => {
+        const observer = new ResizeObserver(() => {
             if (box.getAttribute('aria-busy') === 'false') {
-                requestAnimationFrame(() => resolve(box.scrollHeight - box.scrollTop - box.clientHeight));
-            } else {
-                requestAnimationFrame(check);
+                observer.disconnect();
+                resolve(box.scrollHeight - box.scrollTop - box.clientHeight);
             }
-        };
-        check();
+        });
+        [...box.children].forEach((child) => observer.observe(child));
     }), scrollerSelector);
     release();
 
     expect(await gapWhenShown).toBeLessThan(2);
     await expect(message(page)).toHaveAttribute('aria-busy', 'true');
+    // The reply slides up into place, and the view does not go up with it.
+    await message(page).evaluate((row) => Promise.all(row.getAnimations().map((animation) => animation.finished)));
+    expect(await gapToBottom(page)).toBeLessThan(2);
 });

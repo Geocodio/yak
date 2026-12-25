@@ -93,3 +93,28 @@ test('the new-thread page starts with the reviewed pull request picked and the r
     await expect(page.getByTestId('new-thread-page')).toContainText('Address the review feedback on #214');
     await expect(page.getByTestId('new-thread-page')).toContainText('#214');
 });
+
+test.describe('the review status in the header', () => {
+    for (const name of ['state-paused', 'deep-failed', 'several'] as const) {
+        test(`takes the room of the names of the views, not a second row: ${name}`, async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1440, height: 800 });
+            await yak.open(`thread/reviews/${name}`);
+            const files = page.getByTestId('thread-dock-toggle-files');
+
+            for (const width of [1385, 1440]) {
+                await page.setViewportSize({ width, height: 800 });
+                await expect.poll(async () => ((await files.boundingBox())?.y ?? 0) - ((await page.getByTestId('thread-title').boundingBox())?.y ?? 0)).toBeLessThan(24);
+                await expect(files.getByText('Files')).toBeHidden();
+            }
+
+            await page.setViewportSize({ width: 1600, height: 800 });
+            await expect(files.getByText('Files')).toBeVisible();
+        });
+    }
+
+    test('leaves the names of the views where the review says little', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await yak.open('thread/reviews/state-reviewed');
+        await expect(page.getByTestId('thread-dock-toggle-files').getByText('Files')).toBeVisible();
+    });
+});

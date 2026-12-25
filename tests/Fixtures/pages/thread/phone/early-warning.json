@@ -27,6 +27,7 @@
                     "id": "thread01",
                     "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest on commit a1b2c3d4e5f60718293a4b5c6d7e8f...",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -96,6 +97,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -192,6 +194,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "janecooper",
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -441,6 +449,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -455,11 +464,11 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [
             {
                 "key": "pushed",
@@ -672,6 +681,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

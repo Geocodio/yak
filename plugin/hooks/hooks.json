@@ -22,6 +22,17 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -d \"${YAK_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yak}/paused\" ] || \"${CLAUDE_PLUGIN_ROOT}/bin/yak\" hook pre-tool-use",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }

@@ -30,7 +30,7 @@ class StoreThreadRequest extends FormRequest
                     $fail('The selected repo is invalid.');
                 }
             }],
-            'mode' => ['required', 'in:fix,research'],
+            'mode' => ['required', 'in:fix,research,idea'],
             // The work the thread continues. ExistingWorkResolver checks it with GitHub.
             'pull_request' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
             'branch' => ['nullable', 'string', 'max:255', 'prohibits:pull_request'],
@@ -53,8 +53,18 @@ class StoreThreadRequest extends FormRequest
         ];
     }
 
+    public function isIdea(): bool
+    {
+        return $this->input('mode') === 'idea';
+    }
+
     protected function prepareForValidation(): void
     {
+        // An idea starts in the empty workspace, whatever the form still holds from another mode.
+        if ($this->isIdea()) {
+            $this->merge(['repo' => Repository::workspace()->slug, 'repositories' => [], 'pull_request' => null, 'branch' => null]);
+        }
+
         $repository = Repository::findBySlugOrAlias((string) $this->input('repo'));
 
         if ($repository !== null) {

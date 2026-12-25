@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\GitOperations;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
@@ -75,7 +76,7 @@ final class ThreadNoticeData
         if ($thread->blocked_reason !== null) {
             [$title, $body] = match ($thread->blocked_reason) {
                 ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => self::accountProblem($thread->blocked_reason, $accountName, $isOwnerOfAccount, $ownerFirstName),
-                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
+                ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets." . self::fallbackSentence($thread)],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => ['Waiting for repository setup', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo)],
@@ -124,9 +125,17 @@ final class ThreadNoticeData
         }
 
         // Once the owner agreed, held commits are on their way.
-        if ($thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE) {
+        $hasFailedPush = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
+        $isWorking = $hasFailedPush && (ThreadTurns::activeTurn($thread) !== null || ThreadComposerData::savingSince($thread) !== null);
+
+        // The push at the end of a turn tries again, so a network error is news only when it is still there after that.
+        if ($hasFailedPush && ! ($isWorking && GitOperations::isNetworkError($thread->unpushed_commits_error))) {
             $sweepRetries = $thread->unpushed_commits_attempts < UnpushedCommits::SWEEP_ATTEMPTS && in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true);
-            $retry = $sweepRetries ? 'It will try again.' : 'Yak tries again at the end of the next turn.';
+            $retry = match (true) {
+                $isWorking => 'Yak tries again at the end of this turn.',
+                $sweepRetries => 'It will try again.',
+                default => 'Yak tries again at the end of the next turn.',
+            };
 
             $hint = str_contains($thread->unpushed_commits_error, '`workflows` permission')
                 ? ' The commits change a GitHub Actions workflow, which needs the Workflows permission (Read and write) on the Yak GitHub App. Grant it in the app settings and accept it on the installation.'
@@ -463,6 +472,14 @@ final class ThreadNoticeData
         }
 
         return Str::plural('minute', $minutes, true);
+    }
+
+    /** Names the fallback account while it covers the one of the thread: the thread waits, and a new one need not. */
+    private static function fallbackSentence(Thread $thread): string
+    {
+        $cover = $thread->claudeAccount?->standIn();
+
+        return $cover !== null && $cover->is_fallback && ! $cover->is($thread->claudeAccount) ? " A new thread can start now on {$cover->name}." : '';
     }
 
     private static function usageResetsAt(Thread $thread): ?string

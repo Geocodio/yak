@@ -2,15 +2,11 @@
 
 namespace App\Services\Stacks;
 
-use App\Enums\NeedsYouReason;
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Http\Resources\Redesign\PullRequestLinkData;
-use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -68,7 +64,6 @@ final class SubThreadState
 
         (new EloquentCollection($children->all()))->loadMissing(['root', 'repositories', 'tasks:id,thread_id,status,completed_at,clarification_rounds', 'takenOverBy:id,name']);
         $waits ??= ThreadWaits::for($children, $viewer);
-        $waits = self::withoutTextWaits($children, $waits);
         ThreadRepository::loadChecksSettings($children->flatMap(fn (Thread $child) => $child->repositories));
         $stackStates = StackListing::states($children);
         $failedStarts = self::failedStarts($children, $stackStates);
@@ -113,31 +108,6 @@ final class SubThreadState
         $times = $failedStarts->mapWithKeys(fn (Thread $child): array => [$child->id => $child->blocked_at ?? $failures->get($child->id)?->created_at])->all();
 
         return $times;
-    }
-
-    /**
-     * Only a brief that waits for a person holds the sub-thread back. A message or a rerun text waits beside the work:
-     * the sub-thread keeps its own state, and the thread list and the page header still count the text as a wait.
-     *
-     * @param  Collection<int, Thread>  $children
-     * @param  array<int, Wait|null>  $waits
-     * @return array<int, Wait|null>
-     */
-    private static function withoutTextWaits(Collection $children, array $waits): array
-    {
-        $textIds = $children->filter(fn (Thread $child): bool => ($waits[$child->id]['reason'] ?? null) === NeedsYouReason::PublicText)->pluck('id');
-
-        if ($textIds->isEmpty()) {
-            return $waits;
-        }
-
-        $briefIds = PublicTextCheck::query()->whereIn('to_thread_id', $textIds)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Waiting)->pluck('to_thread_id')->flip();
-
-        foreach ($textIds as $id) {
-            $briefIds->has($id) || $waits[$id] = null;
-        }
-
-        return $waits;
     }
 
     /**

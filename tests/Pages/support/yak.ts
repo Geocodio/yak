@@ -20,7 +20,7 @@ export type SavedPage = { component: string; url: string; savedAt: string; props
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
 export type SentRequest = { method: string; path: string; query: Record<string, string>; body: Json };
 type Answer = { status?: number; json?: Json; body?: string; headers?: Record<string, string>; contentType?: string };
-type Answering = Answer | ((sent: SentRequest) => Answer | void | Promise<Answer | void>);
+type Answering = Answer | ((sent: SentRequest, headers: Record<string, string>) => Answer | void | Promise<Answer | void>);
 
 const publicFiles = new Map<string, Buffer | null>();
 
@@ -44,14 +44,17 @@ function document(saved: SavedPage): string {
     const styles = [manifest['resources/css/app.css']?.file, ...(script.css ?? [])].filter(Boolean).map((file) => `<link rel="stylesheet" href="/build/${file}">`).join('');
     const json = JSON.stringify(saved).replaceAll('<', '\\u003c');
 
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Yak</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`
         + `<meta name="yak-embed-log" content="1">${styles}<script type="module" src="/build/${script.file}"></script></head>`
         + `<body><script data-page="app" type="application/json">${json}</script><div id="app"></div></body></html>`;
 }
 
+/** The props that a browser keeps between pages: the server marks them on every page, and a saved page leaves the mark out. */
+const onceProps = { threadList: { prop: 'threadList', expiresAt: null }, nav: { prop: 'nav', expiresAt: null } };
+
 /** A page that tests/Feature/Pages saved from the real server. Every call gives a fresh copy. */
 export function savedPage(name: string): SavedPage {
-    return JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')) as SavedPage;
+    return { ...JSON.parse(readFileSync(join(root, 'tests/Fixtures/pages', `${name}.json`), 'utf8')), onceProps: structuredClone(onceProps) } as SavedPage;
 }
 
 /** Who looks at the page. Give it as the change of `open`: `yak.open('thread/team', as(priya))`. */
@@ -165,7 +168,7 @@ export class Yak {
         this.sent.push(sent);
 
         const custom = this.customAnswers.find((candidate) => candidate.method === method && candidate.path.test(address));
-        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent) : custom.answer;
+        const answer = custom === undefined ? undefined : typeof custom.answer === 'function' ? await custom.answer(sent, headers) : custom.answer;
 
         if (answer !== undefined) {
             return route.fulfill({ status: answer.status ?? 200, headers: answer.headers, contentType: answer.contentType, ...(answer.json === undefined ? { body: answer.body ?? '' } : { json: answer.json }) });
@@ -212,7 +215,16 @@ export class Yak {
         const except = headers['x-inertia-partial-component'] === saved.component ? headers['x-inertia-partial-except']?.split(',') : undefined;
         const props = Object.fromEntries(Object.entries(saved.props).filter(([key]) => key === 'errors' || ((only?.includes(key) ?? true) && !except?.includes(key))));
 
-        return route.fulfill({ json: { ...saved, props }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } });
+        // As the server does: a poll puts page 1 before the rows on the page, and a list that is reset replaces them.
+        const reset = headers['x-inertia-reset']?.split(',') ?? [];
+        const merged = ((saved.mergeProps ?? []) as string[]).filter((path) => !reset.includes(path.split('.')[0]));
+        const isPrepended = headers['x-inertia-infinite-scroll-merge-intent'] === 'prepend';
+        const scrollProps = Object.fromEntries(Object.entries((saved.scrollProps ?? {}) as Record<string, object>).map(([key, scroll]) => [key, { ...scroll, reset: reset.includes(key) }]));
+
+        return route.fulfill({
+            json: { ...saved, props, ...(saved.mergeProps && { mergeProps: isPrepended ? [] : merged, prependProps: isPrepended ? merged : [] }), ...(saved.scrollProps && { scrollProps }) },
+            headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' },
+        });
     }
 }
 
@@ -235,8 +247,8 @@ function bodyOf(data: string | null, contentType: string | undefined): Json {
 /** The fake address is plain http, where the browser has no `randomUUID`. People open Yak over https. */
 async function provideRandomUuid(page: Page): Promise<void> {
     await page.addInitScript(() => {
-        let count = 0;
-        crypto.randomUUID ??= () => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`;
+        const hex = (digits: number) => Array.from(crypto.getRandomValues(new Uint8Array(digits)), (byte) => (byte % 16).toString(16)).join('');
+        crypto.randomUUID ??= () => `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
     });
 }
 
@@ -256,7 +268,8 @@ export const test = base.extend<{ live: LiveHub; yak: Yak; join: () => Promise<Y
     yak: async ({ page, live }, use) => {
         const yak = new Yak(page, live);
         const errors: Error[] = [];
-        page.on('pageerror', (error) => errors.push(error));
+        // WebKit reports a request that a new page cut off as an error of the old page.
+        page.on('pageerror', (error) => /due to access control checks/.test(error.message) || errors.push(error));
         await provideRandomUuid(page);
         await page.route('**/*', (route) => yak.handle(route));
         await live.attach(page);

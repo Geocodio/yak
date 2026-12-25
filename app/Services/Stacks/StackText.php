@@ -60,6 +60,7 @@ final class StackText
             str_ends_with($text, self::REPOSITORY_CONNECTED_END) => 'A repository is connected',
             str_starts_with($text, '[Note from ') => 'Note about a sub-thread',
             preg_match('/^\[Message from agent thread "([^"\n]+)"/', $text, $match) === 1 => "Message from {$match[1]}",
+            str_starts_with($text, StackMessenger::UNNAMED_FRAME) => 'Message from another thread',
             default => 'Results from sub-threads',
         };
     }

@@ -19,16 +19,17 @@ final class PrReviewInProgressData
     /**
      * Running reviews first, then queued ones, the oldest first in each group.
      *
+     * @param  list<string>  $repos
      * @return list<Row>
      */
-    public static function list(string $repo = ''): array
+    public static function list(array $repos = []): array
     {
         $rows = [];
 
         $tasks = YakTask::query()
             ->where('mode', TaskMode::Review)
             ->whereIn('status', [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying])
-            ->when($repo !== '', fn (Builder $query) => $query->where('repo', $repo))
+            ->when($repos !== [], fn (Builder $query) => $query->whereIn('repo', $repos))
             ->orderByRaw('case when status = ? then 1 else 0 end', [TaskStatus::Pending->value])
             ->orderBy('created_at')
             ->orderBy('id')

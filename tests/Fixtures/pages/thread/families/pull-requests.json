@@ -27,6 +27,7 @@
                     "id": "thread01",
                     "title": "Launch the widget",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -86,6 +87,7 @@
                             "id": "cd000001",
                             "title": "Widget API",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -145,6 +147,7 @@
                             "id": "cd000002",
                             "title": "Widget page",
                             "repo": "acme/website",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -243,6 +246,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -339,6 +343,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -546,6 +556,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -1130,6 +1141,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",
@@ -1340,6 +1352,7 @@
                     "id": "thread01",
                     "title": "Launch the widget",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -1399,6 +1412,7 @@
                             "id": "cd000001",
                             "title": "Widget API",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -1458,6 +1472,7 @@
                             "id": "cd000002",
                             "title": "Widget page",
                             "repo": "acme/website",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -1556,6 +1571,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],

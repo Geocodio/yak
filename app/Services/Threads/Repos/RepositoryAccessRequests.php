@@ -28,7 +28,7 @@ class RepositoryAccessRequests
      */
     public function ask(Thread $thread, User $asker, string $slug): void
     {
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if ($result->allowed) {
             $this->connection->continueThread($thread, $slug);
@@ -52,7 +52,7 @@ class RepositoryAccessRequests
             ? route('repos.edit', $result->repositorySlug, absolute: false)
             : route('repos.create', ['repo' => $card['repo'], 'thread' => $thread->public_id], absolute: false);
 
-        $notified = array_values(User::query()->admins()->whereKeyNot($asker->id)->orderBy('name')->get()
+        $notified = array_values($this->cards->adminsFor($result)->where('id', '!=', $asker->id)
             ->filter(fn (User $admin): bool => $this->push->send($admin, $asker, (string) $card['repo'], $url))
             ->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])
             ->all());
@@ -73,7 +73,7 @@ class RepositoryAccessRequests
      */
     public function check(Thread $thread, string $slug): void
     {
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if ($result->allowed) {
             $this->connection->continueThread($thread, $slug);

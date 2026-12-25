@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
+import { closeViewMenu, openThreadFilter, pickThreadFilter, pickThreadView } from './helpers.ts';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Yak = Parameters<Parameters<typeof test>[2]>[0]['yak'];
@@ -31,7 +32,7 @@ async function openWithViews(yak: Yak, page: Page, views: Json[] = [mineView, te
             },
         };
     });
-    await page.getByTestId('thread-filter-everyone').click();
+    await pickThreadView(page, 'everyone');
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
 }
 
@@ -42,45 +43,139 @@ test('a working thread has the working state icon, and a quiet one does not', as
     await expect(page.getByTestId('thread-row-slack001').getByRole('img', { name: 'Working' })).toHaveCount(0);
 });
 
-test('the filter menu lists the repositories of the tab, marks the working one, and narrows the list', async ({ yak, page }) => {
+const title = (page: Page) => page.getByTestId('thread-view-menu');
+
+test('the filter menu lists the repositories of the tab with their counts, marks the working one, and narrows the list', async ({ yak, page }) => {
     await openWithViews(yak, page, []);
 
-    await page.getByTestId('thread-filter-menu-button').click();
+    await openThreadFilter(page, 'repo');
     await expect(page.getByTestId('thread-filter-repo-acme/docs-count')).toHaveText('1');
     await expect(page.getByTestId('thread-filter-repo-acme/docs-working')).toBeVisible();
     await expect(page.getByTestId('thread-filter-repo-acme/app-working')).toHaveCount(0);
     await page.getByTestId('thread-filter-repo-acme/docs').click();
-    await page.keyboard.press('Escape');
+    await closeViewMenu(page);
 
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('acme/docs');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('acme/docs');
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
     await expect(page.getByTestId('thread-row-slack001')).toHaveCount(0);
 });
 
-test('a saved view shows its filters, and a second click clears them', async ({ yak, page }) => {
+test('a filter the page applies by itself narrows the rows it has, and asks the server for nothing', async ({ yak, page }) => {
+    await openWithViews(yak, page, []);
+    const before = yak.sentTo('GET', '/threads/list').length;
+
+    await pickThreadFilter(page, 'states', 'working');
+
+    await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+    await expect(page.getByTestId('thread-row-slack001')).toHaveCount(0);
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Working');
+    expect(yak.sentTo('GET', '/threads/list')).toHaveLength(before);
+});
+
+test('two levels of groups show at once, and the choice is saved on the account', async ({ yak, page }) => {
+    await openWithViews(yak, page, []);
+
+    await title(page).click();
+    await page.getByTestId('view-group').click();
+    await page.getByTestId('view-group-repo').click();
+    await page.getByTestId('view-subgroup-state').click();
+    await closeViewMenu(page);
+
+    const docs = page.getByRole('region', { name: 'acme/docs' });
+    await expect(docs.getByTestId('thread-part-working').getByTestId('thread-row-linear01')).toBeVisible();
+    expect(yak.sentTo('PATCH', '/settings/thread-list').map(({ body }) => body)).toEqual([{ grouping: 'repo', subgroup: null }, { grouping: 'repo', subgroup: 'state' }]);
+});
+
+test('a row leaves out the details the person hides', async ({ yak, page }) => {
+    await openWithViews(yak, page, []);
+    await expect(page.getByTestId('thread-source-slack001')).toBeVisible();
+
+    await title(page).click();
+    await page.getByTestId('view-details').click();
+    await page.getByTestId('view-detail-source').click();
+
+    await expect(page.getByTestId('thread-source-slack001')).toHaveCount(0);
+    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ details: ['status', 'repo', 'pull_request', 'starter', 'time'] });
+});
+
+test('a saved view takes the title and its filters, and Mine leaves it', async ({ yak, page }) => {
     await openWithViews(yak, page);
-    const pick = page.getByTestId('thread-view-pick-2');
 
-    await pick.click();
+    await pickThreadView(page, 'thread-view-pick-2');
 
-    await expect(pick).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('Slack');
+    await expect(title(page)).toHaveText('Slack asks');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Slack');
     await expect(page.getByTestId('thread-row-linear01')).toHaveCount(0);
 
-    await pick.click();
+    await pickThreadView(page, 'everyone');
 
-    await expect(pick).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.getByTestId('thread-filter-chips')).toHaveCount(0);
+    await expect(title(page)).toHaveText('Everyone');
+    await expect(page.getByTestId('thread-view-menu-filters')).toHaveCount(0);
     await expect(page.getByTestId('thread-row-linear01')).toBeVisible();
+});
+
+test('the name of a view stays whole beside long filters', async ({ yak, page }) => {
+    await openWithViews(yak, page, [{ ...mineView, name: 'Broken checks', repos: ['acme/app', 'acme/a-repository-with-a-long-name'] }]);
+    await pickThreadView(page, 'thread-view-pick-1');
+
+    const name = title(page).getByText('Broken checks');
+    await expect(name).toBeVisible();
+    // The text's own width against its box, unrounded: a fraction too little already draws an ellipsis.
+    const missing = await name.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+
+        return range.getBoundingClientRect().width - element.getBoundingClientRect().width;
+    });
+    expect(missing).toBeLessThanOrEqual(0.01);
+});
+
+test('a long view name keeps its width while the menu is open', async ({ yak, page }) => {
+    await openWithViews(yak, page, [{ ...mineView, name: 'Everything the platform team still has to look at', repos: [], sources: [] }]);
+    await pickThreadView(page, 'thread-view-pick-1');
+    const width = () => title(page).evaluate((element) => element.getBoundingClientRect().width);
+    const closed = await width();
+
+    await title(page).click();
+    await expect(page.getByTestId('thread-view-menu-menu')).toBeVisible();
+
+    expect(await width()).toBe(closed);
+});
+
+test('a saved view of another tab comes back with that tab after a reload', async ({ yak, page }) => {
+    await openWithViews(yak, page);
+    yak.props.threadList!.views = [mineView, teamView] as never;
+    await pickThreadView(page, 'thread-view-pick-2');
+
+    await page.reload();
+
+    await expect(title(page)).toHaveText('Slack asks');
+    await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
+    expect(yak.sentTo('GET', '/threads/list').at(-1)!.query.filter).toBe('everyone');
+});
+
+test('a change in a view marks it as edited, leaves the account alone, and updates the view on request', async ({ yak, page }) => {
+    await openWithViews(yak, page, [{ ...mineView, grouping: 'state', options: {} }]);
+    yak.answer('PATCH', '/threads/views/1', () => {});
+    await pickThreadView(page, 'thread-view-pick-1');
+    await expect(title(page)).toHaveText('App work');
+
+    await title(page).click();
+    await page.getByTestId('view-sort').click();
+    await page.getByTestId('view-sort-title').click();
+    await expect(title(page)).toHaveText('App workedited');
+    await page.getByTestId('thread-view-update').click();
+
+    expect((await yak.waitForSent('PATCH', '/threads/views/1')).body).toMatchObject({ grouping: 'state', repos: ['acme/app'], options: { order: 'title' } });
+    expect(yak.sentTo('PATCH', '/settings/thread-list')).toHaveLength(0);
 });
 
 test('a picked filter saves as a shared view under a name', async ({ yak, page }) => {
     await openWithViews(yak, page, []);
     yak.answer('POST', '/threads/views', () => {});
-    await page.getByTestId('thread-filter-menu-button').click();
-    await page.getByTestId('thread-filter-repo-acme/docs').click();
-    await page.keyboard.press('Escape');
+    await pickThreadFilter(page, 'repo', 'acme/docs');
 
+    await title(page).click();
     await page.getByTestId('thread-view-new').click();
     await page.getByTestId('thread-view-name').fill('Docs');
     await page.getByTestId('thread-view-share').click();
@@ -93,22 +188,27 @@ test('a picked filter saves as a shared view under a name', async ({ yak, page }
 test('the menu of a shared view says that a change is for everyone, and delete asks first', async ({ yak, page }) => {
     await openWithViews(yak, page);
     yak.answer('DELETE', '/threads/views/2', () => {});
+    await pickThreadView(page, 'thread-view-pick-2');
 
-    await page.getByTestId('thread-view-menu-2').click();
-    await expect(page.getByRole('menu')).toContainText('Shared with the team');
-    await expect(page.getByTestId('thread-view-share-2')).toHaveCount(0);
-    await page.getByTestId('thread-view-delete-2').click();
+    await title(page).click();
+    await page.getByTestId('thread-view-manage').click();
+    await expect(page.getByTestId('thread-view-manage-menu')).toContainText('Shared with the team');
+    await expect(page.getByTestId('thread-view-share')).toHaveCount(0);
+    await page.getByTestId('thread-view-delete').click();
 
     await expect(page.getByRole('alertdialog')).toContainText('It goes away for everyone');
     await page.getByTestId('thread-view-delete-confirm').click();
     await yak.waitForSent('DELETE', '/threads/views/2');
+    await expect(title(page)).toHaveText('Everyone');
 });
 
 test('a teammate view can be hidden, and the save dialog lists it to show again', async ({ yak, page }) => {
     await openWithViews(yak, page, [mineView, { ...teamView, isHidden: true }]);
     yak.answer('POST', '/threads/views/2/hidden', () => {});
 
-    await expect(page.getByTestId('thread-view-2')).toHaveCount(0);
+    await title(page).click();
+    await expect(page.getByTestId('thread-view-pick-1')).toBeVisible();
+    await expect(page.getByTestId('thread-view-pick-2')).toHaveCount(0);
     await page.getByTestId('thread-view-new').click();
     await expect(page.getByTestId('thread-views-hidden')).toContainText('Slack asks');
     await page.getByTestId('thread-view-unhide-2').click();
@@ -118,12 +218,14 @@ test('a teammate view can be hidden, and the save dialog lists it to show again'
 
 test('my own view offers to share it, and has no hide', async ({ yak, page }) => {
     await openWithViews(yak, page);
+    await pickThreadView(page, 'thread-view-pick-1');
 
-    await page.getByTestId('thread-view-menu-1').click();
+    await title(page).click();
+    await page.getByTestId('thread-view-manage').click();
 
-    await expect(page.getByRole('menu')).toContainText('Only you see this');
-    await expect(page.getByTestId('thread-view-share-1')).toContainText('Share with the team');
-    await expect(page.getByTestId('thread-view-hide-1')).toHaveCount(0);
+    await expect(page.getByTestId('thread-view-manage-menu')).toContainText('Only you see this');
+    await expect(page.getByTestId('thread-view-share')).toContainText('Share with the team');
+    await expect(page.getByTestId('thread-view-hide')).toHaveCount(0);
 });
 
 test('a second Enter while the view is saving sends it once', async ({ yak, page }) => {
@@ -136,6 +238,7 @@ test('a second Enter while the view is saving sends it once', async ({ yak, page
         await held;
     });
 
+    await title(page).click();
     await page.getByTestId('thread-view-new').click();
     await page.getByTestId('thread-view-name').fill('Docs');
     await page.getByTestId('thread-view-name').press('Enter');
@@ -147,11 +250,23 @@ test('a second Enter while the view is saving sends it once', async ({ yak, page
     expect(yak.sentTo('POST', '/threads/views')).toHaveLength(1);
 });
 
-test('every tab fits beside a picked filter at the narrowest sidebar', async ({ yak, page }) => {
-    await openWithViews(yak, page, [mineView]);
-    await page.getByTestId('thread-view-pick-' + mineView.id).click();
+test('the keyboard opens a submenu to the right and comes back', async ({ yak, page }) => {
+    await openWithViews(yak, page, []);
 
-    const group = await page.getByRole('group', { name: 'Thread filter' }).boundingBox();
-    const closed = await page.getByTestId('thread-filter-closed').boundingBox();
-    expect(closed!.x + closed!.width).toBeLessThanOrEqual(group!.x + group!.width);
+    await title(page).press('Enter');
+    await page.getByTestId('view-group').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('view-group-menu')).toBeVisible();
+    // Polled, as the menus grow to their full size while they open.
+    await expect
+        .poll(async () => {
+            const [menu, submenu] = await Promise.all([page.getByTestId('thread-view-menu-menu').boundingBox(), page.getByTestId('view-group-menu').boundingBox()]);
+
+            return submenu!.x - (menu!.x + menu!.width);
+        })
+        .toBeGreaterThanOrEqual(0);
+
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByTestId('view-group-menu')).toHaveCount(0);
+    await expect(page.getByTestId('view-group')).toBeFocused();
 });

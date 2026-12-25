@@ -124,7 +124,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 - In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
-- A question a sub-thread asks at the end of a reply shows on the parent as a card above the composer, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
+- A question a sub-thread asks at the end of a reply shows on the parent as a card at the end of the conversation, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
 - A sub-thread's page shows a banner that it is a sub-thread, a link to its parent, and its brief as one line. Select the line to read the whole brief.
 - The Preview panel gets a tab for each Implement or Mockup sub-thread that has a sandbox. See [Previews](previews.md#thread-previews).
 
@@ -132,11 +132,11 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 A sub-thread uses the visibility of the top thread of its stack, and only that thread's owner can change it. See [Threads](threads.md) for private threads.
 
-When the main thread is private, its sub-threads work and commit as usual, but nothing goes to GitHub before the owner agrees. A card on the main thread asks once for all of them, for example "Publish 3 branches to GitHub?". Select **Publish** and confirm. Yak then pushes every branch and opens the pull requests, also for sub-threads that finished long ago or that failed. From then on the family publishes like any other.
+When the main thread is private, its sub-threads work and commit as usual, but nothing goes to GitHub before the owner agrees. A card on the main thread asks once for all of them, for example "Publish 3 branches to GitHub?". Select **Publish**. Yak then pushes every branch and opens the pull requests, also for sub-threads that finished long ago or that failed. From then on the family publishes like any other.
 
 Only the owner can give that answer. Until then each sandbox keeps the only copy of its work. Yak stops such a sandbox to free its place, but never removes it. Deleting the thread throws the work away.
 
-A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread waits for a person to check it. See [Public repos](public-repos.md).
+A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread goes there at once, so it can end up in public. See [Public repos](public-repos.md).
 
 ## Usage alerts
 

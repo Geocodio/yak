@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
+use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -72,6 +73,12 @@ class ThreadDeleter
             TaskRun::query()->whereIn('thread_id', $ids)->delete();
             YakTask::query()->whereIn('id', $taskIds)->delete();
             Thread::query()->withoutGlobalScopes()->whereIn('id', $ids)->delete();
+        });
+
+        // The rows of the session files went by cascade; their folders on disk do not.
+        $threads->each(function (Thread $member): void {
+            rescue(fn () => app(SessionStore::class)->deleteThread($member));
+            rescue(fn () => app(StepImages::class)->deleteThread($member));
         });
 
         // The mass deletes above fire no model events.

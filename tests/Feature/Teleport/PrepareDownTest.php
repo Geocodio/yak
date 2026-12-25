@@ -48,6 +48,8 @@ class DownScriptedSandbox extends FakeSandboxManager
 {
     public bool $pushFails = false;
 
+    public bool $worktreeFails = false;
+
     public ?ProcessResult $sha256Result = null;
 
     public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
@@ -56,6 +58,7 @@ class DownScriptedSandbox extends FakeSandboxManager
         $line = implode(' ', $command);
 
         return match (true) {
+            $this->worktreeFails && str_contains($line, '.claude/worktrees') && str_contains($line, 'rev-parse') => Process::result(errorOutput: 'broken', exitCode: 128),
             str_contains($line, 'status --porcelain') => Process::result(output: " M app.php\n"),
             str_contains($line, 'rev-list') => Process::result(output: "0\n"),
             str_contains($line, 'rev-parse HEAD') => Process::result(output: DOWN_HEAD . "\n"),
@@ -168,7 +171,7 @@ it('releases while a turn runs and proceeds after it ends', function () {
 it('stops the turn and still commits and pushes first', function () {
     $run = startRunningTurn($this->thread);
     $turns = Mockery::mock(ThreadTurns::class);
-    $turns->shouldReceive('stop')->once()->andReturnUsing(fn () => $run->update(['turn_state' => TurnState::Interrupted]));
+    $turns->shouldReceive('stop')->once()->withArgs(fn (Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false, bool $keepsRecording = false): bool => $keepsRecording)->andReturnUsing(fn () => $run->update(['turn_state' => TurnState::Interrupted]));
     app()->instance(ThreadTurns::class, $turns);
 
     $teleport = runDown(downTeleport($this, ['running_turn' => 'stop']));
@@ -187,6 +190,26 @@ it('fails on a push error and leaves the owner untouched', function () {
 
     expect($teleport->state)->toBe(TeleportState::Failed)->and($teleport->failure_code)->toBe('teleport_failed');
     expect($this->thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before);
+});
+
+it('saves the moved worktrees before it tells the computer about them', function () {
+    $worktree = ['path' => '.claude/worktrees/agent-a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'old', 'saved_branch' => null];
+    $this->thread->forceFill(['moved_worktrees' => [$worktree]])->save();
+
+    $teleport = runDown(downTeleport($this));
+
+    expect($teleport->manifest['worktrees'][0]['head_sha'])->toBe(DOWN_HEAD)
+        ->and(collect($this->sandboxes->calls)->contains(fn (array $call): bool => str_contains(implode(' ', $call['arguments']['command'] ?? []), '/workspace/.claude/worktrees/agent-a1 -c')))->toBeTrue();
+});
+
+it('says which subagent worktree could not be saved', function () {
+    $this->sandboxes->worktreeFails = true;
+    $this->thread->forceFill(['moved_worktrees' => [['path' => '.claude/worktrees/agent-a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'old', 'saved_branch' => null]]])->save();
+
+    $teleport = runDown(downTeleport($this));
+
+    expect($teleport->state)->toBe(TeleportState::Failed)
+        ->and($teleport->failure_message)->toBe('Moving the subagent worktree .claude/worktrees/agent-a1 failed.');
 });
 
 it('fails when the pushed head is not visible on GitHub', function () {

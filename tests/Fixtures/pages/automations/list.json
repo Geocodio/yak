@@ -28,6 +28,7 @@
                     "id": "75ypwgjn",
                     "title": "Vitae alias laudantium et consequatur.",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": "Reading .github/workflows/ci.yml in acme/app",
                     "status": "stopped",
                     "isQueued": false,
@@ -70,6 +71,7 @@
                     "id": "bwwpckgy",
                     "title": "Laravel 14 upgrade",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -138,6 +140,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -245,6 +248,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -823,6 +832,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

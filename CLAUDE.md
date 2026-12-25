@@ -215,6 +215,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 ## Test Patterns
 
+- Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
 - Feature tests use `RefreshDatabase` globally (configured in `tests/Pest.php`)
 - Put a check in the cheapest place that can fail for it:
   1. What the server sends or does: a feature test, with `assertInertia` (`Inertia\Testing\AssertableInertia`) for the props of a page
@@ -225,6 +226,7 @@ This project has domain-specific skills available. You MUST activate the relevan
   - `tests/Feature/Pages/*` save those pages from the real server and fail when its shape changes. `UPDATE_PAGE_FIXTURES=1 php artisan test tests/Feature/Pages` saves them again. One saved page per state that the server builds; small variants go in the `change` argument of `yak.open()`
   - `tests/Pages/support/yak.ts` is the fake server: `open`, `answer`, `sentTo`, `append` for a live event, `join` for a second person. `page.clock` moves the time
   - `tests/Pages/every-page.test.ts` checks every saved page in light, dark and phone width, with axe
+  - `npm run test:pages:webkit` runs those checks and the phone tests in WebKit, the engine of the iPhone (`npx playwright install webkit` first). It finds faults that Chromium does not show
 - Never wait for a time. Wait for the state: `expect(locator)` in page tests, an `assert…` step or `waitUntil…` helper in browser tests
 - Browser tests use the Pest Browser plugin (Playwright) and target `data-testid` hooks. The tests of two people start Redis and Reverb themselves and need `redis-server` and the bundle of `npm run build:test`
 - Use factories for model creation; check for existing states before manual setup
@@ -236,7 +238,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 - Inertia 3 + React 19 + TypeScript on `@geocodio/console-ui` (Base UI + Tailwind v4)
 - Icons come from `lucide-react` by default. Use `@tabler/icons-react` (outline icons only) as a fallback: for brand marks such as Sentry, GitHub or Slack, or when Lucide has no good icon. Brand marks are single-color line icons, never full-color logos.
-- Theme follows the OS; there is no toggle, stored preference, or `data-theme` stamp
+- The Yak theme follows the OS unless a person fixed light or dark in their look; every other theme has one side. Colors come from tokens only, never from hex values in components. Ask `useIsDark()`, not `matchMedia`.
 - Live updates use Inertia's `usePoll`; forms use `useForm`
 - Markdown is rendered server-side and shown through the `Prose` component
 

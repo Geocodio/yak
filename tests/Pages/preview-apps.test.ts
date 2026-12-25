@@ -167,7 +167,7 @@ test('shows a note only on the app it was pinned on', async ({ yak, page }) => {
 });
 
 test('hides the width switch in a narrow panel and shows it in a wide one', async ({ yak, page }) => {
-    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setViewportSize({ width: 880, height: 800 });
     await yak.open('thread/files/editor', withApps([web, api]), previewTab);
     await expect(page.getByTestId('preview-width-phone')).toBeVisible();
 

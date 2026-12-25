@@ -1,5 +1,6 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 import routes from './routes'
+import fallback from './fallback'
 import standIn from './stand-in'
 import stoppedReviews from './stopped-reviews'
 /**
@@ -41,7 +42,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:74
 * @route '/settings/claude-accounts/{account}/rotate'
 */
-export const rotate = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const rotate = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: rotate.url(args, options),
     method: 'post',
 })
@@ -56,7 +57,7 @@ rotate.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:74
 * @route '/settings/claude-accounts/{account}/rotate'
 */
-rotate.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+rotate.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -89,7 +90,7 @@ rotate.url = (args: { account: number | { id: number } } | [account: number | { 
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:74
 * @route '/settings/claude-accounts/{account}/rotate'
 */
-rotate.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+rotate.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: rotate.url(args, options),
     method: 'post',
 })
@@ -99,7 +100,7 @@ rotate.post = (args: { account: number | { id: number } } | [account: number | {
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:89
 * @route '/settings/claude-accounts/{account}'
 */
-export const update = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const update = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -114,7 +115,7 @@ update.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:89
 * @route '/settings/claude-accounts/{account}'
 */
-update.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+update.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -147,7 +148,7 @@ update.url = (args: { account: number | { id: number } } | [account: number | { 
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:89
 * @route '/settings/claude-accounts/{account}'
 */
-update.patch = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+update.patch = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -157,7 +158,7 @@ update.patch = (args: { account: number | { id: number } } | [account: number | 
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:102
 * @route '/settings/claude-accounts/{account}'
 */
-export const destroy = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const destroy = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -172,7 +173,7 @@ destroy.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:102
 * @route '/settings/claude-accounts/{account}'
 */
-destroy.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+destroy.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -205,13 +206,14 @@ destroy.url = (args: { account: number | { id: number } } | [account: number | {
 * @see app/Http/Controllers/Settings/ClaudeAccountController.php:102
 * @route '/settings/claude-accounts/{account}'
 */
-destroy.delete = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+destroy.delete = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
 
 const claudeAccounts = {
     routes: Object.assign(routes, routes),
+    fallback: Object.assign(fallback, fallback),
     standIn: Object.assign(standIn, standIn),
     stoppedReviews: Object.assign(stoppedReviews, stoppedReviews),
     store: Object.assign(store, store),

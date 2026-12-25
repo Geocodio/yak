@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { LookBar } from '@/look/LookBar';
 import { BrandMarkIcon, Button, TextInput, cn } from '@geocodio/console-ui';
 import { Check, Laptop, Monitor, ShieldAlert, Smartphone, TimerOff } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -47,7 +48,7 @@ const TEXTS: Record<DeviceKind, {
         icon: <Smartphone size={20} />,
         confirmHeading: (name) => `Connect ${name ?? 'this phone'} to Yak?`,
         confirmLine: 'Check that this code is the one in the Yak app.',
-        approvalNote: 'Approving lets this phone read and steer your threads in Yak, as you. You can revoke it any time in Settings, Devices.',
+        approvalNote: 'Approving gives this phone the same access to Yak as you have in this browser. You can revoke it any time in Settings, Devices.',
         approveButton: 'Approve this phone',
         approvedHeading: 'Phone connected',
         approvedLine: 'Go back to the Yak app. It finishes by itself, and you can close this tab.',
@@ -227,6 +228,7 @@ export default function Approve(device: DeviceApproval) {
                 <div className="w-full max-w-[420px] rounded-card border border-hair bg-panel p-5 shadow-card sm:p-6"><Body device={device} /></div>
                 <p className="max-w-[420px] text-center text-[12px] leading-relaxed text-faint">{texts.footer}{device.kind === 'computer' && <> <a href={signInUrl} target="_blank" rel="noreferrer" className="underline">About device sign-in</a></>}</p>
             </main>
+            <LookBar />
         </div>
     );
 }

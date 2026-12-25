@@ -14,7 +14,7 @@ beforeEach(function () {
     $this->repo = Repository::factory()->create(['is_active' => true]);
     $this->payload = [
         'name' => $this->repo->name, 'slug' => $this->repo->slug,
-        'path' => $this->repo->path, 'git_url' => 'https://github.com/acme/api.git',
+        'path' => $this->repo->path, 'git_url' => $this->repo->git_url,
         'default_branch' => 'main', 'ci_system' => 'github_actions',
         'pr_review_enabled' => true,
     ];

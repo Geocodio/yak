@@ -39,9 +39,9 @@ it('treats a hostile header as protocol 0', function (string $value) {
 it('answers 426 for a missing protocol header with the range in body and headers', function () {
     $this->getJson('/api/cli/v1/test-ping')
         ->assertStatus(426)
-        ->assertHeader('X-Yak-Protocol', '1')
+        ->assertHeader('X-Yak-Protocol', (string) config('yak.cli.protocol'))
         ->assertHeader('X-Yak-Min-Protocol', '1')
-        ->assertJson(['error' => 'protocol_too_old', 'details' => ['min_protocol' => 1, 'current_protocol' => 1, 'client_protocol' => 0]]);
+        ->assertJson(['error' => 'protocol_too_old', 'details' => ['min_protocol' => 1, 'current_protocol' => config('yak.cli.protocol'), 'client_protocol' => 0]]);
 });
 
 it('answers 426 for header 0 or a non-integer', function (string $value) {
@@ -51,7 +51,7 @@ it('answers 426 for header 0 or a non-integer', function (string $value) {
 it('passes header 1 and stamps both headers', function () {
     $this->getJson('/api/cli/v1/test-ping', ['X-Yak-Protocol' => '1'])
         ->assertOk()
-        ->assertHeader('X-Yak-Protocol', '1')
+        ->assertHeader('X-Yak-Protocol', (string) config('yak.cli.protocol'))
         ->assertHeader('X-Yak-Min-Protocol', '1');
 });
 
@@ -62,7 +62,7 @@ it('accepts a newer client', function () {
 it('stamps the headers on error responses', function () {
     $this->getJson('/api/cli/v1/test-fail', ['X-Yak-Protocol' => '1'])
         ->assertNotFound()
-        ->assertHeader('X-Yak-Protocol', '1')
+        ->assertHeader('X-Yak-Protocol', (string) config('yak.cli.protocol'))
         ->assertJson(['error' => 'not_found']);
 });
 

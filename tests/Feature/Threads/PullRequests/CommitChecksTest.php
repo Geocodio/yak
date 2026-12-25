@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
+use App\Jobs\Threads\CheckCommitChecksStartedJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
@@ -47,6 +48,14 @@ it('makes the checks unknown again when the branch gets another commit, and only
     $this->row->recordPush($this->thread, 'bbb');
 
     expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
+});
+
+it('does not carry the choice for the thread of a merged pull request into the next one', function () {
+    $this->row->forceFill(['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()])->save();
+
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh())->pull_request_url->toBeNull()->merge_keeps_open->toBeNull();
 });
 
 it('keeps the answer of fast checks that came before the push was recorded', function () {
@@ -239,12 +248,38 @@ it('knows the suite that just reported from the others in the list of GitHub', f
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + [
         'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => [['id' => 1, 'check_suite_id' => 71, 'head_sha' => 'bbb', 'status' => 'in_progress']]]),
     ]);
     $repository = Repository::query()->where('slug', 'acme/web')->firstOrFail();
 
     expect(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 71))->toBe('passed')
         ->and(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 72))->toBe('running');
+});
+
+it('waits for the workflows that the list of GitHub leaves out', function () {
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []]),
+        'api.github.com/repos/acme/web/commits/bbb/check-suites*' => Http::response(['check_suites' => [
+            ['id' => 71, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'completed', 'conclusion' => 'success'],
+            ['id' => 72, 'app' => ['slug' => 'github-actions'], 'head_branch' => 'yak/report', 'status' => 'in_progress', 'conclusion' => null],
+        ]]),
+        'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => []]),
+    ]);
+
+    expect(app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71))->toBe('running');
+});
+
+it('does not take one unlisted workflow as the newer run of another', function () {
+    $run = ['workflow_id' => 0, 'head_sha' => 'bbb', 'status' => 'completed', 'run_started_at' => null];
+    $this->partialMock(AppService::class)->shouldReceive('latestCommitWorkflowRunsForBranch')->andReturn([
+        ['id' => 0, 'check_suite_id' => 72, 'conclusion' => 'cancelled', ...$run],
+        ['id' => 9, 'check_suite_id' => 73, 'conclusion' => 'success', ...$run],
+    ]);
+
+    expect(app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71))->toBe('failed');
 });
 
 it('gives up on a slow GitHub before the job that asks reaches its time limit', function () {
@@ -260,6 +295,85 @@ it('gives up on a slow GitHub before the job that asks reaches its time limit', 
 
     app(CommitChecks::class)->otherWorkflows(Repository::query()->where('slug', 'acme/web')->firstOrFail(), 'yak/report', 'bbb', 71);
 
-    expect($seconds)->toHaveCount(3)
+    expect($seconds)->toHaveCount(4)
         ->and(array_sum($seconds))->toBeLessThan((new ProcessWebhookJob(AppService::class, 'any'))->timeout);
 });
+
+/** @param list<array<string, mixed>> $checkRuns */
+function commitOnGitHub(int $workflowRuns = 0, array $checkRuns = [], string $head = 'bbb', string $message = 'Add the report'): void
+{
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => $head]]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['total_count' => $workflowRuns]),
+        'api.github.com/repos/acme/web/commits/bbb/check-runs*' => Http::response(['check_runs' => $checkRuns]),
+        'api.github.com/repos/acme/web/commits/bbb/status*' => Http::response(['total_count' => 0]),
+        'api.github.com/repos/acme/web/commits/bbb' => Http::response(['sha' => 'bbb', 'commit' => ['message' => $message]]),
+    ]);
+}
+
+it('asks a few minutes after every push whether any check started', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+
+    Queue::assertPushed(CheckCommitChecksStartedJob::class, fn (CheckCommitChecksStartedJob $job): bool => $job->threadRepositoryId === $this->row->id && $job->commitSha === 'bbb' && $job->delay !== null);
+});
+
+it('stops waiting for checks when nothing checks the commit of a later turn', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    commitOnGitHub(checkRuns: [['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 12345, 'slug' => 'yak']]]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh())->ci_status->toBe('passing')->last_commit_sha->toBe('bbb');
+});
+
+it('keeps waiting for checks that can still answer', function (array $commit, array $row, ?TaskStatus $task) {
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->row->forceFill($row)->save();
+    $task === null || YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => $task]);
+    commitOnGitHub(...$commit);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+})->with([
+    'a workflow runs' => [['workflowRuns' => 1], [], null],
+    'another app checks the commit' => [['checkRuns' => [['name' => 'build', 'status' => 'queued']]], [], null],
+    'a snapshot of unfinished work skips CI' => [['message' => "WIP: Yak sandbox snapshot [skip ci]\n\nCo-authored-by: Yak <yak@trailer.test>"], [], null],
+    'the branch has another commit on GitHub' => [['head' => 'ccc'], [], null],
+    'a newer push has its own look' => [[], ['last_pushed_sha' => 'ccc'], null],
+    'conflicts hold the checks back' => [[], ['pull_request_mergeable_state' => 'dirty'], null],
+    'the task waits itself' => [[], [], TaskStatus::AwaitingCi],
+]);
+
+it('leaves the commit to the CI timeout when GitHub does not answer or the repository uses Drone', function (string $ciSystem) {
+    Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => $ciSystem]);
+    $this->row->recordPush($this->thread, 'bbb');
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([], 500)]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+})->with(['github_actions', 'drone']);
+
+it('keeps what arrives while GitHub answers', function (array $arrives, string $status) {
+    $this->row->recordPush($this->thread, 'bbb');
+    $gitHub = Mockery::mock(AppService::class);
+    $gitHub->shouldReceive('findBranchHeadSha')->andReturn('bbb');
+    $gitHub->shouldReceive('commitSkipsCi')->andReturn(false);
+    $gitHub->shouldReceive('commitHasCiActivity')->once()->andReturnUsing(function () use ($arrives): bool {
+        ThreadRepository::query()->findOrFail($this->row->id)->forceFill($arrives)->save();
+
+        return false;
+    });
+    app()->instance(AppService::class, $gitHub);
+    config(['yak.channels.github.installation_id' => 99999]);
+
+    app()->call([new CheckCommitChecksStartedJob($this->row->id, 'bbb'), 'handle']);
+
+    expect($this->row->refresh()->ci_status)->toBe($status);
+})->with([
+    'a failing result' => [['ci_status' => 'failing', 'last_commit_sha' => 'bbb'], 'failing'],
+    'another push' => [['last_pushed_sha' => 'ccc'], 'running'],
+]);

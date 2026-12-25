@@ -6,6 +6,13 @@
 @import './black-hole.css';
 @import './terrain.css';
 @import './board.css';
+/* The fonts of a look. A browser downloads one only when a page uses its family. */
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';
+@import '@fontsource/jetbrains-mono/latin-600.css';
 @plugin '@tailwindcss/typography';
 
 @source '../../node_modules/@geocodio/console-ui/dist';
@@ -50,6 +57,14 @@
     --brand-sentry-ink: #ffffff;
     --brand-github: light-dark(#181717, #ffffff);
     --brand-github-ink: light-dark(#ffffff, #181717);
+}
+
+/*
+ * Where the desktop layout starts: 900 px, so an unfolded iPhone Duo on its side (951 px) shows two panes. The same
+ * number stands in `DESKTOP_MIN` and in the media queries of the components.
+ */
+@theme {
+    --breakpoint-lg: 56.25rem;
 }
 
 /* The warm ground the herd stands on: the paper of the brand kit, and a step deeper at the feet. */
@@ -214,6 +229,12 @@
         opacity: 0;
         translate: 0 6px;
     }
+
+    /* The browser scrolls to keep a row in place, so it would follow this one up and leave the view above the bottom. */
+    0%,
+    99% {
+        overflow-anchor: none;
+    }
 }
 
 @keyframes row-arrive-tint {
@@ -265,6 +286,26 @@
 
 .thread-cards:has(.review-bar-fold.is-folded:only-child) {
     padding-block: 0;
+}
+
+/* The question cards measure themselves against the height of the thread (`cqh`). */
+.thread-scroller {
+    container-type: size;
+}
+
+/* The thread fades out behind a pinned question. */
+.thread-footer-pinned::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 20px;
+    background: linear-gradient(to top, var(--color-app), transparent);
+    pointer-events: none;
+}
+
+/* What a link or the keyboard moves to in the thread stops above a pinned question, never behind it. */
+.thread-scroller[data-footer-pinned] .thread-content :is([id], [data-step-anchor] > *, a, button, summary, input, textarea) {
+    scroll-margin-bottom: 60cqh;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -485,6 +526,14 @@
     }
 }
 
+/* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
+@media (width < 900px) and (pointer: coarse) {
+    .ui-floating[role='menu'] > [role^='menuitem'] {
+        min-height: 44px;
+        font-size: 15px;
+    }
+}
+
 @media (hover: none) and (prefers-reduced-motion: no-preference) {
     button:not(:disabled),
     .ui-tab-bar a,
@@ -562,8 +611,8 @@ html #nprogress .bar {
 
 /*
  * Risk levels on the risk profile page. Fills carry the level, `-ink` is the
- * text colour on the panel, `-soft` tints a whole surface. The theme follows
- * the OS, so dark values sit under the media query.
+ * text colour on the panel, `-soft` tints a whole surface. The dark values
+ * follow the OS, and `data-theme` when a look fixes one side.
  */
 :root {
     --risk-critical: #c0262d;
@@ -585,7 +634,7 @@ html #nprogress .bar {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme='light']) {
         --risk-critical-ink: #ff8086;
         --risk-critical-soft: #c0262d34;
         --risk-high-ink: #f59a5c;
@@ -598,6 +647,20 @@ html #nprogress .bar {
         --risk-low-soft: #1a9e8f3e;
         --risk-none-hatch: #62666e66;
     }
+}
+
+:root[data-theme='dark'] {
+    --risk-critical-ink: #ff8086;
+    --risk-critical-soft: #c0262d34;
+    --risk-high-ink: #f59a5c;
+    --risk-high-soft: #eb683448;
+    --risk-unknown-ink: #b3a8f5;
+    --risk-unknown-soft: #4a3aa734;
+    --risk-medium-ink: #7ab2f2;
+    --risk-medium-soft: #2a78d634;
+    --risk-low-ink: #45cfbd;
+    --risk-low-soft: #1a9e8f3e;
+    --risk-none-hatch: #62666e66;
 }
 
 /*
@@ -829,6 +892,17 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* The line between the two sides of a teleport fills once, towards where the thread went. */
+.teleport-trip {
+    animation: teleport-trip 0.6s var(--ease-out-quart) both;
+}
+
+@keyframes teleport-trip {
+    from {
+        transform: translateX(-100%);
+    }
+}
+
 .state-icon-dust {
     filter: grayscale(1);
     opacity: 0.7;
@@ -890,7 +964,8 @@ details[open] > summary > .activity-chevron {
     .state-icon-pop,
     .state-icon-fade,
     .thread-row-flash,
-    .thread-row-arrive {
+    .thread-row-arrive,
+    .teleport-trip {
         animation: none;
     }
 }
@@ -962,7 +1037,8 @@ details[open] > summary > .activity-chevron {
 /*
  * DEFCON levels on the review approvals page. `-fill` is the badge colour,
  * `-ink` the text on it, `-text` the level colour on a panel, `-tint` a whole
- * surface and `-glow` the halo. The theme follows the OS.
+ * surface and `-glow` the halo. The colours are fixed; only the side follows
+ * the OS or the look.
  */
 :root {
     --defcon-1-fill: #0f172a;
@@ -996,7 +1072,7 @@ details[open] > summary > .activity-chevron {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme='light']) {
         --defcon-1-fill: #f8fafc;
         --defcon-1-ink: #0b0f14;
         --defcon-1-text: #f8fafc;
@@ -1024,6 +1100,35 @@ details[open] > summary > .activity-chevron {
         --defcon-5-glow: rgba(59,130,246,.45);
         --approval-armed-glow: rgba(239, 68, 68, 0.6);
     }
+}
+
+:root[data-theme='dark'] {
+    --defcon-1-fill: #f8fafc;
+    --defcon-1-ink: #0b0f14;
+    --defcon-1-text: #f8fafc;
+    --defcon-1-tint: #1a212d;
+    --defcon-1-glow: rgba(248,250,252,.30);
+    --defcon-2-fill: #ef4444;
+    --defcon-2-ink: #0b0f14;
+    --defcon-2-text: #f87171;
+    --defcon-2-tint: #240e0e;
+    --defcon-2-glow: rgba(239,68,68,.42);
+    --defcon-3-fill: #eab308;
+    --defcon-3-ink: #0b0f14;
+    --defcon-3-text: #facc15;
+    --defcon-3-tint: #211b07;
+    --defcon-3-glow: rgba(234,179,8,.40);
+    --defcon-4-fill: #22c55e;
+    --defcon-4-ink: #0b0f14;
+    --defcon-4-text: #4ade80;
+    --defcon-4-tint: #0c2014;
+    --defcon-4-glow: rgba(34,197,94,.40);
+    --defcon-5-fill: #3b82f6;
+    --defcon-5-ink: #0b0f14;
+    --defcon-5-text: #60a5fa;
+    --defcon-5-tint: #0c1a30;
+    --defcon-5-glow: rgba(59,130,246,.45);
+    --approval-armed-glow: rgba(239, 68, 68, 0.6);
 }
 
 /* The CI checks card: a running check pulses and the running part of the progress bar moves. Reduce Motion keeps both still. */
@@ -1632,4 +1737,48 @@ details[open] > summary > .activity-chevron {
 @keyframes preview-loading {
     0% { transform: translateX(-100%); }
     100% { transform: translateX(250%); }
+}
+
+/* The connect-GitHub card: a dotted line between GitHub and Yak that runs while the two get connected. */
+.access-link {
+    width: 56px;
+    height: 6px;
+    margin: 0 10px;
+    background-image: radial-gradient(circle, var(--color-hair-strong) 1.8px, transparent 2.4px);
+    background-size: 14px 6px;
+    background-position: 0 0;
+}
+
+.access-link-moving {
+    background-image: radial-gradient(circle, var(--color-accent) 1.8px, transparent 2.4px);
+    animation: access-link-run 700ms linear infinite;
+}
+
+.access-link-broken {
+    background-image: radial-gradient(circle, var(--color-warn) 1.8px, transparent 2.4px);
+    mask-image: linear-gradient(90deg, #000 25%, transparent 25%, transparent 75%, #000 75%);
+}
+
+.access-card-state {
+    animation: access-card-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes access-link-run {
+    to {
+        background-position: 14px 0;
+    }
+}
+
+@keyframes access-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .access-link-moving,
+    .access-card-state {
+        animation: none;
+    }
 }

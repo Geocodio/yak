@@ -149,6 +149,21 @@ it('saves the Claude accounts of an admin', function (): void {
     SavedPage::matches('settings/claude-accounts', $this->get(route('settings.claude-accounts')));
 });
 
+it('saves the Claude accounts while the fallback account covers one at its weekly limit', function (): void {
+    $main = ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'icon' => 'bot', 'color' => 'slate', 'validated_at' => now(), 'usage_limit_resets_at' => now()->addDays(2)->addHours(4)]);
+    $backup = ClaudeAccount::factory()->system()->create(['name' => 'Yak Backup', 'icon' => 'shield', 'color' => 'green', 'validated_at' => now(), 'is_fallback' => true]);
+    ClaudeAccount::factory()->system()->create(['name' => 'Yak Research', 'icon' => 'flask', 'color' => 'plum', 'validated_at' => now()]);
+    $main->update(['covered_by_account_id' => $backup->id, 'covered_until' => $main->usage_limit_resets_at]);
+    Repository::factory()->create(['slug' => 'acme/app']);
+    Thread::factory()->count(3)->create(['claude_account_id' => $main->id, 'blocked_reason' => 'usage_limit']);
+
+    foreach ([[$main, 'seven_day', 1.0, 52], [$backup, 'five_hour', 0.12, 3], [$backup, 'seven_day', 0.3, 100]] as [$account, $window, $utilisation, $hours]) {
+        ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => $window, 'utilisation' => $utilisation, 'resets_at' => now()->addHours($hours), 'recorded_at' => now()]);
+    }
+
+    SavedPage::matches('settings/claude-accounts-fallback', $this->get(route('settings.claude-accounts')));
+});
+
 it('saves the routing of Claude accounts with a personal account at its weekly limit', function (): void {
     $shared = ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'icon' => 'bot', 'color' => 'slate', 'validated_at' => now()]);
     $work = ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'icon' => 'briefcase', 'color' => 'blue', 'validated_at' => now()]);

@@ -37,7 +37,8 @@ class SyncRepoDescriptions extends Command
         }
 
         foreach ($repos as $repo) {
-            $info = $github->getRepository($installationId, $repo->github_full_name);
+            // An account that removed the app gives no token, which must not stop the other repositories.
+            $info = rescue(fn (): ?array => $github->getRepository($installationId, $repo->github_full_name), report: false);
 
             if ($info === null) {
                 $this->components->warn("Could not fetch {$repo->slug}");

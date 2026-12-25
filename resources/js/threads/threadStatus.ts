@@ -29,7 +29,7 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
             case 'sandbox_deleted':
                 return { label: 'Sandbox deleted', tone: 'warn' };
             case 'publish_held':
-                return { label: 'Not published', tone: 'warn' };
+                return { label: 'Not published', tone: 'info' };
             case 'usage_limit':
                 return { label: 'Usage limit', tone: 'fail' };
             case 'guard_turns':

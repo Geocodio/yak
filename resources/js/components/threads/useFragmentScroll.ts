@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { sendToApp } from '@/embed/bridge';
 import { decodeFragment, openingFragment } from '@/lib/initialFragment';
+import { QUESTIONS_ID } from './cards/questionPin';
 import { resolveFragment } from './resolveFragment';
 
 /** How long the target keeps its mark. */
@@ -50,7 +51,9 @@ function scrollToElement(id: string, onMiss: () => void): () => void {
                 foundAt = attempts;
                 markTarget(element);
             }
-            element.scrollIntoView({ block: 'center' });
+            // A question can be taller than the view: it opens at its first line.
+            const questions = element.closest(`#${QUESTIONS_ID}`);
+            (questions ?? element).scrollIntoView({ block: questions === null ? 'center' : 'start' });
         }
 
         if (attempts >= 30 || (foundAt !== null && attempts >= foundAt + 10)) {

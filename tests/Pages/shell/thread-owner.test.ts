@@ -1,4 +1,5 @@
 import { expect, test } from '../support/yak.ts';
+import { closeViewMenu } from './helpers.ts';
 
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -28,7 +29,7 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     const group = page.getByTestId('thread-group-needs-owner');
 
     await expect(group.getByTestId('thread-group-count')).toHaveText('2');
-    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Asks a question');
+    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Question');
     await expect(group.getByRole('img', { name: 'Needs an owner' })).toHaveCount(2);
     await group.getByTestId('thread-title-slack001').hover();
     await expect(page.getByTestId('thread-tip-state')).toHaveText('Needs an owner · Asks a question');
@@ -36,7 +37,7 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
     answer();
 
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Asked you a question');
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Question');
     await expect(group.getByTestId('thread-group-count')).toHaveText('1');
     await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
 });
@@ -59,17 +60,18 @@ test('a claim that fails keeps the row and offers another try', async ({ yak, pa
     await expect.poll(() => tries).toBe(2);
 });
 
-test('the filter menu offers the threads without an owner under their own heading', async ({ yak, page }) => {
+test('the filter menu offers the threads without an owner as a filter of its own', async ({ yak, page }) => {
     await yak.open('threads/new', (props: Json) => {
         props.threadList.facets.starters.push({ key: 'no_owner', name: 'No owner', avatarUrl: null, count: 4 });
     });
 
-    await page.getByTestId('thread-filter-menu-button').click();
-    const owner = page.getByTestId('thread-filter-menu').getByRole('group', { name: 'Owner' });
-    await expect(owner.getByTestId('thread-filter-owner-no_owner-count')).toHaveText('4');
-    await owner.getByText('No owner').click();
+    await page.getByTestId('thread-view-menu').click();
+    await page.getByTestId('view-filter').click();
+    await expect(page.getByTestId('thread-filter-owner-no_owner-count')).toHaveText('4');
+    await page.getByTestId('thread-filter-owner-no_owner').click();
+    await closeViewMenu(page);
 
-    await expect(page.getByTestId('thread-filter-chips')).toContainText('No owner');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('No owner');
 });
 
 test('the header of a thread without an owner offers to claim it, and then names the owner', async ({ yak, page }) => {
@@ -96,10 +98,10 @@ test('a thread that is open from the group stays on Mine, and any other thread w
     });
 
     await open(true);
-    await expect(page.getByTestId('thread-filter-mine')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Mine');
 
     await open(false);
-    await expect(page.getByTestId('thread-filter-everyone')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Everyone');
 });
 
 test('on a phone the thread menu claims the thread, and offers another try when that fails', async ({ yak, page }) => {

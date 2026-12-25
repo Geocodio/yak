@@ -5,16 +5,20 @@ namespace App\Http\Middleware;
 use App\Channels\ChannelRegistry;
 use App\Enums\TaskStatus;
 use App\Http\Resources\ChangelogPopoutData;
+use App\Http\Resources\LookData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
+use App\Http\Resources\RepositoryAccessData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
+use App\Models\Thread;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
 use App\Services\Threads\NeedsYouCount;
+use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadList;
 use App\Support\Changelog\Changelog;
 use Closure;
@@ -35,6 +39,9 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    /** Sent by a visit that opens a thread from another page: the browser keeps the sidebar it has, which is live. */
+    public const string KEEPS_SIDEBAR_HEADER = 'X-Yak-Keeps-Sidebar';
+
     /** @var array<string, mixed>|null */
     private ?array $threadList = null;
 
@@ -45,7 +52,8 @@ class HandleInertiaRequests extends Middleware
      */
     /**
      * A background fetch (events, diff, share) that lands between an action's redirect and the page visit that follows
-     * it would age the flashed errors and messages away unseen, so a fetch keeps them for the visit.
+     * it would age the flashed errors and messages away unseen, so a fetch keeps them for the visit. So does a page that
+     * the browser loads ahead of a click.
      */
     public function handle(Request $request, Closure $next)
     {
@@ -57,7 +65,9 @@ class HandleInertiaRequests extends Middleware
 
         $response = parent::handle($request, $next);
 
-        if (! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors' && $request->hasSession()) {
+        $isFetch = ! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors';
+
+        if (($isFetch || self::isLoadedAhead($request)) && $request->hasSession()) {
             $request->session()->reflash();
         }
 
@@ -91,6 +101,8 @@ class HandleInertiaRequests extends Middleware
         // The phone's web view shows the conversation only: the drawer's data is never computed for it.
         $isEmbed = Auth::getDefaultDriver() === 'app-embed';
         $threadList = fn (): ?array => $user instanceof User ? $this->threadList ??= ThreadList::for($user, withSidebarExtras: true) : null;
+        // The list costs more than the thread itself, so opening a thread does not wait for it. Every other answer has it.
+        $isSidebarSent = ! ($request->hasHeader(self::KEEPS_SIDEBAR_HEADER) && $request->routeIs('threads.show'));
 
         return [
             ...parent::share($request),
@@ -107,6 +119,10 @@ class HandleInertiaRequests extends Middleware
                 ],
             ],
             'flash' => function () use ($request) {
+                if (self::isLoadedAhead($request)) {
+                    return ['success' => null, 'error' => null, 'link' => null, 'connectedAccount' => null, 'id' => null];
+                }
+
                 $success = $request->session()->get('success');
                 $error = $request->session()->get('error');
 
@@ -125,22 +141,29 @@ class HandleInertiaRequests extends Middleware
             ...(EnsureNotDesktopSession::isDesktopSession($request) ? ['isDesktopSession' => true] : []),
             // Present, and true, only on a full page load in a Mac browser of a person with the Mac app: the page offers to open there.
             ...(! $isEmbed && $user instanceof User && self::mayOfferMacApp($request) && $user->hasMacDevice() ? ['hasMacApp' => true] : []),
-            'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
+            // Present only while the person's look is not the default; `?look=classic` in any address leaves it out.
+            ...(! $isEmbed && $user instanceof User && $request->query('look') !== 'classic' && ! $user->currentLook()->isDefault()
+                ? ['look' => LookData::from($user->currentLook())]
+                : []),
+            'threadList' => $isEmbed ? null : Inertia::once(fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null)->fresh($isSidebarSent),
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
-            'nav' => fn () => $isEmbed ? null : [
+            'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
-            ],
-            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*')
+            ])->fresh($isSidebarSent),
+            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
+            'repositoryAccess' => fn (): ?array => ! $isEmbed && $user instanceof User ? RepositoryAccessData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
             // Present, and true, only while the newest changelog entry is one this person has not seen.
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
                 : []),
+            // Present, and true, only while the day came that this person let an idea rest until. Only a page load asks for it.
+            ...(! $isEmbed && $user instanceof User && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->hasHeader('X-Inertia-Partial-Data') && app(ThreadIdeas::class)->hasAwakeFor($user, $request->routeIs('threads.show') && $request->route('thread') instanceof Thread ? $request->route('thread') : null) ? ['hasAwakeIdea' => true] : []),
             // Set while a deploy drains the queues, so every page can say that new work waits.
             'yakUpdate' => fn (): ?array => ! $isEmbed && $user instanceof User ? DeployDrain::forPage() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
@@ -179,6 +202,12 @@ class HandleInertiaRequests extends Middleware
             && str_contains($userAgent, 'Macintosh')
             && ! str_contains($userAgent, ' YakDesktop/')
             && ! EnsureNotDesktopSession::isDesktopSession($request);
+    }
+
+    /** A page the browser asks for before the person clicks; they may never open it. */
+    private static function isLoadedAhead(Request $request): bool
+    {
+        return $request->header('Purpose') === 'prefetch';
     }
 
     private static function hasUnreadChangelog(User $user): bool

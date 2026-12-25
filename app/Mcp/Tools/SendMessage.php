@@ -11,9 +11,7 @@ use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
-use App\Models\PublicTextCheck;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackRules;
 use App\Services\Teleport\HeldEvents;
@@ -81,11 +79,7 @@ class SendMessage extends YakTool
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
         ])->validate();
 
-        $waiting = ThreadTarget::carryTextFromCaller($caller, $target, $text);
-
-        if ($waiting !== null) {
-            return Response::text($waiting);
-        }
+        ThreadTarget::carryFromCaller($caller, $target);
 
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');
@@ -125,7 +119,7 @@ class SendMessage extends YakTool
                 return Response::text('Sent.');
             }
 
-            $sent = $this->messenger->send($thread, $target, $text, $toParent ? StackThreadMessageKind::Question : StackThreadMessageKind::Message);
+            $this->messenger->send($thread, $target, $text, $toParent ? StackThreadMessageKind::Question : StackThreadMessageKind::Message);
         } catch (HttpException $busy) {
             if ($busy->getStatusCode() !== 503) {
                 throw $busy;
@@ -134,6 +128,6 @@ class SendMessage extends YakTool
             throw new ToolRefused('Yak is busy with another change to this stack. Try again in a moment.');
         }
 
-        return Response::text($sent instanceof PublicTextCheck ? PublicTextChecks::waitingSentence($target->repo) : 'Sent.');
+        return Response::text('Sent.');
     }
 }

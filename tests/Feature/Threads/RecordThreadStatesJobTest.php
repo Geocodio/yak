@@ -1,12 +1,16 @@
 <?php
 
 use App\Console\Commands\RecordThreadDust;
+use App\Enums\QueuePauseReason;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadState;
 use App\Enums\ThreadStatus;
 use App\Events\ThreadListChanged;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RecordThreadStatesJob;
+use App\Models\Device;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -16,6 +20,9 @@ use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\PullRequestPush;
+use App\Services\Stacks\ChildSpawner;
+use App\Services\Threads\ThreadPublishGuard;
+use App\Services\Threads\ThreadQueue;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -97,6 +104,34 @@ it('tells everyone who sees the thread on every pass, with their state', functio
         && $event->threadId === $this->thread->public_id && $event->state === 'review_for_you');
 });
 
+it('pushes Review for you after a trip to a computer only when a pull request moved meanwhile', function (bool $hasMoved, bool $isOfSubThread) {
+    $worker = $isOfSubThread ? Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'created_by_user_id' => $this->owner->id]) : $this->thread;
+    pullRequestFor($worker, ['ci_status' => 'passing']);
+    recordStates($this->thread);
+    $this->travel(1)->minutes();
+    $device = Device::factory()->forUser($this->owner)->create();
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $device->id, 'owner_changed_at' => now()])->save();
+    recordStates($this->thread);
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::Teleported);
+
+    $this->travel(5)->minutes();
+    if ($hasMoved) {
+        $worker->update(['last_pull_request_event_at' => now()]);
+        $this->endpoint->respondWith();
+    }
+    $this->travel(5)->minutes();
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak, 'owner_device_id' => null, 'owner_changed_at' => now()])->save();
+    recordStates($this->thread);
+
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::ReviewForYou);
+    $hasMoved ? $this->endpoint->assertSentTo($this->ownerDevice->endpoint) : $this->endpoint->assertNothingSent();
+})->with([
+    'it did not move' => [false, false],
+    'it moved' => [true, false],
+    'the one of a sub-thread did not move' => [false, true],
+    'the one of a sub-thread moved' => [true, true],
+]);
+
 it('pushes Review for you when the state changes into it', function () {
     pullRequestFor($this->thread);
     recordStates($this->thread);
@@ -165,6 +200,55 @@ it('queues the pass for the root when a sub-thread changes', function () {
     Bus::fake([RecordThreadStatesJob::class]);
 
     $child->update(['last_activity_at' => now()->addMinute()]);
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+});
+
+it('queues a pass when a thread changes what it waits for', function (array $change) {
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    $this->thread->forceFill($change)->save();
+
+    Bus::assertDispatched(RecordThreadStatesJob::class);
+})->with([
+    'a place' => fn () => ['queued_for_slot_at' => now()],
+    'its start' => fn () => ['start_requested_at' => now()],
+    'nothing, as its stack stopped' => fn () => ['stack_stopped_at' => now()],
+    'its owner to publish' => fn () => ['unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE],
+    'nothing, as its owner published' => fn () => ['publish_acknowledged_at' => now()],
+]);
+
+it('queues a pass when a thread pauses its queue for a decision', function () {
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ThreadQueue::class)->pauseForDecisionLocked($this->thread, $this->owner);
+
+    expect($this->thread->fresh()->queue_paused_reason)->toBe(QueuePauseReason::Decision);
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+});
+
+it('queues a pass when a paused queue goes on', function (QueuePauseReason $reason, string $method) {
+    $this->thread->forceFill(['queue_paused_reason' => $reason, 'queue_paused_at' => now()])->save();
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ThreadQueue::class)->{$method}($this->thread);
+
+    expect($this->thread->fresh()->queue_paused_reason)->toBeNull();
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
+})->with([
+    'its last request was removed' => [QueuePauseReason::Stopped, 'clearWhenNothingWaits'],
+    'its decision was made' => [QueuePauseReason::Decision, 'liftDecisionPauseLocked'],
+]);
+
+it('queues a pass when a sub-thread no longer asks for its start', function () {
+    $child = Thread::factory()->child($this->thread)->create(['start_requested_at' => now()]);
+    releaseStateLocks($this->thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(ChildSpawner::class)->finishStartRequest($child->id);
 
     Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job) => $job->rootThreadId === $this->thread->id);
 });

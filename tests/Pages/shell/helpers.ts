@@ -22,6 +22,34 @@ export async function recordWindowOpenCalls(page: Page): Promise<() => Promise<s
     return () => page.evaluate(() => (window as unknown as { opened: string[][] }).opened);
 }
 
+/** Closes the view menu with every submenu that is open. */
+export async function closeViewMenu(page: Page): Promise<void> {
+    await expect(async () => {
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('thread-view-menu-menu')).toHaveCount(0, { timeout: 500 });
+    }).toPass();
+}
+
+/** Picks a tab of the sidebar list, or a saved view with its test id. */
+export async function pickThreadView(page: Page, view: string): Promise<void> {
+    await page.getByTestId('thread-view-menu').click();
+    await page.getByTestId(view.startsWith('thread-') ? view : `thread-filter-${view}`).click();
+    await expect(page.getByTestId('thread-view-menu-menu')).toHaveCount(0);
+}
+
+/** Opens the values of one filter, such as `source`, in the sidebar's view menu. */
+export async function openThreadFilter(page: Page, field: string): Promise<void> {
+    await page.getByTestId('thread-view-menu').click();
+    await page.getByTestId('view-filter').click();
+    await page.getByTestId(`thread-filter-${field}`).click();
+}
+
+export async function pickThreadFilter(page: Page, field: string, value: string): Promise<void> {
+    await openThreadFilter(page, field);
+    await page.getByTestId(`thread-filter-${field}-${value}`).click();
+    await closeViewMenu(page);
+}
+
 /** Opens the command palette with its key. The search field is on the page before it has the focus, and a key pressed in between is lost. */
 export async function openPalette(page: Page): Promise<void> {
     await page.keyboard.press('Meta+k');

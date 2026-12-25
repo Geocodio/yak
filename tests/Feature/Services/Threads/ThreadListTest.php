@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
@@ -554,4 +555,29 @@ test('a thread whose latest task failed needs the viewer, with the error as its 
         ->and($row['needsYouLabel'])->toBe('Failed')
         ->and($row['needsYouDetail'])->toBe('Sandbox exec failed (exit 1): Error: Instance is frozen')
         ->and(array_column($list['threads'], 'id'))->toContain($retried->public_id);
+});
+
+test('a row says what the thread was started for, and a sub-thread leaves that to its main thread', function () {
+    $user = User::factory()->create();
+    $start = function (TaskMode $mode, array $attributes = []) use ($user): Thread {
+        $thread = Thread::factory()->create(['created_by_user_id' => $user->id, ...$attributes]);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'mode' => $mode]);
+
+        return $thread;
+    };
+    $change = $start(TaskMode::Fix);
+    $research = $start(TaskMode::Research);
+    $idea = $start(TaskMode::Fix, ['is_idea' => true]);
+    $subThread = $start(TaskMode::Research, ['parent_thread_id' => $change->id, 'root_thread_id' => $change->id]);
+    $withoutTask = Thread::factory()->create(['created_by_user_id' => $user->id]);
+
+    $list = ThreadList::for($user);
+    $rows = collect([...$list['needsYou'], ...$list['threads']])->keyBy('id');
+
+    expect($rows[$change->public_id]['workType'])->toBe('change')
+        ->and($rows[$research->public_id]['workType'])->toBe('research')
+        ->and($rows[$idea->public_id]['workType'])->toBe('idea')
+        ->and($rows[$withoutTask->public_id]['workType'])->toBe('change')
+        ->and(ThreadList::rowFor($user, $research)['workType'])->toBe('research')
+        ->and(collect($rows[$change->public_id]['children'])->firstWhere('id', $subThread->public_id)['workType'])->toBeNull();
 });

@@ -2,21 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { failedStepReason, headerPill, withStoppedStep } from './phoneHeader.ts';
 
-const base = { noticeStatus: null, isClosed: false, isLegacy: false, isHeldForCoOwner: false, isWorking: false, pullRequest: null, isStopped: false, failedStepLabel: null };
+const base = { noticeStatus: null, isClosed: false, isLegacy: false, isHeldForCoOwner: false, isWorking: false, isStopped: false, failedStepLabel: null };
 
-test('the pill names the pull request state', () => {
-    assert.deepEqual(headerPill({ ...base, pullRequest: { number: 1205, state: 'open' } }), { label: '#1205 Open', tone: 'ok' });
-    assert.equal(headerPill({ ...base, pullRequest: { number: 1205, state: 'merged' } })?.label, '#1205 Merged');
-    assert.equal(headerPill({ ...base, pullRequest: { number: 1205, state: 'closed' } })?.label, '#1205 Closed');
-});
-
-test('a notice, closed and held outrank the pull request; stopped carries its reason', () => {
-    const pullRequest = { number: 1, state: 'open' };
-    assert.equal(headerPill({ ...base, pullRequest, noticeStatus: { label: 'Usage limit', tone: 'fail' } })?.label, 'Usage limit');
-    assert.equal(headerPill({ ...base, pullRequest, isClosed: true })?.label, 'Closed');
+test('a notice, closed and held each have their words; stopped carries its reason', () => {
+    assert.equal(headerPill({ ...base, noticeStatus: { label: 'Usage limit', tone: 'fail' } })?.label, 'Usage limit');
+    assert.equal(headerPill({ ...base, isClosed: true })?.label, 'Closed');
     assert.equal(headerPill({ ...base, isLegacy: true })?.label, 'Closed');
     assert.equal(headerPill({ ...base, isHeldForCoOwner: true })?.label, 'PR held for a co-owner');
-    assert.equal(headerPill({ ...base, pullRequest, isWorking: true })?.label, 'Working');
+    assert.equal(headerPill({ ...base, isWorking: true })?.label, 'Working');
     assert.equal(headerPill({ ...base, isStopped: true, failedStepLabel: 'CI failed' })?.label, 'Stopped, CI failed');
     assert.equal(headerPill({ ...base, isStopped: true })?.label, 'Stopped');
     assert.equal(headerPill(base), null);
@@ -106,12 +99,4 @@ test('a failed request says Failed, like the sidebar, and work that was cancelle
     assert.deepEqual(headerPill({ ...base, isStopped: true, hasFailed: true, failedStepLabel: 'CI failed, 2 of 2' })?.tone, 'fail');
     assert.equal(headerPill({ ...base, isStopped: true, hasFailed: true, failedStepLabel: 'CI failed' })?.label, 'CI failed');
     assert.equal(headerPill({ ...base, isStopped: true })?.label, 'Stopped');
-});
-
-test('a stop outranks an open pull request', () => {
-    assert.equal(headerPill({ ...base, isStopped: true, pullRequest: { number: 41, state: 'open' } })?.label, 'Stopped');
-});
-
-test('a public sub-thread whose brief waits for a person says so before anything else about its work', () => {
-    assert.deepEqual(headerPill({ ...base, isWaitingForReview: true, isWorking: true }), { label: 'Needs review', tone: 'accent' });
 });

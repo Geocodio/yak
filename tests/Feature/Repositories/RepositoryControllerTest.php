@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubAsPerson;
 use App\Channels\Sentry\Service as SentryService;
 use App\Enums\TaskMode;
 use App\Jobs\RefreshRemoteReadJob;
@@ -25,7 +26,7 @@ beforeEach(function () {
     $this->actingAs($this->user);
 
     // Prevent external API calls during tests.
-    RemoteRead::put('github-installation-repos:12345', [], 300);
+    offerRepositories($this->user, 'acme/my-new-repo', 'acme/null-manifest-repo', 'acme/setup-test', ['full_name' => 'acme/cool-project', 'id' => 987654], 'acme/new-default', 'acme/api');
     Cache::put('sentry-projects', [], 300);
 });
 
@@ -111,9 +112,10 @@ test('create flags sentry projects another repository already links', function (
             ->where('sentryProjects.data.1.linkedTo', null));
 });
 
-test('create repo with valid data auto-generates slug and path', function () {
+test('create repo takes the slug of GitHub and makes a path', function () {
     $this->post(route('repos.store'), [
         'name' => 'My New Repo',
+        'selected_github_repo' => 'acme/my-new-repo',
         'git_url' => 'https://github.com/acme/my-new-repo.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
@@ -121,7 +123,7 @@ test('create repo with valid data auto-generates slug and path', function () {
 
     $repo = Repository::where('name', 'My New Repo')->first();
     expect($repo)->not->toBeNull();
-    expect($repo->slug)->toBe('my-new-repo');
+    expect($repo->slug)->toBe('acme/my-new-repo');
     expect($repo->path)->toBe('/home/yak/repos/my-new-repo');
     expect($repo->git_url)->toBe('https://github.com/acme/my-new-repo.git');
 });
@@ -129,6 +131,7 @@ test('create repo with valid data auto-generates slug and path', function () {
 test('create repo accepts the null manifest the form submits', function () {
     $this->post(route('repos.store'), [
         'name' => 'Null Manifest Repo',
+        'selected_github_repo' => 'acme/null-manifest-repo',
         'git_url' => 'https://github.com/acme/null-manifest-repo.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
@@ -138,32 +141,30 @@ test('create repo accepts the null manifest the form submits', function () {
     expect(Repository::where('name', 'Null Manifest Repo')->exists())->toBeTrue();
 });
 
-test('create repo generates unique slug when duplicate exists', function () {
-    Repository::factory()->create(['slug' => 'my-project']);
-
+test('create repo refuses the address of another repository', function () {
     $this->post(route('repos.store'), [
-        'name' => 'My Project',
-        'git_url' => 'https://github.com/acme/my-project.git',
+        'name' => 'Mine',
+        'selected_github_repo' => 'acme/my-new-repo',
+        'git_url' => 'https://github.com/acme/somebody-elses.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
-    ])->assertRedirect();
+    ])->assertSessionHasErrors(['git_url']);
 
-    $repo = Repository::where('name', 'My Project')->latest('id')->first();
-    expect($repo->slug)->toBe('my-project-1');
-    expect($repo->path)->toBe('/home/yak/repos/my-project-1');
+    expect(Repository::selectable()->count())->toBe(0);
 });
 
 test('create repo dispatches setup task', function () {
     $this->post(route('repos.store'), [
         'name' => 'Setup Test',
+        'selected_github_repo' => 'acme/setup-test',
         'git_url' => 'https://github.com/acme/setup-test.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
     ])->assertRedirect();
 
-    $repo = Repository::where('slug', 'setup-test')->first();
+    $repo = Repository::where('slug', 'acme/setup-test')->first();
     expect($repo->setup_task_id)->not->toBeNull();
-    expect(YakTask::where('repo', 'setup-test')->where('source', 'dashboard')->exists())->toBeTrue();
+    expect(YakTask::where('repo', 'acme/setup-test')->where('source', 'dashboard')->exists())->toBeTrue();
 });
 
 test('adding a repo from github records its immutable repo id and full name', function () {
@@ -173,7 +174,8 @@ test('adding a repo from github records its immutable repo id and full name', fu
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
         'selected_github_repo' => 'acme/cool-project',
-        'selected_github_repo_id' => 987654,
+        // What the browser says about the id is not used: GitHub gave another one.
+        'selected_github_repo_id' => 1,
     ])->assertRedirect();
 
     $repo = Repository::where('slug', 'acme/cool-project')->first();
@@ -215,6 +217,7 @@ test('default toggle clears previous default', function () {
 
     $this->post(route('repos.store'), [
         'name' => 'New Default',
+        'selected_github_repo' => 'acme/new-default',
         'git_url' => 'https://github.com/acme/new-default.git',
         'default_branch' => 'main',
         'ci_system' => 'github_actions',
@@ -222,7 +225,7 @@ test('default toggle clears previous default', function () {
     ])->assertRedirect();
 
     expect($existing->refresh()->is_default)->toBeFalse();
-    expect(Repository::where('slug', 'new-default')->first()->is_default)->toBeTrue();
+    expect(Repository::where('slug', 'acme/new-default')->first()->is_default)->toBeTrue();
 });
 
 test('edit renders the form pre-filled with repository data', function () {
@@ -400,9 +403,8 @@ test('delete allowed with zero tasks', function () {
 });
 
 test('github search returns the json shape and hides already-added repos', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
     Repository::factory()->create(['slug' => 'acme/already-added']);
-    RemoteRead::put('github-installation-repos:12345', [
+    offerRepositories($this->user, ...[
         [
             'full_name' => 'acme/already-added',
             'name' => 'already-added',
@@ -441,11 +443,10 @@ test('github search reports an unconfigured installation instead of an empty lis
 });
 
 test('github search reports an unreachable GitHub instead of an empty list', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-    RemoteRead::forget('github-installation-repos:12345');
+    RemoteRead::forget("github-person-accounts:42:{$this->user->id}:{$this->user->github_id}");
 
-    $this->mock(AppService::class)
-        ->shouldReceive('listInstallationRepositories')
+    $this->mock(GitHubAsPerson::class)
+        ->shouldReceive('installations')
         ->andThrow(new RuntimeException('502 Bad Gateway'));
 
     // An outage must not look identical to "nothing matched" -- that sends
@@ -455,12 +456,11 @@ test('github search reports an unreachable GitHub instead of an empty list', fun
     $this->getJson(route('repos.github-search'))
         ->assertOk()
         ->assertJsonPath('repos', [])
-        ->assertJsonPath('error', 'Could not reach GitHub. Check the GitHub check on the health page, then try again.');
+        ->assertJsonPath('error', 'GitHub did not answer. Try again in a moment.');
 });
 
 test('github search returns a null error when it succeeds', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-    RemoteRead::put('github-installation-repos:12345', [
+    offerRepositories($this->user, ...[
         [
             'full_name' => 'acme/website',
             'name' => 'website',
@@ -475,8 +475,7 @@ test('github search returns a null error when it succeeds', function () {
 });
 
 test('github search filters results by query', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-    RemoteRead::put('github-installation-repos:12345', [
+    offerRepositories($this->user, ...[
         [
             'full_name' => 'acme/website',
             'name' => 'website',
@@ -500,14 +499,13 @@ test('github search filters results by query', function () {
 });
 
 test('a repo already tracked under an old slug is not offered again after a github rename', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
 
     Repository::factory()->create([
         'slug' => 'acme/installer',
         'github_full_name' => 'acme/infrastructure',
     ]);
 
-    RemoteRead::put('github-installation-repos:12345', [
+    offerRepositories($this->user, ...[
         [
             'id' => 555,
             'full_name' => 'acme/infrastructure',
@@ -525,10 +523,8 @@ test('a repo already tracked under an old slug is not offered again after a gith
 });
 
 test('github detect returns the detected ci system', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-
     $github = mock(AppService::class);
-    $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('drone');
+    $github->shouldReceive('detectCiSystem')->with(42, 'acme/api')->andReturn('drone');
     app()->instance(AppService::class, $github);
 
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
@@ -540,10 +536,8 @@ test('github detect returns the detected ci system', function () {
 });
 
 test('github detect returns none when github actions workflows are found', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
-
     $github = mock(AppService::class);
-    $github->shouldReceive('detectCiSystem')->with(12345, 'acme/api')->andReturn('github_actions');
+    $github->shouldReceive('detectCiSystem')->with(42, 'acme/api')->andReturn('github_actions');
     app()->instance(AppService::class, $github);
 
     $this->getJson(route('repos.github-detect', ['full_name' => 'acme/api']))->assertJson(['state' => 'loading']);
@@ -554,8 +548,13 @@ test('github detect returns none when github actions workflows are found', funct
         ->assertJson(['ciSystem' => 'github_actions', 'state' => 'ready']);
 });
 
+test('github detect tells nothing about a repository that is not the person\'s to add', function () {
+    $this->getJson(route('repos.github-detect', ['full_name' => 'acme/payroll']))->assertExactJson(['ciSystem' => 'none', 'state' => 'ready']);
+
+    Queue::assertNotPushed(RefreshRemoteReadJob::class);
+});
+
 test('github detect answers at once and queues the detection without calling GitHub', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
     Queue::fake();
     Http::preventStrayRequests();
 
@@ -568,7 +567,6 @@ test('github detect answers at once and queues the detection without calling Git
 });
 
 test('github detect refuses a name that is not owner/name', function () {
-    config(['yak.channels.github.installation_id' => 12345]);
     Queue::fake();
 
     $this->getJson(route('repos.github-detect', ['full_name' => '../etc']))->assertExactJson(['ciSystem' => 'none', 'state' => 'ready']);

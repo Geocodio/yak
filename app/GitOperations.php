@@ -33,7 +33,7 @@ class GitOperations
         foreach ([2, 5] as $waitSeconds) {
             $result = $sandbox->run($containerName, $command, timeout: $timeout);
 
-            if ($result->successful() || preg_match(self::TRANSIENT_NETWORK_ERROR, $result->errorOutput()) !== 1) {
+            if ($result->successful() || ! self::isNetworkError($result->errorOutput())) {
                 return $result;
             }
 
@@ -41,6 +41,14 @@ class GitOperations
         }
 
         return $sandbox->run($containerName, $command, timeout: $timeout);
+    }
+
+    /**
+     * Whether a git error comes from the network and clears by itself, so nobody has to act on it.
+     */
+    public static function isNetworkError(string $error): bool
+    {
+        return preg_match(self::TRANSIENT_NETWORK_ERROR, $error) === 1;
     }
 
     /**

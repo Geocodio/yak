@@ -159,18 +159,24 @@ class TeleportThreadCreator
 
     /**
      * The rules of one thread that exists already, applied to an upload that went through {@see primaryFirst()}. A
-     * thread keeps its repository; a public repository is never added to a thread beside another repository.
+     * thread keeps its repository and its GitHub account; a public repository is never added to a thread beside another
+     * repository.
      *
      * @param  list<array<string, mixed>>  $requested
      * @param  array<int, Repository>  $repositories
      * @return array{requested: list<array<string, mixed>>, repositories: array<int, Repository>}
      *
-     * @throws TeleportError when a public repository would share the thread
+     * @throws TeleportError when a public repository or another GitHub account would share the thread
      */
     public function arrangeForThread(Thread $thread, array $requested, array $repositories): array
     {
         $mix = app(RepositoryMix::class);
         $isHeld = $repositories[0]->slug === $thread->repo;
+        $otherAccount = $mix->otherAccountInThread($thread, ...array_map(fn (Repository $repository): string => $repository->slug, array_values($repositories)));
+
+        if ($otherAccount !== null) {
+            throw new TeleportError('validation_failed', $otherAccount, 422);
+        }
 
         if (! $isHeld) {
             if ($thread->hasPublicRepoLimits() || array_filter($repositories, fn (Repository $repository): bool => $mix->isPublic($repository->slug)) !== []) {

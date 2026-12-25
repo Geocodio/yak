@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
-use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -30,7 +29,7 @@ class PushServiceProvider extends ServiceProvider
         Thread::observe(ThreadBlockedPushObserver::class);
         Thread::observe(ThreadLiveActivityObserver::class);
 
-        foreach ([Thread::class, TaskRun::class, ThreadView::class, ThreadShare::class, YakTask::class, CoOwnerRequest::class, ThreadAccessRequest::class, ThreadPlan::class, ThreadConnectionRequest::class, ThreadDecision::class, PublicTextCheck::class, StackThreadMessage::class] as $model) {
+        foreach ([Thread::class, TaskRun::class, ThreadView::class, ThreadShare::class, YakTask::class, CoOwnerRequest::class, ThreadAccessRequest::class, ThreadPlan::class, ThreadConnectionRequest::class, ThreadDecision::class, StackThreadMessage::class] as $model) {
             $model::observe(WidgetReloadObserver::class);
         }
 

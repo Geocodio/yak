@@ -18,6 +18,7 @@ use App\Enums\TurnState;
 use App\Events\TurnFailed;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -82,7 +83,7 @@ class ThreadTurns
 
     private const MAX_ADVANCE_FAILURES = 5;
 
-    private const ADVANCE_LOCK_SECONDS = 960;
+    public const ADVANCE_LOCK_SECONDS = 960;
 
     /** @var (Closure(string): void)|null Told which step a turn that is being prepared has reached. */
     private ?Closure $progress = null;
@@ -296,7 +297,7 @@ class ThreadTurns
             $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
             $spoken = match (true) {
                 $noteSet !== null => SpeakerLine::wrap('note set', $speaker->name, NoteSetText::forClaude($noteSet)),
-                $speaker->source === PendingSteeringMessage::AGENT_SOURCE && $prompt !== '' => SpeakerLine::fromAgent($speaker->name, $prompt),
+                $speaker->source === PendingSteeringMessage::AGENT_SOURCE && $prompt !== '' => SpeakerLine::fromAgent(SpeakerLine::agentSendsFor($thread, $speaker->name), $prompt),
                 default => ($speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
                 ? SpeakerLine::neutralise($prompt)
                 : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null)),
@@ -326,11 +327,13 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
-            // The steps belong to one request. A retry, the checks, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // The steps belong to one request. A retry, an answer to a held step, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // An event on the pull request and a button such as "Address the feedback" are new work: the steps of the finished work would read as if it started again.
             $isConnectionReady = $request !== null && (ConnectionReadyTurn::isFor($request) || RepositoryConnection::isFor($request));
 
-            // A recording keeps its own list of checks, so it starts from an empty list.
-            if ($thread->steps !== null && ! $isConnectionReady && (in_array($intent, WalkthroughTurn::INTENTS, true) || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+            $isNewWork = $kind === TaskRunKind::RepositoryEvent || ! in_array($intent, [null, StepHolds::ANSWER_INTENT, HoldAnswerers::NARROWING_INTENT], true);
+
+            if ($thread->steps !== null && ! $isConnectionReady && ($isNewWork || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
                 $thread->steps = null;
                 $thread->page_revision++;
                 ThreadShowChanged::publish($thread->id);
@@ -749,6 +752,9 @@ class ThreadTurns
             }
         }
 
+        // A skipped filming that Claude never read is about this turn only: a recording that starts again gets it in its prompt.
+        PendingSteeringMessage::query()->whereIn('id', $unreadSteers)->where('intent', WalkthroughTurn::SKIP_INTENT)->delete();
+
         ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->where('state', TurnMessageState::Started)
@@ -959,9 +965,10 @@ class ThreadTurns
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
      * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) says so
-     * in its event, so nothing starts because of it.
+     * in its event, so nothing starts because of it. A stopped recording is over, unless nobody chose to end it: it gives
+     * way to a message, moves to a computer or was lost, and starts again later (`$keepsRecording`).
      */
-    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false): void
+    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false, bool $keepsRecording = false): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
@@ -969,7 +976,7 @@ class ThreadTurns
         // Decided before the turn's unread answers open their steps again.
         $endsHolds = $isByPerson && $actor !== null && HoldAnswerers::canAnswer($thread, $actor);
 
-        ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $finisher, &$events): void {
+        ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $isRemoval, $keepsRecording, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = self::activeTurn($locked);
 
@@ -993,6 +1000,16 @@ class ThreadTurns
                 $events[] = function () use ($locked, $actor, $prompt): void {
                     app(ThreadActions::class)->record($locked, 'turn.stopped', $actor, ['forUser' => $prompt?->author, 'forName' => $prompt?->author_name]);
                 };
+            }
+
+            if (! $keepsRecording && app(WalkthroughTurn::class)->isRecordingTurn($run)) {
+                $locked->walkthrough_requested_at = null;
+
+                // The last event: the job may pause the sandbox, and the events before it still copy files out of it. A
+                // thread that goes away saves its work itself before its sandbox does.
+                if (! $isRemoval) {
+                    $events[] = fn () => FinishStoppedRecordingJob::dispatch($run->id);
+                }
             }
 
             $this->leaveLine($locked);
@@ -1118,6 +1135,11 @@ class ThreadTurns
 
         try {
             if (in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)) {
+                // The turn can have moved to another account since the caller read it.
+                if ($run->claude_account_id !== null && $run->claude_account_id !== $account->id) {
+                    $account = ClaudeAccount::query()->findOrFail($run->claude_account_id);
+                }
+
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
@@ -1212,6 +1234,20 @@ class ThreadTurns
 
             return in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)
                 && $run->forceFill(['turn_state' => $state])->save();
+        });
+    }
+
+    /**
+     * Adds text to the prompt of a turn that has not started. False when it runs or has ended. Takes the same row lock
+     * as the start, which reads the prompt again under it, so the text is never lost in between.
+     */
+    public function appendToWaitingPrompt(TaskRun $run, string $text): bool
+    {
+        return DB::transaction(function () use ($run, $text): bool {
+            Thread::query()->withoutGlobalScopes()->whereKey($run->thread_id)->lockForUpdate()->value('id');
+
+            return in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)
+                && $run->forceFill(['prompt' => rtrim((string) $run->prompt) . "\n\n" . $text])->save();
         });
     }
 

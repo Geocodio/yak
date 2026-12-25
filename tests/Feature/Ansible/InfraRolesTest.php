@@ -50,6 +50,18 @@ it('fails the playbook early without a 32 byte session store key', function () u
         ->toContain('reverb_app_id');
 });
 
+it('stops the playbook when a GitHub App is set up without the sign-in that lets people see repositories', function () use ($ansibleYaml) {
+    $check = collect($ansibleYaml('ansible/playbook.yml')[0]['pre_tasks'])->firstWhere('name', 'Validate the GitHub sign-in');
+
+    expect(implode("\n", $check['ansible.builtin.assert']['that']))->toContain('github_app_client_id')->toContain('github_app_client_secret')
+        ->and($check['when'])->toContain('github_app_id')
+        ->and($check['tags'])->toBe('always');
+});
+
+it('tells how to set the address that GitHub sends people back to after the sign-in', function () {
+    expect(file_get_contents(base_path('ansible/roles/github-app/tasks/main.yml')))->toContain('Callback URL: https://{{ yak_domain }}' . route('settings.github.callback', absolute: false));
+});
+
 it('keeps redis data in a 0700 directory outside the yak home', function () use ($roleTask, $ansibleYaml) {
     $directory = $roleTask('redis', 'Ensure Redis data directory exists')['ansible.builtin.file'];
 
@@ -159,6 +171,16 @@ it('mounts the credential socket directory into the container', function () use 
         ->and($defaults['yak_container_apns_volumes'])->toContain('/etc/yak/apns.p8:/etc/yak/apns.p8:ro')
         ->and($defaults['yak_container_apns_volumes'])->toContain("apns_private_key | default('') | length > 0");
 });
+
+it('lets only root and the web user of the container read a private key, and never prints it', function (string $task) use ($roleTask) {
+    $task = $roleTask('yak-container', $task);
+    $file = $task['ansible.builtin.copy'];
+
+    expect($file['owner'])->toBe('root')
+        ->and($file['group'])->toBeIn(['{{ yak_container_www_data_uid }}', "{{ apns_key_group | default('33') }}"])
+        ->and($file['mode'])->toBe('0640')
+        ->and($task['no_log'] ?? false)->toBeTrue();
+})->with(['Write GitHub App private key', 'Write APNs key']);
 
 it('runs the broker as an unprivileged user in incus-admin', function () use ($roleTask) {
     $user = $roleTask('yak-broker', 'Create the broker user')['ansible.builtin.user'];
@@ -594,7 +616,7 @@ it('keeps container env secrets out of the logs', function () {
         ->flatMap(fn (string $path): array => Yaml::parseFile($path) ?? [])
         ->flatMap($withNestedTasks)
         // The worker container's inline variables are a plain flag and the address of Reverb; its secrets come from the env file.
-        ->filter(fn (mixed $task): bool => is_array($task) && array_diff(array_keys($task['community.docker.docker_container']['env'] ?? []), ['YAK_REQUEUE_ORPHANS', 'REVERB_HOST', 'REVERB_PORT']) !== []);
+        ->filter(fn (mixed $task): bool => is_array($task) && array_diff(array_keys($task['community.docker.docker_container']['env'] ?? []), ['YAK_HOLD_JOBS', 'REVERB_HOST', 'REVERB_PORT']) !== []);
 
     expect($tasks)->not->toBeEmpty()
         ->and($tasks->reject(fn (array $task): bool => ($task['no_log'] ?? false) === true)->pluck('name')->all())->toBe([]);

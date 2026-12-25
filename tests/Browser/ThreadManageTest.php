@@ -27,6 +27,7 @@ test('closing a thread from the header menu, finding it under Closed and opening
         ->click('[data-testid="thread-close-confirm"]')
         ->assertPathIs('/')
         ->assertMissing($row)
+        ->click('[data-testid="thread-view-menu"]')
         ->click('[data-testid="thread-filter-closed"]')
         ->assertVisible($row)
         ->click($row)

@@ -48,6 +48,7 @@ use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
+use App\Http\Controllers\Ideas\IdeaController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\Internal\DeploymentStatusController;
 use App\Http\Controllers\Internal\DeploymentWakeController;
@@ -73,9 +74,11 @@ use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\PrReviews\ReviewTuningSuggestionController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
 use App\Http\Controllers\Repositories\BulkRepositoryController;
+use App\Http\Controllers\Repositories\GitHubAccountsCheckController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
+use App\Http\Controllers\Repositories\RepositoryAccessCheckController;
 use App\Http\Controllers\Repositories\RepositoryActionController;
 use App\Http\Controllers\Repositories\RepositoryClaudeAccountController;
 use App\Http\Controllers\Repositories\RepositoryController;
@@ -117,7 +120,6 @@ use App\Http\Controllers\Threads\SandboxWarmupController;
 use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
-use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
 use App\Http\Controllers\Threads\Stack\StackChildStoreController;
 use App\Http\Controllers\Threads\Stack\StackLimitController;
 use App\Http\Controllers\Threads\Stack\StackShowController;
@@ -147,6 +149,7 @@ use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
+use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadListViewController;
@@ -172,6 +175,7 @@ use App\Http\Controllers\Threads\ThreadSettingsResetController;
 use App\Http\Controllers\Threads\ThreadShareController;
 use App\Http\Controllers\Threads\ThreadSharedFileController;
 use App\Http\Controllers\Threads\ThreadStarController;
+use App\Http\Controllers\Threads\ThreadStepImageController;
 use App\Http\Controllers\Threads\ThreadStepLimitController;
 use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
@@ -188,6 +192,7 @@ use App\Http\Middleware\ClientProtocol;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
+use App\Services\Threads\StepImages;
 use Cbox\TelemetryUi\Mcp\Servers\TelemetryServer;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Facades\Mcp;
@@ -210,7 +215,7 @@ Route::get('letmein', function () {
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
 Route::post('app/embed/session', AppEmbedSessionController::class)->middleware('throttle:app-embed-redeem')->name('app.embed.session');
-// The Mac's main window: the hand-off (no session yet) that gives it a full web session.
+// The web view of a Mac or a phone: the hand-off (no session yet) that gives it a full web session.
 Route::post('desktop/session', DesktopSessionController::class)->middleware('throttle:app-desktop-redeem')->name('desktop.session');
 
 Route::get('app/embed/threads/{thread}', [ThreadController::class, 'show'])->middleware('auth:app-embed')->name('app.embed.threads.show');
@@ -248,28 +253,30 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('usage/accounts/{account}/cover', [UsageCoverController::class, 'destroy'])->name('usage.cover.destroy');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
+    Route::post('repository-access/check', RepositoryAccessCheckController::class)->middleware('throttle:6,1')->name('repository-access.check');
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
-    Route::get('repos/create', [RepositoryController::class, 'create'])->middleware('can:manageRepositories')->name('repos.create');
-    Route::post('repos', [RepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.store');
-    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.bulk-store');
-    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->middleware('can:manageRepositories')->name('repos.adding');
-    Route::get('repos/github-search', GitHubRepoSearchController::class)->middleware('can:manageRepositories')->name('repos.github-search');
-    Route::get('repos/github-detect', GitHubCiDetectController::class)->middleware('can:manageRepositories')->name('repos.github-detect');
+    Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
+    Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
+    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->name('repos.bulk-store');
+    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->name('repos.adding');
+    Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
+    Route::post('repos/github-accounts/check', GitHubAccountsCheckController::class)->middleware('throttle:20,1')->name('repos.github-accounts.check');
+    Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/disable', [RepositoryDatasetController::class, 'disable'])
         ->name('repos.dataset.disable')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
         ->name('repos.dataset.retry')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/sentry-alerts/retry', [SentryAlertController::class, 'retry'])
         ->name('repos.sentry-alerts.retry')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
@@ -282,15 +289,15 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::put('repos/{repository}/approvals', [ApprovalSettingsController::class, 'update'])
         ->name('repos.approvals.update')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/check', [ApprovalSettingsController::class, 'check'])
         ->name('repos.approvals.check')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/review/{number}', [ApprovalSettingsController::class, 'review'])
         ->name('repos.approvals.review')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+')
         ->whereNumber('number');
     Route::get('repos/{repository}/runs', [RepositoryRunController::class, 'show'])
@@ -304,7 +311,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::post('repos/{repository}/runs/{task}/retry', [RepositoryRunController::class, 'retry'])
         ->name('repos.runs.retry')
-        ->middleware(['can:manageRepositories', 'task.drive'])
+        ->middleware(['can:manageRepository,repository', 'task.drive'])
         ->where('repository', '.+');
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
@@ -312,50 +319,51 @@ Route::middleware(['auth'])->group(function () {
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
     Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
         ->name('repos.review-deep.update')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::delete('repos/{repository}', [RepositoryController::class, 'destroy'])
         ->name('repos.destroy')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/toggle-active', [RepositoryActionController::class, 'toggleActive'])
         ->name('repos.toggle-active')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rerun-setup', [RepositoryActionController::class, 'rerunSetup'])
         ->name('repos.rerun-setup')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/refresh', [RepositoryActionController::class, 'refreshConfig'])
         ->name('repos.config.refresh')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/migrate', [RepositoryActionController::class, 'migrateConfig'])
         ->name('repos.config.migrate')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/review-open-prs', [RepositoryActionController::class, 'reviewOpenPrs'])
         ->name('repos.review-open-prs')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/concerns/draft', [RepositoryActionController::class, 'draftConcerns'])
         ->name('repos.concerns.draft')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rebuild-deployments', [RepositoryActionController::class, 'rebuildDeployments'])
         ->name('repos.rebuild-deployments')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
     Route::put('repos/{repository}/manifest', [ManifestController::class, 'update'])
         ->name('repos.manifest.update')
-        ->middleware('can:manageRepositories')
+        ->middleware('can:manageRepository,repository')
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('ideas', IdeaController::class)->name('ideas');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
@@ -420,9 +428,9 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
-    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.apply');
-    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.dismiss');
-    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.open-pull-request');
+    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
+    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
+    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
     Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')
@@ -511,8 +519,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');
         Route::post('threads/{thread}/plan/start', [ThreadPlanController::class, 'start'])->name('threads.plan.start');
-        Route::post('threads/{thread}/public-text/{check}/send', [PublicTextCheckController::class, 'send'])->name('threads.public-text.send');
-        Route::post('threads/{thread}/public-text/{check}/leave-out', [PublicTextCheckController::class, 'leaveOut'])->name('threads.public-text.leave-out');
         Route::patch('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'updatePart'])->name('threads.plan.parts.update');
         Route::delete('threads/{thread}/plan/parts/{key}', [ThreadPlanController::class, 'destroyPart'])->name('threads.plan.parts.destroy');
         Route::post('threads/{thread}/plan/parts/{key}/retry', [ThreadPlanController::class, 'retryPart'])->name('threads.plan.parts.retry');
@@ -532,6 +538,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
         Route::post('threads/{thread}/setup-and-continue', [ThreadTaskActionController::class, 'setUpRepositoryAndContinue'])->name('threads.setup-and-continue');
         Route::post('threads/{thread}/request-review', [ThreadTaskActionController::class, 'requestReview'])->name('threads.request-review');
+        Route::post('threads/{thread}/walkthrough/skip-filming', [ThreadTaskActionController::class, 'skipFilming'])->name('threads.walkthrough.skip-filming');
         Route::post('threads/{thread}/retry-render', [ThreadTaskActionController::class, 'retryRender'])->name('threads.retry-render');
         Route::post('threads/{thread}/clarification-answers', [ThreadTaskActionController::class, 'answerClarification'])->name('threads.clarification-answers.store');
         Route::post('threads/{thread}/holds/{hold:public_id}/answer', StepHoldAnswerController::class)->name('threads.holds.answer');
@@ -549,6 +556,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/queue/resume', [ThreadQueueController::class, 'resume'])->name('threads.queue.resume');
         Route::put('threads/{thread}/queue/order', [ThreadQueueController::class, 'order'])->name('threads.queue.order');
     });
+    Route::put('threads/{thread}/idea', ThreadIdeaController::class)->name('threads.idea.update');
     Route::post('threads/{thread}/continue', ContinueTurnController::class)
         ->name('threads.continue');
     Route::post('threads/{thread}/wip-rescue/dismiss', WipRescueDismissController::class)
@@ -653,6 +661,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-request.store');
     Route::get('threads/{thread}/linear-issues/search', [ThreadLinearIssueController::class, 'search'])
         ->name('threads.linear-issues.search');
+    Route::get('threads/{thread}/linear-issues/{identifier}/preview', [ThreadLinearIssueController::class, 'preview'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-[0-9]+')
+        ->name('threads.linear-issues.preview');
     Route::post('threads/{thread}/linear-issues', [ThreadLinearIssueController::class, 'store'])
         ->name('threads.linear-issues.store');
     Route::post('threads/{thread}/linear-issues/create', [ThreadLinearIssueController::class, 'create'])
@@ -734,6 +745,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.files.show');
     Route::get('threads/{thread}/files/image', [ThreadFileController::class, 'image'])
         ->name('threads.files.image');
+    Route::get('threads/{thread}/step-images/{image}', ThreadStepImageController::class)
+        ->where('image', StepImages::NAME_PATTERN)
+        ->name('threads.step-images.show');
     Route::put('threads/{thread}/files/content', [ThreadFileController::class, 'update'])
         ->name('threads.files.update');
 

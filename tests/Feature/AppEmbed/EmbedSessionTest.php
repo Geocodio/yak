@@ -401,3 +401,10 @@ it('keeps stopping agents closed to an embed session', function (string $method,
     ['POST', '/threads/{thread}/agents/stop'],
     ['POST', '/threads/{thread}/agents/{agent}/stop'],
 ]);
+
+it('lets the phone press the buttons of the recording card', function (string $route) {
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+
+    actingAsEmbed($session);
+    $this->post(route($route, $thread, false))->assertRedirect();
+})->with(['threads.stop', 'threads.walkthrough.skip-filming']);

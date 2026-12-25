@@ -6,6 +6,7 @@ use App\Console\Concerns\ReadsTypedInput;
 use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
+use App\Services\Threads\ThreadWalkthroughs;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -50,7 +51,7 @@ class RerenderVideosCommand extends Command
 
         // A legacy storyboard.json has the role `manifest` too; only a walkthrough's manifest.json is rendered here.
         $manifestQuery = Artifact::query()
-            ->role('manifest')
+            ->whereIn('role', ['manifest', ThreadWalkthroughs::WAITING_ROLES['manifest']])
             ->where('filename', 'manifest.json')
             ->whereNotExists(function (Builder $sub): void {
                 $sub->selectRaw('1')

@@ -11,7 +11,9 @@ use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\CoOwner\PushHold;
 use App\Services\IncusSandboxManager;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -22,6 +24,7 @@ use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -57,6 +60,9 @@ class ThreadGitHubCredentials
     private const LOCK_WAIT_SECONDS = 15;
 
     private const CREDENTIAL_HELPER = '!f() { echo protocol=https; echo host=github.com; echo username=x-access-token; echo "password=$(cat ' . self::GIT_TOKEN_FILE . ')"; }; f';
+
+    /** Longer than any push takes, so a job that dies mid-push does not leave the thread with a token that pushes. */
+    private const int PUSHING_SECONDS = 600;
 
     /** @var array<int, true> holders whose retirement job is queued when the lock is released */
     private array $retryAfterLock = [];
@@ -103,7 +109,7 @@ class ThreadGitHubCredentials
             }
 
             // A gh token written for an earlier identity must not outlive a failed rewrite; only Yak's own work keeps a file it may rely on.
-            if ($holder->lostPrivateAccess() || ThreadGhIdentity::for($holder)->kind !== 'bot') {
+            if ($holder->lostPrivateAccess() || ThreadGhIdentity::for($holder)->kind !== 'bot' || $this->leavesPushesToYak($holder)) {
                 $this->removeGhToken($holder);
             }
 
@@ -179,15 +185,29 @@ class ThreadGitHubCredentials
         return Cache::get($this->freshKey($holder)) === $this->preparedFor($holder);
     }
 
-    /** What a finished preparation records: the git access and whether the private access was lost. */
+    /** What a finished preparation records: the git access, whether the private access was lost, and whose and what `gh` reads. */
     private function preparedFor(Thread $thread): string
     {
-        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess(), ThreadGhIdentity::for($thread));
+        return self::preparedMarker($this->gitAccess($thread), $thread->lostPrivateAccess(), ThreadGhIdentity::for($thread), $this->readableSlugs($thread));
     }
 
-    private static function preparedMarker(string $access, bool $isAccessLost, GhIdentity $identity): string
+    /**
+     * What `gh` may read besides the repositories of the thread: only what everyone who sees the thread can open, because
+     * they all see what Claude found.
+     *
+     * @return list<string>
+     */
+    private function readableSlugs(Thread $thread): array
     {
-        return $access . ($isAccessLost ? ':private-access-lost' : '') . ':gh-' . $identity->key();
+        return $thread->hasPublicRepoLimits() ? [] : app(RepositoryPeople::class)->openToReadersOf($thread);
+    }
+
+    /**
+     * @param  list<string>  $readable
+     */
+    private static function preparedMarker(string $access, bool $isAccessLost, GhIdentity $identity, array $readable): string
+    {
+        return $access . ($isAccessLost ? ':private-access-lost' : '') . ':gh-' . $identity->key() . ':reads-' . md5(implode(' ', $readable));
     }
 
     /** Makes the next ensureFresh mint new tokens, so a permission granted since the last mint takes effect. */
@@ -219,7 +239,8 @@ class ThreadGitHubCredentials
 
     private function writeTokens(Thread $thread): void
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        // Every repository of a thread is in one GitHub account, see RepositoryMix::otherAccountInThread().
+        $installationId = Repository::installationIdFor($thread->repo === Repository::WORKSPACE_SLUG ? ($this->repositorySlugs($thread)[0] ?? $thread->repo) : $thread->repo);
 
         if ($installationId === 0) {
             return;
@@ -229,7 +250,8 @@ class ThreadGitHubCredentials
         $isAccessLost = $thread->lostPrivateAccess();
         // Recorded as read before minting: rights that change during the mint then no longer match, and the next check writes again.
         $identity = ThreadGhIdentity::for($thread);
-        $prepared = self::preparedMarker($access, $isAccessLost, $identity);
+        $readable = $this->readableSlugs($thread);
+        $prepared = self::preparedMarker($access, $isAccessLost, $identity, $readable);
 
         // The file goes first, so a failure later leaves no token of another person or Yak's write token behind: a sandbox
         // starts with the agent token, and a person's own file is rewritten below.
@@ -253,7 +275,7 @@ class ThreadGitHubCredentials
             return;
         }
 
-        $reach = new RepositoryReach($this->github);
+        $reach = new RepositoryReach($this->github, $installationId);
         $isLimited = $thread->hasPublicRepoLimits();
         $gitNames = $reach->ownNames($this->fullNames($isLimited ? $this->limitedSlugs($thread) : $this->slugsNotPublic($slugs)));
 
@@ -279,7 +301,7 @@ class ThreadGitHubCredentials
 
         // A thread that lost its private access gets no gh token: it writes issues and pull requests and reads every repo it names.
         if (! $isAccessLost) {
-            $ghNames = $isLimited ? $gitNames : $reach->nonPublicNames();
+            $ghNames = $isLimited ? $gitNames : array_values(array_unique([...$gitNames, ...array_uintersect($reach->nonPublicNames(), $reach->ownNames($this->fullNames($readable)), strcasecmp(...))]));
 
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
@@ -300,7 +322,7 @@ class ThreadGitHubCredentials
                     $this->installGhWrapper($thread);
                 } else {
                     // A person without a usable token and anyone else who is not Yak's own work gets read access.
-                    $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot');
+                    $ghToken = $this->github->getAgentInstallationToken($installationId, $ghNames, $identity->kind !== 'bot' || $this->leavesPushesToYak($thread));
                     $this->rememberGhToken($thread, $ghToken);
                     $this->writeTokenFile($thread, self::GH_TOKEN_FILE, $ghToken);
                 }
@@ -571,7 +593,95 @@ class ThreadGitHubCredentials
     /** What the git token of the sandbox may do with the contents of the repositories. */
     private function gitAccess(Thread $thread): string
     {
-        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() ? 'read' : 'write';
+        return ThreadPublishGuard::holdsBack($thread) || $thread->lostPrivateAccess() || $this->leavesPushesToYak($thread) ? 'read' : 'write';
+    }
+
+    /** Whether the tokens only read because somebody without write access asked, and Yak is not pushing right now. */
+    private function leavesPushesToYak(Thread $thread): bool
+    {
+        return $this->runningPushes($thread) === [] && app(PushHold::class)->applies($thread);
+    }
+
+    /**
+     * Gives the sandbox a token that pushes for a push of Yak itself, when Claude may not push there. The caller ends it
+     * with {@see endPush()}, also when the push fails.
+     *
+     * @return string|null what the caller ends the push with, or null when Claude may push itself: nothing is to be ended
+     */
+    public function startPush(Thread $thread): ?string
+    {
+        $holder = $this->holder($thread);
+
+        if (! app(PushHold::class)->applies($holder)) {
+            return null;
+        }
+
+        $push = (string) Str::uuid();
+        $this->changePushes($holder, fn (array $running): array => [...$running, $push => now()->addSeconds(self::PUSHING_SECONDS)->getTimestamp()]);
+
+        try {
+            $this->ensureFresh($thread);
+        } catch (Throwable $exception) {
+            $this->changePushes($holder, fn (array $running): array => array_diff_key($running, [$push => true]));
+
+            throw $exception;
+        }
+
+        return $push;
+    }
+
+    /**
+     * Takes the tokens of {@see startPush()} back and ends them at GitHub, once no other push of Yak uses them.
+     */
+    public function endPush(Thread $thread, string $push): void
+    {
+        if ($this->changePushes($this->holder($thread), fn (array $running): array => array_diff_key($running, [$push => true])) !== []) {
+            return;
+        }
+
+        if (! $this->sandboxes instanceof IncusThreadSandboxManager) {
+            return;
+        }
+
+        try {
+            $this->takeTokensBack($thread);
+        } catch (Throwable $exception) {
+            report($exception);
+            // Whatever GitHub answered, no token that writes stays in the sandbox.
+            $this->ensureFresh($thread);
+        }
+    }
+
+    /**
+     * The pushes of Yak that run in the sandbox after the change. Each ends by itself, so a job that dies in the middle of
+     * one is not kept alive by the pushes after it.
+     *
+     * @param  Closure(array<string, int>): array<string, int>  $change
+     * @return array<string, int>
+     */
+    private function changePushes(Thread $holder, Closure $change): array
+    {
+        $key = $this->pushingKey($holder);
+
+        return Cache::lock("{$key}:change", 10)->block(5, function () use ($holder, $key, $change): array {
+            $running = $change($this->runningPushes($holder));
+            $running === [] ? Cache::forget($key) : Cache::put($key, $running, self::PUSHING_SECONDS);
+
+            return $running;
+        });
+    }
+
+    /**
+     * @return array<string, int> when each running push of Yak counts as over, by its id
+     */
+    private function runningPushes(Thread $holder): array
+    {
+        return array_filter((array) Cache::get($this->pushingKey($holder), []), fn (int $endsAt): bool => $endsAt > now()->timestamp);
+    }
+
+    private function pushingKey(Thread $holder): string
+    {
+        return "thread-git-yak-pushes:{$holder->id}";
     }
 
     private function pushTokensKey(Thread $thread): string

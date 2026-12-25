@@ -21,6 +21,7 @@ class AutomationSuggestionController extends Controller
     {
         $user = $this->authorizeChange($request, $automation);
         abort_unless($suggestion->automation_id === $automation->id, 404);
+        $this->authorizeRun($user, $suggestion->run);
 
         $refusal = $suggestions->refusalToAccept($suggestion, $user);
 
@@ -39,6 +40,7 @@ class AutomationSuggestionController extends Controller
     {
         $user = $this->authorizeChange($request, $automation);
         abort_unless($suggestion->automation_id === $automation->id, 404);
+        $this->authorizeRun($user, $suggestion->run);
 
         $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
 

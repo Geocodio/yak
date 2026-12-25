@@ -29,6 +29,7 @@ import ThreadAllowanceController from './ThreadAllowanceController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
 import ThreadQueueController from './ThreadQueueController'
+import ThreadIdeaController from './ThreadIdeaController'
 import ContinueTurnController from './ContinueTurnController'
 import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
@@ -61,6 +62,7 @@ import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
 import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
+import ThreadStepImageController from './ThreadStepImageController'
 import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
@@ -101,6 +103,7 @@ const Threads = {
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
     ThreadQueueController: Object.assign(ThreadQueueController, ThreadQueueController),
+    ThreadIdeaController: Object.assign(ThreadIdeaController, ThreadIdeaController),
     ContinueTurnController: Object.assign(ContinueTurnController, ContinueTurnController),
     WipRescueDismissController: Object.assign(WipRescueDismissController, WipRescueDismissController),
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),
@@ -133,6 +136,7 @@ const Threads = {
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
     Preview: Object.assign(Preview, Preview),
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
+    ThreadStepImageController: Object.assign(ThreadStepImageController, ThreadStepImageController),
     TerminalSessionController: Object.assign(TerminalSessionController, TerminalSessionController),
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),

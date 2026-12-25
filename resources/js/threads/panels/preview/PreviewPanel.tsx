@@ -82,7 +82,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
     const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository), [thread.id, preview.targets, sharedFiles, hasRepository]);
-    const [chosenId, setSelectedId] = useState<string | null>(() => rememberedTarget(thread.id));
+    const [chosenId, setSelectedId] = useState<string | null>(() => previewRequest?.target ?? rememberedTarget(thread.id));
     // Two pages that wait for a pick come first, until the person looks at something else.
     const openChoice = decisions?.find((decision) => decision.kind === 'choice' && decision.state === 'variants');
     const choiceFile = openChoice === undefined ? null : variantFiles(openChoice, sharedFiles ?? []).a;
@@ -145,7 +145,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const choiceTarget = listed.find((entry) => entry.kind === 'choice');
     const isChoiceSelected = selected.file !== null && choiceFileIds.includes(selected.file.id);
     const picker = listed.length >= 2 ? <TargetSwitcher targets={listed} selectedId={isChoiceSelected && choiceTarget !== undefined ? choiceTarget.id : selected.id} onSelect={(id) => {
-        onPersonNavigate?.();
+        onPersonNavigate?.(id);
         pathsByApp.current[`${target.threadId}:${app?.name}`] = path;
         const next = preview.targets.find((candidate) => candidate.threadId === (targets.find((entry) => entry.id === id)?.threadId ?? thread.id));
         setPath(next === undefined ? '/' : pathOn(next));

@@ -164,9 +164,30 @@ describe('thread list preferences', function () {
             ->and($user->thread_list_collapsed)->toBe(['state:merged']);
     });
 
+    it('saves the second level, the order and the row details one at a time', function () {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $this->patchJson(route('settings.thread-list.update'), ['grouping' => 'repo', 'subgroup' => 'state'])->assertNoContent();
+        $this->patchJson(route('settings.thread-list.update'), ['order' => 'title', 'details' => ['time']])->assertNoContent();
+
+        $this->getJson(route('threads.list'))
+            ->assertJsonPath('grouping', 'repo')
+            ->assertJsonPath('arrangement', ['subgroup' => 'state', 'order' => 'title', 'details' => ['time']]);
+    });
+
+    it('leaves out merged threads that the picked filters do not match', function () {
+        $user = User::factory()->create();
+        Thread::factory()->closed()->create(['title' => 'Merged app', 'repo' => 'acme/app', 'created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'close_reason' => 'pr_merged', 'closed_at' => now()]);
+        $this->actingAs($user);
+
+        $this->getJson(route('threads.list', ['repos' => ['acme/app']]))->assertJsonPath('merged.0.title', 'Merged app');
+        $this->getJson(route('threads.list', ['repos' => ['acme/docs']]))->assertJsonPath('merged', []);
+    });
+
     it('rejects an unknown grouping and too many groups', function () {
         $this->actingAs(User::factory()->create())
-            ->patchJson(route('settings.thread-list.update'), ['grouping' => 'size', 'collapsed' => array_fill(0, 65, 'x')])
+            ->patchJson(route('settings.thread-list.update'), ['grouping' => 'size', 'collapsed' => array_fill(0, 201, 'x')])
             ->assertJsonValidationErrors(['grouping', 'collapsed']);
     });
 

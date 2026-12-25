@@ -49,5 +49,6 @@
     "step": null,
     "title": "Retry failed uploads",
     "type": "thread",
-    "viewerState": "your_turn"
+    "viewerState": "your_turn",
+    "workType": "change"
 }

@@ -131,7 +131,7 @@ export function UsageCard({ account, now, coverOptions = [] }: { account: UsageA
                 <Callout tone="accent" icon={<HandHelping size={14} strokeWidth={2.25} className="text-accent-text" aria-hidden="true" />} testId="cover-callout">
                     <span className="flex flex-col items-start gap-2.5">
                         <span>
-                            Reviews run on {account.cover.accountName} until {coverUntilText(account.cover.until, now)}. Covered by {account.cover.isMine ? 'you' : account.cover.ownerName}.
+                            Reviews run on {account.cover.accountName} until {coverUntilText(account.cover.until, now)}. {account.cover.isMine ? 'Covered by you.' : account.cover.ownerName !== '' && `Covered by ${account.cover.ownerName}.`}
                         </span>
                         {account.cover.canStop && (
                             <Button variant="secondary" onClick={() => router.delete(stopCover.url(account.id), { preserveScroll: true })} data-testid="cover-stop">

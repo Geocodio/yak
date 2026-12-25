@@ -5,7 +5,7 @@ import type { ThreadReviews } from '@/types/reviews';
 import type { ReviewPullRequestRef } from './reviewFocus';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
+import { FailedChecks, KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
 import { Sentence } from './ReviewParts';
 import { focusOf, hasBar, notFixedItems, notFixedReason, questionOf, viewsOf } from './reviewTab';
 
@@ -48,7 +48,7 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                             {rounds !== null && <span className="font-normal text-muted" data-testid="review-bar-rounds"> after {rounds} {rounds === 1 ? 'round' : 'rounds'}</span>}
                             {views.length > 1 && <span className="font-normal text-muted"> · #{number}</span>}
                         </p>
-                        {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : line !== null && <p className="m-0 line-clamp-2 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{question === undefined ? line : <Sentence text={question} />}<ReviewWaitTip status={view.status} /></p>}
+                        {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : line === null ? <FailedChecks view={view} testId="review-bar-detail" /> : <p className="m-0 line-clamp-2 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{question === undefined ? line : <Sentence text={question} />}<ReviewWaitTip status={view.status} /></p>}
                     </div>
                     {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
                     {canDrive && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}

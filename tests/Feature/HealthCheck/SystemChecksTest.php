@@ -3,6 +3,8 @@
 use App\Enums\ClaudeAccountStatus;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
+use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\HealthCheck\ClaudeAccountsCheck;
@@ -16,6 +18,8 @@ use App\Services\HealthCheck\VoiceoverHealthCheck;
 use App\Services\HealthCheck\WebhookSignaturesCheck;
 use App\Services\VoiceoverGenerator;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 it('last-task-completed returns Ok with no tasks yet', function () {
     $result = (new LastTaskCompletedCheck)->run();
@@ -39,6 +43,28 @@ it('repositories check returns Ok when no active repositories', function () {
     expect($result->status)->toBe(HealthStatus::Ok);
     expect($result->detail)->toBe('No active repositories');
 });
+
+it('repositories check warns when nobody can see the repositories, and names none of them', function (Closure $given, HealthStatus $status, string $detail) {
+    config(['yak.channels.github.installation_id' => 42, 'services.github.client_id' => 'Iv1.test']);
+    GitHubInstallationToken::query()->create(['installation_id' => 42, 'token' => 'ghs_fake', 'expires_at' => now()->addHour()]);
+    Http::fake(['api.github.com/repos/acme/payroll' => fn () => Http::response([], config('test.status', 200)), 'api.github.com/*' => Http::response([])]);
+    Log::spy();
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'people_read_at' => now()]);
+    $given(Repository::factory()->create(['slug' => 'acme/payroll', 'github_full_name' => 'acme/payroll', 'people_read_at' => now()]));
+
+    $result = (new RepositoriesCheck)->run();
+
+    expect($result->status)->toBe($status)->and($result->detail)->toContain($detail)->not->toContain('payroll');
+    $status === HealthStatus::Ok || $detail === 'YAK_GITHUB_APP_CLIENT_ID'
+        ? Log::shouldNotHaveReceived('warning')
+        : Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context === ['repositories' => ['acme/payroll']]);
+})->with([
+    'all is well' => [fn () => null, HealthStatus::Ok, '2/2 reachable'],
+    'its people were not read lately' => [fn (Repository $repository) => $repository->update(['people_read_at' => now()->subHours(2)]), HealthStatus::Warn, 'who can open 1 of them'],
+    'its people were never read' => [fn (Repository $repository) => $repository->update(['people_read_at' => null]), HealthStatus::Warn, 'who can open 1 of them'],
+    'nobody can connect GitHub' => [fn () => config(['services.github.client_id' => null]), HealthStatus::Warn, 'YAK_GITHUB_APP_CLIENT_ID'],
+    'the GitHub App cannot reach it' => [fn () => config(['test.status' => 404]), HealthStatus::Error, '1/2 reachable'],
+]);
 
 it('webhook signatures check passes when no failures', function () {
     $result = (new WebhookSignaturesCheck)->run();

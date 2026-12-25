@@ -1,7 +1,10 @@
 import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
+import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
+import { NO_REPOSITORY } from '@/components/threads/start/RepositoryPicker';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
+import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import type { Fetched } from '@/types/async';
 import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
 import { ContourField } from './ContourField';
@@ -15,16 +18,21 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
     { icon: Search, text: 'Find out why docs search feels slow', mode: 'research' },
 ];
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: Fetched<OpenPullRequest[]>; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; /** Greets somebody who is new here by name, in place of the usual headline. */ welcomeName?: string; myPullRequests: Fetched<OpenPullRequest[]>; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
 
 /**
  * The start screen: contour terrain behind a centred column with the mark, the
  * headline, the composer, a few example requests and the viewer's open pull requests. The terrain reacts to the
  * composer through `StartFieldContext`.
  *
+ * Until the person has a repository to work in, a card in the composer's place says what to do about it.
+ *
  * The column starts at a fixed height and the pull requests come last, so nothing moves when GitHub answers.
  */
-export function StartScreen({ testId, myPullRequests, addressStart, ...panelProps }: Props) {
+export function StartScreen({ testId, myPullRequests, addressStart, welcomeName, ...panelProps }: Props) {
+    const { view } = useRepositoryAccess(panelProps.repos.length > 0, panelProps.reloadOnly);
+    const [isWithoutRepository, setIsWithoutRepository] = useState(false);
+    const isBlocked = view !== null && !isWithoutRepository;
     const composerRef = useRef<HTMLDivElement>(null);
     const handleRef = useRef<StartFieldHandle | null>(null);
     const [example, setExample] = useState<StartExample | undefined>(addressStart === undefined ? undefined : { id: 1, text: addressStart.text, mode: 'fix' });
@@ -41,23 +49,31 @@ export function StartScreen({ testId, myPullRequests, addressStart, ...panelProp
 
     return (
         <div className="relative min-h-0 flex-1 overflow-y-auto" data-testid={testId}>
-            <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] pt-[max(60px,calc(50svh-350px))]">
+            <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] lg:px-4 pt-[max(60px,calc(50svh-350px))]">
                 <ContourField anchorRef={composerRef} handleRef={handleRef} />
                 <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-testid="start-screen">
                     <YakMark className="mb-2.5 size-[52px] drop-shadow-[0_6px_10px_rgba(26,26,31,0.14)] sm:size-[60px]" title="Yak" />
-                    <h1 className="start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body">Where to next?</h1>
+                    <h1 className="start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body">{welcomeName === undefined || !isBlocked ? 'Where to next?' : `Welcome to Yak, ${welcomeName}`}</h1>
                     <p className="start-glow mb-[26px] mt-3 max-w-[44ch] text-center text-[15px] leading-normal text-balance text-muted">
                         Point Yak at a problem. You get a preview to click through and a pull request to review.
                     </p>
 
                     <div ref={composerRef} className="w-full">
-                        <StartFieldContext value={field}>
-                            <StartThreadPanel {...panelProps} example={example} startWork={startWork} />
-                        </StartFieldContext>
+                        {isBlocked ? (
+                            <RepositoryAccessCard view={view} onStartWithoutRepository={() => setIsWithoutRepository(true)} />
+                        ) : (
+                            <StartFieldContext value={field}>
+                                <StartThreadPanel {...panelProps} initialRepository={view === null ? panelProps.initialRepository : NO_REPOSITORY} example={example} startWork={startWork} />
+                            </StartFieldContext>
+                        )}
                     </div>
 
-                    <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++pickCount.current, text, mode })} testId="start-examples" />
-                    <MyPullRequests fetched={myPullRequests} onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
+                    {view === null && (
+                        <>
+                            <PromptExamples examples={EXAMPLES} onPick={({ text, mode }) => setExample({ id: ++pickCount.current, text, mode })} testId="start-examples" />
+                            <MyPullRequests fetched={myPullRequests} onContinue={(work) => setStartWork({ id: ++pickCount.current, work })} />
+                        </>
+                    )}
                 </div>
             </div>
         </div>

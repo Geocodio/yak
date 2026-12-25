@@ -229,6 +229,19 @@ test.describe('your pull requests under the start screen', () => {
         await expect(description(page)).toBeFocused();
     });
 
+    test('continues one as a change when the form was on Idea', async ({ yak, page }) => {
+        await yak.open('home/start', remember(fetched('ready', [pullRequest({})])));
+        yak.answer('POST', '/threads', () => {});
+        await page.getByTestId('start-mode-idea').click();
+
+        await section(page).getByRole('button', { name: 'Continue #482' }).click();
+        await expect(page.getByTestId('start-mode-fix')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('work-chip')).toContainText('#482');
+        await description(page).fill('Finish this');
+        await description(page).press('Control+Enter');
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', pull_request: 482 });
+    });
+
     test('shows placeholders while the job has read nothing yet', async ({ yak, page }) => {
         await yak.open('home/start', remember(fetched('loading', null)));
         await expect(page.getByRole('status', { name: 'Looking for your open pull requests' })).toBeVisible();

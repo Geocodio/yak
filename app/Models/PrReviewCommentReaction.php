@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\PrReviewCommentReactionFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,16 @@ class PrReviewCommentReaction extends Model
     use HasFactory;
 
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        // A reaction to a comment that the person cannot see stays hidden with it. Jobs and commands see everything.
+        static::addGlobalScope('visibleComment', function (Builder $reactions): void {
+            if (auth()->user() !== null) {
+                $reactions->whereIn('pr_review_comment_reactions.pr_review_comment_id', PrReviewComment::query()->select('pr_review_comments.id'));
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

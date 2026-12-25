@@ -1,8 +1,9 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo } from 'react';
+import { isDark, useLookRevision } from '@/look/lookStore';
 
 /**
  * Resolved design tokens for chart chrome. Read at render time from the
- * document so `light-dark()` has already picked the OS scheme; never
+ * document, so they carry the look and the side that shows; never
  * hardcoded, so axes, grids and tooltips follow the panel they sit on.
  */
 export type ChartTokens = {
@@ -50,18 +51,8 @@ const FALLBACK_DARK: ChartTokens = {
     fail: '#e0655f',
 };
 
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-
-export function prefersDark(): boolean {
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
-}
-
 export function readChartTokens(): ChartTokens {
-    const fallback = prefersDark() ? FALLBACK_DARK : FALLBACK_LIGHT;
-
-    if (typeof document === 'undefined') {
-        return fallback;
-    }
+    const fallback = isDark() ? FALLBACK_DARK : FALLBACK_LIGHT;
 
     const style = getComputedStyle(document.documentElement);
     const read = (name: string, or: string): string => style.getPropertyValue(name).trim() || or;
@@ -97,7 +88,7 @@ export function paletteFor(dark: boolean): Palette {
 }
 
 export function currentPalette(): Palette {
-    return paletteFor(prefersDark());
+    return paletteFor(isDark());
 }
 
 /** Slot `n` (1-based) of the palette for the current scheme. */
@@ -142,23 +133,18 @@ export function niceDurationAxis(maxMs: number, maxTicks = 5): { max: number; in
     return { interval, max: Math.ceil(target / interval) * interval };
 }
 
-function subscribeScheme(onChange: () => void): () => void {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-        return () => {};
-    }
-
-    const query = window.matchMedia(DARK_QUERY);
-    query.addEventListener('change', onChange);
-
-    return () => query.removeEventListener('change', onChange);
-}
-
 /**
- * The tokens and palette for the scheme in effect, re-read whenever the OS
- * flips light/dark so series colours and chrome repaint together.
+ * The tokens and palette for the side that shows, re-read whenever the look or the computer's light or dark changes so
+ * series colours and chrome repaint together.
  */
 export function useChartTheme(): { dark: boolean; tokens: ChartTokens; palette: Palette } {
-    const dark = useSyncExternalStore(subscribeScheme, prefersDark, () => false);
+    const revision = useLookRevision();
 
-    return useMemo(() => ({ dark, tokens: readChartTokens(), palette: paletteFor(dark) }), [dark]);
+    return useMemo(() => {
+        const dark = isDark();
+
+        return { dark, tokens: readChartTokens(), palette: paletteFor(dark) };
+        // The revision stands for what the two functions read from the document.
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the revision is what makes them read again
+    }, [revision]);
 }

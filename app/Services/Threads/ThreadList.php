@@ -3,9 +3,8 @@
 namespace App\Services\Threads;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\IdeaState;
 use App\Enums\NeedsYouReason;
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
 use App\Enums\StackThreadMessageKind;
@@ -15,6 +14,7 @@ use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadListStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
@@ -26,7 +26,6 @@ use App\Http\Resources\ThreadOriginData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\StackThreadMessage;
@@ -47,8 +46,10 @@ use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -62,7 +63,7 @@ use Illuminate\Support\Str;
  * that need the viewer, each with its sub-threads nested underneath.
  *
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
- * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
+ * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
@@ -111,7 +112,7 @@ class ThreadList
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
      * @param  bool  $withSidebarExtras  true only for the web sidebar, which alone shows `merged` and `unthreadedPullRequests`
      * @param  bool  $withReviewWork  false for callers that read neither `viewerState`, `attentionCount` nor the `state` of a sub-thread, which skips the queries behind them
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsOwner?: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, arrangement: object, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = [], bool $withSidebarExtras = false, bool $withReviewWork = true): array
     {
@@ -122,7 +123,10 @@ class ThreadList
             default => 'open',
         };
         $searchText = trim($search ?? '');
+        $quietIdeaIds = self::quietIdeaIds($user);
+        // A search finds an idea wherever it is, also one that rests or was let go.
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
+            ->when($status === 'open' && $searchText === '', fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
             // Only the web sidebar drops a closing thread; the apps show it as `closing`.
             ->when($withSidebarExtras && $status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
@@ -136,13 +140,13 @@ class ThreadList
             ->get();
 
         $isOtherTab = $filter !== ThreadListFilter::Mine || $searchText !== '';
-        $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
+        $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user, $quietIdeaIds) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
         $hasOwnerGroup = $withSidebarExtras && ! $isOtherTab;
 
         if ($hasOwnerGroup) {
-            $extraRoots = self::rootsWithoutOwner($user, $roots);
+            $extraRoots = self::rootsWithoutOwner($user, $roots, $quietIdeaIds);
         }
 
         $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras, withReviewWork: $withReviewWork);
@@ -155,7 +159,7 @@ class ThreadList
         $attentionCount = match (true) {
             ! $isOtherTab => self::attentionCountOf($rows),
             $mineRoots !== null => self::attentionCountOf(self::withFailuresGrouped(self::mineRowsOf($builtRows, $roots->concat($extraRoots), $mineRoots))),
-            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user), $user))),
+            default => self::attentionCountOf(self::withFailuresGrouped(self::rows(self::mineRoots($user, $quietIdeaIds), $user))),
         };
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows(array_slice($builtRows, $roots->count()), $extraRoots, $user) : [];
@@ -213,13 +217,15 @@ class ThreadList
             'hasAnyThreads' => $roots->isNotEmpty() || self::hasAnyThreads($user),
             'facets' => $facets,
             'attentionCount' => $attentionCount,
-            'grouping' => $user->thread_list_grouping === 'date' ? 'date' : 'state',
+            'grouping' => in_array($user->thread_list_grouping, ThreadListOptions::GROUPINGS, true) ? $user->thread_list_grouping : 'state',
+            // The second level, the order and what a row shows, as far as the person chose them.
+            'arrangement' => (object) ($user->list_arrangements['threads'] ?? []),
             // Merged starts folded until the person chooses otherwise.
             'collapsedGroups' => $user->thread_list_collapsed === null ? ['state:merged'] : array_values(array_filter($user->thread_list_collapsed, is_string(...))),
         ];
 
         if ($withSidebarExtras && $filter === ThreadListFilter::Mine && $searchText === '') {
-            $response['merged'] = array_map(self::withoutListKeys(...), self::rows(self::recentlyMergedRoots($user), $user));
+            $response['merged'] = array_values(array_map(self::withoutListKeys(...), array_filter(self::rows(self::recentlyMergedRoots($user), $user), $isPicked)));
             $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
         }
 
@@ -241,9 +247,10 @@ class ThreadList
      * nobody closes these threads. One that may ask a question, itself or in a sub-thread, stays: its row decides.
      *
      * @param  Collection<int, Thread>  $listed
+     * @param  list<int>  $quietIdeaIds
      * @return Collection<int, Thread>
      */
-    private static function rootsWithoutOwner(User $user, Collection $listed): Collection
+    private static function rootsWithoutOwner(User $user, Collection $listed, array $quietIdeaIds): Collection
     {
         $dustAfterDays = (int) ($user->dust_after_days ?? 7);
         $quietSince = now()->subDays($dustAfterDays);
@@ -265,6 +272,7 @@ class ThreadList
             ->where('visibility', ThreadVisibility::Team)
             // A review ends on its pull request, and that has an author.
             ->whereDoesntHave('tasks', fn (Builder $tasks) => $tasks->where('mode', TaskMode::Review))
+            ->where(fn (Builder $query) => self::withoutQuietIdeas($query, $quietIdeaIds))
             ->whereKeyNot($listed->pluck('id')->all())
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -313,11 +321,12 @@ class ThreadList
     /**
      * The viewer's open Mine roots, review requests included.
      *
+     * @param  list<int>  $quietIdeaIds
      * @return Collection<int, Thread>
      */
-    private static function mineRoots(User $user): Collection
+    private static function mineRoots(User $user, array $quietIdeaIds): Collection
     {
-        return self::rootsQuery($user, 'open')->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
+        return self::withoutQuietIdeas(self::rootsQuery($user, 'open'), $quietIdeaIds)->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user)))->get();
     }
 
     /**
@@ -362,7 +371,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at', DB::raw('SUBSTR(error_log, 1, 300) AS error_log')])->orderBy('id'),
                 'children' => function (Relation $relation) use ($user, $status, $withReviewData): void {
                     self::scopeChildren($relation, $user, $status);
 
@@ -556,6 +565,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
+        (new EloquentCollection($all->all()))->loadMissing('ownerDevice.user:id,name');
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -579,7 +589,6 @@ class ThreadList
             ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
             ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
         $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits, $reviewWork);
-        $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
@@ -594,14 +603,13 @@ class ThreadList
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $waits[$child->id]),
                 'isPublic' => $child->isResearchChild() ? (bool) $root->has_public_repo_limits : (bool) $child->has_public_repo_limits,
                 ...self::subThreadKeys($child, $subThreads[$child->id]),
-                ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
             $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $reviewWork, [], $now))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
-                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), ...(isset($reviewKinds[$root->id]) ? ['reviewKind' => $reviewKinds[$root->id]] : []), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
+                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
             }
 
             if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {
@@ -613,19 +621,8 @@ class ThreadList
 
             if ($row['needsYouReason'] === null && $needyChildren !== []) {
                 $count = count($needyChildren);
-                $reviewKindsOfNeedy = [];
-
-                foreach ($needyChildren as $child) {
-                    $kind = $child['needsYouReason'] === NeedsYouReason::PublicText->value ? ($child['reviewKind'] ?? null) : null;
-
-                    if ($kind === 'brief' || $kind === 'message') {
-                        $reviewKindsOfNeedy[] = $kind;
-                    }
-                }
-
                 $row['needsYouReason'] = $needyChildren[0]['needsYouReason'];
                 $row['needsYouLabel'] = match (true) {
-                    count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
                     $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
@@ -686,7 +683,7 @@ class ThreadList
             ->with([
                 'creator:id,name,avatar_url',
                 'children.creator:id,name,avatar_url',
-                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
+                'tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'mode', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'children' => fn (Relation $relation) => self::scopeChildren($relation, $user, $thread->status->value),
                 'children.tasks' => fn ($query) => $query->select(['id', 'thread_id', 'status', 'started_by_user_id', 'completed_at'])->orderBy('id'),
                 'repositories:' . self::ROW_COLUMNS,
@@ -705,45 +702,6 @@ class ThreadList
         }
 
         return $row === null ? null : self::withoutListKeys($row);
-    }
-
-    /**
-     * What a person has to read for each sub-thread before its text is sent: its brief first, else a message.
-     *
-     * @param  Collection<int, int>  $childIds
-     * @return array<int, 'brief'|'message'>
-     */
-    private static function reviewKinds(Collection $childIds): array
-    {
-        if ($childIds->isEmpty()) {
-            return [];
-        }
-
-        $kinds = [];
-
-        foreach (PublicTextCheck::query()->whereIn('to_thread_id', $childIds)->where('state', PublicTextCheckState::Waiting)->get(['to_thread_id', 'kind']) as $check) {
-            $kinds[$check->to_thread_id] = ($kinds[$check->to_thread_id] ?? null) === 'brief' || $check->kind === PublicTextCheckKind::Brief ? 'brief' : 'message';
-        }
-
-        return $kinds;
-    }
-
-    /**
-     * What the main row says when its sub-threads wait for a person to read their text: "1 brief to review".
-     *
-     * @param  list<'brief'|'message'>  $kinds
-     */
-    private static function reviewSentence(array $kinds): string
-    {
-        $count = count($kinds);
-        $briefs = count(array_filter($kinds, fn (string $kind): bool => $kind === 'brief'));
-        $noun = match (true) {
-            $briefs === $count => 'brief',
-            $briefs === 0 => 'message',
-            default => 'text',
-        };
-
-        return "{$count} {$noun}" . ($count === 1 ? '' : 's') . ' to review';
     }
 
     /**
@@ -957,6 +915,33 @@ class ThreadList
             ->listed()
             ->whereNull('parent_thread_id')
             ->exists();
+    }
+
+    /**
+     * Leaves out the ideas that were let go and those that rest quietly, {@see quietIdeaIds()}.
+     *
+     * @param  Builder<Thread>  $query
+     * @param  list<int>  $quietIdeaIds
+     * @return Builder<Thread>
+     */
+    private static function withoutQuietIdeas(Builder $query, array $quietIdeaIds): Builder
+    {
+        return $query->whereNull('threads.idea_let_go_at')->whereNotIn('threads.id', $quietIdeaIds);
+    }
+
+    /**
+     * The open ideas that rest and ask nothing of the viewer.
+     *
+     * @return list<int>
+     */
+    private static function quietIdeaIds(User $user): array
+    {
+        $resting = app(ThreadIdeas::class)->visibleTo($user)->ideaIn(IdeaState::Resting)->where('threads.status', 'open')->with('children')->get();
+        $family = $resting->concat($resting->flatMap(fn (Thread $idea) => $idea->children));
+        $waits = $family->isEmpty() ? [] : ThreadWaits::for($family, $user);
+        $askingIds = $family->filter(fn (Thread $thread): bool => ($waits[$thread->id]['isForViewer'] ?? false) === true)->map(fn (Thread $thread): int => $thread->parent_thread_id ?? $thread->id)->all();
+
+        return array_values(array_diff($resting->pluck('id')->all(), $askingIds));
     }
 
     /**
@@ -1183,6 +1168,7 @@ class ThreadList
             'id' => $thread->public_id,
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
+            'workType' => self::workType($thread),
             'step' => $thread->current_step,
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
@@ -1246,15 +1232,42 @@ class ThreadList
             }
         }
 
+        $family = collect([$thread])->concat($thread->parent_thread_id === null && $thread->relationLoaded('children') ? $thread->children : []);
+        // Only the owner may publish the held work of a private family.
+        $isAskedToPublish = $thread->owner_user_id === $viewer->id
+            && $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && $member->publish_acknowledged_at === null)
+            && ThreadPublishGuard::waitsForOwner($thread);
+
+        // Only the row of a sub-thread has a board state, which also knows the work that goes on without a turn.
+        $boardState = $row['state'] ?? null;
+        // A stopped stack keeps the mark of what a sub-thread waited for, but nothing starts it any more.
+        $isUnderWay = $boardState !== 'stopped';
+
+        $computer = $thread->owner_side === ThreadOwnerSide::Device ? $thread->ownerDevice : null;
+        $isOnOwnComputer = $computer !== null && $computer->user_id === $viewer->id;
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
             'isClosedByPullRequests' => $thread->close_reason === 'pr_merged',
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
-            'isWorking' => $row['status'] === ThreadListStatus::Running->value,
-            'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isWorking' => $isUnderWay && (in_array($row['status'], [ThreadListStatus::Running->value, ThreadListStatus::WaitingForRepository->value], true)
+                || $boardState === 'working'
+                || ($boardState === 'starting' && $thread->start_requested_at !== null)),
+            'isQueued' => $isUnderWay && (($row['isQueued'] ?? false) || ($boardState === 'waiting' && $row['stackState'] === 'queued' && $thread->blocked_reason === null)),
+            // The work is pushed, and its pull request opens only after the checks.
+            'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
+            // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
+            'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
+            // Only its owner reads the name of a computer.
+            'computerLine' => match (true) {
+                $computer === null => null,
+                $isOnOwnComputer => "On {$computer->name}",
+                default => 'On ' . Str::before((string) $computer->user?->name, ' ') . '’s computer',
+            },
+            'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
@@ -1304,6 +1317,25 @@ class ThreadList
     }
 
     /**
+     * What a person started the thread for; null for a sub-thread, whose main thread says it, and for setup and reviews.
+     *
+     * @return 'change'|'research'|'idea'|null
+     */
+    private static function workType(Thread $thread): ?string
+    {
+        if ($thread->isChild()) {
+            return null;
+        }
+
+        // An idea has a task in fix mode, so its flag comes first.
+        return $thread->is_idea ? 'idea' : match ($thread->tasks->first()?->mode) {
+            TaskMode::Research => 'research',
+            TaskMode::Fix, null => 'change',
+            TaskMode::Setup, TaskMode::Review => null,
+        };
+    }
+
+    /**
      * The repository a row names. A thread that began without one names the first repository that joined it.
      */
     private static function repoLabel(Thread $thread): string
@@ -1346,6 +1378,11 @@ class ThreadList
         }
 
         $isOwnedByViewer = ($thread->owner_user_id ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId()) === $viewer->id;
+
+        // What stopped Yak does not stop the computer that has the thread now.
+        if ($thread->owner_side === ThreadOwnerSide::Device) {
+            return $ownWait;
+        }
 
         if ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed) {
             return $isOwnedByViewer ? [NeedsYouReason::Blocked, 'Repository setup failed'] : [null, null];

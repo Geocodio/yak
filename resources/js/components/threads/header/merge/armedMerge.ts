@@ -81,7 +81,7 @@ export function armedBody(armed: ArmedMerge): string {
                 return `Asked by ${who}. Yak does not merge it.`;
             }
 
-            return armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who} · commit ${short(armed.headSha)}. Merges as ${who} once the checks pass.`;
+            return (armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who} · commit ${short(armed.headSha)}. Merges as ${who} once the checks pass.`) + (armed.keepsOpen == null ? '' : armed.keepsOpen ? ' The thread stays open.' : ' The thread closes after it.');
         case 'paused':
             if (armed.reason === 'commit') {
                 return `New commits came in after ${who} asked to merge (${short(detail.fromSha)} → ${short(detail.toSha)}), so Yak has not merged.`;

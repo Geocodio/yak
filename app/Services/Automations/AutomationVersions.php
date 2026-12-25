@@ -55,6 +55,39 @@ class AutomationVersions
     public function __construct(private readonly Guardrails $guardrails) {}
 
     /**
+     * The card that a person edits leaves out the repositories they cannot open, and sends its notes and limits back as a
+     * whole. What the card has for those repositories stays as it is.
+     *
+     * @param  array<string, mixed>  $changes
+     * @return array<string, mixed>
+     */
+    private function withHiddenRepositories(Automation $automation, array $changes, User $actor): array
+    {
+        // One that Yak no longer has is hidden from everybody, so it goes with the next change.
+        $hidden = fn (mixed $stored): array => array_filter(
+            is_array($stored) ? $stored : [],
+            fn (int|string $slug): bool => ! app(AutomationAccess::class)->mayOpenRepository($actor, (string) $slug)
+                && Repository::query()->withoutVisibilityScope()->where('slug', (string) $slug)->exists(),
+            ARRAY_FILTER_USE_KEY,
+        );
+
+        if (is_array($changes['repositories'] ?? null) && $automation->repository_mode === RepositoryMode::List && in_array($changes['repository_mode'] ?? RepositoryMode::List, [RepositoryMode::List, RepositoryMode::List->value], true)) {
+            $changes['repositories'] = array_values(array_unique([...$changes['repositories'], ...array_keys($hidden(array_flip($automation->repositories ?? [])))]));
+        }
+
+        if (is_array($changes['repository_notes'] ?? null)) {
+            $changes['repository_notes'] = [...$changes['repository_notes'], ...$hidden($automation->repository_notes)];
+        }
+
+        if (is_array($changes['guardrails'] ?? null)) {
+            $limits = [...(array) ($changes['guardrails'][Guardrails::REPOSITORIES] ?? []), ...$hidden($automation->guardrails[Guardrails::REPOSITORIES] ?? null)];
+            $changes['guardrails'] = [...$changes['guardrails'], ...($limits === [] ? [] : [Guardrails::REPOSITORIES => $limits])];
+        }
+
+        return $changes;
+    }
+
+    /**
      * Applies the changes to the card and makes a version when the card changed. Under a lock, so a change never lands
      * on an automation that another person turned on a moment ago.
      *
@@ -66,7 +99,7 @@ class AutomationVersions
         return DB::transaction(function () use ($automation, $changes, $actor, $note, $sourceRun): Automation {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
             $before = $this->baseline($locked, $actor);
-            $locked->fill($this->clean($changes));
+            $locked->fill($this->clean($this->withHiddenRepositories($locked, $changes, $actor)));
             // A person changing the card is looking after it.
             $locked->forceFill(['last_attended_at' => now()]);
             $switch = app(AutomationSwitch::class);

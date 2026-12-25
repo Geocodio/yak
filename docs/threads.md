@@ -15,6 +15,7 @@ Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ct
 | Description ("What should Yak do?") | Say what is wrong or what you want, and where to look if you know. Paste or drop screenshots and files to attach them. Type `@` to pick a repository. |
 | Mode: **Change** | Yak makes the change and opens a pull request for you to review. With several changing repositories you get one pull request per repository. |
 | Mode: **Research** | Yak investigates and answers or writes a report, or carries out an action in a connected tool (see [Actions](channels.md#actions)). No pull request. Every extra repository becomes read-only context. |
+| Mode: **Idea** | Yak shows you an idea as a page you can try. No repository and no pull request. It starts as **Only me**, whatever your default is. See [Ideas](#ideas). |
 | Primary repository | The repository the thread starts from. Pick it from the chip below the form. |
 | **New branch** | The branch the thread works on. Pick an open pull request or branch here to continue it. See [Continue a pull request or branch](#continue-a-pull-request-or-branch). |
 | **No repository** | The first choice in the repository chip. Use it when the work does not start in a repository, such as a report, a page or a question. Yak works in an empty workspace and shares the files it makes. When the work needs a repository, Yak adds it with its own branch and pull request. See [Threads without a repository](#threads-without-a-repository). |
@@ -47,15 +48,48 @@ Choose **None, added when needed** under Repositories to start a thread that has
 - When the work needs a repository, Yak adds it. It joins with its own branch and pull request, and a co-owner can be asked first, as for any other pull request.
 - Sub-threads can name any repository.
 
+## Ideas
+
+An idea is a thread for something you do not know enough about to ask for as a change. Pick **Idea** in the start form, or write one sentence on the [Ideas page](dashboard.md#ideas). An idea starts without a repository and only you can see it. Switch it to **Team** before you start, or share it later (see [Private threads](#sharing-and-private-threads)). Starting an idea does not change your default visibility or the repositories the form remembers.
+
+- Yak answers your first message with a page: a sample table, a before and after, a prototype you can click, a small calculator. The data is made up, and the page says so.
+- The newest page stands beside the conversation. An idea opens with it in Preview, and a page that Yak saves later shows there without a click. `where-are-we.html` opens only while there is no other page.
+- What you open yourself stays. After you choose another panel or another file, or close Preview, a new page is only a card in the conversation. Open Preview again, or pick the newest page, and new pages show by themselves again. A new page also waits while you write a note or fill in a field on the page.
+- On a phone you stay in Chat. A dot on the **Preview** tab says that there is a new page.
+- Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
+- Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
+- Yak picks the repositories that the idea is about by itself, from those that everyone who asked in the idea can open on GitHub. It draws the first page at once, says what it is looking at, and then changes the page to show the real names, fields and screens.
+- An idea never becomes a pull request. Yak only reads the repositories it adds, and it pushes nothing from an idea.
+- When the idea is ready, ask for a ticket or a build. For a build, Yak writes the whole request as a shared file, `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. Read it, copy it into **New thread** and start it there. Anybody who can write in the idea can do that. The new thread sees nothing else of the idea, and it works like any other thread.
+
+### Let an idea rest
+
+Choose **Let it rest** in the thread's menu or on the card of the Ideas page: next week, next month, a day you pick, or until you open it. A resting idea leaves the thread list. A search still finds it, and it shows under **Needs you** when Yak asks you something in it.
+
+When the day comes, in the time zone you were in when you picked it, the idea is at the top of the Ideas page and the light bulb in the icon rail gets a dot. Yak sends no push, email or Slack message. **Open it** ends the rest, and **Not now** lets you pick another day. A message, an answer or a comment also ends it. The rest belongs to the idea: everybody who can write in the thread can change it.
+
 ## The thread list
 
-The sidebar lists open threads (hide it with the panel button at the top of the list or the `[` key, and bring it back with **Show threads** on the icon rail), grouped by state, such as **Needs you**, **Your turn** and **Working**, or by date. A thread stays out of **Review for you** and **Ready to merge** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, in the date view, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New thread** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list shows only "Your threads show up here" and hides the filters. A filter with no result says "No threads here".
+The sidebar lists open threads (hide it with the panel button at the top of the list or the `[` key, and bring it back with **Show threads** on the icon rail), grouped by state, such as **Needs you**, **Your turn** and **Working**, until you choose other groups. A thread stays out of **Review for you** and **Ready to merge** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed checks, a decision or work to publish. A thread on your computer is in **Teleported**, also when its pull request waits for your review or its checks fail, until you teleport it back. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New thread** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list shows only "Your threads show up here" and hides the filters. A filter with no result says "No threads here".
 
-| Filter | Shows |
+The title of the list, such as **Mine**, is its menu. Pick a view at the top:
+
+| View | Shows |
 | --- | --- |
 | **Mine** | Threads you started, own or took part in, plus the threads that need an owner |
 | **Everyone** | Every open thread you are allowed to see |
 | **Closed** | Closed threads |
+
+Below the views, the menu changes what the list shows:
+
+- **Filter**: state, pull request, repository, source, who started the thread, last activity, unread and no owner. Pick as many values as you like. The filters that are on stand beside the title; click them to remove them all.
+- **Group**: by state, last activity, repository, source or who started the thread, and then by a second one of these inside each group.
+- **Sort**: newest first, latest activity or A to Z, inside each group.
+- **Row details**: which parts of a thread's row show.
+
+Your groups, order and row details follow your account to every device. The filters stay on the device you are on.
+
+**Save as new view…** keeps the filters, groups, order and row details under a name, for you or for the team. When you change something while a saved view shows, the title says **edited** and the menu offers to update the view. The entry with the view's name lets you rename, share, hide or delete it.
 
 An **Unattended** badge means Yak started the thread, not a person (for example from a channel). Threads you may not see are never listed (see [Private threads](#sharing-and-private-threads)).
 
@@ -63,7 +97,7 @@ A thread moves to **Needs you** when something waits on you:
 
 | Label | Meaning | What to do |
 | --- | --- | --- |
-| Asked you a question | Yak waits for your answer, or a reply ended with a question | Answer it on the card above the composer (see [Questions](#questions)) |
+| Asked you a question | Yak waits for your answer, or a reply ended with a question | Answer it on the card at the end of the conversation (see [Questions](#questions)) |
 | Blocked | The thread is waiting or stopped (a usage limit, no free sandbox, a failed rebuild) | Open the thread and read the card |
 | Your token stopped working | The Claude account was rejected or expired | Replace the secret (see [Claude accounts](claude-accounts.md)) |
 | Finished, not seen yet | A turn finished since you last opened the thread | Open it. The label clears |
@@ -74,11 +108,11 @@ You can also get a push alert for these (see [Notifications](notifications.md)).
 
 ### Threads without an owner
 
-A thread that Yak starts by itself, for example from a Sentry alert or a failed check, has no owner. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Needs an owner**. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group. A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
+A thread that Yak starts by itself, for example from a Sentry alert or a failed check, has no owner. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Needs an owner**. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
 
 Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
 
-To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** in the filter menu.
+To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** under **Filter** in the menu of the title.
 
 ## The conversation
 
@@ -120,9 +154,9 @@ This check runs inside the sandbox, where Claude has root access. It holds only 
 
 ### Questions
 
-A question waits for you on a card above the composer. On a phone the card is at the end of the conversation.
+A question waits for you on a card at the end of the conversation. In a tall window the card is pinned: it stays above the composer, takes about half of the height at most, and the conversation scrolls behind it. In a short window it scrolls with the conversation. **Pin** and **Unpin** on the card change this until you have answered. A phone has no pin. When the card is out of view, a line above the composer says that a question waits, and **Answer** takes you to it.
 
-- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. **Cancel questions** closes the card without an answer.
+- **Yak stopped to ask.** The turn waits for your answer. Go through the questions one by one with **Next**. You can leave a question without an answer. **Send answers** appears on the last question, when you have seen all of them. `Cmd+Enter` (`Ctrl+Enter` outside a Mac) does the same as the **Next** or **Send answers** button, also while you type a note. **Cancel questions** closes the card without an answer.
 - **A reply ended with a question.** Select one of the answers, or **Write your own**. Yak sends your answer as your message, and the conversation shows it as a card with the questions. Nothing waits for it, so you can also write something else in the composer. **Not now** puts the card away. When somebody else was faster, Yak still gets your answer as a message and tells you who came first. The next finished turn of the same person replaces it. A turn that Yak starts by itself, such as a walkthrough recording, leaves it there.
 - **A sub-thread asked.** The card on the main thread names the sub-thread, for example "Website asks". Your answer goes to that sub-thread, and the others keep working.
 
@@ -149,7 +183,7 @@ Messages saved while Yak works, but not yet handed to a turn, are listed inside 
 | **Keep going** | Appears on the "Paused" card after the runaway guard. Starts a new turn with fresh limits |
 | `/clear` | Send `/clear` as the whole message to start a new thread continued from this one. It keeps the repository, branch, owner and visibility, and starts a fresh Claude session. This thread stays open and unchanged. You must **Stop** a running turn first. It is refused while a decision waits for an answer: answer or withdraw it first |
 
-The composer is disabled, with a short reason, when the thread is closed, when it is on your computer (see [Teleport](teleport.md)), or when sending is paused until a problem is fixed.
+While the thread is on a computer, a card with the way back stands in place of the composer (see [Teleport](teleport.md)). The composer is disabled, with a short reason, when the thread is closed, or when sending is paused until a problem is fixed.
 
 ### When a turn ends
 
@@ -197,7 +231,7 @@ The overview rail reads in this order: **Now** and next (the plan, when there is
 
 A thread list stays beside an open panel from 1440 px. Below that the right rail folds first, then the list; the rail comes back as an overlay from its toggle. The right rail stays beside an open panel from 1680 px.
 
-A sub-thread opens beside its main thread from 1024 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the subagents of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 1024 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
+A sub-thread opens beside its main thread from 900 px: the dock shows the sub-thread's page in a frame (`?panel=1`) with tabs for its siblings and **Open as page**. A file, a shared page, the app or the subagents of the sub-thread open in the same frame, in place of the conversation or beside it when the frame is wide enough; **Back to the conversation** or `Esc` closes them. The faces of the people who have the sub-thread open show in its header. Links to other pages open in the full window. Below 900 px a sub-thread opens as its own page, which shows **Part of** the main thread and the sibling tabs.
 
 ### Environment
 
@@ -254,7 +288,6 @@ Yak opens pull requests for review. You decide when.
 
 1. Open the **Changes** panel.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
-3. If the thread is private, a dialog asks first (see below).
 
 Anyone who can see the thread can open the pull request. Yak never merges on its own. You merge on GitHub, from the pull request menu, or by asking Yak to merge once the checks pass (see [Merge a pull request](#merge-a-pull-request)).
 
@@ -268,13 +301,23 @@ Yak merges a pull request only when a person asks, and always with that person's
 
 Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
 
+### Keep the thread open after a merge
+
+A merge of the last open pull request closes the thread, unless more is to do. The menu has a button for each:
+
+- When Claude knows of more work in this thread, the menu says what is still to do. The green button is **Merge and keep open**, and **Merge and close thread** is below it.
+- Otherwise the green button is the usual merge, which also closes the thread, and **Merge and keep open** is below it.
+- When other work holds the thread open, for example another open pull request or a sub-thread that works, there is one button and the menu names the reason.
+
+Your click counts more than what Claude says. It also counts when you chose with **Merge when ready** and somebody merges on GitHub first. When nobody chooses, for example for a merge on GitHub or one that Yak makes because you asked in the thread, Claude's word decides. Claude records the work with the `set_remaining_work` tool and clears it when nothing is left. You can also ask for it: "keep this thread open after the merge". A thread that stays open does not start the next work by itself. It waits for your message.
+
 ### Merge when ready
 
 You can arm a merge instead of waiting yourself. Yak then merges the pull request with your account as soon as its checks pass and, when Yak reviews it, the review is done.
 
 There are two ways to arm it:
 
-- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu.
+- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
 - **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
 
 An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
@@ -352,7 +395,7 @@ GitHub tells Yak about every comment, review, push and check result, and Yak loo
 
 ## Sharing and private threads
 
-A thread started on Yak is visible to the team by default. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent.
+A thread started on Yak is visible to the team by default: to everyone who can open its repositories on GitHub. Select the share button in the header to change that. Only the thread's owner can open the dialog. Nobody is read-only: whoever can see a thread can send messages, stop Claude and manage the queue. The people you pick can do everything you can in the thread except change who it is shared with: ask Claude, use the terminal, open a pull request, close it and delete it. Their requests use your Claude account. Sub-threads follow their parent. The list of people holds only who can open the thread's repositories on GitHub.
 
 | Share mode | Who can read | Who can send messages |
 | --- | --- | --- |
@@ -366,7 +409,7 @@ A signed-in teammate who opens the link of a private thread sees that it exists 
 
 The dialog says so when the thread has API responses: sharing shares their bodies and headers. It also warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
 
-When you open a pull request from a private thread, Yak asks **Open a pull request from a private thread?** The branch and a description written from the private conversation are published to GitHub. Select **Open PR anyway** to continue.
+**Open PR** works the same in a private thread as in any other: one click pushes the branch and opens the pull request, with a description of the change. The conversation itself stays private.
 
 Before that, nothing of a private thread goes to GitHub, and the GitHub token in its sandbox can only read. When a thread becomes private, Yak takes the token that could push out of the sandbox and ends it at GitHub. Only the owner can publish it, also when the thread is shared with other people. Claude commits in the sandbox, and a card says that the commits wait: "Publish 1 branch to GitHub?". A sandbox with such commits can stop, but Yak never removes it until you publish the work or delete the thread. You are asked once. The answer also covers the thread's sub-threads and the pushes after it. A thread that you move to your computer travels through its branch on GitHub, so the move pushes that branch. Until the thread is published, only its owner can move it. No shell opens in a sandbox that still holds a token that pushes: the terminal, SSH and a teleport say "Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute."
 
@@ -461,7 +504,7 @@ Files holds source and diffs. A shared HTML file shown there links to its render
 - **Add note.** Press **Add note** (key **N**) to enter note mode. The element under the pointer gets an outline, and a click pins a note to it. In note mode the page gets no pointer or mouse events of its own, so nothing in the file reacts to your click. **Esc** leaves note mode.
 - **Anchors.** A note on a rendered file keeps the file, its version, a selector, and the element's text. When Yak collects a shared HTML file it adds `data-yak-id` to elements, derived from their content, in its own kept copy. Claude is told to keep ids it finds. Since Yak's ids are only in its own copy, Claude reads each note's place as the element's tag and its path in the file (for example `body > main:nth-of-type(1) > section:nth-of-type(2) > div:nth-of-type(2)`), or as the `data-yak-id` when Claude's own file has that id. When a new version arrives, Yak finds the element again by id, then by selector, then by text. A note on an element that no longer exists is marked outdated and is not sent. Yak adds the ids in a separate PHP process with its own memory and time limits; a file over 32 MB, or one that process cannot finish, is kept without ids, notes on it anchor by path, and its ready notes stay on the version they were pinned on.
 - **Versions while Claude works.** A file of any type that Claude creates or changes under `.yak-artifacts/shared/` becomes a version within seconds, not only when the turn ends, also when a shell command or a script writes it.
-- **Before and After.** The viewer can show the version before the current one. Versions saved before this release have no kept copy, so Before is unavailable for them and says so.
+- **Versions.** A file that changed has a version menu in its bar. It lists every version, newest first, and opens the one you pick. An earlier version is there to look at: notes go on the latest one. A version that Yak did not keep is listed as **not kept** and cannot be opened.
 - **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
 - **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
 
@@ -558,10 +601,10 @@ You see them in the **Environment** panel (**Awake sandboxes**, **Your share** a
 
 A closed thread is read-only and its sandbox is removed. A person who can drive it can reopen it from the thread page (not one that moved to another thread, and not a sub-thread whose main thread is closed). A new message from a channel starts a new thread. In place of the message box, a card says why and when the thread closed and offers **Open again** and **Follow-up thread**. The follow-up form starts with a "Follows" line, and Yak tells the agent which thread to read, by its id and never by its title. A follow-up of a private thread starts private. Only a closed thread that you can see can be followed up. When you close a thread by hand, the dialog says how many pull requests stay open.
 
-A thread closes by itself only after a merge: at least one pull request of its family was merged, and none is still open. Pull requests that were all closed without a merge leave the thread open, and so does time. An unused thread loses its sandbox after a while, and your next message rebuilds it. One other kind closes by itself: the thread of an automation run that had nothing to report.
+A thread closes by itself only after a merge: at least one pull request of its family was merged, and none is still open. Pull requests that were all closed without a merge leave the thread open, and so does time. An unused thread loses its sandbox after a while, and your next message rebuilds it. Two other kinds close by themselves: the thread of an automation run that had nothing to report, and the thread of a CI failure, a flaky test or a Sentry issue that Yak started itself when it finds nothing to do, for example because the failure is already fixed or an open pull request covers it. That one is in the **Closed** view and says "Yak found nothing to do". It stays open when Yak could not fix the problem, asks something or changed a file, and when somebody claimed it.
 
-After a merge, a thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
+After a merge, a thread stays open when the person who merged chose so, or when they did not choose and Claude says that more is to do (see [Keep the thread open after a merge](#keep-the-thread-open-after-a-merge)). It also stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
 
 ## Use a thread on a phone
 
-On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).
+On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. When the thread has a pull request, a row under the title says how it is doing. Tap it to see its checks and its review, and to merge it (see [Merge a pull request](#merge-a-pull-request)). Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).

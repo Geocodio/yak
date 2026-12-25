@@ -34,6 +34,24 @@ test('says so when Linear cannot be reached', async ({ yak, page }) => {
     await expect(page.getByTestId('linear-search-unreachable')).toContainText('Could not reach Linear');
 });
 
+test('Try again asks Linear at once, and the searches after it do not', async ({ yak, page }) => {
+    await yak.open('thread/families/linear-tickets', (props) => {
+        props.familyLinearIssues.issues = [];
+    });
+    yak.answer('GET', searchPath, { json: { state: 'unreachable', data: null, updatedAt: null, error: null } });
+    const search = page.getByLabel('Search Linear tickets');
+
+    await page.getByTestId('thread-header-linear-tickets').click();
+    await search.fill('invite');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('GET', searchPath, 2)).query).toEqual({ q: 'invite', retry: '1' });
+
+    await search.fill('login');
+    expect((await yak.waitForSent('GET', searchPath, 3)).query).toEqual({ q: 'login' });
+    await search.fill('invite');
+    expect((await yak.waitForSent('GET', searchPath, 4)).query).toEqual({ q: 'invite' });
+});
+
 test('shows "2 tickets" with two dots and lists them', async ({ yak, page }) => {
     await yak.open('thread/families/linear-tickets');
 
@@ -102,6 +120,23 @@ test('the phone shows the button full width', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('thread/families/linear-tickets');
     await expect(page.getByTestId('thread-header-linear-tickets-phone')).toContainText('2 tickets');
+});
+
+test('a phone links the first ticket from the menu of the thread', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/linear-tickets', (props) => {
+        props.familyLinearIssues.issues = [];
+    });
+    await expect(page.locator('[data-testid^="thread-header-linear-tickets"]')).toHaveCount(0);
+
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId('thread-menu-linear').click();
+    const sheet = page.getByTestId('linear-tickets-sheet');
+    await expect(sheet.getByTestId('linear-search-input')).toBeFocused();
+    await sheet.getByTestId('linear-create').click();
+
+    await yak.waitForSent('POST', '/threads/thread01/linear-issues/create');
+    await expect(sheet).toHaveCount(0);
 });
 
 test('the check card shows on the phone', async ({ yak, page }) => {

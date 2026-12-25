@@ -4,7 +4,6 @@ use App\Enums\ThreadBlockReason;
 use App\Events\NeedsYouChangedBroadcast;
 use App\Jobs\Push\CheckWidgetReloadsJob;
 use App\Models\Device;
-use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -103,7 +102,6 @@ it('schedules a check for each other input of the needs-you rows', function (Clo
     'plan' => [fn (Thread $thread) => ThreadPlan::factory()->create(['thread_id' => $thread->id])],
     'connection request' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id])],
     'decision' => [fn (Thread $thread) => ThreadDecision::factory()->create(['thread_id' => $thread->id])],
-    'public text check' => [fn (Thread $thread) => PublicTextCheck::factory()->create(['to_thread_id' => $thread->id])],
     'stack message' => [fn (Thread $thread) => StackThreadMessage::factory()->create(['from_thread_id' => $thread->id])],
 ]);
 

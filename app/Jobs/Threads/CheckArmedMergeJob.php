@@ -95,6 +95,11 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         if ($state === null || $state['state'] !== 'OPEN') {
+            // The webhook about the merge can come after this check, which ends the armed merge that holds the choice.
+            if ($state !== null && $state['state'] === 'MERGED' && $row->merge_keeps_open === null && $armed->keeps_open !== null) {
+                $row->forceFill(['merge_keeps_open' => $armed->keeps_open])->save();
+            }
+
             $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
 
             return;
@@ -166,7 +171,7 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
-        $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false);
+        $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false, keepsOpen: $armed->keeps_open);
 
         match ($result['outcome']) {
             'merged' => $armedMerges->move($armed, 'merged', 'merged', ['sha' => $armed->head_sha, 'branchDeleted' => $result['branchDeleted']]),

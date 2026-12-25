@@ -54,7 +54,14 @@ final readonly class VideoRenderStatus
         /** @var Carbon|null $metricCreatedAt */
         $metricCreatedAt = $latestMetric?->created_at;
 
+        $hasFootage = Artifact::query()
+            ->where('yak_task_id', $task->id)
+            ->whereIn('role', self::InFlightRoles)
+            ->exists();
+
+        // A walkthrough of screenshots only has nothing to render, so the failure of the one before it is over.
         $failedAfterCut = $latestMetric !== null
+            && ($cut !== null || $hasFootage)
             && $metricCreatedAt !== null
             && $latestMetric->status === VideoMetric::STATUS_FAILED
             && ($cutCreatedAt === null || $cutCreatedAt->lt($metricCreatedAt));
@@ -66,11 +73,6 @@ final readonly class VideoRenderStatus
         if ($cut !== null) {
             return new self(self::Ready);
         }
-
-        $hasFootage = Artifact::query()
-            ->where('yak_task_id', $task->id)
-            ->whereIn('role', self::InFlightRoles)
-            ->exists();
 
         return new self($hasFootage ? self::Rendering : self::None);
     }

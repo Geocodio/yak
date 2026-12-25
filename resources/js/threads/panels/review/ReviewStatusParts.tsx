@@ -1,13 +1,13 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { Check, CircleAlert, CircleQuestionMark, CircleX, Clock, Eye, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequestClosed, GitPullRequestDraft, Loader2, Pause, Reply, UserPlus, type LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useNow } from '@/components/threads/board/useNow';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { clockTime } from '@/components/threads/reviews/reviewWords';
 import { show } from '@/routes/threads';
 import { once as reviewOnceRoute } from '@/routes/threads/reviews';
-import { chipText, reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
+import { chipText, failedChecks, reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
 import { dockHashFor } from '@/threads/dock/dockState';
 import { AssignReviewer } from './AssignReviewer';
 import { useReviewCodeActions } from './reviewFocus';
@@ -40,6 +40,23 @@ export function StatusIcon({ status, size }: { status: ReviewStatus; size: numbe
 /** The title and the detail of a status, in the person's own time zone. */
 export function statusWords(status: ReviewStatus): { title: string; detail: string | null } {
     return reviewStatusText(status, clockTime);
+}
+
+/** Names the failed checks under "Checks failed"; each opens its page on GitHub, where its log is. */
+export function FailedChecks({ view, testId }: { view: ReviewView; testId: string }) {
+    const { shown, more } = failedChecks(view.status);
+    const links = more === 0 ? shown : [...shown, { name: `${more} more`, url: `${view.review.pullRequest.url}/checks` }];
+
+    return links.length === 0 ? null : (
+        <p className="m-0 text-[12.5px] leading-[18px] break-words text-muted" data-testid={testId}>
+            {links.map(({ name, url }, index) => (
+                <Fragment key={index}>
+                    {index === 0 ? '' : index === links.length - 1 ? ' and ' : ', '}
+                    <a href={url} target="_blank" rel="noreferrer" className="rounded-chip underline underline-offset-2 hover:text-body focus-visible:outline-2 focus-visible:outline-accent">{name}</a>
+                </Fragment>
+            ))}
+        </p>
+    );
 }
 
 /** The status of a review on the header's pull request button. A dot says that a question is open while Yak works. A tight header keeps the icon and leaves the room to the title. */

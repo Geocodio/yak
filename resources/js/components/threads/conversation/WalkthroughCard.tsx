@@ -6,9 +6,9 @@ import { splitFixedStep } from '@/components/threads/board/boardWords';
 import { STATE_WORD } from '@/components/threads/board/StepList';
 import { openingFragment } from '@/lib/initialFragment';
 import { useRouterAction } from '@/lib/useRouterAction';
-import { retryRender, show } from '@/routes/threads';
+import { retryRender, show, stop } from '@/routes/threads';
+import { skipFilming } from '@/routes/threads/walkthrough';
 import { requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
-import type { Step } from '@/types/redesign';
 import type { EarlierWalkthrough, ThreadWalkthrough } from '@/types/threads';
 
 function clock(seconds: number): string {
@@ -122,7 +122,9 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
 }
 
 /** The row at the end of the thread while Claude checks the feature and records the next version. */
-export function WalkthroughRecordingRow({ number, startedAt, steps }: { number: number; startedAt: string | null; steps: Step[] }) {
+export function WalkthroughRecordingRow({ walkthrough, threadId, canDrive }: { walkthrough: ThreadWalkthrough; threadId: string; canDrive: boolean }) {
+    const { nextNumber: number, recordingStartedAt: startedAt, recordingSteps: steps, isFilmingSkipped, canSkipFilming } = walkthrough;
+    const action = useRouterAction();
     const now = useNow();
     const elapsed = startedAt === null ? 0 : Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
 
@@ -132,12 +134,40 @@ export function WalkthroughRecordingRow({ number, startedAt, steps }: { number: 
             <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-medium text-body">Walkthrough {number}</div>
                 <div className="mt-1 rounded-[8px] bg-panel-2 px-3 py-2 text-[12.5px] text-body" data-testid="walkthrough-recording">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <span className="h-2 w-2 shrink-0 animate-pulse rounded-pill bg-info motion-reduce:animate-none" aria-hidden="true" />
-                        <span className="font-medium">Recording walkthrough</span>
+                        <span className="font-medium">{isFilmingSkipped ? 'Checking the change, no video' : 'Recording walkthrough'}</span>
                         <span className="ml-auto text-muted tabular-nums" aria-label={`Elapsed ${clock(elapsed)}`} data-testid="walkthrough-recording-timer">
                             {clock(elapsed)}
                         </span>
+                        {canDrive && (
+                            <span className="flex gap-1.5 max-lg:w-full">
+                                {canSkipFilming && (
+                                    <Button
+                                        variant="tertiary"
+                                        className="h-7 max-lg:h-11 max-lg:flex-1 max-lg:border max-lg:border-hair max-lg:bg-panel"
+                                        pending={action.isPending('skip-filming')}
+                                        pendingLabel="Skipping…"
+                                        disabled={action.busy}
+                                        onClick={() => action.run('skip-filming', 'post', skipFilming.url(threadId))}
+                                        data-testid="walkthrough-skip-filming"
+                                    >
+                                        Skip filming
+                                    </Button>
+                                )}
+                                <Button
+                                    variant="secondary"
+                                    className="h-7 max-lg:h-11 max-lg:flex-1"
+                                    pending={action.isPending('stop')}
+                                    pendingLabel="Stopping…"
+                                    disabled={action.busy}
+                                    onClick={() => action.run('stop', 'post', stop.url(threadId))}
+                                    data-testid="walkthrough-stop"
+                                >
+                                    Stop
+                                </Button>
+                            </span>
+                        )}
                     </div>
                     {steps.length > 0 && (
                         <ol className="m-0 mt-2 grid list-none gap-1.5 p-0" data-testid="walkthrough-recording-steps">

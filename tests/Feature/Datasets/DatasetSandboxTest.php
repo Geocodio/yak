@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\DatasetUnitState;
 use App\Enums\GitHubVisibility;
 use App\Exceptions\DatasetCommandFailed;
@@ -76,6 +77,22 @@ function fakeReadySandbox(): void
         };
     });
 }
+
+it('checks out a private repository with a token that only reads', function () {
+    fakeReadySandbox();
+    config(['yak.channels.github.installation_id' => 42]);
+    // A new name on GitHub makes the visibility unknown.
+    $this->repository->update(['github_full_name' => 'acme/app']);
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('listInstallationRepositories')->andReturn([]);
+    $github->shouldReceive('installationPermissions')->andReturn(['contents' => 'write', 'workflows' => 'write']);
+    $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');
+    $github->shouldReceive('getScopedInstallationToken')->once()->with(42, ['app'], ['contents' => 'read', 'metadata' => 'read'])->andReturn('ghs_reads');
+
+    app(DatasetSandbox::class)->create($this->dataset, $this->repository->refresh(), $this->config);
+});
 
 it('creates the sandbox in order and returns the commit', function () {
     fakeReadySandbox();

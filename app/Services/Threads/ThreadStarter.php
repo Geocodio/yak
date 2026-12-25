@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\ExistingWork;
 use App\DataTransferObjects\PendingExistingWork;
+use App\Enums\RepositoryEntry;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
@@ -19,11 +20,13 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Prompts\IdeaRules;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -61,9 +64,10 @@ class ThreadStarter
      * @param  User|null  $starter  null for work that Yak starts by itself: the thread and its task then have no person who started them, as a built-in job's always had
      * @param  bool  $launches  false when the caller dispatches the first turn itself, after its own transaction commits ({@see launch()})
      * @param  class-string<RunYakJob|ResearchYakJob>  $jobClass  the job that runs the task
+     * @param  bool  $isIdea  the thread is an idea: it is on the Ideas page and its agent follows {@see IdeaRules}
      * @param  Closure(YakTask): void|null  $claim  runs in the transaction that creates the thread and its task, so a claim or a count is written with them or not at all
      *
-     * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
+     * @throws ValidationException when the starter cannot open a repository on GitHub, or an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
      */
     public function start(
@@ -91,6 +95,7 @@ class ThreadStarter
         ?Closure $claim = null,
         bool $launches = true,
         string $jobClass = RunYakJob::class,
+        bool $isIdea = false,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
@@ -98,6 +103,15 @@ class ThreadStarter
         // The branch or pull request belongs to the repository it was picked for. Another repository does not have it.
         if (($existingWork !== null || $pendingExistingWork !== null) && $repo !== $requestedPrimary) {
             throw ValidationException::withMessages([($existingWork?->pullRequest !== null || $pendingExistingWork?->pullRequest !== null) ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
+        }
+
+        // Work that Yak starts by itself has no person to check.
+        foreach ($starter === null ? [] : [$repo, ...array_column($extraRepositories, 'repo')] as $slug) {
+            $entry = app(RepositoryPeople::class)->entry($starter, $slug);
+
+            if ($entry !== RepositoryEntry::Open) {
+                throw ValidationException::withMessages(['repo' => $entry->sentence($slug)]);
+            }
         }
 
         $this->assertExtrasAllowed($starter, $repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
@@ -125,7 +139,7 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed, $taskSource, $externalId, $context, $responsible, $claim): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed, $taskSource, $externalId, $context, $responsible, $claim, $isIdea): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -145,6 +159,7 @@ class ThreadStarter
                 'branch' => $existingWork?->branch,
                 'builds_on_existing_branch' => $existingWork !== null,
                 'started_from_pull_request' => $existingWork?->pullRequestNumber(),
+                'is_idea' => $isIdea,
             ]);
 
             if ($follows !== null) {

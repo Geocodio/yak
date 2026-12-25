@@ -13,8 +13,12 @@ function stateFacts(array $overrides = []): array
         'needsYouLabel' => null,
         'isWorking' => false,
         'isQueued' => false,
+        'isAwaitingChecks' => false,
+        'hasOpenCard' => false,
         'isRecordingWalkthrough' => false,
         'isFixingConflicts' => false,
+        'computerLine' => null,
+        'isOnOwnComputer' => false,
         'isOwner' => true,
         'ownerName' => 'Sam',
         'waitForOthersText' => null,
@@ -68,6 +72,12 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
     'reviewed but a check fails on a branch that requires none' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'ciStatus' => 'failing', 'mergeableState' => 'unstable', 'hasRequiredChecks' => false])]]), ThreadState::YourTurn, 'Checks failed'],
     'reviewed but changes requested' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'hasChangesRequested' => true])]]), ThreadState::YourTurn, 'Changes requested'],
     'reviewed but the branch is behind' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'mergeableState' => 'behind'])]]), ThreadState::YourTurn, 'Branch behind'],
+    'on the computer of the viewer' => [stateFacts(['isOnOwnComputer' => true, 'computerLine' => 'On sierra']), ThreadState::Teleported, 'On sierra'],
+    'on the computer of the viewer, with a pull request to review' => [stateFacts(['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'pullRequests' => [statePullRequest()]]), ThreadState::Teleported, 'On sierra'],
+    'on the computer of the viewer, with failing checks' => [stateFacts(['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'pullRequests' => [statePullRequest(['ciStatus' => 'failing', 'mergeableState' => 'blocked'])]]), ThreadState::Teleported, 'On sierra'],
+    'on the computer of the viewer, with a question' => [stateFacts(['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'needsYouLabel' => 'Sam asks for access']), ThreadState::NeedsYou, 'Sam asks for access'],
+    'on the computer of a teammate' => [stateFacts(['computerLine' => 'On Sam’s computer', 'pullRequests' => [statePullRequest(['ciStatus' => 'pending'])]]), ThreadState::WaitingOnOthers, 'On Sam’s computer'],
+    'on the computer of a teammate who asks for a review' => [stateFacts(['isOwner' => false, 'computerLine' => 'On Sam’s computer', 'pullRequests' => [statePullRequest(['isReviewRequestedFromViewer' => true])]]), ThreadState::ReviewForYou, 'Review requested'],
     'no pull request yet' => [stateFacts(), ThreadState::YourTurn, null],
     'a green draft' => [stateFacts(['pullRequests' => [statePullRequest(['state' => 'draft'])]]), ThreadState::YourTurn, 'Draft · checks passed'],
     'changes requested' => [stateFacts(['pullRequests' => [statePullRequest(['hasChangesRequested' => true])]]), ThreadState::YourTurn, 'Changes requested'],
@@ -76,6 +86,7 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
     'a turn runs' => [stateFacts(['isWorking' => true, 'pullRequests' => [statePullRequest()]]), ThreadState::Working, null],
     'a walkthrough records' => [stateFacts(['isWorking' => true, 'isRecordingWalkthrough' => true, 'pullRequests' => [statePullRequest()]]), ThreadState::Working, 'Recording walkthrough'],
     'queued' => [stateFacts(['isQueued' => true]), ThreadState::Working, 'Queued'],
+    'checks run before the pull request opens' => [stateFacts(['isAwaitingChecks' => true]), ThreadState::ChecksRunning, 'Checks running'],
     'checks pending' => [stateFacts(['pullRequests' => [statePullRequest(['ciStatus' => 'pending'])]]), ThreadState::ChecksRunning, 'Checks running'],
     'Yak still reviewing holds the review' => [stateFacts(['pullRequests' => [statePullRequest(['isYakReviewRunning' => true])]]), ThreadState::ChecksRunning, 'Yak reviewing'],
     'reviewed while Yak fixes its findings' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'isYakFixing' => true])]]), ThreadState::Working, 'Fixing review feedback'],
@@ -106,6 +117,30 @@ it('takes the most urgent sub-thread state, but not a sub-thread that is ready',
         ->and($ready['state'])->toBe(ThreadState::YourTurn);
 });
 
+it('is not the turn of the owner while a sub-thread goes on, unless the family has something to act on', function (array $facts, ThreadState $state, ?string $subline) {
+    $decision = decideState(stateFacts($facts));
+
+    expect($decision['state'])->toBe($state)
+        ->and($decision['subline'])->toBe($subline);
+})->with([
+    'one works, one is done' => [['childStates' => [ThreadState::YourTurn, ThreadState::Working]], ThreadState::Working, null],
+    'one waits for its checks' => [['childStates' => [ThreadState::YourTurn, ThreadState::ChecksRunning]], ThreadState::ChecksRunning, null],
+    'work comes before checks' => [['childStates' => [ThreadState::ChecksRunning, ThreadState::Working]], ThreadState::Working, null],
+    'one works, one asks the owner' => [['childStates' => [ThreadState::Working, ThreadState::NeedsYou]], ThreadState::NeedsYou, '1 of 2 sub-threads · needs you'],
+    'one works, the checks of another failed' => [['childStates' => [ThreadState::YourTurn, ThreadState::Working], 'pullRequests' => [statePullRequest(['ciStatus' => 'failing', 'mergeableState' => 'blocked'])]], ThreadState::YourTurn, 'Checks failed'],
+    'one works, but a card on the page waits for the owner' => [['hasOpenCard' => true, 'childStates' => [ThreadState::Working]], ThreadState::YourTurn, null],
+    'all are done' => [['childStates' => [ThreadState::YourTurn, ThreadState::YourTurn]], ThreadState::YourTurn, null],
+]);
+
+it('keeps a main thread on a computer in Teleported unless a sub-thread asks the viewer something', function (array $facts, ThreadState $state) {
+    expect(decideState(stateFacts($facts))['state'])->toBe($state);
+})->with([
+    'idle and working sub-threads' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::YourTurn, ThreadState::Working]], ThreadState::Teleported],
+    'a sub-thread to review' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::ReviewForYou]], ThreadState::Teleported],
+    'a sub-thread that asks' => [['isOnOwnComputer' => true, 'computerLine' => 'On sierra', 'childStates' => [ThreadState::YourTurn, ThreadState::NeedsYou]], ThreadState::NeedsYou],
+    'only the sub-thread is on the computer' => [['isWorking' => true, 'childStates' => [ThreadState::Teleported]], ThreadState::Working],
+]);
+
 it('lets a thread collect dust only in the quiet states', function () {
     $old = CarbonImmutable::parse('2026-12-06 12:00');
 
@@ -114,5 +149,6 @@ it('lets a thread collect dust only in the quiet states', function () {
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 14]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 0]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'needsYouLabel' => 'Asks you']))['isDusty'])->toBeFalse()
+        ->and(decideState(stateFacts(['lastActivityAt' => $old, 'isOnOwnComputer' => true]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'pullRequests' => [statePullRequest(['isReviewedByViewer' => true])]]))['isDusty'])->toBeFalse();
 });

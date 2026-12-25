@@ -37,6 +37,7 @@ type Input struct {
 	HookEventName string `json:"hook_event_name"`
 	Source        string `json:"source"`
 	Prompt        string `json:"prompt"`
+	AgentID       string `json:"agent_id"`
 }
 
 // HookDeps are the hook's dependencies. API is called only once a marker needs the network.
@@ -121,6 +122,9 @@ func UserPromptSubmit(d HookDeps, in Input) string {
 	if !session.ValidSessionID(in.SessionID) {
 		return ""
 	}
+	if isPaused(d, in.SessionID) {
+		return block("This session is moving to Yak. Wait until the teleport ends.")
+	}
 	m, ok := config.ReadMarker(d.ConfigDir, in.SessionID)
 	if ok && m.Owner == "yak" {
 		bin := quotedBinary(d)
@@ -139,6 +143,26 @@ func UserPromptSubmit(d HookDeps, in Input) string {
 		}
 	}
 	return ""
+}
+
+// PreToolUse stops a subagent at its next step while a teleport moves the session.
+func PreToolUse(d HookDeps, in Input) string {
+	if in.AgentID == "" || !isPaused(d, in.SessionID) {
+		return ""
+	}
+	const reason = session.PauseReason + "; the work continues there."
+	b, err := json.Marshal(map[string]any{"continue": false, "stopReason": reason, "hookSpecificOutput": map[string]string{
+		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+	}})
+	if err != nil {
+		return ""
+	}
+	return string(b) + "\n"
+}
+
+func isPaused(d HookDeps, sessionID string) bool {
+	pid, ok := config.PausedBy(d.ConfigDir, sessionID)
+	return ok && (d.ProcessAlive == nil || d.ProcessAlive(pid))
 }
 
 // takeOver reports whether this claude may use a session whose epoch it does not carry: it is the process that

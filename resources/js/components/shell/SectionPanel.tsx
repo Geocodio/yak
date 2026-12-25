@@ -34,7 +34,7 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
     const isAdmin = props.auth.user?.isAdmin ?? false;
     const navGroups = (groups ?? [{ title: '', items: items ?? [] }]).map((group) => ({
         ...group,
-        // The desktop rail has its own entries for Automations and Observations; the phone's drawer lists them here.
+        // The desktop rail has its own entries for Ideas, Automations and Observations; the phone's drawer lists them here.
         items: group.items.filter((item) => (isAdmin || !ADMIN_ONLY_URLS.includes(item.url)) && (touch || railPageForUrl(item.url) === null)),
     }));
 
@@ -74,7 +74,7 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
                                     <Icon size={touch ? 18 : 15} />
                                     <span className="flex-1">{item.label}</span>
                                     {item.url === prReviews.url() && (operationsPanel?.tuningSuggestions ?? 0) > 0 ? (
-                                        <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-white" data-testid="pr-reviews-suggestions-badge" aria-label={`${operationsPanel?.tuningSuggestions} new review tuning suggestions`}>
+                                        <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-accent-ink" data-testid="pr-reviews-suggestions-badge" aria-label={`${operationsPanel?.tuningSuggestions} new review tuning suggestions`}>
                                             {operationsPanel?.tuningSuggestions}
                                         </span>
                                     ) : null}

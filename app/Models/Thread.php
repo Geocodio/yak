@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\GitHubVisibility;
+use App\Enums\IdeaState;
 use App\Enums\QueuePauseReason;
 use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
@@ -89,6 +90,7 @@ use Illuminate\Support\Str;
  * @property int|null $destroy_after_hours
  * @property string|null $wip_commit_sha
  * @property array{repo: string, branch: string, rescue_branch: string, remote_commit: string, at: string}|null $wip_rescue
+ * @property list<array{path: string, branch: string, head_sha: string, saved_branch: string|null, is_missing?: bool, is_removed?: bool, replaced_commit?: string}>|null $moved_worktrees
  * @property int|null $created_by_user_id
  * @property int|null $connections_turned_on_by_user_id who turned connections on in a public-repo thread that was started from outside
  * @property string|null $local_repo_path
@@ -143,12 +145,14 @@ use Illuminate\Support\Str;
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
+ * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
  * @property CarbonImmutable|null $place_taken_at
  * @property CarbonImmutable|null $walkthrough_requested_at
  * @property int $walkthrough_interruptions
+ * @property CarbonImmutable|null $walkthrough_filming_skipped_at A person chose screenshots without a video for the recording in progress.
  * @property CarbonImmutable|null $all_ready_notified_at
  * @property int|null $continued_from_thread_id
  * @property int|null $follows_thread_id
@@ -158,6 +162,12 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
+ * @property bool $is_idea
+ * @property CarbonImmutable|null $idea_let_go_at
+ * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
+ * @property int|null $idea_rested_by_user_id
+ * @property CarbonImmutable|null $idea_rests_until the day a person picked, as they see it
+ * @property CarbonImmutable|null $idea_wakes_at the start of that day in the time zone of that person
  */
 #[ScopedBy(VisibleThreadScope::class)]
 class Thread extends Model
@@ -189,6 +199,7 @@ class Thread extends Model
         'needs_sandbox_restart' => false,
         'has_public_repo_limits' => false,
         'builds_on_existing_branch' => false,
+        'is_idea' => false,
     ];
 
     /**
@@ -224,6 +235,7 @@ class Thread extends Model
             'runner_pushable_repositories' => 'array',
             'slash_commands' => 'array',
             'wip_rescue' => 'array',
+            'moved_worktrees' => 'array',
             'slash_commands_captured_at' => 'immutable_datetime',
             'is_legacy' => 'boolean',
             'builds_on_existing_branch' => 'boolean',
@@ -260,7 +272,13 @@ class Thread extends Model
             'waiting_priority_at' => 'immutable_datetime',
             'place_taken_at' => 'immutable_datetime',
             'walkthrough_requested_at' => 'immutable_datetime',
+            'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
+            'is_idea' => 'boolean',
+            'idea_let_go_at' => 'immutable_datetime',
+            'idea_rested_at' => 'immutable_datetime',
+            'idea_rests_until' => 'immutable_date:Y-m-d',
+            'idea_wakes_at' => 'immutable_datetime',
         ];
     }
 
@@ -425,6 +443,23 @@ class Thread extends Model
     {
         return $query->where('threads.source', '!=', ThreadSource::RepositoryResearch->value)
             ->where(fn (Builder $open) => $open->whereNull('threads.close_reason')->orWhere('threads.close_reason', '!=', ThreadCloseReason::AutomationQuiet->value));
+    }
+
+    /**
+     * Keeps the ideas that are in this state now; the SQL side of {@see IdeaState::of()}.
+     *
+     * @param  Builder<covariant Thread>  $query
+     * @return Builder<covariant Thread>
+     */
+    public function scopeIdeaIn(Builder $query, IdeaState $state): Builder
+    {
+        return match ($state) {
+            IdeaState::LetGo => $query->whereNotNull('threads.idea_let_go_at'),
+            IdeaState::Growing => $query->whereNull('threads.idea_let_go_at')->whereNull('threads.idea_rested_at'),
+            IdeaState::Awake => $query->whereNull('threads.idea_let_go_at')->whereNotNull('threads.idea_rested_at')->where('threads.idea_wakes_at', '<=', now()),
+            IdeaState::Resting => $query->whereNull('threads.idea_let_go_at')->whereNotNull('threads.idea_rested_at')
+                ->where(fn (Builder $wakes) => $wakes->whereNull('threads.idea_wakes_at')->orWhere('threads.idea_wakes_at', '>', now())),
+        };
     }
 
     /**
@@ -813,6 +848,16 @@ class Thread extends Model
     }
 
     /**
+     * The person who asked for the rest of this idea.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function ideaRestedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'idea_rested_by_user_id');
+    }
+
+    /**
      * The thread's current session: the most recent `main` row.
      */
     public function activeSession(): ?ThreadSession
@@ -982,7 +1027,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
     }
 
     protected function threadIdForStates(): ?int

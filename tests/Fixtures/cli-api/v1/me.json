@@ -10,7 +10,7 @@
         "os": "darwin"
     },
     "protocol": {
-        "current": 1,
+        "current": 2,
         "min": 1
     },
     "user": {

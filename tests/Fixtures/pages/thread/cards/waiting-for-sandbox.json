@@ -28,6 +28,7 @@
                     "id": "thread01",
                     "title": "Add rate limit headers",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "blocked",
                     "isQueued": true,
@@ -70,6 +71,7 @@
                     "id": "ydb8xjtd",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "blocked",
                     "isQueued": true,
@@ -149,6 +151,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -245,6 +248,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane-cooper",
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -500,6 +509,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": {
@@ -728,6 +738,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

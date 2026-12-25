@@ -15,6 +15,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTaskActions;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -77,8 +78,8 @@ class ThreadTaskActionController extends Controller
         }
         $repo = $request->validate(ThreadTaskActions::MOVE_RULES)['repo'];
 
-        return $this->respond($thread, function () use ($thread, $head, $repo): RedirectResponse {
-            $moved = $this->actions->move($head, $thread, $repo);
+        return $this->respond($thread, function () use ($request, $thread, $head, $repo): RedirectResponse {
+            $moved = $this->actions->move($head, $thread, $repo, $this->user($request));
             $redirect = redirect()->route('threads.show', $moved['thread']);
 
             return $moved['outcome']->sentence === '' ? $redirect : $redirect->with('success', $moved['outcome']->sentence);
@@ -98,6 +99,15 @@ class ThreadTaskActionController extends Controller
     public function retryRender(Thread $thread): RedirectResponse
     {
         return $this->respond($thread, fn (): string => $this->actions->retryRender($thread)->sentence);
+    }
+
+    public function skipFilming(Thread $thread, WalkthroughTurn $walkthrough): RedirectResponse
+    {
+        return $this->respond($thread, function () use ($thread, $walkthrough): string {
+            $walkthrough->skipFilming($thread);
+
+            return 'No video this time. Yak finishes the checks and takes screenshots.';
+        });
     }
 
     public function answerClarification(StoreThreadClarificationAnswersRequest $request, Thread $thread, ClarificationAnswerSubmitter $submitter): RedirectResponse

@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isSafePreviewPath } from './frameMessages';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
@@ -12,6 +13,7 @@ import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import type { Spot } from '@/threads/presence/liveLayer';
 import type { ThreadData } from '@/types/threads';
 import { LiveCursors } from './LiveCursors';
+import { useReportWriting } from './pageWriting';
 import { useOutputFrame } from './useOutputFrame';
 
 /** How long the tint over an element lasts after Claude finishes its note. */
@@ -125,6 +127,8 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
     const output = useOutputFrame(frame, shown.src, origin);
+    useReportWriting(output.isTyping);
+    const isIdea = usePage<{ idea?: object }>().props.idea !== undefined;
     const live = useLiveSpot(thread, spot);
     const teammateDrafts = useMemo(() => live.drafts.flatMap((entry) => (entry.anchor.kind === 'element' ? [{ person: entry.person, anchor: entry.anchor.element, text: entry.text }] : [])), [live.drafts]);
     const isSharingPointer = live.others.length > 0 && live.isPointerVisible;
@@ -307,7 +311,8 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
     return (
         <div className="relative min-h-0 flex-1 bg-white" data-testid="output-stage">
-            <iframe key={shown.loadCount} ref={setFrame} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
+            {/* The notes script reads the name before the page runs. */}
+            <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
             <div ref={setOverlay} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="output-overlay">
                 {isNoteMode && output.hover !== null && <div className="output-hover" style={boxStyle(output.hover, output.scroll)} data-testid="output-hover" />}
 
