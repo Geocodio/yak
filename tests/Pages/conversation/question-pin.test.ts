@@ -156,6 +156,22 @@ test.describe('in a tall window', () => {
         await expect(page.getByTestId('questions-next')).toBeInViewport({ ratio: 0.99 });
     });
 
+    test('a pinned form keeps a whole answer in view beside the question of a sub-thread, which is one scroll away', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 820 });
+        const { question, card, composer } = savedPage('thread/questions/clarification').props;
+        const { openQuestions } = savedPage('thread/conversation/question-from-sub-thread').props;
+        await yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer, openQuestions }));
+
+        await expect(cards(page)).toHaveAttribute('data-pinned', 'true');
+        await expect(page.getByTestId('question-scope').getByRole('radio').first()).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('questions-next')).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('open-question-from')).toBeInViewport({ ratio: 0.99 });
+
+        const other = page.getByTestId('open-question');
+        await other.scrollIntoViewIfNeeded();
+        await expect(other.getByTestId('open-question-option').first()).toBeInViewport({ ratio: 0.99 });
+    });
+
     test('the last answer beside a picture can be reached, pinned and unpinned', async ({ yak, page }) => {
         await openLong(yak, 'attachments');
         const last = page.getByTestId('question-q1').getByRole('radio').last();

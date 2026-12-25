@@ -797,7 +797,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     };
     const restCards = <ThreadCards {...threadCards} part="rest" isInline={isPhone} />;
     const questionCards = hasQuestions && (
-        <QuestionCards key={thread.id} isPinned={isQuestionPinned} onPinChange={isPhone ? null : setPinChoice} hasPictures={isQuestionOpen && hasPictures(question?.questions ?? [])}>
+        <QuestionCards key={thread.id} isPinned={isQuestionPinned} onPinChange={isPhone ? null : setPinChoice} hasPictures={isQuestionOpen && hasPictures(question?.questions ?? [])} hasBoth={hasQuestionCard && openQuestions.length > 0}>
             <ThreadCards {...threadCards} part="question" onFormStatusChange={setFormStatus} />
             {openQuestionCards}
         </QuestionCards>

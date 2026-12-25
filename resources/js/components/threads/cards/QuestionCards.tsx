@@ -9,15 +9,18 @@ type Props = {
     onPinChange: ((isPinned: boolean) => void) | null;
     /** A picture gets all the height that a pinned card may have. */
     hasPictures: boolean;
+    /** A card that Yak waits on and an open question show at once. */
+    hasBoth: boolean;
     children: ReactNode;
 };
 
 /**
  * The questions at the end of the thread. They scroll with it, or stay above the composer while pinned; then they take
  * about half of the thread at most. Both are the same element in the same place, so a card keeps its state and its
- * pictures when it is pinned.
+ * pictures when it is pinned. Pinned, a card that Yak waits on gets the room to itself and an open question peeks out below it, one
+ * scroll away.
  */
-export function QuestionCards({ isPinned, onPinChange, hasPictures, children }: Props) {
+export function QuestionCards({ isPinned, onPinChange, hasPictures, hasBoth, children }: Props) {
     const cards = useRef<HTMLDivElement>(null);
     const before = useRef<QuestionsPlace | null>(null);
     const pin = useMemo(
@@ -45,7 +48,13 @@ export function QuestionCards({ isPinned, onPinChange, hasPictures, children }: 
                 id={QUESTIONS_ID}
                 tabIndex={-1}
                 data-rests-at-top={isPinned ? undefined : ''}
-                className={cn('flex flex-col outline-none', isPinned && 'max-h-[min(max(55cqh,18rem),100cqh)]', isPinned && hasPictures && 'h-[max(55cqh,18rem)]')}
+                className={cn(
+                    'flex flex-col outline-none',
+                    isPinned && !hasBoth && 'max-h-[min(max(55cqh,18rem),100cqh)]',
+                    isPinned && !hasBoth && hasPictures && 'h-[max(55cqh,18rem)]',
+                    isPinned && hasBoth && 'max-h-[min(max(55cqh,18rem)+3.5rem,100cqh)] overflow-y-auto *:shrink-0 *:first:max-h-[min(max(55cqh,18rem),100cqh-3.5rem)]',
+                    isPinned && hasBoth && hasPictures && '*:first:h-[max(55cqh,18rem)]',
+                )}
                 data-testid="thread-questions"
                 data-pinned={isPinned}
             >
