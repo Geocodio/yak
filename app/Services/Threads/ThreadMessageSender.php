@@ -333,6 +333,10 @@ class ThreadMessageSender
                     default => $input->text,
                 };
 
+                if (! $input->isHoldAnswer && in_array($input->intent, WalkthroughTurn::INTENTS, true)) {
+                    app(WalkthroughTurn::class)->forgetSkip($thread);
+                }
+
                 try {
                     $run = $this->turns->start(
                         // An answer continues the work of the turn that held the step, never a task whose own job has yet to start it.

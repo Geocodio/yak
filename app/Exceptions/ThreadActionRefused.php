@@ -82,6 +82,10 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NOTHING_TO_RENDER = 'nothing_to_render';
 
+    public const NOT_RECORDING = 'not_recording';
+
+    public const FILMING_STARTED = 'filming_started';
+
     public const TASK_NOT_REROUTABLE = 'task_not_reroutable';
 
     public const REPOSITORY_ALREADY_PICKED = 'repository_already_picked';
