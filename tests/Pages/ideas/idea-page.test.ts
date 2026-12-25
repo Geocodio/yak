@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright/test';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 /* The newest page of an idea stands beside its conversation. The server is `ideas/thread-with-page`: a sketch, a newer page with two versions, the summary and the request. */
 const withPage = 'ideas/thread-with-page';
@@ -70,6 +70,44 @@ test.describe('with room beside the conversation', () => {
         await expect(composer(page)).toBeFocused();
         await page.keyboard.type(' blue');
         await expect(composer(page)).toHaveValue('Make it blue');
+    });
+
+    test('steps aside for a question with pictures that arrives, unless the person opens it again', async ({ yak, page }) => {
+        const { question, card } = savedPage('thread/questions/attachments').props;
+        await openIdea(yak, '#panel=preview');
+        await expect(shown(page)).toBeVisible();
+        const { composer: before, card: noCard } = structuredClone(yak.props);
+
+        Object.assign(yak.props, { question, card, composer: { ...before, state: 'working' } });
+        yak.append('question', { open: true });
+        await expect(page.getByTestId('questions-form')).toBeVisible();
+        await expect(shown(page)).toHaveCount(0);
+
+        await page.locator('[data-testid="idea-page-line"][data-file-name="dark-invoices.html"]').last().getByRole('button').click();
+        await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
+
+        Object.assign(yak.props, { question: null, card: noCard, composer: before });
+        yak.append('question', { open: false });
+        await expect(page.getByTestId('questions-form')).toHaveCount(0);
+        await expect(shown(page)).toHaveAttribute('data-file-id', invoices);
+    });
+
+    test('a page that did not load well says so, and Try again loads it once more', async ({ yak, page }) => {
+        let isBroken = true;
+        yak.answer('GET', '/files/*/raw', ({ path }) => ({ body: isBroken ? '<h1>Bad gateway</h1>' : html(path.split('/')[2]), contentType: 'text/html' }));
+        await yak.open(withPage);
+        const doubt = page.getByTestId('page-load-doubt');
+        await expect(inPage(page).getByRole('heading')).toHaveText('Bad gateway');
+        await expect(doubt).toHaveCount(0);
+
+        await page.clock.runFor(2_500);
+        await expect(doubt).toContainText('This page did not load well.');
+
+        isBroken = false;
+        await doubt.getByRole('button', { name: 'Try again' }).click();
+        await expect(inPage(page).getByRole('heading')).toHaveText(invoices);
+        await page.clock.runFor(2_500);
+        await expect(doubt).toHaveCount(0);
     });
 
     test('a new page does not take over from another file, and picking the newest hands it back', async ({ yak, page }) => {

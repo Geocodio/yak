@@ -248,7 +248,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const viewportWidth = useViewportWidth();
     const hasRailRoom = (isPanelOpen: boolean): boolean => panelLayout(viewportWidth, { isListOpen: true, isPanelOpen }).rail;
     const isIdea = idea !== undefined && showsChrome;
-    // The fold belongs to one round of questions; the next round opens on its own.
     const isPictureQuestion = question !== null && hasPictures(question.questions) && isQuestionShown({ question, existingWorkRun, composer }) && !hasRailRoom(true);
     const ideaOpening = useOpeningIdeaPage({ isIdea, threadId: thread.id, files: sharedFiles, isDesktop, isRoomNeeded: isPictureQuestion });
     const dock = useDockState(ideaOpening.target === null ? null : 'preview');
@@ -365,6 +364,16 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         }
     };
     const questionRound = question === null ? null : `${question.taskId}:${question.questions.map(({ id, question: text }) => `${id}=${text}`).join('|')}`;
+    // A new round of questions with pictures takes the room from the picture of the idea. A person can open it again beside that round.
+    const pictureRound = isPictureQuestion ? questionRound : null;
+    const lastPictureRound = useRef(pictureRound);
+    useEffect(() => {
+        if (isIdea && pictureRound !== null && pictureRound !== lastPictureRound.current && dock.activeId === 'preview') {
+            dock.setActiveId(null);
+        }
+        lastPictureRound.current = pictureRound;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once for each round; the panel that a person opens later stays
+    }, [pictureRound]);
     const isQuestionOpen = isQuestionShown({ question, existingWorkRun, composer });
     const hasQuestionCard = isQuestionCard({ question, existingWorkRun, composer, card, repositoryQuestion });
     const hasQuestions = hasQuestionCard || openQuestions.length > 0;
