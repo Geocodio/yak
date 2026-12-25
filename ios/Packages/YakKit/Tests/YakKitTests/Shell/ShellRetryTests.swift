@@ -18,7 +18,9 @@ struct ShellRetryTests {
         var retry = ShellRetry()
         let start = Date(timeIntervalSince1970: 0)
         var reloads: [Bool] = []
-        for seconds in [0, 29, 30] { reloads.append(retry.pageEnded(at: start.addingTimeInterval(TimeInterval(seconds)))) }
+        for seconds in [0, 29, 30] {
+            reloads.append(retry.pageEnded(at: start.addingTimeInterval(TimeInterval(seconds))))
+        }
         #expect(reloads == [true, false, true])
     }
 }

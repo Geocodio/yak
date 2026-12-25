@@ -19,7 +19,7 @@ private actor Sleeps {
     func endAll() {
         let ended = waiting
         waiting = []
-        ended.forEach { $0.resume() }
+        for sleep in ended { sleep.resume() }
     }
     var count: Int { waiting.count }
 }

@@ -32,7 +32,7 @@ final class PushAppDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         let payload = PushPayload.make(userInfo: notification.request.content.userInfo)
         Task { @MainActor in
             guard let payload, let push = Self.push else { return completionHandler([.banner, .list, .sound]) }
-            completionHandler(await push.foreground(for: payload).showsBanner ? [.banner, .list, .sound] : [])
+            completionHandler(await push.foreground(for: payload)?.showsBanner == true ? [.banner, .list, .sound] : [])
         }
     }
 

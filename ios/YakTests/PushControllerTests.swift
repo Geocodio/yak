@@ -39,6 +39,7 @@ private final class FakePermission: NotificationPermission, @unchecked Sendable 
         }
     }
     @MainActor func registerForRemoteNotifications() { lock.withLock { registrations += 1 } }
+    @MainActor func unregisterForRemoteNotifications() { lock.withLock { registrations -= 1 } }
 }
 
 private final class FakeCenter: NotificationCenterClient, @unchecked Sendable {
@@ -98,8 +99,9 @@ private struct Rig {
         instances = InstanceStore(
             defaults: MemoryDefaults(), tokens: tokens, now: { Date() },
             build: PushBuild(bundleID: "com.example.yak", environment: .production))
-        let me = try JSONDecoder().decode(Me.self, from: Data(Self.me.utf8))
         for (host, count) in [("yak", 2), ("other", 3)] {
+            let json = Self.me.replacingOccurrences(of: "yak.example.com", with: "\(host).example.com")
+            let me = try JSONDecoder().decode(Me.self, from: Data(json.utf8))
             let added = try await instances.add(
                 url: URL(string: "https://\(host).example.com")!, name: host, userName: "Test person", token: host)
             try await instances.update(added.id, from: me)
@@ -164,7 +166,9 @@ struct PushControllerTests {
         await rig.transport.on("PUT push-tokens/alert")
         await rig.push.start()
         await rig.push.didRegister(deviceToken: Data([0xAB, 0xCD]))
-        for _ in 0..<2_000 where await rig.transport.bodies(of: "PUT push-tokens/alert").count < 2 { await Task.yield() }
+        for _ in 0..<2_000 where await rig.transport.bodies(of: "PUT push-tokens/alert").count < 2 {
+            await Task.yield()
+        }
         let sent = await rig.transport.recorded.filter { $0.route == "PUT push-tokens/alert" }
         #expect(Set(sent.map(\.host)) == ["yak.example.com", "other.example.com"])
         #expect(sent.allSatisfy { $0.body.contains("abcd") })
@@ -182,11 +186,11 @@ struct PushControllerTests {
     @Test func aPushAboutTheOpenThreadStaysSilent() async throws {
         let rig = try await Rig()
         let question = try payload("alert-question")
-        #expect(await rig.push.foreground(for: question).showsBanner)
+        #expect(await rig.push.foreground(for: question)?.showsBanner == true)
         rig.push.visibleThread = { VisibleThread(instance: rig.home.url, id: "d0e515ef") }
-        #expect(await rig.push.foreground(for: question).showsBanner == false)
+        #expect(await rig.push.foreground(for: question)?.showsBanner == false)
         rig.push.visibleThread = { VisibleThread(instance: rig.other.url, id: "d0e515ef") }
-        #expect(await rig.push.foreground(for: question).showsBanner)
+        #expect(await rig.push.foreground(for: question)?.showsBanner == true)
     }
 
     @Test func aTapOpensTheThreadOnItsYak() async throws {
@@ -221,6 +225,18 @@ struct PushControllerTests {
         #expect(rig.center.identifiers == ["stranger"])
         #expect(await rig.activities.running().map(\.activityID) == ["other"])
         #expect(rig.center.badge == 3)
+    }
+
+    @Test func aYakThatIsNotPairedShowsNothingAndTheLastOneEndsPush() async throws {
+        let rig = try await Rig()
+        await rig.push.registerIfAllowed()
+        try await rig.instances.remove(rig.home.id)
+        await rig.push.forget(rig.home)
+        #expect(await rig.push.foreground(for: try payload("alert-question")) == nil)
+        #expect(rig.permission.registrations == 1)
+        try await rig.instances.remove(rig.other.id)
+        await rig.push.forget(rig.other)
+        #expect(rig.permission.registrations == 0)
     }
 }
 

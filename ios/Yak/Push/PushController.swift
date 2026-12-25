@@ -87,21 +87,31 @@ final class PushController {
     /// Takes everything of a Yak off the phone: its notifications, its Live Activities and its registration. The Yak
     /// drops its own side when it learns that the phone is gone.
     func forget(_ yak: Instance, id: UUID? = nil) async {
-        for activity in await running(among: [yak]) where activity.instance == yak.url {
+        // A push names its Yak by an address that the server claims, so the Yaks that stay are asked first.
+        let paired = await instances.all()
+        let known = paired.contains { $0.id == yak.id } ? paired : paired + [yak]
+        for activity in await running(among: known) where activity.instance == yak.url {
             await activities.end(activity.activityID)
         }
-        let identifiers = PushCleanup.identifiers(in: await center.delivered(), from: yak)
+        let identifiers = PushCleanup.identifiers(in: await center.delivered(), from: yak, among: known)
         if !identifiers.isEmpty { center.remove(identifiers) }
         await registrar.forget(id ?? yak.id)
+        // shortcut: a Yak that could not be told keeps pushing while other Yaks are paired, until the phone is removed
+        // in its settings; keep the sign-in and try the unpairing again when that turns out to matter.
+        if paired.isEmpty { permission.unregisterForRemoteNotifications() }
         await refreshBadge()
     }
 
     // MARK: Notifications
 
-    /// How a push shows while the app is in front.
-    func foreground(for payload: PushPayload) async -> PushForeground {
+    /// How a push shows while the app is in front; nil when no paired Yak sent it.
+    func foreground(for payload: PushPayload) async -> PushForeground? {
         let paired = await instances.all()
         await applyCount(of: payload, among: paired)
+        if let sender = payload.yak {
+            guard let address = URL(string: sender.instance), InstanceMatch.instance(for: address, in: paired) != nil
+            else { return nil }
+        }
         return PushForeground.make(payload, visible: Set([visibleThread()].compactMap(\.self)), instances: paired)
     }
 
@@ -131,7 +141,10 @@ final class PushController {
     /// A Yak starts an activity by push. Two Yaks can start more than the phone should show, and one thread can get
     /// two, so the extra ones end here, and each Yak learns which of its threads the phone shows.
     private func reconcileActivities() async {
-        guard !isReconciling else { return needsAnotherReconcile = true }
+        guard !isReconciling else {
+            needsAnotherReconcile = true
+            return
+        }
         isReconciling = true
         defer { isReconciling = false }
         repeat {

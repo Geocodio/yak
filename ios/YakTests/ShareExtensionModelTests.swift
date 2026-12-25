@@ -10,7 +10,9 @@ private final class RecordingSender: ShareSending, @unchecked Sendable {
     private(set) var attempts: [OutboxDraft] = []
     var failure: APIFailure?
 
-    func send(_ draft: OutboxDraft, stagingFolder: String, to instance: Instance, token: String) async throws(APIFailure) {
+    func send(_ draft: OutboxDraft, stagingFolder: String, to instance: Instance, token: String)
+        async throws(APIFailure)
+    {
         lock.withLock { attempts.append(draft) }
         if let failure { throw failure }
         lock.withLock { sent.append((draft, stagingFolder, instance.id)) }

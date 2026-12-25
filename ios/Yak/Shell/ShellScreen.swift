@@ -31,7 +31,8 @@ struct ShellScreen: View {
                 .accessibilityHidden(model.notice != nil)
             if let notice = model.notice {
                 NoticeView(
-                    notice: notice, name: model.links.isPreview(model.address) ? model.address.host() ?? "" : instance.name,
+                    notice: notice,
+                    name: model.links.isPreview(model.address) ? model.address.host() ?? "" : instance.name,
                     onTryAgain: model.tryAgain, onPairAgain: { app.pairAgain(instance) },
                     onRemove: { Task { await app.remove(instance) } }
                 )

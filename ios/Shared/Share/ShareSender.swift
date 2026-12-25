@@ -14,7 +14,8 @@ struct ShareSender: ShareSending {
     let makeClient: @Sendable (Instance, String) -> APIClient
 
     func send(_ draft: OutboxDraft, stagingFolder: String, to instance: Instance, token: String)
-        async throws(APIFailure) {
+        async throws(APIFailure)
+    {
         guard let sendKey = draft.sendKey else { throw .encodingFailed }
         var parts: [MultipartBody.Part] = []
         for attachment in draft.attachments {

@@ -9,6 +9,7 @@ protocol NotificationPermission: Sendable {
     /// Asks the system for alert, sound and badge. Only an explicit tap reaches it.
     func request() async
     @MainActor func registerForRemoteNotifications()
+    @MainActor func unregisterForRemoteNotifications()
 }
 
 struct SystemNotificationPermission: NotificationPermission {
@@ -25,13 +26,18 @@ struct SystemNotificationPermission: NotificationPermission {
     }
 
     func request() async {
-        do { _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) } catch
-        {
+        do {
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        } catch {
             Logger(subsystem: "Yak", category: "Push").error("iOS did not ask for the notification permission")
         }
     }
 
     @MainActor func registerForRemoteNotifications() {
         UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    @MainActor func unregisterForRemoteNotifications() {
+        UIApplication.shared.unregisterForRemoteNotifications()
     }
 }

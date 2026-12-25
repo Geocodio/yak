@@ -83,8 +83,10 @@ struct NotificationSettings: View {
         } else {
             Section {
             } footer: {
-                Text(yak.push == .noKey ? "settings.notify.noKey \(yak.name)" : "settings.notify.otherBuild \(yak.name)")
-                    .font(.yak(.footnote)).accessibilityIdentifier("settings.notify.unavailable")
+                Text(
+                    yak.push == .noKey ? "settings.notify.noKey \(yak.name)" : "settings.notify.otherBuild \(yak.name)"
+                )
+                .font(.yak(.footnote)).accessibilityIdentifier("settings.notify.unavailable")
             }
         }
     }
@@ -138,7 +140,11 @@ struct NotificationSettings: View {
                 Task { await model.sendTest() }
             } label: {
                 switch model.test {
-                case .sending: HStack(spacing: 12) { ProgressView().accessibilityHidden(true); Text("settings.test.sending") }
+                case .sending:
+                    HStack(spacing: 12) {
+                        ProgressView().accessibilityHidden(true)
+                        Text("settings.test.sending")
+                    }
                 case .sent: Label("settings.test.sent", systemImage: "checkmark")
                 case .idle, .failed: Text("settings.test.send")
                 }
@@ -151,7 +157,8 @@ struct NotificationSettings: View {
     }
 
     private func failure(_ text: LocalizedStringKey) -> some View {
-        Text(text).font(.yak(.footnote)).foregroundStyle(Color.yakDanger).accessibilityIdentifier("settings.notify.failed")
+        Text(text).font(.yak(.footnote)).foregroundStyle(Color.yakDanger).accessibilityIdentifier(
+            "settings.notify.failed")
     }
 
     private func label(_ event: PushEvent) -> String {

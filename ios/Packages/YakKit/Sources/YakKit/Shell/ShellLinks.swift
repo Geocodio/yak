@@ -69,7 +69,9 @@ public struct ShellLinks: Equatable, Sendable {
     private func place(of url: URL) -> Place {
         guard let scheme = url.scheme?.lowercased() else { return .nowhere }
         if ["mailto", "tel"].contains(scheme) { return .otherApp }
-        guard ["http", "https"].contains(scheme), let host = url.host()?.lowercased(), !host.isEmpty else { return .nowhere }
+        guard ["http", "https"].contains(scheme), let host = url.host()?.lowercased(), !host.isEmpty else {
+            return .nowhere
+        }
         if Self.isSameOrigin(url, instanceURL) { return .yak }
         if let previewHostSuffix, scheme == instanceURL.scheme?.lowercased(), url.user == nil,
             host.hasSuffix(".\(previewHostSuffix)")

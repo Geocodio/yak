@@ -9,7 +9,8 @@ struct ShellLinksTests {
     private var links: ShellLinks { ShellLinks(instanceURL: yak, previewHostSuffix: ".Preview.example.test") }
 
     private func route(
-        _ address: String, on page: ShellLinks.Page = .yak, from source: URL? = nil, _ trigger: ShellLinks.Trigger = .tap
+        _ address: String, on page: ShellLinks.Page = .yak, from source: URL? = nil,
+        _ trigger: ShellLinks.Trigger = .tap
     ) -> ShellLinks.Route {
         links.route(URL(string: address)!, on: page, from: source ?? yak, trigger: trigger)
     }
@@ -47,14 +48,17 @@ struct ShellLinksTests {
     @Test(arguments: [
         "https://preview.example.test/", "https://preview.example.test.evil.test/", "https://evilpreview.example.test/",
         "https://other.example.test/", "http://branch-1.preview.example.test/", "http://yak.example.test/",
-        "https://yak.example.test:8443/", "https://someone@yak.example.test/", "mailto:a@example.test", "tel:+4512345678",
+        "https://yak.example.test:8443/", "https://someone@yak.example.test/", "mailto:a@example.test",
+        "tel:+4512345678",
     ])
     func everythingElseOpensInAnotherApp(_ address: String) {
         #expect(route(address) == .otherApp)
         #expect(route(address, .newWindow) == .otherApp)
     }
 
-    @Test(arguments: ["javascript:alert(1)", "file:///etc/passwd", "shortcuts://run", "about:blank", "data:text/html,x"])
+    @Test(arguments: [
+        "javascript:alert(1)", "file:///etc/passwd", "shortcuts://run", "about:blank", "data:text/html,x",
+    ])
     func anUnknownSchemeOpensNothing(_ address: String) {
         #expect(route(address) == .ignore)
     }

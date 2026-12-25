@@ -51,7 +51,8 @@ final class AppModel {
 
     init(
         instances: InstanceStore, tokens: any TokenStore, makeClient: @escaping @Sendable (URL) -> APIClient,
-        push: PushController, files: any FileStore, network: NetworkMonitor = NetworkMonitor(), prepare: @escaping () async -> Void = {}
+        push: PushController, files: any FileStore, network: NetworkMonitor = NetworkMonitor(),
+        prepare: @escaping () async -> Void = {}
     ) {
         self.instances = instances
         self.tokens = tokens
@@ -193,6 +194,8 @@ final class AppModel {
         if let thread = openThread(of: yak), let show = try? await client.send(.thread(thread)) {
             context.lastThread = ShareContextStore.lastThread(from: show)
         }
+        // A Yak that left the phone while its server answered must not get its files back.
+        guard await instances.state(of: yak.id) == .ready else { return }
         do { try ShareContextStore.write(context, instance: yak.id, files: files) } catch {
             log("The share sheet's data was not saved")
         }
@@ -227,6 +230,8 @@ final class AppModel {
         do { try await instances.markRevoked(yak.id) } catch { log("Marking a Yak as signed out failed") }
         await WebStorage.erase(yak.id)
         await push.forget(yak)
+        eraseFiles(of: yak.id)
+        WidgetCenter.shared.reloadAllTimelines()
         guard case .yak(let shown) = route, shown.id == yak.id else { return }
         over = nil
         shell?.showSignedOut()

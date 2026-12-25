@@ -218,7 +218,10 @@ final class ShellModel: Identifiable {
     /// iOS ended the page's process, which it does to save memory while the app is in the background. Without a new
     /// load the screen stays white.
     func pageEnded() {
-        guard isAppActive else { return reloadsWhenActive = true }
+        guard isAppActive else {
+            reloadsWhenActive = true
+            return
+        }
         if retry.pageEnded(at: now()) {
             page?.reload()
         } else {

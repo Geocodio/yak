@@ -39,7 +39,9 @@ public struct ShellSignIn: Equatable, Sendable {
 
     /// Remembers a page the web view goes to, so a sign-in on the way returns to it.
     public mutating func wants(_ url: URL) {
-        guard landing(url) == .page, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        guard landing(url) == .page, let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return
+        }
         var path = components.percentEncodedPath.isEmpty ? "/" : components.percentEncodedPath
         if let query = components.percentEncodedQuery { path += "?\(query)" }
         if let fragment = components.percentEncodedFragment { path += "#\(fragment)" }
@@ -83,7 +85,8 @@ public struct ShellSignIn: Equatable, Sendable {
         var request = URLRequest(url: session.redeemUrl)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        let unreserved = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         guard let code = session.code.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
         request.httpBody = Data("code=\(code)".utf8)
         return request
@@ -97,6 +100,8 @@ public struct ShellSignIn: Equatable, Sendable {
     /// The server refuses a path with dot segments, also when they are percent-encoded.
     private static func hasDotSegment(_ path: String) -> Bool {
         let plain = path.prefix { $0 != "?" && $0 != "#" }
-        return (String(plain).removingPercentEncoding ?? "..").split(separator: "/").contains { $0 == "." || $0 == ".." }
+        return (String(plain).removingPercentEncoding ?? "..").split(separator: "/").contains {
+            $0 == "." || $0 == ".."
+        }
     }
 }
