@@ -130,6 +130,15 @@ it('tries the push again later while the sandbox is not awake', function () {
     $job->assertReleased(30);
 });
 
+it('queues no push for a thread that goes away', function () {
+    $this->fakes['commands']->shouldReceive('kill');
+
+    app(ThreadTurns::class)->endForRemoval($this->thread);
+
+    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted);
+    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
+});
+
 it('keeps a recording due that was lost with its worker', function () {
     $this->task->update(['status' => TaskStatus::Running]);
     YakTask::query()->whereKey($this->task->id)->toBase()->update(['updated_at' => now()->subMinutes(30)]);

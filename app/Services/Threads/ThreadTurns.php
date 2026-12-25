@@ -976,7 +976,7 @@ class ThreadTurns
         // Decided before the turn's unread answers open their steps again.
         $endsHolds = $isByPerson && $actor !== null && HoldAnswerers::canAnswer($thread, $actor);
 
-        ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $keepsRecording, $finisher, &$events): void {
+        ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $isRemoval, $keepsRecording, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
             $run = self::activeTurn($locked);
 
@@ -1005,8 +1005,11 @@ class ThreadTurns
             if (! $keepsRecording && app(WalkthroughTurn::class)->isRecordingTurn($run)) {
                 $locked->walkthrough_requested_at = null;
 
-                // The last event: the job may pause the sandbox, and the events before it still copy files out of it.
-                $events[] = fn () => FinishStoppedRecordingJob::dispatch($run->id);
+                // The last event: the job may pause the sandbox, and the events before it still copy files out of it. A
+                // thread that goes away saves its work itself before its sandbox does.
+                if (! $isRemoval) {
+                    $events[] = fn () => FinishStoppedRecordingJob::dispatch($run->id);
+                }
             }
 
             $this->leaveLine($locked);
