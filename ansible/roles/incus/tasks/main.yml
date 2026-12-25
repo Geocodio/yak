@@ -136,7 +136,7 @@
 - name: Check that the sandbox network of the runner has its yak_runner_subnet
   ansible.builtin.assert:
     that: (incus_network_check.stdout | from_yaml).config['ipv4.address'] == yak_sandbox_address
-    fail_msg: "The network yak-sandbox of {{ inventory_hostname }} does not have the yak_runner_subnet of the inventory: set the old value again, or remove its sandboxes and that network, and run again."
+    fail_msg: "The network yak-sandbox of {{ inventory_hostname }} does not have the yak_runner_subnet of the inventory: set the old value again, or follow \"Change or remove a runner\" in docs/setup.md."
     quiet: true
   when:
     - inventory_hostname in yak_runner_names

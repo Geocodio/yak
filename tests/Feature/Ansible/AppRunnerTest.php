@@ -18,9 +18,7 @@ $ansible = function (array $hosts, array $tasks, array $vars, Closure $then, arr
 
     $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => "{$dir}/tmp"];
     $inventory = ['all' => ['vars' => $local, 'hosts' => ['yak' => (object) []]]];
-    if ($hosts !== []) {
-        $inventory['yak_runners'] = ['hosts' => array_fill_keys($hosts, (object) [])];
-    }
+    $inventory['yak_runners'] = ['hosts' => $hosts === [] ? (object) [] : array_fill_keys($hosts, (object) [])];
     $play = [
         'hosts' => 'yak', 'gather_facts' => false,
         'vars_files' => [base_path('ansible/group_vars/yak.yml')],
@@ -140,13 +138,51 @@ it('stores only one certificate of what a runner returns', function (Closure $co
     'too large' => [fn () => "-----BEGIN CERTIFICATE-----\n" . str_repeat('A', 9000) . "\n-----END CERTIFICATE-----\n", false],
 ])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('leaves a deploy without runners as it was', function () use ($role) {
-    $import = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')))->first(fn (array $task) => ($task['ansible.builtin.import_tasks'] ?? null) === 'incus-client.yml');
-    $defaults = Yaml::parseFile($role('yak-container/defaults/main.yml'));
+it('leaves a deploy without runners as it was', function () use ($role, $ansible) {
+    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')));
+    $import = $tasks->first(fn (array $task) => ($task['ansible.builtin.import_tasks'] ?? null) === 'incus-client.yml');
+    $import['ansible.builtin.import_tasks'] = $role('yak-container/tasks/incus-client.yml');
+    $volumes = $tasks->firstWhere('name', 'Run Yak container')['community.docker.docker_container']['volumes'];
 
-    expect($import['when'])->toBe('yak_runner_names | length > 0')
-        ->and($defaults['yak_incus_servers'])->toBe([]);
-});
+    // The env file of today is the template without the block for the runners.
+    $template = File::get($role('yak-container/templates/env.j2'));
+    $today = preg_replace('/{% if yak_incus_servers.*?{% endif %}\n/s', '', $template, -1, $blocks);
+    expect($blocks)->toBe(1);
+
+    $stubs = array_fill_keys([
+        'yak_app_key', 'yak_domain', 'mariadb_password', 'redis_password', 'yak_session_store_key', 'yak_broker_uid', 'yak_broker_gid',
+        'reverb_app_id', 'reverb_app_key', 'reverb_app_secret', 'anthropic_api_key', 'google_oauth_client_id',
+        'google_oauth_client_secret', 'google_oauth_allowed_domains', 'telemetryd_ingest_token', 'telemetryd_query_token',
+    ], 'stub');
+
+    $ansible([], [
+        $import,
+        ['name' => 'Env file', 'ansible.builtin.template' => ['src' => $role('yak-container/templates/env.j2'), 'dest' => '{{ out }}/env']],
+        ['name' => 'Env file of today', 'ansible.builtin.template' => ['src' => '{{ out }}/today.j2', 'dest' => '{{ out }}/today']],
+        ['name' => 'Volumes', 'ansible.builtin.copy' => ['content' => '{{ (' . trim($volumes, '{} ') . ') | to_json }}', 'dest' => '{{ out }}/volumes']],
+    ], $stubs, function (string $dir, Closure $run) use ($today) {
+        File::put("{$dir}/today.j2", $today);
+        // A certificate that an earlier runner left behind changes nothing either.
+        File::put("{$dir}/client/servercerts/runner-1.crt", 'certificate');
+
+        $result = $run();
+        expect($result->successful())->toBeTrue($result->output() . $result->errorOutput())
+            ->and(File::get("{$dir}/env"))->toBe(File::get("{$dir}/today"))->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')
+            ->and(File::exists("{$dir}/client/config.yml"))->toBeFalse()
+            ->and(json_decode(File::get("{$dir}/volumes"), true))->toBe([
+                '/home/yak/data:/data',
+                '/home/yak/.claude:/home/yak/.claude',
+                '/home/yak/logs:/app/storage/logs',
+                '/etc/yak/github-app.pem:/etc/yak/github-app.pem:ro',
+                '/var/lib/yak/credentials:/var/lib/yak/credentials',
+                '/home/yak/mcp-config.json:/home/yak/mcp-config.json:ro',
+                '/home/yak/.docker:/home/yak/.docker:ro',
+                '/var/lib/incus:/var/lib/incus:rslave',
+            ]);
+    }, Arr::only(Yaml::parseFile($role('yak-container/defaults/main.yml')), [
+        'yak_incus_servers', 'yak_container_incus_volumes', 'yak_container_base_volumes', 'yak_container_apns_volumes',
+    ]));
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('checks from the app container that each runner answers, in the last play', function () use ($role) {
     $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->last();

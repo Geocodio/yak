@@ -489,7 +489,9 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 
 ### Steps
 
-1. Add the runner to `ansible/inventory/hosts.yml`, under a group `yak_runners`. `ansible/inventory/hosts.example.yml` shows every option. The name, the link address and the sandbox network must each be new.
+1. Update Yak first: `git pull`, and wait until CI has built the image of that commit.
+
+2. Add the runner to `ansible/inventory/hosts.yml`, under a group `yak_runners`. `ansible/inventory/hosts.example.yml` shows every option. The name, the link address and the sandbox network must each be new.
 
    ```yaml
    yak_runners:
@@ -505,20 +507,20 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 
    A name matches `^[a-z][a-z0-9-]{0,30}$` and is not `local` or `default`.
 
-2. Give it a Redis password in the vault (`openssl rand -hex 32`):
+3. Give it a Redis password in the vault (`openssl rand -hex 32`):
 
    ```yaml
    yak_runner_redis_passwords:
      runner-1: "..."
    ```
 
-3. Run the full playbook. It needs Go on your machine.
+4. Run the full playbook with that image. It needs Go on your machine.
 
    ```bash
-   ansible-playbook ansible/playbook.yml
+   ansible-playbook ansible/playbook.yml -e yak_image_tag=$(git rev-parse HEAD)
    ```
 
-   When the settings of a release that already runs change, its worker container is replaced, and the run waits for the jobs that container runs.
+   A runner changes the settings of the containers. With an image that does not run yet, a new worker container starts beside the running one, and the run does not wait for it to stop. With the tag that already runs (or with no tag, after a run without one), the run replaces the only worker container: it waits for the running jobs, which can take up to an hour, and queued jobs do not start meanwhile.
 
 ### Check that it works
 
@@ -533,7 +535,16 @@ A runner that fails is left out of the rest of the run; the main server and the 
 
 ### Change or remove a runner
 
-- Change: edit the inventory or the vault and run the full playbook. A new `yak_runner_subnet` needs a new sandbox network: remove the sandboxes and the network `yak-sandbox` on the runner first.
+- Change: edit the inventory or the vault and run the full playbook. The wait for the worker container of step 4 applies here and when you remove a runner.
+- Change `yak_runner_subnet`: the runner needs a new sandbox network. On the runner, delete the old one, which also deletes every sandbox of that runner, then run the full playbook:
+
+  ```bash
+  for name in $(incus list --format csv -c n); do incus delete --force "$name"; done
+  incus profile device remove default eth0
+  incus profile device remove yak-sandbox-acl eth0
+  incus network delete yak-sandbox
+  ```
+
 - Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up.
 - After you remove the last runner, the worker container of the running release keeps the old settings until the next release replaces it.
 
@@ -542,8 +553,8 @@ A runner that fails is left out of the rest of the run; the main server and the 
 | Command | What it updates |
 |---|---|
 | `--tags yak-container` | The app only, not the runners. |
-| `--tags yak-runner` | The link, Incus and broker of the runners. Not enough for a new runner. |
-| `--tags incus` or `--tags sandbox` | Incus, and also the broker of the runners, so they need Go. |
+| `--tags yak-runner` | The link, Incus and broker of the runners, and the `base` and `admin-users` roles on them. Not enough for a new runner. |
+| `--tags incus` or `--tags sandbox` | Incus, and on the runners also `base`, `admin-users` and the broker, so they need Go. |
 
 ## Previews
 

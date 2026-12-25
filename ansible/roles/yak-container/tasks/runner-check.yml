@@ -12,5 +12,8 @@
 - name: Check that the app reaches the runner
   ansible.builtin.assert:
     that: yak_app_runner_list.rc == 0
-    fail_msg: "The Yak container does not reach the Incus of {{ inventory_hostname }}. Run the full playbook, and see docs/troubleshooting.md."
+    fail_msg: >-
+      The Yak container does not reach the Incus of {{ inventory_hostname }} (return code {{ yak_app_runner_list.rc }}).
+      To see why, run on the main server: docker exec -u www-data {{ yak_container_name }} incus list
+      {{ inventory_hostname }}: --format csv -c n. Then run the full playbook, and see docs/troubleshooting.md.
     quiet: true
