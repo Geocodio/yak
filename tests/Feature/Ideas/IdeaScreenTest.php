@@ -56,7 +56,7 @@ it('shows a page without the agreed form as it is', function (string $open): voi
     ($this->share)('where-are-we.html', ($this->parts)($open));
 
     expect(($this->pageOf)('where-are-we.html')['parts'])->toBeNull();
-})->with(['a part is missing' => [''], 'words outside a list' => ['<section data-yak-part="open"><h2>Still open</h2><p>The print view.</p></section>']]);
+})->with(['a part is missing' => [''], 'an endless list' => ['<section data-yak-part="open"><ul>' . str_repeat('<li>One more</li>', 201) . '</ul></section>'], 'words outside a list' => ['<section data-yak-part="open"><h2>Still open</h2><p>The print view.</p></section>']]);
 
 it('says that the file of a page is gone, and tells other threads nothing of this', function (): void {
     $file = ($this->share)('sketch.html', '<title>  A   sketch </title>');
@@ -72,7 +72,7 @@ it('says that the file of a page is gone, and tells other threads nothing of thi
 
 it('makes the ticket from exactly the text that the person has read', function (): void {
     LinearOauthConnection::factory()->create();
-    $file = ($this->share)('build.md', "# Dark invoices\n\nNeeds acme/app.");
+    ($this->share)('build.md', "# Dark invoices\n\nNeeds acme/app.");
     expect(($this->ticket)())->toBe('none');
 
     $this->post(route('threads.linear-issues.create', $this->idea), ['version' => 1])->assertSessionMissing('error')->assertRedirect();
@@ -80,7 +80,7 @@ it('makes the ticket from exactly the text that the person has read', function (
     $message = ThreadTurnMessage::query()->where('intent', 'create_idea_ticket')->sole();
     $prompt = (string) $message->taskRun?->prompt;
     expect($message->text)->toBe('Create a Linear ticket from the text of this idea.')
-        ->and($prompt)->toContain("TEXT-{$file->public_id}\n# Dark invoices\n\nNeeds acme/app.\nTEXT-{$file->public_id}")->not->toContain('An earlier try')
+        ->and($prompt)->toMatch('/^(TEXT-\w{32})\n# Dark invoices\n\nNeeds acme\/app\.\n\1$/m')->not->toContain('An earlier try')
         ->and(($this->ticket)())->toBe('running');
 
     // A second click while Yak works creates nothing more.

@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadTurnMessage;
+use Illuminate\Support\Str;
 
 /**
  * The turn that makes a Linear ticket from the text of an idea, which a person read first. The message that starts the
@@ -32,8 +33,8 @@ final class IdeaTicketTurn
 
     public static function prompt(Artifact $request, string $text, bool $isAgain): string
     {
-        // The words of the file could close a fixed fence.
-        $fence = 'TEXT-' . $request->public_id;
+        // The words of the file could close a fence that somebody can know before.
+        $fence = 'TEXT-' . Str::random(32);
 
         return implode("\n", array_filter([
             'Create one Linear ticket from the text below. The person read exactly this text and approved it, so do not ask again.',

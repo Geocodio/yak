@@ -168,7 +168,7 @@ export function SharedFileView({ file, notes, isLayerOn, picker, focusNoteNumber
                     followScrollY={followScrollY}
                 />
             )}
-            {isTrayHidden && !isEarlier && !isSourceShown && !isCompared && !arePartsShown && !isGone && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} />}
+            {isTrayHidden && !isEarlier && !isSourceShown && !isCompared && !arePartsShown && !isGone && <NotesHint kind={isNoteMode ? 'mode' : 'idle'} label={idea === null ? undefined : 'Point at something'} />}
         </div>
     );
 }

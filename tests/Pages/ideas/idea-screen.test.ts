@@ -41,6 +41,7 @@ test.describe('with room for both', () => {
         await expect(page.getByTestId('idea-ticket')).toBeVisible();
         await expect(page.getByTestId('idea-build')).toBeVisible();
         await expect(page.getByTestId('idea-back')).toHaveAttribute('href', '/ideas');
+        await expect(page.getByTestId('notes-hint')).toContainText('Turn on Point at something');
     });
 
     test('a short line in the talk opens its version, and Before and after puts it beside the one before', async ({ yak, page }) => {

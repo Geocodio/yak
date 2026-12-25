@@ -6,5 +6,5 @@ link: /ideas
 link_label: Ideas
 ---
 - Write your idea on the new Ideas page, in a box that grows as you type, or pick Idea when you start a thread. No repository is needed, and only you see it until you share it.
-- Yak answers with a page you can try, tests and researches what you want to know, and writes the request for a build that you start with New thread.
-- Let an idea rest until a day you pick, and it comes back to the top of the page on that day.
+- An idea has a screen of its own: the talk beside one big picture that you can try, everything made so far in a row under it, and a page with what is decided and what is still open.
+- Linear ticket shows you the text before it creates the ticket, Build it opens the New thread form with the same text, and Let it rest brings the idea back on a day you pick.

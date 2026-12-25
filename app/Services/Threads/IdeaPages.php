@@ -107,16 +107,26 @@ final class IdeaPages
             }
 
             $points = [];
+            $items = $section->querySelectorAll('li');
 
-            foreach ($section->querySelectorAll('li') as $item) {
+            // A page request reads this, so an endless list is refused before its words are read.
+            if ($items->length > self::MAX_POINTS) {
+                return null;
+            }
+
+            foreach ($items as $item) {
+                if ($item->parentElement?->closest('li') !== null) {
+                    continue;
+                }
+
                 $text = Str::limit(Str::squish((string) $item->textContent), 500);
 
-                if ($item->parentElement?->closest('li') === null && $text !== '') {
+                if ($text !== '') {
                     $points[] = ['text' => $text, 'url' => self::link($item)];
                 }
             }
 
-            if (count($points) > self::MAX_POINTS || ($points === [] && self::hasOtherWords($section))) {
+            if ($points === [] && self::hasOtherWords($section)) {
                 return null;
             }
 

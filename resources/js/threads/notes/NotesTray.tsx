@@ -390,7 +390,7 @@ function readHintDismissed(): boolean {
 }
 
 /** The pill that says how to leave a note while the tray has nothing to show. Once dismissed, the idle one never comes back in this browser. */
-export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
+export function NotesHint({ kind, label = 'Add note' }: { kind: 'idle' | 'mode'; /** The words on the button that turns note mode on. */ label?: string }) {
     const [isDismissed, setIsDismissed] = useState(readHintDismissed);
 
     if (kind === 'idle' && isDismissed) {
@@ -410,7 +410,7 @@ export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
     return (
         <div className="pointer-events-none absolute bottom-[50px] left-1/2 z-30 flex -translate-x-1/2 justify-center max-sm:w-[calc(100vw-24px)]">
             <div className={cn('flex items-center gap-1 rounded-[10px] border border-hair bg-panel py-2.5 pl-3.5 text-[12.5px] text-muted shadow-overlay', kind === 'idle' ? 'pr-2' : 'pr-3.5')} data-testid="notes-hint" data-hint={kind}>
-                <p>{kind === 'idle' ? 'Turn on Add note or press N, then click anything to leave a note for Yak' : 'Click anything to pin a note. Esc cancels.'}</p>
+                <p>{kind === 'idle' ? `Turn on ${label} or press N, then click anything to leave a note for Yak` : 'Click anything to pin a note. Esc cancels.'}</p>
                 {kind === 'idle' && (
                     <IconButton label="Dismiss" onClick={dismiss} className="pointer-events-auto -my-1.5 shrink-0" data-testid="notes-hint-dismiss">
                         <X size={14} aria-hidden="true" />
