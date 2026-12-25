@@ -244,11 +244,11 @@ it('still counts a line that nothing announces beside a password in a file', fun
 })->with(['in a redis.conf' => ['requirepass hunter222!'], 'a salt' => ['APP_SALT=hunter222!']]);
 
 it('reads a block in a list only up to the next name', function () {
-    $value = "password: hunter222!\nusers:\n  - password: |\n      first-half-1\n    note: listen 80 default\n  - app.key: |\n      say \\\"second-half-2\\\"\n";
+    $value = "password: hunter222!\nusers:\n  - password: |\n      first-half-1\n    note: listen 80 default\n    token: short-key-1\n  - app.key: |\n      say \\\"second-half-2\\\"\n";
 
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('first-half-1', 'say \\"second-half-2\\"', 'say "second-half-2"')
+    expect($patterns)->toContain('first-half-1', 'short-key-1', 'say \\"second-half-2\\"', 'say "second-half-2"')
         ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, 'listen 80')))->toBe([]);
 });
 
