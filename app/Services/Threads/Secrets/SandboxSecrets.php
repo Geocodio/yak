@@ -344,7 +344,7 @@ class SandboxSecrets
         $announced = array_map(trim(...), self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms));
         $parts = array_filter([...array_filter($long[0], $isRandom), ...$announced], self::isRecognisable(...));
         // Other files name a way to sign in too.
-        $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower($text), self::WAYS_TO_SIGN_IN, true));
+        $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];

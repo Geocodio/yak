@@ -110,6 +110,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a token in an .env' => ["DEBUG=1\nJWT_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9', 'JWT_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
     'a password of words under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=correct-horse-battery \r", ['short-key-1', 'correct-horse-battery']],
     'a password under the name auth beside others' => ["APP_KEY=short-key-1\n{auth: hunter22!, db: 1}", ['short-key-1', 'hunter22!, db: 1}', 'hunter22!,', 'hunter22!']],
+    'a way to sign in beside others' => ["APP_KEY=short-key-1\n{auth: scram-sha-256, db: 1}", ['short-key-1', 'scram-sha-256, db: 1}'], ['scram-sha-256,']],
     'a quoted password under the name auth' => ["APP_KEY=short-key-1\n\"auth\": \"ab\\\"cd12345\"", ['short-key-1', 'ab\\"cd12345', 'ab"cd12345']],
     'a way to sign in above a password' => ["smtp_auth=cram-md5\nsecond-half-2", ['smtp_auth=cram-md5', 'second-half-2']],
     'a password with a backslash at the end' => ['{"password":"hunter22\\\\"}', ['{"password":"hunter22\\\\"}', 'hunter22\\\\', 'hunter22\\']],
