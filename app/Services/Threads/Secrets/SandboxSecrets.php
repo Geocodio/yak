@@ -411,13 +411,17 @@ class SandboxSecrets
      */
     private static function passwordsOfFiles(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('/^[^:\s]+:(?:\d+|\*):[^:\s]+:[^:\s]+:(\S+)$/m', $value, $pgpass);
+        $field = '(?:\\\\.|[^:\\\\\r\n])+';
+        preg_match_all("/^{$field}:(?:\\d+|\\*):{$field}:{$field}:([^\r\n]+)/m", $value, $pgpass);
 
-        if (preg_match('/^\s*(?:machine\s+\S+|default)\s+(?:login|password)\s/m', $value) === 1) {
-            preg_match_all('/\spassword\s+(\S+)/', $value, $netrc);
+        if (preg_match('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value) === 1) {
+            preg_match_all('/\spassword\s+(?|"((?:[^"\\\\]|\\\\.)+)"|(\S+))/', $value, $netrc);
         }
 
-        return [...$pgpass[1], ...($netrc[1] ?? [])];
+        $passwords = [...$pgpass[1], ...($netrc[1] ?? [])];
+
+        // A backslash stands before a sign that would end the password.
+        return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
     }
 
     /**

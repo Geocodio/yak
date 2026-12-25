@@ -196,6 +196,8 @@ it('recognises the passwords in the files of a program that signs in', function 
 })->with([
     'a .netrc' => ['.netrc', "machine git.example.com\n  login sam\n  password hunter22!\nmachine b.example.com login sam password second-pass-2\n", ['hunter22!', 'second-pass-2']],
     'a .pgpass' => ['.pgpass', "db.example.com:5432:app:sam:hunter22!\n*:*:*:sam:second-pass-2\n", ['hunter22!', 'second-pass-2']],
+    'a .netrc with quotes and an account' => ['.netrc', "machine git.example.com # the old one\n  account team login sam password \"two words, \\\"1\\\"\"\ndefault login sam password second-pass-2\n", ['two words, "1"', 'second-pass-2']],
+    'a .pgpass with spaces, a colon and Windows line ends' => ['.pgpass', "db.example.com:5432:my app:sam\\:x:hunter\\:22 b!\r\n*:*:*:*:second-pass-2\r\n", ['hunter:22 b!', 'second-pass-2']],
     'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
 ]);
