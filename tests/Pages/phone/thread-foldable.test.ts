@@ -21,6 +21,45 @@ test.describe('a thread on a phone that folds', () => {
         await expect(page.getByTestId('thread-title-edit')).toBeVisible();
     });
 
+    test('gives the whole page to the view, whichever view is open, and back to both', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
+        const dock = page.getByTestId('thread-dock');
+        const composer = page.getByTestId('thread-composer');
+        const editor = composer.locator('[contenteditable=true], textarea').first();
+        const splitWidth = async () => (await boxOf(dock)).width;
+        await expect.poll(splitWidth).toBeLessThan(600);
+        await editor.fill('Half a message');
+
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect.poll(splitWidth).toBeGreaterThan(860);
+        await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
+        await expect(page.getByTestId('thread-dock-show-thread')).toBeFocused();
+        const arrow = await boxOf(page.getByTestId('thread-dock-show-thread'));
+        expect(arrow.x).toBeGreaterThanOrEqual((await boxOf(dock)).x - 1);
+
+        const toggles = page.getByTestId('thread-dock-toggles').getByRole('button');
+        expect(await toggles.count()).toBeGreaterThan(2);
+        for (const toggle of await toggles.all()) {
+            if (await toggle.getAttribute('aria-pressed') === 'false') {
+                await toggle.click();
+            }
+            await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+            await expect.poll(splitWidth).toBeGreaterThan(860);
+        }
+
+        await page.getByTestId('thread-dock-show-thread').click();
+        await expect.poll(splitWidth).toBeLessThan(600);
+        await expect(editor).toHaveText('Half a message');
+
+        // A view that is closed at full size opens beside the thread the next time.
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await toggles.last().click();
+        await expect(dock).toBeHidden();
+        await toggles.last().click();
+        await expect(page.getByTestId('thread-dock-hide-thread')).toBeVisible();
+        await expect.poll(splitWidth).toBeLessThan(600);
+    });
+
     test('keeps the whole title beside the thread list', async ({ yak, page }) => {
         await yak.open('thread/phone/changes');
         const title = page.getByTestId('thread-title-edit');

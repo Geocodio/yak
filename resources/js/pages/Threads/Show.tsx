@@ -280,6 +280,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
     useEffect(() => clearAllCardDrafts, [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
+    // An open view can take the whole page; the next view opens beside the conversation again.
+    const [hidesThread, setHidesThread] = useState(false);
+    const isThreadHidden = isDesktop && activeDock !== null && hidesThread;
+    const isViewOpen = activeDock !== null;
+    useEffect(() => setHidesThread(false), [thread.id, isViewOpen]);
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);
     const [phoneTab, setPhoneTab] = useState<PhoneTabId>(() => (ideaOpening.address === 'nothing' ? 'chat' : phoneTabIdFor(activeDock?.id ?? null)));
@@ -574,7 +579,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const workCards = (
         <>
             {composer.state === 'working' && steps.length > 0 && walkthrough?.isRecording !== true && <StepsCard steps={steps} />}
-            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} onOpenQuestion={() => setIsQuestionFolded(false)} />
+            <ChecklistCard items={checklist} threadId={thread.id} canTick={canDrive} showsNames={hasSharedWork} onOpenPanel={openPanel} onOpenQuestion={() => { setHidesThread(false); setIsQuestionFolded(false); }} />
         </>
     );
 
@@ -709,7 +714,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         onOpenFile: openFile,
         previewRequest,
         apiRequestsVersion,
-        onAskYak: showsComposer ? (text) => { setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
+        onAskYak: showsComposer ? (text) => { setHidesThread(false); setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),
@@ -814,7 +819,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
             <div className="relative flex min-h-0 flex-1 lg:overflow-hidden">
                 <div
-                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]')}
+                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]', isThreadHidden && 'lg:-ml-[380px]')}
+                    inert={isThreadHidden}
                     data-testid="thread-conversation"
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
@@ -848,7 +854,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={() => selectDock(null)} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={() => selectDock(null)} isThreadHidden={isThreadHidden} onHideThread={setHidesThread} />}
 
                 {showsChrome && <aside
                     aria-label="Overview"
