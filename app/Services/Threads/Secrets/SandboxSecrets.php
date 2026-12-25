@@ -457,7 +457,7 @@ class SandboxSecrets
         ];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
         // define('DB_PASSWORD', '...') and ['password' => '...']
-        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")/i", $value)[1]);
+        array_push($passwords, ...self::allMatches("/(?:\\(\\s*['\"][\\w.-]*(?:{$names})['\"]\\s*,|(?:{$names})['\"]\\s*=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")/i", $value)[1]);
         $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
         array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
 

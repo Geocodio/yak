@@ -270,6 +270,18 @@ it('recognises the values in a plist, but not their names', function () {
     expect($patterns)->toContain('hunter222!')->not->toContain('GOOGLE_APP_KEY')->not->toContain('CFBundleIdentifier')->not->toContain('com.example.app');
 });
 
+it('takes the next name in JSON for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ['{
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.example.com/certs",
+  "grant": "token",
+  "client_x509_cert_url": "x",
+  "private_key": "short-key-1"
+}'], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('short-key-1')->not->toContain('auth_provider_x509_cert_url')->not->toContain('client_x509_cert_url');
+});
+
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
