@@ -25,10 +25,10 @@ for (const [name, viewport] of [['a phone', phone.viewport], ['an upright fold',
             await expect(sheet).toContainText('2 of 2 required');
             await expect(page.getByTestId('phone-pull-request-state')).toHaveText('Ready to merge');
             await expect.poll(async () => { const { y, height } = await boxOf(sheet); return Math.round(y + height); }).toBe(viewport.height);
-            await expectTouchTarget(sheet.locator('[data-testid="merge-button"], [data-testid="merge-button-method"], [data-testid="convert-to-draft"], [data-testid="open-on-github"]'));
+            await expectTouchTarget(sheet.locator('[data-testid="merge-button"], [data-testid="merge-button-method"], [data-testid="merge-button-other"], [data-testid="convert-to-draft"], [data-testid="open-on-github"]'));
 
             await sheet.getByTestId('merge-button').click();
-            expect((await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/)).body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash' });
+            expect((await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/)).body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash', keep_open: false });
             await expect(page.getByTestId('merge-running')).toBeVisible();
             await expect(page.getByTestId('phone-pull-request-state')).toHaveText('Merging');
         });
@@ -156,14 +156,16 @@ test.describe('the panel of a pull request on a phone', () => {
         await expect(sheet.getByTestId('open-sub-thread')).toHaveAttribute('href', '/threads/cd000001');
     });
 
-    test('has a Merge button in a list of one, while other work has no pull request yet', async ({ yak, page }) => {
+    test('has the whole merge control under a list of one, while other work has no pull request yet', async ({ yak, page }) => {
         await yak.open('thread/families/board');
         const [row] = savedPage('thread/pull-request-menu/one-clean').answers![MENU].pullRequests;
         yak.answer('GET', MENU, { json: { ...savedPage('thread/pull-request-menu/one-clean').answers![MENU], pullRequests: [{ ...row, number: 12 }] } });
         await page.getByTestId('phone-pull-request').click();
 
         await expect(page.getByTestId('pull-requests-heading')).toHaveText('1 pull request');
-        await expect(page.getByTestId('merge-row-12')).toBeVisible();
+        await expect(page.getByTestId('merge-row-12')).toHaveCount(0);
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('merge-button-other')).toHaveText('Merge and keep open');
     });
 
     test('leads to the review, whose tab comes into view', async ({ yak, page }) => {

@@ -1,13 +1,13 @@
 import { Menu } from '@base-ui/react/menu';
 import { cn } from '@geocodio/console-ui';
-import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPullRequestDraft, MoreHorizontal, TriangleAlert, Video, X } from 'lucide-react';
+import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPullRequestDraft, ListChecks, MoreHorizontal, TriangleAlert, Video, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
 import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
-import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, mergeAllPlan, methodLabel } from './mergeFlow';
+import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen } from './mergeFlow';
 import { rowSummary, statusLines, type StatusLine } from './statusRows';
 import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
@@ -60,7 +60,7 @@ function Stat({ line, flow, row }: { line: StatusLine; flow: PullRequestFlow; ro
 type MethodOption = { method: MergeMethod; label: string; isAllowed: boolean };
 
 /** The green Merge button with the arrow that picks the method. A method the repository turns off stays in the list, said so. */
-function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, onArm }: { label: string; methods: MethodOption[] | null; method: MergeMethod | null; onMethod: (method: MergeMethod) => void; onMerge: (trigger: Element) => void; testId: string; icon?: ReactNode; onArm?: () => void }) {
+function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, armText, onArm }: { label: string; methods: MethodOption[] | null; method: MergeMethod | null; onMethod: (method: MergeMethod) => void; onMerge: (trigger: Element) => void; testId: string; icon?: ReactNode; /** What the arming line at the end of the list says. */ armText?: string; onArm?: () => void }) {
     return (
         <div className="flex">
             <ActionButton variant="go" className={cn('flex-1', methods !== null && 'rounded-r-none max-lg:rounded-r-none')} onClick={(event) => onMerge(event.currentTarget)} data-testid={testId}>
@@ -94,7 +94,7 @@ function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, o
                                         <Menu.Item onClick={onArm} data-testid={`${testId}-arm`} className="mx-1 flex cursor-pointer flex-col items-start gap-0.5 rounded-[6px] px-2.5 py-[6px] text-[12.5px] text-body outline-none max-lg:py-2.5 max-lg:text-[15px] data-[highlighted]:bg-panel-2">
                                             <span className="flex items-center gap-[9px]">
                                                 <Clock size={14} aria-hidden className="text-muted" />
-                                                {armLabel(methods.find((option) => option.method === method)?.label ?? 'Merge')}
+                                                {armText}
                                             </span>
                                             <span className="pl-[23px] text-[11px] text-muted">Waits for green, then merges as you</span>
                                         </Menu.Item>
@@ -109,10 +109,28 @@ function MergeSplit({ label, methods, method, onMethod, onMerge, testId, icon, o
     );
 }
 
+/** What Claude says is still to do after the merge, which is why the thread stays open. */
+function RemainingWork({ text }: { text: string }) {
+    return (
+        <div className="flex items-start gap-2 rounded-[7px] bg-info-soft px-2.5 py-2 text-[12px] leading-[17px] text-body max-lg:text-[14px] max-lg:leading-5" data-testid="remaining-work">
+            <ListChecks size={13} strokeWidth={2.2} aria-hidden className="mt-0.5 shrink-0 text-info" />
+            <span className="min-w-0 break-words">
+                <span className="font-medium">Still to do in this thread:</span> {text}
+            </span>
+        </div>
+    );
+}
+
+function Caption({ children, testId }: { children: ReactNode; testId?: string }) {
+    return <div className="text-[11.5px] text-muted max-lg:text-[13px]" data-testid={testId}>{children}</div>;
+}
+
 /** The merge control of one open pull request, in the state the person finds it. */
 function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) {
     const [method, setMethod] = useState<MergeMethod | null>(() => defaultMethod(row));
     const blockers = blockerCount(row);
+    const remainingWork = flow.data?.afterMerge.remainingWork ?? null;
+    const note = remainingWork !== null && <RemainingWork text={remainingWork} />;
 
     if (flow.isMerging(row)) {
         return (
@@ -132,7 +150,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
                 onChanged={flow.reload}
                 extra={
                     row.armedMerge.state === 'armed' && (row.merge.isMergeable || isYakWorking(row)) ? (
-                        <ActionButton size="sm" variant="go" onClick={(event) => flow.requestMerge(row, { method: row.armedMerge?.method ?? method, trigger: event.currentTarget })} data-testid="armed-merge-now">
+                        <ActionButton size="sm" variant="go" onClick={(event) => flow.requestMerge(row, { method: row.armedMerge?.method ?? method, keepsOpen: row.armedMerge?.keepsOpen, trigger: event.currentTarget })} data-testid="armed-merge-now">
                             Merge now
                         </ActionButton>
                     ) : undefined
@@ -150,31 +168,104 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
         );
     }
 
-    if (prefersArming(row)) {
-        const arm = <MergeSplit label={armLabel(methodLabel(row, method), isYakWorking(row))} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, isYakWorking(row))} testId="arm-button" />;
+    const usualArm = armLabel(methodLabel(row, method));
+    const armChoices = mergeChoices(remainingWork, { usual: usualArm, keep: 'Merge when ready, keep open', close: 'Merge when ready, close thread' });
+    const others = flow.data === null ? null : othersOpen(flow.data, [row.rowId]);
 
-        return !isYakWorking(row) ? (
-            arm
+    if (prefersArming(row) && isYakWorking(row)) {
+        // The turn that works on the review stops with the merge, so only another pull request takes the choice away.
+        const closeNow = 'Merge now, close thread';
+        const now = others !== null ? [{ label: 'Merge now', keepsOpen: null }] : mergeChoices(remainingWork, { usual: closeNow, keep: 'Merge now, keep open', close: closeNow });
+
+        return (
+            <div className="flex flex-col gap-1.5">
+                {note}
+                <MergeSplit label={armLabel('', true)} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, true)} testId="arm-button" />
+                {now.map((choice, index) => (
+                    <ActionButton key={choice.label} className="w-full" onClick={(event) => flow.requestMerge(row, { method, keepsOpen: choice.keepsOpen, trigger: event.currentTarget })} data-testid={index === 0 ? 'merge-now' : 'merge-now-other'}>
+                        {choice.label}
+                    </ActionButton>
+                ))}
+            </div>
+        );
+    }
+
+    if (prefersArming(row)) {
+        const [main, other] = armChoices;
+
+        return others !== null ? (
+            <MergeSplit label={usualArm} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method)} testId="arm-button" />
         ) : (
             <div className="flex flex-col gap-1.5">
-                {arm}
-                <ActionButton className="w-full" onClick={(event) => flow.requestMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-now">
-                    Merge now
+                {note}
+                <MergeSplit label={main.label} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, false, main.keepsOpen)} testId="arm-button" />
+                <ActionButton className="w-full" onClick={() => flow.armMerge(row, method, false, other.keepsOpen)} data-testid="arm-other">
+                    {other.label}
                 </ActionButton>
+                {remainingWork === null && <Caption testId="after-merge">{usualArm} also closes this thread.</Caption>}
             </div>
         );
     }
 
     if (!row.merge.isMergeable) {
         return (
-            <ActionButton className="w-full" onClick={(event) => flow.requestMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-blocked">
-                {blockers > 0 && <TriangleAlert size={13} strokeWidth={2.2} aria-hidden className="text-fail" />}
-                Merge…{blockers > 0 ? ` ${blockers} ${blockers === 1 ? 'blocker' : 'blockers'}` : ''}
-            </ActionButton>
+            <div className="flex flex-col gap-1.5">
+                {note}
+                <ActionButton className="w-full" onClick={(event) => flow.requestMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-blocked">
+                    {blockers > 0 && <TriangleAlert size={13} strokeWidth={2.2} aria-hidden className="text-fail" />}
+                    Merge…{blockers > 0 ? ` ${blockers} ${blockers === 1 ? 'blocker' : 'blockers'}` : ''}
+                </ActionButton>
+            </div>
         );
     }
 
-    return <MergeSplit label={methodLabel(row, method)} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={(trigger) => flow.requestMerge(row, { method, trigger })} onArm={() => flow.armMerge(row, method)} testId="merge-button" />;
+    return (
+        <MergePair
+            flow={flow}
+            rowIds={[row.rowId]}
+            labels={{ usual: methodLabel(row, method), keep: 'Merge and keep open', close: 'Merge and close thread' }}
+            methods={row.merge.methods}
+            method={method}
+            onMethod={setMethod}
+            onMerge={(keepsOpen, trigger) => flow.requestMerge(row, { method, keepsOpen, trigger })}
+            armText={others === null ? armChoices[0].label : usualArm}
+            onArm={() => flow.armMerge(row, method, false, others === null ? armChoices[0].keepsOpen : null)}
+            testId="merge-button"
+        />
+    );
+}
+
+type MergePairProps = Omit<Parameters<typeof MergeSplit>[0], 'label' | 'onMerge'> & { flow: PullRequestFlow; /** The pull requests that the click merges. */ rowIds: number[]; labels: { usual: string; keep: string; close: string }; onMerge: (keepsOpen: boolean | null, trigger: Element) => void };
+
+/**
+ * The merge button and, under it, the other choice for the thread. What Claude recorded picks the green one. When other
+ * work holds the thread open there is nothing to choose: one button, and why.
+ */
+function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePairProps) {
+    const remainingWork = flow.data?.afterMerge.remainingWork ?? null;
+    const held = flow.data === null ? null : holdReason(flow.data, rowIds);
+
+    if (held !== null) {
+        return (
+            <div className="flex flex-col gap-1.5">
+                <MergeSplit {...split} label={labels.usual} onMerge={(trigger) => onMerge(null, trigger)} testId={testId} />
+                <Caption testId="after-merge">The thread stays open: {held}.</Caption>
+            </div>
+        );
+    }
+
+    const [main, other] = mergeChoices(remainingWork, labels);
+
+    return (
+        <div className="flex flex-col gap-1.5">
+            {remainingWork !== null && <RemainingWork text={remainingWork} />}
+            <MergeSplit {...split} label={main.label} onMerge={(trigger) => onMerge(main.keepsOpen, trigger)} testId={testId} />
+            <ActionButton className="w-full" onClick={(event) => onMerge(other.keepsOpen, event.currentTarget)} data-testid={`${testId}-other`}>
+                {other.label}
+            </ActionButton>
+            {remainingWork === null && <Caption testId="after-merge">{labels.usual} also closes this thread.</Caption>}
+        </div>
+    );
 }
 
 function ReadyButton({ row, flow, className, isShort = false, variant = 'primary' }: { row: PullRequestRow; flow: PullRequestFlow; className?: string; /** In a list on a phone the row says the rest. */ isShort?: boolean; variant?: 'primary' | 'default' }) {
@@ -201,7 +292,8 @@ function DraftLine({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }
 function MergedBlock({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) {
     const run = runOf(row, 'merge');
     const result = run?.status === 'done' && run.result?.outcome === 'merged' ? run.result : null;
-    const details = [result?.branchDeleted === true ? 'Branch deleted' : null, flow.data?.openCount === 0 ? 'Thread closed' : null].filter((part): part is string => part !== null);
+    const threadLine = flow.thread.status === 'closed' || result?.closesThread === true ? 'Thread closed' : result === null ? null : 'Thread stays open';
+    const details = [result?.branchDeleted === true ? 'Branch deleted' : null, threadLine].filter((part): part is string => part !== null);
 
     return (
         <div className="flex flex-col gap-2.5 p-3.5 max-lg:px-5" data-testid="merged-summary">
@@ -295,7 +387,7 @@ function RowMenu({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) 
 
 const SUB_TONE = { ok: 'text-ok', muted: 'text-muted', fail: 'text-fail' } as const;
 
-function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRepository }: { row: PullRequestRow; index: number; flow: PullRequestFlow; canDrive: boolean; isFirstMergeable: boolean; showRepository: boolean }) {
+function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, hasOwnControl, showRepository }: { row: PullRequestRow; index: number; flow: PullRequestFlow; canDrive: boolean; isFirstMergeable: boolean; /** The list ends with the whole merge control of this row, so the row has no button. */ hasOwnControl: boolean; showRepository: boolean }) {
     const armedSummary = row.armedMerge === null ? null : { text: row.armedMerge.state === 'armed' ? armLabel(row.armedMerge.methodLabel, row.armedMerge.tellsOnly) : armedTitle(row.armedMerge).title.replace(/ of #\d+/, ''), tone: row.armedMerge.state === 'armed' ? ('muted' as const) : ('fail' as const) };
     const summary = row.state === 'open' ? (armedSummary ?? rowSummary(row)) : { text: row.state === 'merged' ? 'Merged' : 'Closed', tone: row.state === 'merged' ? ('ok' as const) : ('muted' as const) };
     const isMerging = flow.isMerging(row);
@@ -321,7 +413,7 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRep
                     <ExternalLink size={14} aria-hidden />
                 </ActionLink>
             )}
-            {canDrive && row.state === 'open' && (
+            {canDrive && row.state === 'open' && !hasOwnControl && (
                 <span className="flex w-[6.5rem] shrink-0 justify-end max-lg:w-[5.75rem] max-lg:[&>button]:w-full max-lg:[&>button]:px-1">
                     {row.isDraft ? (
                         <ReadyButton row={row} flow={flow} isShort variant="default" className="h-6 rounded-[5px] px-2 text-[11.5px] max-lg:h-10 max-lg:text-[14px]" />
@@ -350,14 +442,21 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
     const label = common === null ? null : (commonMethods(open).find((candidate) => candidate.method === method)?.label ?? 'Squash and merge');
     const plan = mergeAllPlan(open, label);
     const firstMergeable = open.find((row) => row.merge.isMergeable && !row.isDraft)?.rowId;
+    // The last pull request decides whether the thread closes, so it gets the choice.
+    const last = canDrive && open.length === 1 && open[0].rowId === firstMergeable && flow.data !== null && holdReason(flow.data, [firstMergeable]) === null ? open[0] : null;
 
     return (
         <>
             <ol className="m-0 flex list-none flex-col px-1 pb-1.5 max-lg:px-2.5" data-testid="pull-request-lines">
                 {rows.map((row, index) => (
-                    <PullRequestLine key={row.rowId} row={row} index={index} flow={flow} canDrive={canDrive} isFirstMergeable={row.rowId === firstMergeable} showRepository={showRepository} />
+                    <PullRequestLine key={row.rowId} row={row} index={index} flow={flow} canDrive={canDrive} isFirstMergeable={row.rowId === firstMergeable} hasOwnControl={row.rowId === last?.rowId} showRepository={showRepository} />
                 ))}
             </ol>
+            {last !== null && (
+                <div className="border-t border-hair px-3.5 max-lg:px-5 py-3" data-testid="merge-last">
+                    <MergeControl key={last.rowId} row={last} flow={flow} />
+                </div>
+            )}
             {canDrive && plan !== null && (
                 <div className="flex flex-col gap-2 border-t border-hair px-3.5 max-lg:px-5 py-3" data-testid="merge-all">
                     {flow.isMergingAll ? (
@@ -366,7 +465,16 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
                             Merging…
                         </ActionButton>
                     ) : (
-                        <MergeSplit label={plan.button} methods={common === null ? null : commonMethods(open)} method={common === null ? null : method} onMethod={setMethod} onMerge={(trigger) => flow.requestMergeAll(plan.toMerge, common === null ? null : method, trigger)} testId="merge-all-button" />
+                        <MergePair
+                            flow={flow}
+                            rowIds={plan.toMerge.map((row) => row.rowId)}
+                            labels={{ usual: plan.button, keep: `${plan.button}, keep open`, close: `${plan.button}, close thread` }}
+                            methods={common === null ? null : commonMethods(open)}
+                            method={common === null ? null : method}
+                            onMethod={setMethod}
+                            onMerge={(keepsOpen, trigger) => flow.requestMergeAll(plan.toMerge, common === null ? null : method, trigger, keepsOpen)}
+                            testId="merge-all-button"
+                        />
                     )}
                     <div className="text-[11.5px] text-muted" data-testid="merge-all-caption">{plan.caption}</div>
                 </div>

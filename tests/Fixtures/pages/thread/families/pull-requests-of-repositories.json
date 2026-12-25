@@ -1089,6 +1089,10 @@
             "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fthread01",
             "reviewerOptions": [],
             "mergeAllRun": null,
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null
+            },
             "pullRequests": [
                 {
                     "rowId": 1,

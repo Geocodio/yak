@@ -42,7 +42,52 @@ test.describe('merge when ready', () => {
         await page.getByTestId('arm-button').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge');
-        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false });
+        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false, keep_open: false });
+    });
+
+    test('while checks run and more is to do, the main button keeps the thread open, and the other one closes it', async ({ yak, page }) => {
+        await openWith(yak, (row) => {
+            row.merge.isMergeable = false;
+            row.requiredChecks = { passed: 1, total: 2 };
+            row.ci.status = 'running';
+        });
+        yak.answers[MENU].afterMerge.remainingWork = 'the settings page and the docs.';
+        yak.answer('POST', '/threads/thread01/pull-requests/1/armed-merge', () => {
+            yak.answers[MENU].pullRequests[0].armedMerge = armed({ keepsOpen: true });
+
+            return { status: 201, json: armed({ keepsOpen: true }) };
+        });
+        await page.getByTestId('view-pull-request-menu').click();
+
+        await expect(page.getByTestId('arm-button')).toHaveText('Merge when ready, keep open');
+        await expect(page.getByTestId('arm-other')).toHaveText('Merge when ready, close thread');
+        await page.getByTestId('arm-button').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge')).body).toMatchObject({ keep_open: true });
+        await expect(page.getByTestId('armed-merge-body')).toContainText('The thread stays open.');
+    });
+
+    test('while Yak works on the review, merging now offers both ways', async ({ yak, page }) => {
+        await openWith(yak, (row) => {
+            row.reviewStatus = { ...row.reviewStatus, tone: 'work' };
+        });
+        yak.answer('POST', '/threads/thread01/pull-requests/*/merge', { status: 202, json: { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null } });
+        await page.getByTestId('view-pull-request-menu').click();
+
+        await expect(page.getByTestId('arm-button')).toHaveText('Tell me when ready');
+        await expect(page.getByTestId('merge-now')).toHaveText('Merge now, close thread');
+        await page.getByTestId('merge-now-other').click();
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ keep_open: true });
+    });
+
+    test('conflicts come before "Tell me when ready" while Yak works on the review', async ({ yak, page }) => {
+        await openWith(yak, (row) => {
+            row.reviewStatus = { ...row.reviewStatus, tone: 'work' };
+            row.hasConflicts = true;
+            row.merge.isMergeable = false;
+        });
+        await page.getByTestId('view-pull-request-menu').click();
+        await expect(page.getByTestId('merge-blocked')).toBeVisible();
+        await expect(page.getByTestId('arm-button')).toHaveCount(0);
     });
 
     test('a pull request that can merge now offers it in the method menu', async ({ yak, page }) => {

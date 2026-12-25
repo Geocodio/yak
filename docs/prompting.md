@@ -71,7 +71,7 @@ Yak's own helper prompts (task titles, repo routing, notification wording) use s
 
 ## The Yak Tools
 
-Claude gets one extra tool server named `yak`, running inside the runner. Each call goes to Yak, which does the work and returns the result. A call that Yak does not answer within 120 seconds returns an error to Claude. A session running on your own machine (not in a sandbox) answers with "teleport this session to Yak first". `propose_plan`, `update_steps`, `set_checklist` and `request_walkthrough` are loaded at the start; Claude looks up the others when it needs them.
+Claude gets one extra tool server named `yak`, running inside the runner. Each call goes to Yak, which does the work and returns the result. A call that Yak does not answer within 120 seconds returns an error to Claude. A session running on your own machine (not in a sandbox) answers with "teleport this session to Yak first". `propose_plan`, `update_steps`, `set_checklist`, `set_remaining_work` and `request_walkthrough` are loaded at the start; Claude looks up the others when it needs them.
 
 | Tool | What it does |
 |---|---|
@@ -88,13 +88,14 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
 | `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |
 | `set_checklist` | Leaves at most three things for a person to check before merging |
+| `set_remaining_work` | Says in one line what is still to do after the open pull requests, so a merge keeps the thread open. An empty `text` clears it. See [Keep the thread open after a merge](threads.md#keep-the-thread-open-after-a-merge) |
 | `report_joint_test` | Reports whether the parts of a plan work together. `must_change` has the keys of the parts that go back to work |
 | `offer_choice` | Puts two shared pages side by side, so a person can pick one. See [Choose between two pages](threads.md#choose-between-two-pages) |
 | `request_walkthrough` | Asks for a walkthrough video once the PR is open. See [Visual capture](#visual-capture) |
 | `propose_automation`, `finish_run` | Drafts or changes an automation, and ends one of its runs. See [Automations](automations.md) |
 | `find_threads`, `read_thread` | Finds earlier threads by words of the title, pull request or issue key, and reads one. See [Yak's own tools](connections.md#yaks-own-tools) |
 
-Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, `link_linear_issue` for every thread outside public repos, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
+Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, `link_linear_issue` for every thread outside public repos, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist`, `set_remaining_work` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
 
 ## The Yak System Prompt
 

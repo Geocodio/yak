@@ -1,4 +1,8 @@
 {
+    "afterMerge": {
+        "remainingWork": null,
+        "staysOpenBecause": null
+    },
     "banner": {
         "body": "Yak opens one pull request for each repository it changes.",
         "title": "No pull requests yet",

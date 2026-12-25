@@ -1347,6 +1347,10 @@
                     "isYou": true
                 }
             },
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null
+            },
             "pullRequests": [
                 {
                     "rowId": 1,
