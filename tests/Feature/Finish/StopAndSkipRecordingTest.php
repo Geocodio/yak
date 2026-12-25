@@ -77,7 +77,7 @@ it('keeps a recording due that only gives way to a message', function () {
 it('takes the promised video back and pushes the committed fixes after a stop', function () {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));
     $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
-    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn')->once();
+    $this->mock(UnpushedCommits::class)->shouldReceive('pushAfterTurn')->once()->withArgs(fn (Thread $thread, bool $commitsLooseFiles = true): bool => ! $commitsLooseFiles);
 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 });

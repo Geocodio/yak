@@ -32,12 +32,12 @@ class UnpushedCommits
      * thread after thread, so a wait there would hold up every other thread. Each turn gets its own retries by the
      * sweep, also when those of an earlier one ran out.
      */
-    public function pushAfterTurn(Thread $thread): void
+    public function pushAfterTurn(Thread $thread, bool $commitsLooseFiles = true): void
     {
         foreach ([2, 5, null] as $waitSeconds) {
             $thread->refresh()->forceFill(['unpushed_commits_attempts' => 0])->save();
 
-            $this->push($thread);
+            $this->push($thread, $commitsLooseFiles);
 
             if ($waitSeconds === null || ! GitOperations::isNetworkError((string) $thread->unpushed_commits_error)) {
                 return;
@@ -48,9 +48,10 @@ class UnpushedCommits
     }
 
     /**
-     * Pushes the thread's branch when it is behind, and records the outcome. The sandbox must be awake.
+     * Pushes the thread's branch when it is behind, and records the outcome. The sandbox must be awake. The files that a
+     * held thread left uncommitted are committed, unless its turn was stopped halfway (`$commitsLooseFiles` false).
      */
-    public function push(Thread $thread): void
+    public function push(Thread $thread, bool $commitsLooseFiles = true): void
     {
         // A publish after the turn may have flagged a changes repository on another copy of the thread.
         $thread->refresh();
@@ -79,7 +80,7 @@ class UnpushedCommits
 
         // A turn on a task that had already ended publishes nothing itself, so its commits in the changes repositories go out
         // here. Its loose files stay: the turn may have failed or stopped for a question halfway.
-        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld);
+        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: ! $isHeld, commitsLooseFiles: $isHeld && $commitsLooseFiles);
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
             $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();

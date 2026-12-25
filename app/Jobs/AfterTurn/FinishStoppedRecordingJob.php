@@ -68,7 +68,7 @@ class FinishStoppedRecordingJob implements ShouldQueue
                 return;
             }
 
-            $unpushed->pushAfterTurn($thread->refresh());
+            $unpushed->pushAfterTurn($thread->refresh(), commitsLooseFiles: false);
         } finally {
             $sandbox->releaseHold($thread, self::HOLDER);
             $sandbox->pauseIfIdle($thread);
