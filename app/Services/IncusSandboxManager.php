@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Contracts\SandboxShell;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
@@ -13,14 +14,17 @@ use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Plugins\SandboxPluginBundle;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\ProcessResult as ProcessResultOf;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
 use Symfony\Component\Process\Exception\ProcessSignaledException;
+use Throwable;
 
 /**
  * Manages Incus system containers for sandboxed task execution.
@@ -63,8 +67,13 @@ class IncusSandboxManager implements SandboxShell
      * Otherwise, clones from the base template. `$isLimited` carries the answer the caller
      * already acted on; it defaults to the visibility of the repository.
      */
-    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
     {
+        app(SandboxServers::class)->assertReachable($server);
+
+        // Saved before the copy, so a job killed in the middle leaves a sandbox that can be found.
+        $task->forceFill(['sandbox_host' => $server])->saveQuietly();
+
         $containerName = $this->containerName($task);
         $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id]);
 
@@ -79,6 +88,7 @@ class IncusSandboxManager implements SandboxShell
      */
     public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
     {
+        app(SandboxServers::class)->assertReachable(SandboxReference::parse($containerName)->server);
 
         // Self-heal: reclaim any stale container left behind by a prior
         // attempt. Without this, a retry after a worker hard-kill hits
@@ -152,7 +162,7 @@ class IncusSandboxManager implements SandboxShell
             );
 
             $this->installGlobalGitIgnore($containerName);
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             $this->destroy($containerName);
 
             throw $exception;
@@ -325,7 +335,7 @@ class IncusSandboxManager implements SandboxShell
 
         try {
             $this->installAgentGhToken($containerName, $installationId, $names);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::channel('yak')->warning('Could not give the sandbox the agent gh token', ['container' => $containerName, 'error' => $e->getMessage()]);
             $this->run($containerName, 'rm -f /home/yak/.config/yak/gh-token', timeout: 10);
         }
@@ -588,6 +598,18 @@ SH;
             'container' => $containerName,
         ]);
 
+        $server = SandboxReference::parse($containerName)->server;
+
+        // Best effort: a server that does not answer keeps its sandbox until cleanupStale() finds it again.
+        if (! app(SandboxServers::class)->isReachable($server)) {
+            Log::channel('yak')->warning('Skipped destroying a sandbox on a server that does not answer', [
+                'container' => $containerName,
+                'server' => $server,
+            ]);
+
+            return;
+        }
+
         // Force stop + delete in one shot (ignore errors for already-stopped containers)
         Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$containerName} --force 2>/dev/null");
     }
@@ -641,7 +663,7 @@ SH;
         $sanitized = (string) preg_replace('/[^a-z0-9-]/', '-', strtolower("task-{$task->id}"));
         $sanitized = (string) preg_replace('/-{2,}/', '-', $sanitized);
 
-        return trim($sanitized, '-');
+        return (string) new SandboxReference($task->sandbox_host ?: SandboxReference::LOCAL, trim($sanitized, '-'));
     }
 
     /**
@@ -675,13 +697,9 @@ SH;
     {
         $result = Process::timeout(self::QUERY_TIMEOUT)->run('incus list --format csv -c n,s 2>/dev/null');
 
-        if ($result->exitCode() !== 0) {
-            return 0;
-        }
-
         $deleted = 0;
 
-        foreach (explode("\n", trim($result->output())) as $line) {
+        foreach ($result->exitCode() === 0 ? explode("\n", trim($result->output())) : [] as $line) {
             if ($line === '') {
                 continue;
             }
@@ -727,6 +745,60 @@ SH;
             }
         }
 
+        $servers = app(SandboxServers::class);
+
+        foreach ($servers->names() as $server) {
+            if ($server !== SandboxReference::LOCAL && $servers->isReachable($server)) {
+                $deleted += $this->cleanupStaleTasksOn($server);
+            }
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * Deletes the stopped and the orphaned task-* containers of a runner server. A runner is less
+     * trusted than the main server: only exact task names pass, and no shell runs. A failed listing
+     * or delete does not end the pass of the other servers.
+     */
+    private function cleanupStaleTasksOn(string $server): int
+    {
+        try {
+            $result = Process::timeout(self::QUERY_TIMEOUT)->run(['incus', 'list', "{$server}:", '--format', 'csv', '-c', 'n,s']);
+        } catch (Throwable $exception) {
+            Log::channel('yak')->warning('Listing the sandboxes of a server failed', ['server' => $server, 'error' => $exception->getMessage()]);
+
+            return 0;
+        }
+
+        if ($result->exitCode() !== 0) {
+            return 0;
+        }
+
+        $deleted = 0;
+
+        foreach (explode("\n", trim($result->output())) as $line) {
+            $fields = array_map('trim', explode(',', $line));
+            $name = $fields[0];
+            $status = $fields[1] ?? '';
+
+            if (preg_match('/^task-\d+$/D', $name) !== 1 || ! ($status === 'STOPPED' || ($status === 'RUNNING' && $this->isOrphaned($name)))) {
+                continue;
+            }
+
+            try {
+                Process::timeout(self::DELETE_TIMEOUT)->run(['incus', 'delete', "{$server}:{$name}", '--force']);
+                $deleted++;
+            } catch (ProcessTimedOutException $exception) {
+                // A server that hangs would hold up every further delete just as long.
+                report($exception);
+
+                break;
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
         return $deleted;
     }
 
@@ -735,6 +807,10 @@ SH;
      */
     public function containerExists(string $containerName): bool
     {
+        if (! app(SandboxServers::class)->isReachable(SandboxReference::parse($containerName)->server)) {
+            return false;
+        }
+
         $result = Process::timeout(self::QUERY_TIMEOUT)->run('incus info ' . escapeshellarg($containerName));
 
         return $result->exitCode() === 0;
@@ -817,6 +893,7 @@ SH;
             TaskStatus::Success,
             TaskStatus::Failed,
             TaskStatus::Expired,
+            TaskStatus::Cancelled,
         ], true);
     }
 
@@ -950,7 +1027,7 @@ SH;
     {
         try {
             $result = Process::timeout(self::PROBE_TIMEOUT)->run($command);
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return false;
         }
 
@@ -1048,7 +1125,7 @@ SH;
                 timeout: 10,
                 asRoot: true,
             );
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::channel('yak')->warning('yak-browser hot-update failed; sandbox will use baked fallback', [
                 'container' => $containerName,
                 'error' => $e->getMessage(),
@@ -1107,7 +1184,7 @@ SH;
             }
 
             return true;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::channel('yak')->warning('Pushing plugins into the sandbox failed; it starts without them', [
                 'container' => $containerName,
                 'error' => $e->getMessage(),

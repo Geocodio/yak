@@ -18,6 +18,8 @@ const INTERACT_HOLD_MS = 1000;
  * While `isStreaming`, growth is followed with a short eased scroll instead of a jump (a jump when the reader prefers
  * reduced motion); an ease in flight when streaming ends runs on to the bottom instead of snapping; a wheel, touch or key scroll by the reader stops the follow at once.
  * The ease's own scrolling never counts as the reader leaving the bottom, however large the gap it is closing.
+ * A card in the footer marked `data-rests-at-top` that is taller than the view is read from its top: the bottom the reader
+ * follows is then where that card starts, and a reader further down in it stays there.
  * `leaveBottom` detaches the reader before a scroll the page starts for them, such as a jump up to a message, so
  * content that grows during that scroll does not pull the view back to the bottom.
  */
@@ -44,16 +46,25 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             return;
         }
 
+        const footerElement = footer.current;
+        // From layout offsets, which a card that is still moving into place does not change.
+        const restingTop = (): number => {
+            const end = box.scrollHeight - box.clientHeight;
+            const card = footerElement?.querySelector<HTMLElement>('[data-rests-at-top]') ?? null;
+
+            return footerElement === null || card === null || card.offsetHeight <= box.clientHeight ? end : Math.min(end, footerElement.offsetTop + card.offsetTop);
+        };
+
         isAtBottom.current = startAtBottom;
         setHasNew(false);
 
         if (startAtBottom) {
-            box.scrollTop = box.scrollHeight;
+            box.scrollTop = restingTop();
         }
 
-        const footerElement = footer.current;
         let height = inner.offsetHeight;
         let footerHeight = footerElement?.offsetHeight ?? 0;
+        let wasFooterPinned = box.dataset.footerPinned;
         let holdUntil = 0;
         // Set by a click on a control that opens or folds something, until the content has grown from it.
         let isOpening = false;
@@ -63,7 +74,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         let pinnedHeight = box.scrollHeight;
         const toBottom = (): void => {
             pinnedHeight = box.scrollHeight;
-            box.scrollTop = pinnedHeight;
+            box.scrollTop = Math.max(box.scrollTop, restingTop());
         };
 
         let lastScrollTop = box.scrollTop;
@@ -87,7 +98,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 return;
             }
 
-            const target = box.scrollHeight - box.clientHeight;
+            const target = restingTop();
 
             if (!isAtBottom.current || target <= box.scrollTop + 0.5) {
                 isEasing = false;
@@ -123,7 +134,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         let scrollTopAtInput = 0;
         let lastReaderInputAt = 0;
         let settleFrame = 0;
-        const distanceFromBottom = (): number => box.scrollHeight - box.scrollTop - box.clientHeight;
+        const distanceFromBottom = (): number => restingTop() - box.scrollTop;
         // The click hold ends on its own: following resumes then if the reader is still at the bottom.
         let holdTimer = 0;
         const resumeAfterHold = (): void => {
@@ -225,6 +236,11 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             const hasMovedUp = box.scrollTop < lastScrollTop;
             lastScrollTop = box.scrollTop;
 
+            // WebKit goes back to the top when the history takes the place of its skeleton. Nobody can have left a history that was not there yet.
+            if (height === 0 && !isReaderActive) {
+                return;
+            }
+
             if ((box.scrollHeight !== pinnedHeight || isEasing) && !hasMovedUp) {
                 return;
             }
@@ -246,6 +262,9 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         const observer = new ResizeObserver(() => {
             const hasFooterGrown = (footerElement?.offsetHeight ?? 0) > footerHeight;
             const hasGrown = inner.offsetHeight > height || hasFooterGrown;
+            // A footer that is let go takes its full height again, which is nothing new to read.
+            const hasFooterNews = hasFooterGrown && box.dataset.footerPinned === wasFooterPinned;
+            wasFooterPinned = box.dataset.footerPinned;
             // Content held back while its history loaded shows all at once: it opens at the bottom, without an ease down through it.
             const isFirstShown = height === 0 && inner.offsetHeight > 0;
             height = inner.offsetHeight;
@@ -291,7 +310,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 if (hasFooterGrown && footerElement?.contains(document.activeElement)) {
                     (document.activeElement as HTMLElement).scrollIntoView({ block: 'nearest' });
                 }
-            } else if (!isHeld && (!hasLatestKey.current || hasFooterGrown)) {
+            } else if (!isHeld && (!hasLatestKey.current || hasFooterNews)) {
                 setHasNew(true);
             }
         });

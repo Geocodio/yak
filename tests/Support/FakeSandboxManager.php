@@ -2,6 +2,7 @@
 
 namespace Tests\Support;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -123,7 +124,7 @@ class FakeSandboxManager extends IncusSandboxManager
         ));
     }
 
-    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
     {
         $name = $this->containerName($task);
         $this->createdContainers[] = $name;

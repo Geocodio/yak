@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -9,6 +10,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
 use Closure;
@@ -31,10 +33,10 @@ class SandboxCapacity
 
     public function __construct(private SandboxManager $sandboxes) {}
 
-    /** Used places: distinct awake containers, where a shared research sandbox counts once, and places taken for a start. */
-    public function awakeCount(): int
+    /** Used places: distinct awake containers, where a shared research sandbox counts once, and places taken for a start. Null counts every server. */
+    public function awakeCount(?string $server = null): int
     {
-        return $this->countPlaces($this->withOwners());
+        return $this->countPlaces($this->withOwners(), $server);
     }
 
     /** Used places that automation work holds. */
@@ -194,14 +196,17 @@ class SandboxCapacity
     /**
      * The oldest paused, idle, not busy sandbox that may be stopped for the reason.
      */
-    public function evictionCandidate(Thread $thread, EvictionReason $reason): ?Thread
+    public function evictionCandidate(Thread $thread, EvictionReason $reason, ?string $server = null): ?Thread
     {
+        // The memory floor is the memory of the main server.
+        $server ??= $reason === EvictionReason::MemoryFloor ? SandboxReference::LOCAL : null;
         $cutoff = now()->subMinutes((int) config('yak.threads.eviction_grace_minutes'));
         $ownerUserId = $thread->effectiveOwnerUserId();
 
         $candidates = $this->awakeThreads()
             ->where('threads.sandbox_state', ThreadSandboxState::Paused->value)
             ->where(fn (Builder $query) => $query->whereNull('threads.last_activity_at')->orWhere('threads.last_activity_at', '<=', $cutoff))
+            ->when($server !== null, fn (Builder $query) => $query->where(self::isOnServer($server ?? SandboxReference::LOCAL)))
             ->when($reason === EvictionReason::AutomationShare, fn (Builder $query) => $query->where(self::isOfAutomation(...)))
             ->when($reason === EvictionReason::PersonShare && $ownerUserId !== null, fn (Builder $query) => $query->whereRaw('coalesce(roots.owner_user_id, threads.owner_user_id) = ?', [$ownerUserId]))
             ->where('threads.id', '!=', $thread->id)
@@ -213,22 +218,38 @@ class SandboxCapacity
         return $candidates->first(fn (Thread $candidate): bool => ! $candidate->isSandboxBusy() && ! $candidate->sharesParentSandbox());
     }
 
-    public function ramBelowFloor(): bool
+    /** False for a server without a reading: nothing is known, and nothing could be stopped there. */
+    public function ramBelowFloor(string $server = SandboxReference::LOCAL): bool
     {
-        return $this->sandboxes->availableMemoryBytes() < (int) config('yak.threads.memory_floor_gb') * 1024 ** 3;
+        $floor = (int) config('yak.threads.memory_floor_gb') * 1024 ** 3;
+
+        if ($server === SandboxReference::LOCAL) {
+            return $this->sandboxes->availableMemoryBytes() < $floor;
+        }
+
+        $reading = app(SandboxServers::class)->reading($server);
+
+        return $reading !== null && $reading->memoryAvailable < $floor;
     }
 
-    public function poolOverWatermark(): bool
+    public function poolOverWatermark(string $server = SandboxReference::LOCAL): bool
     {
-        return $this->sandboxes->poolUsedPercent() > (int) config('yak.threads.pool_watermark_percent');
+        $watermark = (int) config('yak.threads.pool_watermark_percent');
+
+        if ($server === SandboxReference::LOCAL) {
+            return $this->sandboxes->poolUsedPercent() > $watermark;
+        }
+
+        return (app(SandboxServers::class)->reading($server)?->poolUsedPercent() ?? 0) > $watermark;
     }
 
     /**
      * @return Collection<int, Thread>
      */
-    public function destroyCandidates(): Collection
+    public function destroyCandidates(?string $server = null): Collection
     {
         return Thread::query()->withoutGlobalScopes()
+            ->when($server !== null, fn (Builder $query) => $query->where(self::isOnServer($server ?? SandboxReference::LOCAL)))
             ->where('sandbox_state', ThreadSandboxState::Stopped->value)
             ->whereIn('status', [ThreadStatus::Open->value, ThreadStatus::Closed->value])
             ->orderBy('last_activity_at')
@@ -239,13 +260,26 @@ class SandboxCapacity
     /**
      * @param  Builder<Thread>  $threads
      */
-    private function countPlaces(Builder $threads): int
+    private function countPlaces(Builder $threads, ?string $server = null): int
     {
         return $threads
+            ->when($server !== null, fn (Builder $query) => $query->where(self::isOnServer($server ?? SandboxReference::LOCAL)))
             ->where(fn (Builder $query) => $query->where(self::isAwake(...))->orWhere(self::tookPlace()))
             ->get(['threads.id', 'threads.sandbox_container'])
             ->unique(fn (Thread $thread): string => $thread->sandbox_container ?? "place-{$thread->id}")
             ->count();
+    }
+
+    /**
+     * Threads whose sandbox is on the server. A missing host means the main server.
+     *
+     * @return Closure(Builder<Thread>): Builder<Thread>
+     */
+    private static function isOnServer(string $server): Closure
+    {
+        return fn (Builder $query): Builder => $server === SandboxReference::LOCAL
+            ? $query->where(fn (Builder $local) => $local->whereNull('threads.sandbox_host')->orWhereIn('threads.sandbox_host', ['', SandboxReference::LOCAL]))
+            : $query->where('threads.sandbox_host', $server);
     }
 
     /**

@@ -619,3 +619,30 @@ it('keeps reporting a failure of a step Yak runs itself', function () {
     expect(fn () => app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha'))
         ->toThrow(fn (RuntimeException $e) => expect($e)->not->toBeInstanceOf(ShouldntReport::class));
 });
+
+it('lists a container on a runner with the server and the name as two arguments', function () {
+    reachableServer('runner-1');
+    Process::fake(['*' => Process::result(output: 'yak-thread-5,10.0.0.5 (eth0)')]);
+
+    $ip = app(DeploymentContainerManager::class)->resolveContainerIp('runner-1:yak-thread-5');
+
+    expect($ip)->toBe('10.0.0.5');
+    Process::assertRan('incus list runner-1: yak-thread-5 -c n,4 -f csv');
+    Process::assertNotRan(fn ($process) => str_contains($process->command, 'incus list runner-1:yak-thread-5'));
+});
+
+it('lists a plain container name as before', function () {
+    Process::fake(['*' => Process::result(output: 'yak-thread-5,10.0.0.5 (eth0)')]);
+
+    app(DeploymentContainerManager::class)->resolveContainerIp('yak-thread-5');
+
+    Process::assertRan('incus list yak-thread-5 -c n,4 -f csv');
+});
+
+it('fails the address lookup of a server that does not answer without a command', function () {
+    Process::fake();
+
+    expect(fn () => app(DeploymentContainerManager::class)->resolveContainerIp('runner-1:yak-thread-5'))
+        ->toThrow(DeploymentStartTimeoutException::class);
+    Process::assertNothingRan();
+});

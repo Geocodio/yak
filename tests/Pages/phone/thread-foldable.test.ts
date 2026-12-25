@@ -88,6 +88,19 @@ test.describe('a thread on a phone that folds', () => {
         await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
     });
 
+    test('marks that arrow for a sign-in that only this person can do', async ({ yak, page }) => {
+        await yak.open('thread/cards/connections', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+    });
+
+    test('shows no mark on that arrow for a question to somebody else', async ({ yak, page }) => {
+        await yak.open('thread/conversation/question', ({ openQuestions }) => openQuestions.forEach((question) => (question.forName = 'Priya')), '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
+        await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
     test('shows no mark on that arrow while Yak needs nothing', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', undefined, '/threads/thread01#panel=files');
         await page.getByTestId('thread-dock-hide-thread').click();
@@ -197,13 +210,13 @@ test.describe('a large phone on its side', () => {
 
     test('keeps the buttons of a question on the screen', async ({ yak, page }) => {
         await yak.open('thread/questions/clarification');
-        const cards = page.getByTestId('thread-cards');
+        const scroller = page.getByTestId('thread-conversation-scroller');
 
         for (const button of ['questions-cancel', 'questions-next']) {
             await expect(page.getByTestId(button)).toBeInViewport({ ratio: 1 });
         }
 
-        await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+        await scroller.evaluate((element) => element.scrollTo(0, element.scrollHeight));
         await expect(page.getByTestId('questions-note')).toBeInViewport({ ratio: 1 });
         const [note, next] = [await boxOf(page.getByTestId('questions-note')), await boxOf(page.getByTestId('questions-next'))];
         expect(note.y + note.height).toBeLessThanOrEqual(next.y);

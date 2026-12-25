@@ -14,7 +14,9 @@ import { hasPictures } from '@/components/tasks/questions/answers';
 import { cn } from '@geocodio/console-ui';
 import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import type { FormStatus } from './answerLineWords';
+import { QuestionPinContext } from './questionPin';
 
 type Props = {
     page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
@@ -28,9 +30,9 @@ type Props = {
     onMove: () => void;
     /** Opens the log of the latest run; null when the thread has no run. */
     onShowLog: (() => void) | null;
-    /** The open question as one line, so the conversation has the room. */
-    isQuestionFolded?: boolean;
-    onQuestionFoldChange?: (isFolded: boolean) => void;
+    /** The question stands at the end of the thread and the rest above the composer, so each place draws its own part. */
+    part: 'question' | 'rest';
+    onFormStatusChange?: (status: FormStatus) => void;
     /** Inside the conversation's scroll area: the page lends it the scroller's padding. */
     isInline?: boolean;
 };
@@ -40,8 +42,13 @@ export function isQuestionShown({ question = null, existingWorkRun = null, compo
     return question !== null && existingWorkRun === null && composer?.state !== 'readonly';
 }
 
-/** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
-export function ThreadCards({ page, reviewBar = null, failedStartBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, isQuestionFolded = false, onQuestionFoldChange = () => undefined, isInline = false }: Props) {
+/** Whether the thread's card asks the person something: the question form or the repository question. */
+export function isQuestionCard(page: Pick<Props['page'], 'question' | 'existingWorkRun' | 'composer' | 'card' | 'repositoryQuestion'>): boolean {
+    return isQuestionShown(page) || ((page.existingWorkRun ?? null) === null && page.card === 'repository_question' && page.repositoryQuestion !== null);
+}
+
+/** The one card of the thread: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. A card above the composer, and a pinned question, scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
+export function ThreadCards({ page, reviewBar = null, failedStartBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, part, onFormStatusChange, isInline = false }: Props) {
     const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
@@ -54,7 +61,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         content = <ExistingWorkCard threadId={thread.id} run={existingWorkRun} />;
     } else if (question !== null && isQuestionShown(page)) {
         const isLive = composer?.state === 'working';
-        content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} isFolded={isQuestionFolded} onFoldChange={onQuestionFoldChange} isLive={isLive} footer={isLive ? 'The time limit pauses while Yak waits. If the sandbox has to sleep, the question stays here and your answer wakes it.' : undefined} />;
+        content = <QuestionsForm key={question.taskId} threadId={thread.id} questions={question.questions} onStatusChange={onFormStatusChange} isLive={isLive} footer={isLive ? 'The time limit pauses while Yak waits. If the sandbox has to sleep, the question stays here and your answer wakes it.' : undefined} />;
     } else if (card === 'repository_question' && repositoryQuestion !== null) {
         anchor = 'card-repository-question';
         content = <RepositoryQuestionCard threadId={thread.id} question={repositoryQuestion} sourceKey={request?.source.key} canCancel={actions.canCancel} />;
@@ -72,22 +79,39 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         content = <StopCard threadId={thread.id} stopped={stopped} actions={actions} onMove={onMove} onShowLog={onShowLog} title={isExpiredCoOwnerStop ? 'The co-owner request expired' : undefined} />;
     }
 
-    const isOpenQuestion = isQuestionShown(page) && !isQuestionFolded;
+    const isPinned = useContext(QuestionPinContext)?.isPinned === true;
+
+    if (part === 'question') {
+        const isForm = isQuestionShown(page);
+        const isPicture = isForm && hasPictures(question?.questions ?? []);
+
+        return !isQuestionCard(page) ? null : (
+            <div className={cn('thread-cards @container pt-4', isPinned && 'flex min-h-0 flex-auto flex-col', isPinned && !isForm && 'overflow-y-auto')} data-testid="thread-cards">
+                {/* The picture beside the answers stays in view while they scroll, so such a card is no taller than the view. */}
+                <div id={anchor === '' ? undefined : anchor} className={cn('mx-auto flex w-full flex-col', isPinned && isForm && 'min-h-0 flex-auto', isPicture ? 'max-w-[1240px]' : 'max-w-[820px]', isPicture && !isPinned && '[@media(min-height:501px)]:@min-[720px]:max-h-[100cqh]')}>
+                    {content}
+                </div>
+            </div>
+        );
+    }
+
+    if (isQuestionCard(page)) {
+        content = null;
+    }
 
     if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
         return null;
     }
 
     return (
-        // An open question may take the height that the conversation has; any other card stops at a part of the window.
-        <div className={cn('thread-cards', isInline ? 'pt-4' : 'overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8', !isInline && (isOpenQuestion ? 'flex min-h-0 flex-col short:py-1.5' : 'max-h-[60dvh] shrink-0'))} data-testid="thread-cards">
-            <div className={cn('mx-auto flex w-full flex-col gap-3', isOpenQuestion && !isInline && 'min-h-0', isOpenQuestion && hasPictures(question?.questions ?? []) ? 'max-w-[1240px]' : 'max-w-[820px]')}>
+        <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] min-h-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
+            <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
                 {proposal}
                 {linearCheck}
                 {failedStartBar}
                 {reviewCard}
-                {content !== null && <div id={anchor === '' ? undefined : anchor} className={isOpenQuestion ? 'flex min-h-0 flex-col' : undefined}>{content}</div>}
+                {content !== null && <div id={anchor === '' ? undefined : anchor}>{content}</div>}
             </div>
         </div>
     );

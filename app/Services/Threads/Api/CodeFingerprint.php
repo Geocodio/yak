@@ -45,7 +45,8 @@ class CodeFingerprint
      * Argument: the checkout directory. Prints the tree id of its working tree. The temporary directory is removed
      * on every exit, also after HUP, INT and TERM, which stop the running git first. The cleanup ignores further signals:
      * `timeout` sends TERM to the script and then to its whole group, and a second TERM inside the EXIT trap would end it
-     * before the removal. After a KILL nothing runs: the
+     * before the removal. The signal trap calls the cleanup itself, because a signal that arrives as the EXIT trap starts,
+     * before the signals are ignored, ends that trap for good. After a KILL nothing runs: the
      * directory stays until the next run removes it, once it is an hour old. The script exits 1 when git does not take
      * settings from the environment (git before 2.31), because then filters and a split index would not be switched off. It reads back a key that nobody else sets.
      */
@@ -63,7 +64,7 @@ cleanup() {
   rm -rf "$temporary"
 }
 trap cleanup EXIT
-trap 'exit 143' HUP INT TERM
+trap 'cleanup; exit 143' HUP INT TERM
 run() {
   "$@" &
   pid=$!
