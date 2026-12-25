@@ -328,6 +328,12 @@ it('recognises a token that a .netrc holds as the login', function () {
     expect($patterns)->toContain('0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9')->not->toContain('sam-the-second-user');
 });
 
+it('takes the next name in a list for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["DB_PASSWORD: short-key-1\nSENSITIVE = ['password', 'credit_card', 'api_key', 'security-code']\nif name in ('password', 'phone_number'):\n\$hidden = array('password', 'postal_code');\nconnect('password', 'correct-horse-battery')\nrun(['--password', 'wrong-horse-battery'])\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('short-key-1', 'correct-horse-battery', 'wrong-horse-battery')->not->toContain('credit_card')->not->toContain('security-code')->not->toContain('phone_number')->not->toContain('postal_code');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');

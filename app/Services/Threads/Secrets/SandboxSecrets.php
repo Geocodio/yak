@@ -477,9 +477,18 @@ class SandboxSecrets
 
         array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
         $names = self::NAMES_OF_SECRETS . '|salt';
-        // define('DB_PASSWORD', '...') and ['password' => '...'], but not the next name in JSON. It only looks
-        // ahead, because the value can be the name of the next one: set('credentials', 'password', '...')
-        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?=(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:))/i", $value)[1]);
+        // The text only stands ahead, because it can be the name of the next one: set('credentials', 'password', '...').
+        // Before a colon it is the next name in JSON.
+        $text = "(?=(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:))";
+        array_push(
+            $passwords,
+            // ['password' => '...'], define('DB_PASSWORD', '...') and ['--password', '...']
+            ...self::allMatches("/(?:{$names})['\"]\\s*=>\\s*{$text}/i", $value)[1],
+            ...self::allMatches("/\\b(?!(?:array|list|in)\\()\\w+\\([^()[\\]]{0,300}(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
+            ...self::allMatches("/['\"]-[\\w-]*(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
+            // In any other list, words alone are the next name: ['password', 'credit_card'].
+            ...array_filter(self::allMatches("/(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1], fn (string $next): bool => preg_match('/^[a-z]+(?:[-_ ][a-z]+)*$/i', $next) !== 1),
+        );
         $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
         array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
 
