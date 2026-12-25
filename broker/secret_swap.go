@@ -58,10 +58,9 @@ var signInParameters = map[string]bool{
 var (
 	// maySignIn matches every name, as wordsOf writes it, that can sign in beside a stand-in. The id of an app or an
 	// account is no secret. A name such as series_id or with_keywords only looks alike.
-	maySignIn = regexp.MustCompile(`token(?:_|$)|secret|password|passwd|passphrase|passcode|credential|jwt|bearer|signature` +
-		`|(?:^|_)(?:key|pass|pwd|sig|o?auth|authorization|authentication)(?:_|$)` +
-		`|(?:api|app|access|auth|user|secret|private|license|subscription|account|client|session|pass)key|authcode` +
-		`|(?:^|_)session$|session_?id$|sessid$|^sid$`)
+	maySignIn = regexp.MustCompile(`(?:token|key|pass)(?:_|$)|(?:session|auth|pwd)$|session_?id$|sessid$|(?:^|_)sid$` +
+		`|(?:^|_)(?:pwd|sig|o?auth|authorization|authentication)(?:_|$)|authcode` +
+		`|secret|password|passwd|passphrase|passcode|credential|jwt|bearer|signature`)
 	// neverSignsIn matches the names of pages and of sorting among those.
 	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)_?)?(?:page|sync|continuation)_?token$|^next_?token$|^(?:sort|order|start|end)_?key$`)
 	wordStart    = regexp.MustCompile(`([a-z0-9])([A-Z])`)
@@ -77,19 +76,24 @@ func plainName(name string) string {
 	return strings.NewReplacer("-", "", "_", "", ".", "").Replace(strings.ToLower(name))
 }
 
-// wordsOf writes pageToken, page-token and page_token as page_token.
+// wordsOf writes page-token and page_token2 as page_token.
 func wordsOf(name string) string {
-	return strings.Trim(notAWord.ReplaceAllString(strings.ToLower(wordStart.ReplaceAllString(name, "${1}_${2}")), "_"), "_")
+	return strings.TrimRight(strings.Trim(notAWord.ReplaceAllString(strings.ToLower(name), "_"), "_"), "0123456789_")
 }
 
-// signsIn reports whether a parameter beside a stand-in can sign in. A search that is
-// paid by its session sends a session token with the key in the query.
-func signsIn(parameter string, inQuery bool) bool {
-	words := wordsOf(parameter)
-	if inQuery && plainName(parameter) == "sessiontoken" {
-		return false
+// signsIn reports whether a parameter beside a stand-in can sign in. Websites that
+// ignore upper case also read toKen, so the name counts with and without its humps.
+func signsIn(parameter string) bool {
+	asSent, split := wordsOf(parameter), wordsOf(wordStart.ReplaceAllString(parameter, "${1}_${2}"))
+	if signInParameters[plainName(parameter)] && split != "app_id" {
+		return true
 	}
-	return maySignIn.MatchString(words) && !neverSignsIn.MatchString(words)
+	for _, words := range []string{asSent, split} {
+		if maySignIn.MatchString(words) && !neverSignsIn.MatchString(words) {
+			return true
+		}
+	}
+	return false
 }
 
 // couldPublishPlaceholder reports whether a stand-in stands in an address where the
@@ -117,6 +121,7 @@ func couldPublishPlaceholder(request *http.Request) bool {
 	if strings.Contains(request.URL.RawQuery, ";") {
 		return true
 	}
+	hasSessionToken := false
 	// As swapRequest does, it looks for the stand-in in the query as it was sent: an encoded one stays as it is.
 	for _, pair := range strings.Split(request.URL.RawQuery, "&") {
 		sent, value, _ := strings.Cut(pair, "=")
@@ -130,9 +135,15 @@ func couldPublishPlaceholder(request *http.Request) bool {
 			if !signInParameters[name] || !strings.Contains(value, secretPlaceholderPrefix) {
 				return true
 			}
-		} else if signsIn(decoded, inQuery == 1) {
+		} else if name == "sessiontoken" {
+			hasSessionToken = true
+		} else if signsIn(decoded) {
 			return true
 		}
+	}
+	// A search that is paid by its session sends a session token beside the key in the query.
+	if hasSessionToken && !onlyReads {
+		return true
 	}
 	for _, part := range strings.Split(request.URL.Path, "/") {
 		isLongID := longID.MatchString(part) && strings.ContainsAny(part, "0123456789") && strings.ContainsAny(strings.ToLower(part), "abcdefghijklmnopqrstuvwxyz")

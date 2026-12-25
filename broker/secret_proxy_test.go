@@ -178,13 +178,10 @@ func TestSecretProxySendsOrdinaryCallsWithAKeyInTheQuery(t *testing.T) {
 }
 
 func TestSecretProxyKnowsAnotherSignInByItsName(t *testing.T) {
-	for _, name := range []string{"key", "apikey", "API_KEY", "APIKey", "x-api-key", "client_secret", "accessToken", "authtoken", "oauth_token", "auth", "password", "user_pass", "pwd", "jwt", "sig", "X-Amz-Signature", "X-Amz-Credential", "session", "user_session", "session_id", "sessionId", "PHPSESSID", "_sid", "sid"} {
-		if !signsIn(name, true) {
+	for _, name := range []string{"key", "apikey", "API_KEY", "APIKey", "x-api-key", "client_secret", "accessToken", "authtoken", "oauth_token", "auth", "password", "user_pass", "pwd", "jwt", "sig", "X-Amz-Signature", "X-Amz-Credential", "session", "user_session", "session_id", "sessionId", "PHPSESSID", "_sid", "sid", "connect.sid", "toKen", "seCret", "kEy", "access_toKen", "token2", "dbpass", "mykey", "usersession", "appid", "hapikey"} {
+		if !signsIn(name) {
 			t.Errorf("%s was taken for something else", name)
 		}
-	}
-	if !signsIn("session_token", false) {
-		t.Error("a session token beside a key in the path was let through")
 	}
 }
 
@@ -223,6 +220,8 @@ func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 		"in a path beside a session":                {"/pages/" + testStandIn, "X-Metabase-Session", "of-somebody-else"},
 		"in a path beside a secret":                 {"/pages/" + testStandIn, "X-Api-Secret", "of-somebody-else"},
 		"in a path beside a password":               {"/pages/" + testStandIn, "X-Password", "of-somebody-else"},
+		"in a write beside a session token":         {"/comments?session_token=of-somebody-else&key=" + testStandIn, "X-Any", "1"},
+		"in a path beside a session token":          {"/pages/" + testStandIn + "?sessionToken=of-somebody-else", "X-Any", "1"},
 		"twice in the query":                        {"/comments?key=" + testStandIn + "&text=" + testStandIn, "X-Any", "1"},
 		"in the path and query":                     {"/bot" + testStandIn + "/send?text=" + testStandIn, "X-Any", "1"},
 		"as text without a login":                   {"/comments?text=" + testStandIn, "X-Any", "1"},
