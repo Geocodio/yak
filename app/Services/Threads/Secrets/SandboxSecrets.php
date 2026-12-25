@@ -364,7 +364,11 @@ class SandboxSecrets
         // A salt says nothing about the lines beside it.
         $salts = array_map(trim(...), self::announced('salt', $bothForms));
         // They only count here when they are in base64.
-        $keyFiles = self::announced(self::NAMES_OF_KEY_FILES, $bothForms);
+        $keyFiles = [
+            ...self::announced(self::NAMES_OF_KEY_FILES, $bothForms),
+            // A login of one word is the name of a user.
+            ...array_filter(self::announced('login(?:-[\w-]+)?', $bothForms), fn (string $text): bool => preg_match('/[:\n]/', trim((string) base64_decode($text, true))) === 1),
+        ];
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
@@ -451,13 +455,15 @@ class SandboxSecrets
         array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
         $names = self::NAMES_OF_SECRETS . '|salt';
         // In a plist <key> holds the name, and the element behind it the value.
+        $isPlist = self::allMatches('/<(?:plist|dict)\b/i', $value)[0] !== [];
+        $behind = $isPlist ? '(?!\/key>\s*<(?:string|data|date|integer|real|true|false|array|dict)\b)' : '';
         $inXml = [
-            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<(?!\\/key>\\s*<(?:string|data|date|integer|real|true|false|array|dict)\\b)/i", $value)[1],
+            ...self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))\\s*<{$behind}/i", $value)[1],
             ...self::allMatches("/<key>[^<]*(?:{$names})<\\/key>\\s*<string>\\s*(?|<!\\[CDATA\\[([^\r\n]+?)\\]\\]>|([^<\r\n]+))/i", $value)[1],
         ];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
-        // define('DB_PASSWORD', '...') and ['password' => '...']
-        array_push($passwords, ...self::allMatches("/(?:\\(\\s*['\"][\\w.-]*(?:{$names})['\"]\\s*,|(?:{$names})['\"]\\s*=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")/i", $value)[1]);
+        // define('DB_PASSWORD', '...') and ['password' => '...'], but not the next name in JSON
+        array_push($passwords, ...self::allMatches("/(?:{$names})['\"]\\s*(?:,|=>)\\s*(?|'((?:[^'\\\\\r\n]++|\\\\.)++)'|\"((?:[^\"\\\\\r\n]++|\\\\.)++)\")(?!\\s*:)/i", $value)[1]);
         $inUserList = self::allMatches('/^[ \t]*"[^"\r\n]*"[ \t]+"((?:[^"\r\n]++|"")++)"/m', $value)[1];
         array_push($passwords, ...$inUserList, ...str_replace('""', '"', $inUserList));
 
@@ -472,7 +478,7 @@ class SandboxSecrets
      */
     private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
     {
-        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|salt)';
+        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|login|salt)';
         // The lines of a block stand further in than its name, also when a dash of a list stands before that name.
         $text = (string) preg_replace_callback('/^[ \t]*(?:-[ \t]+)+/m', fn (array $dashes): string => strtr($dashes[0], '-', ' '), strtr($value, ["\r\n" => "\n"]));
         $pattern = "/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi";

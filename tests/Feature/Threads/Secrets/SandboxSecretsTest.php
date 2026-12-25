@@ -211,6 +211,9 @@ it('recognises the passwords in the files of a program that signs in', function 
     'the salts of a wp-config.php' => ['wp-config.php', "define('DB_PASSWORD', 'hunter222!');\ndefine('AUTH_SALT', 'x{ #second-pass-2');\n", ['hunter222!', 'x{ #second-pass-2']],
     'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
     'XML with CDATA' => ['settings.xml', "<a>\n  <password><![CDATA[hunter<&222!]]></password>\n  <token>\n    <![CDATA[second-pass-2]]>\n  </token>\n  <secret>\n    third-pass-3\n  </secret>\n</a>\n", ['hunter<&222!', 'second-pass-2', 'third-pass-3']],
+    'a call with the name in another place' => ['settings.py', "config.set(section, 'DB_PASSWORD', 'hunter222!')\npairs = [('user', 'sam'), ['api_token', \"second-pass-2\"]]\n", ['hunter222!', 'second-pass-2']],
+    'XML with an element named key' => ['settings.xml', "<a>\n  <key>hunter222!</key>\n  <string>note</string>\n</a>\n", ['hunter222!']],
+    'a login of two lines' => ['login', "sam-the-user\nhunter222!\n", ['hunter222!']],
     'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
     'a userlist.txt of PgBouncer' => ['userlist.txt', "\"app\" \"hunter222!\"\n\"sam\" \"second\"\"pass-2\"\n", ['hunter222!', 'second"pass-2']],
     'the login of OpenVPN' => ['auth.txt', "sam-the-user\nhunter222!\n", ['hunter222!']],
@@ -236,6 +239,7 @@ it('recognises a key file in a block of YAML, but not the block beside it', func
     'with Windows line ends' => ['app.key: |-', "\r\n"],
     'under a name for a password' => ['passphrase: |', "\n"],
     'a salt' => ['app-salt: |', "\n"],
+    'a login' => ['login: |', "\n"],
 ]);
 
 it('still counts a line that nothing announces beside a password in a file', function (string $line) {
@@ -259,6 +263,7 @@ it('recognises one line that a Secret holds in base64', function (string $name, 
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain($expected);
 })->with([
     'an address' => ['DATABASE_URL', 'mysql://app:hunter222!@db.example.com/app', 'hunter222!'],
+    'a login' => ['login-db', 'sam-the-user:hunter222!', 'hunter222!'],
     'a salt' => ['APP_SALT', 'x{ #second-pass-2', 'x{ #second-pass-2'],
     'a password under the name auth' => ['config.ini', 'redis_auth = hunter222!', 'hunter222!'],
     'a .netrc under another name' => ['config', 'machine git.example.com login sam password hunter222!', 'hunter222!'],
