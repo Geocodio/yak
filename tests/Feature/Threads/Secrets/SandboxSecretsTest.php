@@ -123,6 +123,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'an encoded line break' => ['mysql://app:hunter22%0A%0A@db', ['mysql://app:hunter22%0A%0A@db', 'hunter22%0A%0A']],
     'an address without a login' => ["url: https://db.example.com:8443/users/@me\ntoken: second-half-2", ['second-half-2']],
     'a name whose value is too short' => ["token: abc\nsecond-half-2", ['token: abc', 'second-half-2']],
+    'lines with the line end of an old Mac' => ["first-half-1\rsecond-half-2", ['first-half-1', 'second-half-2']],
     'lines that nothing announces' => ["first-half-1\nsecond-half-2", ['first-half-1', 'second-half-2']],
     'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\ncurrent-context: production-cluster-admin\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0\n", ['eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzL3NlcnZpY2VhY2NvdW50In0'], ['apiVersion: v1', 'kind: Config', 'clusters:', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ']],
 ]);

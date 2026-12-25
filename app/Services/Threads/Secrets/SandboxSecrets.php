@@ -316,8 +316,9 @@ class SandboxSecrets
      */
     private static function recognisable(#[\SensitiveParameter] array $values): array
     {
-        // A line break would make two patterns of one, and an empty pattern matches every commit.
-        $parts = array_values(array_unique(array_filter(array_merge(...array_map(self::parts(...), $values)), fn (string $part): bool => trim($part) !== '' && preg_match('/[\r\n]/', $part) !== 1)));
+        // The push check looks at one line at a time, and an empty pattern matches every commit.
+        $lines = array_merge(...array_map(fn (string $part): array => explode("\n", strtr($part, "\r", "\n")), array_merge(...array_map(self::parts(...), $values))));
+        $parts = array_values(array_unique(array_filter(array_map(trim(...), $lines), self::isRecognisable(...))));
         $forms = array_merge(...array_map(SecretRedactor::forms(...), [...$values, ...$parts]));
         $forms = array_values(array_unique(array_filter($forms, self::isRecognisable(...))));
         usort($forms, fn (string $first, string $second): int => strlen($second) <=> strlen($first));
