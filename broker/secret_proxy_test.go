@@ -238,7 +238,7 @@ func TestSecretProxyDoesNotPublishAKeyThroughTheAddress(t *testing.T) {
 		"as text beside a token in the path":        {"/bot123456:AAEabcdefghijklmnop_1/send?text=" + testStandIn, "X-Any", "1"},
 		"as a token beside a token in the path":     {"/bot123456:AAEabcdefghijklmnop_1/set?token=" + testStandIn, "X-Any", "1"},
 		"in a path beside a token in the path":      {"/v2/0a1b2c3d4e5f6a7b8c9d/note/" + testStandIn, "X-Any", "1"},
-		"in a query that websites read in two ways": {"/comments?a=1;key=" + testStandIn, "X-Any", "1"},
+		"in a query that websites read in two ways": {"/comments?key=" + testStandIn + ";text=1", "X-Any", "1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			request, _ := http.NewRequest(http.MethodPost, "https://api.example.com"+test.address, nil)
