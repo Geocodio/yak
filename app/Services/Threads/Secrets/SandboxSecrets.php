@@ -41,7 +41,7 @@ class SandboxSecrets
     private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
 
     /** Names of files that hold a key, such as credentials.json, as a pattern. */
-    private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
+    private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login(?=\.)|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
 
     /** How often text in base64 can hold text in base64: a Secret of Kubernetes holds a Docker config, which holds a login. */
     private const int BASE64_LEVELS = 3;

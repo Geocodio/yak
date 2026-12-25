@@ -282,6 +282,12 @@ it('takes the next name in JSON for no password', function () {
     expect($patterns)->toContain('short-key-1')->not->toContain('auth_provider_x509_cert_url')->not->toContain('client_x509_cert_url');
 });
 
+it('takes the user name of a Secret for no password', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  login: " . base64_encode('alex-the-user') . "\n  password: " . base64_encode('hunter222!') . "\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('hunter222!')->not->toContain('alex-the-user');
+});
+
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
