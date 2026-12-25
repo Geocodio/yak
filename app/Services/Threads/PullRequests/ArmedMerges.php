@@ -81,6 +81,19 @@ class ArmedMerges
     }
 
     /**
+     * Ends what waits on a pull request that was merged or closed, so its choice never reaches the next pull request of
+     * the row. An `armed` one can be the merge that Yak makes right now: its own check says how it ended.
+     */
+    public function pullRequestEnded(ThreadRepository $row, bool $merged): void
+    {
+        foreach (ArmedMerge::query()->whereIn('state', ['paused', 'held'])->where('thread_repository_id', $row->id)->get() as $armed) {
+            $this->move($armed, 'cancelled', $merged ? 'merged_elsewhere' : 'closed', notify: false);
+        }
+
+        $this->nudge([$row]);
+    }
+
+    /**
      * Moves an armed merge to a new state, publishes it, and tells the person who armed it about a stop.
      *
      * @param  'armed'|'paused'|'held'|'merged'|'cancelled'|'failed'  $state

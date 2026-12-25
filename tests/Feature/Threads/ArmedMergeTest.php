@@ -30,6 +30,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -310,6 +311,36 @@ it('keeps the thread open when somebody merges on GitHub before the armed merge 
     'the check comes first' => [true, true, true],
     'no choice' => [false, null, false],
 ]);
+
+it('ends a merge that waits for the person when its pull request ends, so its choice does not reach the next one', function (string $state) {
+    $world = armedMergeWorld(['last_pushed_sha' => 'abc123def']);
+    $row = $world['row'];
+    $armed = app(ArmedMerges::class)->arm($world['thread'], $row, $world['user'], 'abc123def', null, 'menu', keepsOpen: false);
+    app(ArmedMerges::class)->move($armed, $state, 'comment', notify: false);
+
+    app(ThreadPullRequestSync::class)->recordOutcome($row, merged: true);
+    expect($armed->refresh()->only('state', 'reason'))->toBe(['state' => 'cancelled', 'reason' => 'merged_elsewhere'])
+        ->and($row->refresh()->merge_keeps_open)->toBeFalse();
+
+    // The next work goes to a pull request of its own on the same row.
+    $row->recordPush($world['thread'], 'fff999000');
+    $world['thread']->forceFill(['remaining_work' => 'the docs'])->save();
+    $row->forceFill(['pull_request_url' => 'https://github.com/acme/api/pull/599', 'pull_request_number' => 599, 'pull_request_state' => 'open'])->save();
+    app(RecordPullRequestOutcome::class)->record('https://github.com/acme/api/pull/599', merged: true);
+
+    expect($world['thread']->refresh()->isOpen())->toBeTrue();
+})->with(['paused', 'held']);
+
+it('looks at an armed merge at once when its pull request ends, and leaves the end of it to that check', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world);
+    Queue::fake([CheckArmedMergeJob::class, RefreshSiblingBlocksJob::class]);
+
+    app(ThreadPullRequestSync::class)->recordOutcome($world['row'], merged: true);
+
+    expect($armed->refresh()->state)->toBe('armed');
+    Queue::assertPushed(CheckArmedMergeJob::class, fn (CheckArmedMergeJob $job): bool => $job->armedMergeId === $armed->id);
+});
 
 it('cancels from the menu and re-arms with Merge anyway on the commit the person saw', function () {
     $world = armedMergeWorld();

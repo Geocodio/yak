@@ -105,6 +105,7 @@ class ThreadPullRequestSync
             'waiting_on_default_branch_at' => null,
             'default_branch_wait_checks' => null,
         ])->save();
+        app(ArmedMerges::class)->pullRequestEnded($row, $merged);
 
         // Yak can push a commit in the moment before it hears of the end; the pull request does not have that commit.
         if ($row->last_pushed_sha !== null && $row->thread !== null) {
