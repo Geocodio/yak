@@ -58,7 +58,8 @@ An idea is a thread for something you do not know enough about to ask for as a c
 - On a phone you stay in Chat. A dot on the **Preview** tab says that there is a new page.
 - Say what you want to see next, in any order. Yak shows it, runs a small test and gives you the numbers, or reads pages and links them.
 - Ask Yak to grill the idea and it asks you one question at a time. What you decide goes on a shared page, `where-are-we.html`, with what is known and what is still open.
-- An idea never becomes a pull request. Yak only reads the repositories it adds.
+- Yak picks the repositories that the idea is about by itself, from those that everyone who asked in the idea can open on GitHub. It draws the first page at once, says what it is looking at, and then changes the page to show the real names, fields and screens.
+- An idea never becomes a pull request. Yak only reads the repositories it adds, and it pushes nothing from an idea.
 - When the idea is ready, ask for a ticket or a build. For a build, Yak writes the whole request as a shared file, `build.md`: the goal, what was decided and tested, what is still open, which repositories it needs and how to check the result. Read it, copy it into **New thread** and start it there. Anybody who can write in the idea can do that. The new thread sees nothing else of the idea, and it works like any other thread.
 
 ### Let an idea rest
