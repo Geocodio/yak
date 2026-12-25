@@ -831,6 +831,16 @@ it('stops at a missing approval or requested changes even when GitHub would let 
     'a forced merge past a failing check' => [fn (): array => [failedCheck('lint', false)], true],
 ]);
 
+it('merges past requested changes that no rule requires for a person who cannot skip the rules', function () {
+    $world = mergeWorld();
+    Http::fake([
+        'api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'CLEAN', 'reviewDecision' => 'CHANGES_REQUESTED', 'viewerCanMergeAsAdmin' => false, 'latestOpinionatedReviews' => ['nodes' => [['state' => 'CHANGES_REQUESTED', 'author' => ['login' => 'ana']]]]])),
+        'api.github.com/repos/*' => Http::response(['merged' => true]),
+    ]);
+
+    expect(runMerge($world)->result['outcome'])->toBe('merged');
+});
+
 it('does not let force skip what GitHub enforces', function () {
     $world = mergeWorld();
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED'], 'WRITE', [failedCheck('lint', false)]))]);
