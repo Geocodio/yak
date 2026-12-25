@@ -61,8 +61,8 @@ var (
 	maySignIn = regexp.MustCompile(`(?:token|key|pass)(?:_|$)|(?:session|auth|pwd)$|session_?id$|sessid$|(?:^|_)sid$` +
 		`|(?:^|_)(?:pwd|sig|o?auth|authorization|authentication)(?:_|$)|authcode` +
 		`|secret|password|passwd|passphrase|passcode|credential|jwt|bearer|signature`)
-	// neverSignsIn matches the names of pages and of sorting among those.
-	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)_?)?(?:page|sync|continuation)_?token$|^next_?token$|^(?:sort|order|start|end)_?key$`)
+	// neverSignsIn matches the names of pages, of sorting, of searches and of the number of a crypto token among those.
+	neverSignsIn = regexp.MustCompile(`^(?:(?:next|prev|previous)_?)?(?:page|sync|continuation)_?token$|^next_?token$|^(?:start_?)?token_?ids?$|^key_?words?$|^(?:sort|order|start|end)_?key$`)
 	wordStart    = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 	notAWord     = regexp.MustCompile(`[^a-z0-9]+`)
 	// botToken matches a token such as in /bot123456:abc/send. modelCall matches what looks alike, such as model-2.0:streamAnswer.

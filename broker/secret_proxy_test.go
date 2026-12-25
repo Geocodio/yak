@@ -168,6 +168,7 @@ func TestSecretProxySendsOrdinaryCallsWithAKeyInTheQuery(t *testing.T) {
 		"app_id=1a2b&app_key=KEY", "session_token=0b-1c&access_token=KEY", "sessiontoken=1&key=KEY",
 		"series_id=GDP&api_key=KEY", "business_id=7&key=KEY", "with_keywords=12&keyword=a&api_key=KEY", "author_id=3&authuser=0&key=KEY",
 		"pageToken=a&nextPageToken=b&sort_key=c&key=KEY", "max_tokens=5&key=KEY", "session_date=2026-01-01&key=KEY",
+		"tokenId=1&startTokenId=2&token_ids=3&key=KEY", "keyWord=a&key_words=b&key=KEY",
 	} {
 		request, _ := http.NewRequest(http.MethodGet, "https://api.example.com/v1/search?"+strings.Replace(query, "KEY", testStandIn, 1), nil)
 		status, body, _ := sendSecretRequest(t, client, request)
