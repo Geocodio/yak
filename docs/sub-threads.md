@@ -124,7 +124,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 - In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
-- A question a sub-thread asks at the end of a reply shows on the parent as a card above the composer, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
+- A question a sub-thread asks at the end of a reply shows on the parent as a card at the end of the conversation, for example "Website asks". Answer it there. See [Questions](threads.md#questions).
 - A sub-thread's page shows a banner that it is a sub-thread, a link to its parent, and its brief as one line. Select the line to read the whole brief.
 - The Preview panel gets a tab for each Implement or Mockup sub-thread that has a sandbox. See [Previews](previews.md#thread-previews).
 
