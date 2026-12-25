@@ -237,6 +237,8 @@ it('shows a person a private thread is shared with the active run as active', fu
 });
 
 it('numbers the steps of a run, names the subject and times a tool call', function () {
+    $this->freezeSecond();
+
     $thread = Thread::factory()->create();
     $run = logRun($thread, 1);
     $run->forceFill(['started_at' => now()->subHour()])->save();
