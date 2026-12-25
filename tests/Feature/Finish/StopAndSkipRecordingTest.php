@@ -4,6 +4,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadMessagesData;
@@ -14,6 +15,7 @@ use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\Stacks\StopStack;
 use App\Services\Threads\ThreadArtifacts;
@@ -92,6 +94,17 @@ it('queues the push after the artifacts were copied out of the sandbox, whoever 
     'a channel' => [fn () => app(ThreadTurns::class)->stop($this->thread, pausesQueue: false)],
     'the whole stack' => [fn () => app(StopStack::class)->stop($this->thread)],
 ]);
+
+it('keeps a recording due that was lost with its worker', function () {
+    $this->task->update(['status' => TaskStatus::Running]);
+    YakTask::query()->whereKey($this->task->id)->toBase()->update(['updated_at' => now()->subMinutes(30)]);
+
+    $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 15])->assertSuccessful();
+
+    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted)
+        ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
+    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
+});
 
 it('pushes nothing when Claude never started', function () {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));

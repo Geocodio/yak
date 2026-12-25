@@ -965,8 +965,8 @@ class ThreadTurns
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
      * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
      * person (`$isByPerson` false) leaves held steps waiting. A turn of a thread that is going away (`$isRemoval`) says so
-     * in its event, so nothing starts because of it. A stopped recording is over, unless it only gives way to a message
-     * and starts again later (`$keepsRecording`).
+     * in its event, so nothing starts because of it. A stopped recording is over, unless nobody chose to end it: it gives
+     * way to a message, moves to a computer or was lost, and starts again later (`$keepsRecording`).
      */
     public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true, bool $isRemoval = false, bool $keepsRecording = false): void
     {

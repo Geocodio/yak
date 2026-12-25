@@ -134,7 +134,7 @@ class ReapOrphanedTasksCommand extends Command
     private function stopThreadTurn(Thread $thread, YakTask $task): void
     {
         try {
-            app(ThreadTurns::class)->stop($thread);
+            app(ThreadTurns::class)->stop($thread, keepsRecording: true);
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Stopping the thread turn failed during reap', [
                 'task_id' => $task->id,
