@@ -15,6 +15,8 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\PullRequestBodyUpdater;
+use App\Services\Stacks\StopStack;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
@@ -75,14 +77,30 @@ it('takes the promised video back and pushes the committed fixes after a stop', 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 });
 
-it('pushes nothing when Claude never started or no person pressed Stop', function (array $run) {
+it('queues the push after the artifacts were copied out of the sandbox, whoever stopped the recording', function (Closure $stop) {
+    $wasPushed = null;
+    $this->mock(ThreadArtifacts::class)->shouldReceive('collect')->once()->andReturnUsing(function () use (&$wasPushed): void {
+        $wasPushed = Queue::pushed(FinishStoppedRecordingJob::class)->isNotEmpty();
+    });
+
+    $stop->call($this);
+
+    expect($wasPushed)->toBeFalse();
+    Queue::assertPushed(FinishStoppedRecordingJob::class, 1);
+})->with([
+    'a person' => [fn () => app(ThreadTurns::class)->stop($this->thread, $this->person)],
+    'a channel' => [fn () => app(ThreadTurns::class)->stop($this->thread, pausesQueue: false)],
+    'the whole stack' => [fn () => app(StopStack::class)->stop($this->thread)],
+]);
+
+it('pushes nothing when Claude never started', function () {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));
-    $this->recording->refresh()->update($run);
+    $this->recording->refresh()->update(['agent_started_at' => null]);
     $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
     $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
-})->with(['never started' => [['agent_started_at' => null]], 'no person' => [['stopped_by_user_id' => null]]]);
+});
 
 it('tells the running recording to skip the filming and shows it on the page', function () {
     $this->fakes['commands']->shouldReceive('steer')->once()->withArgs(fn ($thread, string $uuid, string $text): bool => str_contains($text, 'SKIP THE FILMING') && str_contains($text, '.yak-artifacts/screenshots/<id>.png'));

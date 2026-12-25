@@ -12,7 +12,7 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Runs after a recording was stopped for good: the pull request no longer promises a video, and the fixes that the
- * checks already committed are pushed when a person stopped it. Work without a commit stays in the sandbox.
+ * checks already committed are pushed. Work without a commit stays in the sandbox.
  */
 class FinishStoppedRecordingJob implements ShouldQueue
 {
@@ -44,7 +44,7 @@ class FinishStoppedRecordingJob implements ShouldQueue
         $walkthrough->afterStop($thread);
 
         // A turn that never reached Claude committed nothing, and a thread that works again pushes at the end of its turn.
-        if ($run->stopped_by_user_id === null || $run->agent_started_at === null || ThreadTurns::activeTurn($thread) !== null) {
+        if ($run->agent_started_at === null || ThreadTurns::activeTurn($thread) !== null) {
             return;
         }
 

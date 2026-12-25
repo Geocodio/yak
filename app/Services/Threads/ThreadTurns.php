@@ -18,6 +18,7 @@ use App\Enums\TurnState;
 use App\Events\TurnFailed;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -1003,6 +1004,9 @@ class ThreadTurns
 
             if (! $keepsRecording && app(WalkthroughTurn::class)->isRecordingTurn($run)) {
                 $locked->walkthrough_requested_at = null;
+
+                // The last event: the job may pause the sandbox, and the events before it still copy files out of it.
+                $events[] = fn () => FinishStoppedRecordingJob::dispatch($run->id);
             }
 
             $this->leaveLine($locked);
