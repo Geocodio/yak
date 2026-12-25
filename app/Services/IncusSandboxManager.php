@@ -400,6 +400,10 @@ refuse_rules() {
     echo "Yak does not change branch rules or dismiss reviews. A person does that on GitHub." >&2
     exit 2
 }
+refuse_unread() {
+    echo "Yak does not send this request with a body from a file. Pass the query or the fields inline." >&2
+    exit 2
+}
 command=
 previous=
 for argument in "$@"; do
@@ -427,6 +431,8 @@ if [ "$1" = "api" ]; then
     hasFields=
     hasRefsPath=
     hasRulesPath=
+    hasFileBody=
+    takesInlineBody=
     previous=
     for argument in "$@"; do
         case "$argument" in
@@ -434,7 +440,16 @@ if [ "$1" = "api" ]; then
             */git/refs/*) hasRefsPath=1 ;;
         esac
         upper="$(printf '%s' "$argument" | tr '[:lower:]' '[:upper:]')"
+        # A field can be attached to its flag, as in -fevent=APPROVE.
+        field="$upper"
         case "$upper" in
+            -F?*) field="${upper#-F}" ;;
+            -IF?*) field="${upper#-IF}" ;;
+            --FIELD=* | --RAW-FIELD=*) field="${upper#*=}" ;;
+        esac
+        case "${field#=}" in
+            GRAPHQL | /GRAPHQL | HTTPS://*/GRAPHQL | */REVIEWS | */REVIEWS/*/EVENTS) takesInlineBody=1 ;;
+            QUERY=@* | EVENT=@*) hasFileBody=1 ;;
             QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
             EVENT=APPROVE | QUERY=*ADDPULLREQUESTREVIEW*APPROVE* | QUERY=*SUBMITPULLREQUESTREVIEW*APPROVE*) refuse_approval ;;
             QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
@@ -443,17 +458,21 @@ if [ "$1" = "api" ]; then
             REPOS/*/DISMISSALS | /REPOS/*/DISMISSALS | HTTPS://*/DISMISSALS) hasRulesPath=1 ;;
         esac
         case "$previous" in
-            -X | --METHOD) method="$upper" ;;
+            -X | -IX | --METHOD) method="$upper" ;;
         esac
         case "$upper" in
             --METHOD=*) method="${upper#--METHOD=}" ;;
-            -X?*) method="${upper#-X}" ;;
-            -F* | --FIELD* | --RAW-FIELD* | --INPUT*) hasFields=1 ;;
+            -X?* | -IX?*) method="${upper#*X}" ; method="${method#=}" ;;
+            --INPUT*) hasFields=1 ; hasFileBody=1 ;;
+            -F* | -IF* | --FIELD* | --RAW-FIELD*) hasFields=1 ;;
         esac
         previous="$upper"
     done
     # gh sends a POST when it gets fields and no method.
     [ -n "$method" ] || method="${hasFields:+POST}"
+    if [ -n "$takesInlineBody" ] && [ -n "$hasFileBody" ]; then
+        refuse_unread
+    fi
     if [ "$method" = DELETE ] && [ -n "$hasRefsPath" ]; then
         refuse
     fi

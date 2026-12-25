@@ -193,7 +193,7 @@ class PullRequestMerger
     /**
      * What stops a merge now, empty when GitHub lets it through.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, requiredApprovals: int|null, approvals: list<string>, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<Blocker>
      */
     private function blockers(array $state): array
@@ -202,7 +202,7 @@ class PullRequestMerger
         $running = array_values(array_filter($state['checks'], fn (array $check): bool => $check['isRequired'] && $check['isRunning']));
         $status = $state['mergeStateStatus'];
 
-        if (! $state['isDraft'] && ! $this->needsApproval($state) && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
+        if (! $state['isDraft'] && ! $this->needsReview($state) && in_array($status, self::MERGEABLE, true) && $failing === [] && ($status !== 'UNSTABLE' || $running === [])) {
             return [];
         }
 
@@ -231,7 +231,7 @@ class PullRequestMerger
 
         if ($state['changesRequestedBy'] !== []) {
             $blockers[] = ['kind' => 'missing_approval', 'label' => 'Changes requested', 'detail' => implode(', ', $state['changesRequestedBy']) . ' asked for changes', 'fix' => null];
-        } elseif ($this->needsApproval($state)) {
+        } elseif ($state['reviewDecision'] === 'REVIEW_REQUIRED') {
             $count = count($state['approvals']);
             $needed = $state['requiredApprovals'];
             $detail = $count === 0 ? 'No approval yet' : implode(', ', $state['approvals']) . ' approved';
@@ -246,14 +246,14 @@ class PullRequestMerger
     }
 
     /**
-     * Whether an approval that the base branch requires is still missing. Checked apart from GitHub's merge state, which
-     * can let a person through whose role skips the rules.
+     * Whether a review still stands in the way. Checked apart from GitHub's merge state, which can let a person through
+     * whose role skips the rules. For a person who cannot skip them, a clean state means requested changes break no rule.
      *
-     * @param  array{reviewDecision: string|null}  $state
+     * @param  array{reviewDecision: string|null, canBypass: bool}  $state
      */
-    private function needsApproval(array $state): bool
+    private function needsReview(array $state): bool
     {
-        return $state['reviewDecision'] === 'REVIEW_REQUIRED';
+        return $state['reviewDecision'] === 'REVIEW_REQUIRED' || ($state['reviewDecision'] === 'CHANGES_REQUESTED' && $state['canBypass']);
     }
 
     /**
@@ -284,12 +284,12 @@ class PullRequestMerger
     /**
      * Whether GitHub lets the pull request merge and only Yak's own failing-check rule stands in the way.
      *
-     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @param  array{isDraft: bool, mergeStateStatus: string, reviewDecision: string|null, canBypass: bool, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      */
     private function isOnlyYaksOwnBlocker(array $state): bool
     {
         return ! $state['isDraft']
-            && ! $this->needsApproval($state)
+            && ! $this->needsReview($state)
             && in_array($state['mergeStateStatus'], self::MERGEABLE, true)
             && ! array_any($state['checks'], fn (array $check): bool => $check['isRequired'])
             && $this->failingChecks($state) !== [];
