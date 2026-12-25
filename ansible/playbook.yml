@@ -90,6 +90,10 @@
           - "{{ yak_servers[inventory_hostname].public }}"
           - "{{ yak_servers[yak_link_main].public }}"
         yak_sandbox_build_base: false
+        # Never the disk of the main server. Size and ARC limit fall back to the general values.
+        yak_incus_zfs_device: "{{ yak_servers[inventory_hostname].zfs_device }}"
+        yak_incus_zfs_pool_size: "{{ yak_servers[inventory_hostname].zfs_pool_size or incus_zfs_pool_size | default('100G') }}"
+        yak_incus_zfs_arc_max: "{{ yak_servers[inventory_hostname].zfs_arc_max or incus_zfs_arc_max | default('8589934592') }}"
 
 - name: Provision Yak server
   hosts: all:!yak_runners

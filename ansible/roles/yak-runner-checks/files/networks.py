@@ -59,6 +59,16 @@ def problems(data):
             found += [f"The network {mine} of {name} overlaps {other} ({theirs})." for other, theirs in used if mine.overlaps(theirs)]
             used.append((name, mine))
 
+    # These go into shell commands of the incus role.
+    for key, option, pattern, kind in (
+        ("zfs_devices", "yak_runner_zfs_device", r"/dev/(?!.*\.\.)[A-Za-z0-9_.:+/-]+", "a device path under /dev"),
+        ("zfs_pool_sizes", "yak_runner_zfs_pool_size", r"[0-9]+[KMGT]?", "a size such as 250G"),
+        ("zfs_arc_maxes", "yak_runner_zfs_arc_max", r"[0-9]+", "a number of bytes"),
+    ):
+        for name, value in zip(data["runners"], data.get(key, [])):
+            if value != "" and not re.fullmatch(pattern, str(value)):
+                found.append(f"The {option} {value!r} of {name} is not {kind}.")
+
     for name, public in zip(data["servers"], data["public_addresses"]):
         if address(public) is None:
             found.append(f"The public address {public!r} of {name} is not an IPv4 address. Set yak_link_public_address for it.")

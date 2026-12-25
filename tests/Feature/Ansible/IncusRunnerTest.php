@@ -189,10 +189,90 @@ it('lets only the main server reach the Incus API and keeps the client key on it
 it('masquerades only what leaves for the internet and never sends the proxy traffic past the link', function () use ($role) {
     expect(file_get_contents($role('templates/yak-runner.nft.j2')))
         ->toContain('oifname != { "{{ yak_link_interface }}", "yak-sandbox" } masquerade')
+        ->toContain('ip saddr {{ yak_link_main_address }} iifname != "{{ yak_link_interface }}" drop')
         ->toContain('ip daddr {{ yak_sandbox_proxy_host }} oifname != "{{ yak_link_interface }}" drop')
         ->toContain('iifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
         ->toContain('oifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
         ->not->toContain('flush ruleset');
+});
+
+/**
+ * The ZFS commands of the role as each server would run them. Nothing runs them: they are only written out.
+ */
+$renderZfs = function (array $groupVars, array $zfs) use ($role, $runnerPlay): array {
+    $dir = storage_path('framework/testing/incus-zfs-' . uniqid());
+    File::ensureDirectoryExists($dir);
+
+    $runnerValues = collect($runnerPlay()['roles'])->firstWhere('role', 'incus')['vars'];
+    $tasks = collect(Yaml::parseFile($role('tasks/main.yml')))->keyBy('name');
+    $render = [];
+    foreach (['dedicated' => 'Create ZFS pool on dedicated disk', 'file' => 'Create ZFS pool using a file (fallback when no dedicated disk)', 'arc' => 'Apply ZFS ARC limit immediately'] as $key => $name) {
+        $command = $tasks[$name]['ansible.builtin.command'] ?? $tasks[$name]['ansible.builtin.shell'];
+        $when = implode(' and ', (array) str_replace('zpool_check.rc != 0 and ', '', $tasks[$name]['when'] ?? 'true'));
+        $render[] = ['name' => $name, 'ansible.builtin.copy' => ['content' => "={% if {$when} %}{$command}{% endif %}", 'dest' => "{{ out }}/{{ inventory_hostname }}.{$key}"]];
+    }
+
+    $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => "{$dir}/tmp"];
+    File::put("{$dir}/hosts.yml", Yaml::dump(['all' => [
+        'vars' => $local + Yaml::parseFile($role('defaults/main.yml')),
+        'hosts' => ['yak' => null, 'runner-1' => null],
+    ]], 8));
+    File::put("{$dir}/group.yml", Yaml::dump($groupVars ?: new stdClass, 4, 2, Yaml::DUMP_OBJECT_AS_MAP));
+    $base = ['gather_facts' => false, 'vars_files' => ["{$dir}/group.yml"]];
+    File::put("{$dir}/play.yml", Yaml::dump([
+        $base + ['hosts' => 'yak', 'tasks' => $render],
+        $base + ['hosts' => 'runner-1', 'tasks' => [
+            ['name' => 'Pin', 'ansible.builtin.set_fact' => ['yak_link_main' => 'yak', 'yak_servers' => [
+                'yak' => ['public' => '198.51.100.11'],
+                'runner-1' => ['public' => '198.51.100.12', 'subnet' => '10.101.0.0/24'] + $zfs + ['zfs_device' => '', 'zfs_pool_size' => '', 'zfs_arc_max' => ''],
+            ]]],
+            ['name' => 'ZFS', 'block' => $render, 'vars' => $runnerValues],
+        ]],
+    ], 10, 2, Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK));
+    File::put("{$dir}/ansible.cfg", "[defaults]\n");
+
+    try {
+        $result = Process::env(['ANSIBLE_CONFIG' => "{$dir}/ansible.cfg", 'ANSIBLE_HOME' => "{$dir}/home"])
+            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
+        expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
+
+        return collect(['yak', 'runner-1'])->mapWithKeys(fn (string $host) => [$host => collect(['dedicated', 'file', 'arc'])
+            ->mapWithKeys(fn (string $key) => [$key => File::get("{$dir}/{$host}.{$key}")])->all()])->all();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+};
+
+it('gives a runner its own disk and never the one of the main server', function () use ($renderZfs) {
+    $main = ['incus_zfs_device' => '/dev/main-disk', 'incus_zfs_pool_size' => '250G', 'incus_zfs_arc_max' => '111'];
+
+    $own = $renderZfs($main, ['zfs_device' => '/dev/runner-disk', 'zfs_arc_max' => '222']);
+    expect($own['runner-1']['dedicated'])->toContain('incus-pool /dev/runner-disk')->not->toContain('main-disk')
+        ->and($own['runner-1']['file'])->toBe('=')
+        ->and($own['runner-1']['arc'])->toContain('echo 222 ')
+        ->and($own['yak']['dedicated'])->toContain('incus-pool /dev/main-disk');
+
+    $none = $renderZfs($main, ['zfs_pool_size' => '40G']);
+    expect($none['runner-1']['dedicated'])->toBe('=')
+        ->and($none['runner-1']['file'])->toContain('truncate -s 40G ')->not->toContain('main-disk')
+        ->and($none['runner-1']['arc'])->toContain('echo 111 ');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('uses the file pool without a device, or with an empty one', function (array $groupVars) use ($renderZfs) {
+    $rendered = $renderZfs($groupVars, []);
+
+    foreach (['yak', 'runner-1'] as $host) {
+        expect($rendered[$host]['dedicated'])->toBe('=')
+            ->and($rendered[$host]['file'])->toContain('truncate -s 100G ')
+            ->and($rendered[$host]['arc'])->toContain('echo 8589934592 ');
+    }
+})->with(['not defined' => [[]], 'empty' => [['incus_zfs_device' => '']]])->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('stops on a runner whose sandbox network has another subnet', function () use ($role) {
+    $task = collect(Yaml::parseFile($role('tasks/main.yml')))->firstWhere('name', 'Check that the sandbox network of the runner has its yak_runner_subnet');
+
+    expect($task['ansible.builtin.assert']['that'])->toBe("(incus_network_check.stdout | from_yaml).config['ipv4.address'] == yak_sandbox_address")
+        ->and($task['when'])->toBe(['inventory_hostname in yak_runner_names', 'incus_network_check.rc == 0']);
 });
 
 it('trusts exactly one certificate under its name', function (array $trusted, array $calls) use ($role) {

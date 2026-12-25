@@ -11,3 +11,7 @@ yak_sandbox_ingress_sources: []
 # Public addresses that sandboxes must not reach, besides those of the server itself.
 yak_sandbox_public_addresses: []
 yak_sandbox_build_base: true
+# The ZFS pool of the sandboxes: a dedicated disk, or a file pool of this size when the device is empty.
+yak_incus_zfs_device: "{{ incus_zfs_device | default('', true) }}"
+yak_incus_zfs_pool_size: "{{ incus_zfs_pool_size | default('100G') }}"
+yak_incus_zfs_arc_max: "{{ incus_zfs_arc_max | default('8589934592') }}"

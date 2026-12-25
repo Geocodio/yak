@@ -63,7 +63,7 @@
     [ -s client.key ] && [ -s client.crt ] && exit 0
     umask 077
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj /CN=yak \
-      -keyout client.key.new -out client.crt.new 2>/dev/null
+      -keyout client.key.new -out client.crt.new
     mv client.key.new client.key
     mv client.crt.new client.crt
     echo made

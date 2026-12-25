@@ -16,4 +16,7 @@ all:
 #       ansible_python_interpreter: /usr/bin/python3
 #       yak_link_address: 10.90.0.2
 #       yak_runner_subnet: 10.101.0.0/24
-#       incus_zfs_device: /dev/disk/by-partlabel/incus
+#       # Optional. Without a device the runner uses a file pool; size and ARC limit default to group_vars.
+#       yak_runner_zfs_device: /dev/disk/by-partlabel/incus
+#       # yak_runner_zfs_pool_size: 250G
+#       # yak_runner_zfs_arc_max: "8589934592"

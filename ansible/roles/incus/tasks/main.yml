@@ -38,16 +38,16 @@
     -o ashift=12
     -O compression=lz4
     -O atime=off
-    incus-pool {{ incus_zfs_device | default('/dev/sdb') }}
-  when: zpool_check.rc != 0 and incus_zfs_device is defined
+    incus-pool {{ yak_incus_zfs_device }}
+  when: zpool_check.rc != 0 and yak_incus_zfs_device | length > 0
   changed_when: true
 
 - name: Create ZFS pool using a file (fallback when no dedicated disk)
   ansible.builtin.shell: |
-    truncate -s {{ incus_zfs_pool_size | default('100G') }} /var/lib/incus/zfs-pool.img
+    truncate -s {{ yak_incus_zfs_pool_size }} /var/lib/incus/zfs-pool.img
     zpool create incus-pool /var/lib/incus/zfs-pool.img
     zfs set compression=lz4 incus-pool
-  when: zpool_check.rc != 0 and incus_zfs_device is not defined
+  when: zpool_check.rc != 0 and yak_incus_zfs_device | length == 0
   changed_when: true
 
 # Grow an existing file-backed pool when `incus_zfs_pool_size` is bumped.
@@ -59,28 +59,28 @@
   ansible.builtin.stat:
     path: /var/lib/incus/zfs-pool.img
   register: zfs_pool_image
-  when: incus_zfs_device is not defined
+  when: yak_incus_zfs_device | length == 0
 
 - name: Grow file-backed ZFS pool when configured size exceeds current size
   ansible.builtin.shell: |
     set -euo pipefail
-    truncate -s {{ incus_zfs_pool_size | default('100G') }} /var/lib/incus/zfs-pool.img
+    truncate -s {{ yak_incus_zfs_pool_size }} /var/lib/incus/zfs-pool.img
     zpool online -e incus-pool /var/lib/incus/zfs-pool.img
   when:
-    - incus_zfs_device is not defined
+    - yak_incus_zfs_device | length == 0
     - zfs_pool_image.stat.exists | default(false)
-    - zfs_pool_image.stat.size < (incus_zfs_pool_size | default('100G') | human_to_bytes)
+    - zfs_pool_image.stat.size < (yak_incus_zfs_pool_size | human_to_bytes)
   changed_when: true
 
 - name: Configure ZFS ARC max memory
   ansible.builtin.copy:
     dest: /etc/modprobe.d/zfs.conf
     content: |
-      options zfs zfs_arc_max={{ incus_zfs_arc_max | default('8589934592') }}
+      options zfs zfs_arc_max={{ yak_incus_zfs_arc_max }}
     mode: "0644"
 
 - name: Apply ZFS ARC limit immediately
-  ansible.builtin.shell: "echo {{ incus_zfs_arc_max | default('8589934592') }} > /sys/module/zfs/parameters/zfs_arc_max"
+  ansible.builtin.shell: "echo {{ yak_incus_zfs_arc_max }} > /sys/module/zfs/parameters/zfs_arc_max"
   changed_when: true
 
 - name: Add Incus (Zabbly) GPG key
@@ -131,6 +131,16 @@
   register: incus_network_check
   changed_when: false
   failed_when: false
+
+# A runner gets a new yak_runner_subnet only with a new network, so a changed one stops here.
+- name: Check that the sandbox network of the runner has its yak_runner_subnet
+  ansible.builtin.assert:
+    that: (incus_network_check.stdout | from_yaml).config['ipv4.address'] == yak_sandbox_address
+    fail_msg: "The network yak-sandbox of {{ inventory_hostname }} does not have the yak_runner_subnet of the inventory: set the old value again, or remove its sandboxes and that network, and run again."
+    quiet: true
+  when:
+    - inventory_hostname in yak_runner_names
+    - incus_network_check.rc == 0
 
 - name: Create Incus sandbox network
   ansible.builtin.command: >

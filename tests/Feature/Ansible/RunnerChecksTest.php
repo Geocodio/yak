@@ -31,6 +31,10 @@ it('accepts a good runner inventory', function () use ($check) {
     expect($check())->toBe('');
 });
 
+it('takes a disk by its id', function () use ($check) {
+    expect($check(['zfs_devices' => ['/dev/disk/by-id/nvme-A_B.1:0-part2', '/dev/sdb'], 'zfs_pool_sizes' => ['250G', ''], 'zfs_arc_maxes' => [8589934592, '']]))->toBe('');
+});
+
 it('refuses a wrong runner inventory with one sentence', function (array $change, string $sentence) use ($check) {
     expect($check($change))->toBe($sentence);
 })->with([
@@ -53,6 +57,11 @@ it('refuses a wrong runner inventory with one sentence', function (array $change
     'netmask instead of a prefix length' => [['subnets' => ['10.101.0.0/255.255.255.0', '10.102.0.0/24']], "The yak_runner_subnet '10.101.0.0/255.255.255.0' of runner-1 is not a network."],
     'number as link address' => [['addresses' => ['10.90.0.2', 5]], 'The yak_link_address 5 of runner-2 is not an address in the link network 10.90.0.0/24.'],
     'inventory name as public address' => [['public_addresses' => ['198.51.100.1', 'runner-1', '198.51.100.3']], "The public address 'runner-1' of runner-1 is not an IPv4 address. Set yak_link_public_address for it."],
+    'device outside /dev' => [['zfs_devices' => ['/tmp/disk', '']], "The yak_runner_zfs_device '/tmp/disk' of runner-1 is not a device path under /dev."],
+    'device with a command' => [['zfs_devices' => ['', '/dev/sdb; id']], "The yak_runner_zfs_device '/dev/sdb; id' of runner-2 is not a device path under /dev."],
+    'device that leaves /dev' => [['zfs_devices' => ['/dev/../tmp/disk', '']], "The yak_runner_zfs_device '/dev/../tmp/disk' of runner-1 is not a device path under /dev."],
+    'pool size with a command' => [['zfs_pool_sizes' => ['1G x', '']], "The yak_runner_zfs_pool_size '1G x' of runner-1 is not a size such as 250G."],
+    'ARC limit with a unit' => [['zfs_arc_maxes' => ['8G', '']], "The yak_runner_zfs_arc_max '8G' of runner-1 is not a number of bytes."],
     'two main servers' => [['main' => ['yak', 'spare']], 'The inventory needs exactly one server outside the group yak_runners, not 2: yak, spare.'],
 ]);
 
