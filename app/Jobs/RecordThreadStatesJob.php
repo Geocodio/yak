@@ -105,15 +105,18 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
-     * Whether the thread came back from a computer since the recorded state began, and its pull requests did not move in
-     * the meantime. It then goes back to the state it left, which the person already heard about.
+     * Whether the thread came back from a computer since the recorded state began, and no pull request in the family moved
+     * in the meantime. It then goes back to the state it left, which the person already heard about.
      */
     private function isOnlyBackFromComputer(Thread $root, ThreadViewerState $record): bool
     {
         return $root->owner_side === ThreadOwnerSide::Yak
             && $root->owner_changed_at !== null
             && $root->owner_changed_at->greaterThanOrEqualTo($record->state_since)
-            && ($root->last_pull_request_event_at === null || $root->last_pull_request_event_at->lessThanOrEqualTo($record->state_since));
+            && ! Thread::query()->withoutGlobalScopes()
+                ->where(fn ($query) => $query->whereKey($root->id)->orWhere('parent_thread_id', $root->id))
+                ->where('last_pull_request_event_at', '>', $record->state_since)
+                ->exists();
     }
 
     /**

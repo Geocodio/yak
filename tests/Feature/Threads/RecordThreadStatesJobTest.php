@@ -104,8 +104,9 @@ it('tells everyone who sees the thread on every pass, with their state', functio
         && $event->threadId === $this->thread->public_id && $event->state === 'review_for_you');
 });
 
-it('pushes Review for you after a trip to a computer only when the pull request moved meanwhile', function (bool $hasMoved) {
-    pullRequestFor($this->thread, ['ci_status' => 'passing']);
+it('pushes Review for you after a trip to a computer only when a pull request moved meanwhile', function (bool $hasMoved, bool $isOfSubThread) {
+    $worker = $isOfSubThread ? Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'created_by_user_id' => $this->owner->id]) : $this->thread;
+    pullRequestFor($worker, ['ci_status' => 'passing']);
     recordStates($this->thread);
     $this->travel(1)->minutes();
     $device = Device::factory()->forUser($this->owner)->create();
@@ -115,7 +116,7 @@ it('pushes Review for you after a trip to a computer only when the pull request 
 
     $this->travel(5)->minutes();
     if ($hasMoved) {
-        $this->thread->update(['last_pull_request_event_at' => now()]);
+        $worker->update(['last_pull_request_event_at' => now()]);
         $this->endpoint->respondWith();
     }
     $this->travel(5)->minutes();
@@ -124,7 +125,12 @@ it('pushes Review for you after a trip to a computer only when the pull request 
 
     expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::ReviewForYou);
     $hasMoved ? $this->endpoint->assertSentTo($this->ownerDevice->endpoint) : $this->endpoint->assertNothingSent();
-})->with(['it did not move' => false, 'it moved' => true]);
+})->with([
+    'it did not move' => [false, false],
+    'it moved' => [true, false],
+    'the one of a sub-thread did not move' => [false, true],
+    'the one of a sub-thread moved' => [true, true],
+]);
 
 it('pushes Review for you when the state changes into it', function () {
     pullRequestFor($this->thread);
