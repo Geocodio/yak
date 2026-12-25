@@ -88,6 +88,7 @@ struct ShareScreen: View {
                 }
                 .foregroundStyle(.primary).frame(minHeight: 44)
             }
+            .tint(.primary)
             .accessibilityLabel(ShareText.text("share.instance.menu"))
             .accessibilityValue(name)
             .accessibilityIdentifier("share.instance")
