@@ -245,9 +245,9 @@ class ThreadArtifacts
         }
 
         $walkthroughs = app(ThreadWalkthroughs::class);
-        // A video that is still on its way belongs to the walkthrough before this one, so its footage waits for the render.
-        $isRenderDue = $hasOnlyScreenshots && $walkthroughs->isRenderDue($task);
-        $walkthroughs->beginRecording($thread, $task, keepsFootage: $isRenderDue);
+        // A video that can still come belongs to the walkthrough before this one, so its footage waits for the render.
+        $hasUnrenderedFootage = $hasOnlyScreenshots && $walkthroughs->hasUnrenderedFootage($task);
+        $walkthroughs->beginRecording($thread, $task, keepsFootage: $hasUnrenderedFootage);
 
         if (! $hasOnlyScreenshots) {
             $this->delete($task, [...self::RECORDING_ROLES, ...array_values(ThreadWalkthroughs::WAITING_ROLES)]);
@@ -257,7 +257,7 @@ class ThreadArtifacts
 
         $this->delete($task, self::RECORDING_ROLES);
         // No render comes to replace the earlier video, which plays on from its archived copy. A running render writes to the same files.
-        $this->delete($task, ThreadWalkthroughs::RENDERED_ROLES, keepsFiles: $isRenderDue);
+        $this->delete($task, ThreadWalkthroughs::RENDERED_ROLES, keepsFiles: $hasUnrenderedFootage);
     }
 
     /**

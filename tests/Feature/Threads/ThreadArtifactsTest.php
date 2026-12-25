@@ -329,3 +329,35 @@ it('removes the footage in the sandbox before the copy that a person waits for',
     expect($commands[0])->toBe("cd '/workspace/.yak-artifacts' && rm -rf -- script.json shots stills vo")
         ->and($commands->search(fn (?string $command): bool => str_contains((string) $command, 'tar -cf')))->toBeGreaterThan(0);
 });
+
+it('sets the earlier footage aside only while it has no video, whatever its render did so far', function (string $render, bool $isKept) {
+    $this->thread->update(['walkthrough_filming_skipped_at' => now()]);
+    $metric = fn (string $status) => VideoMetric::create(['yak_task_id' => $this->task->id, 'status' => $status, 'render_ms' => 0]);
+
+    if ($render === 'an older one failed') {
+        $metric(VideoMetric::STATUS_FAILED);
+        $this->travel(5)->minutes();
+    }
+
+    foreach (['script' => 'script.json', 'manifest' => 'manifest.json', 'shot' => 'shots/intro.webm'] as $role => $file) {
+        Storage::disk('artifacts')->put("{$this->task->id}/{$file}", 'earlier');
+        Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'file', 'role' => $role, 'filename' => basename($file), 'disk_path' => "{$this->task->id}/{$file}", 'size_bytes' => 7]);
+    }
+
+    match ($render) {
+        'done' => earlierVideo(),
+        'one try failed' => $metric(VideoMetric::STATUS_FAILED),
+        default => null,
+    };
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Completed));
+
+    $footage = $this->task->artifacts()->whereIn('role', ['script', 'manifest', 'shot', 'waiting_script', 'waiting_manifest', 'waiting_shot'])->orderBy('id')->get();
+    expect($footage->pluck('role')->all())->toBe($isKept ? ['waiting_script', 'waiting_manifest', 'waiting_shot'] : [])
+        ->and($footage->every(fn (Artifact $artifact): bool => Storage::disk('artifacts')->get($artifact->disk_path) === 'earlier'))->toBeTrue();
+})->with([
+    'the render has not run' => ['due', true],
+    'one try failed' => ['one try failed', true],
+    'the render of an older recording failed' => ['an older one failed', true],
+    'the video is there' => ['done', false],
+]);

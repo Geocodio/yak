@@ -9,7 +9,6 @@ use App\Models\ThreadWalkthrough;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\WalkthroughPrSection;
-use App\Support\Tasks\VideoRenderStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -31,7 +30,7 @@ class ThreadWalkthroughs
     public const array WAITING_ROLES = ['script' => 'waiting_script', 'manifest' => 'waiting_manifest', 'shot' => 'waiting_shot', 'voiceover' => 'waiting_voiceover'];
 
     /**
-     * With `$keepsFootage` the walkthrough before this one still waits for its render: its footage is set aside for
+     * With `$keepsFootage` the walkthrough before this one has no video yet: its footage is set aside for
      * the render job, which hands the video to it with {@see finishLateRender()}.
      */
     public function beginRecording(Thread $thread, YakTask $task, bool $keepsFootage = false): ThreadWalkthrough
@@ -76,16 +75,15 @@ class ThreadWalkthroughs
     }
 
     /**
-     * Whether the newest recording of the task still gets its video: it has a script newer than the last cut, and its
-     * render has not failed.
+     * Whether the newest recording of the task has no video yet: its script is newer than the last cut. A failed render
+     * counts too, because its next try or a person can still render the footage.
      */
-    public function isRenderDue(YakTask $task): bool
+    public function hasUnrenderedFootage(YakTask $task): bool
     {
         $scriptId = $task->artifacts()->where('role', 'script')->max('id');
 
         return $scriptId !== null
-            && $scriptId > (int) $task->artifacts()->where('role', 'cut')->max('id')
-            && VideoRenderStatus::for($task)->state !== VideoRenderStatus::Failed;
+            && $scriptId > (int) $task->artifacts()->where('role', 'cut')->max('id');
     }
 
     /**
