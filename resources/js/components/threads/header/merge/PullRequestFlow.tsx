@@ -1,6 +1,7 @@
 import { toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PHONE_PULL_REQUEST_MENU } from '@/components/threads/header/pullRequestFamily';
 import { csrfToken } from '@/lib/csrfToken';
 import { fireMergeConfetti, originOf, type ConfettiOrigin } from '@/lib/mergeConfetti';
 import { leaveEndedThread } from '@/lib/threadLifecycle';
@@ -340,30 +341,40 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         return () => clearTimeout(timeout);
     }, [resume, thread.id]);
 
+    // The sheet covers most of a phone, so it goes away with the confetti; the desktop popover stays to show the result.
+    const closePhoneSheet = useCallback(() => setOpenMenu((menu) => (menu === PHONE_PULL_REQUEST_MENU ? null : menu)), []);
+
     // A merge went through: confetti over the whole window, and when it closes the thread, the next thread opens under
     // it at once while the close runs in the background.
     const celebrate = useCallback((origin: ConfettiOrigin | null, closesThread: boolean, urls: (string | null | undefined)[]) => {
         fireMergeConfetti(origin, urls);
+        closePhoneSheet();
 
         if (closesThread) {
             setOpenMenu(null);
             // The whole family closes with it, so the person leaves from the main thread.
             leaveEndedThread(thread.rootThreadId ?? thread.id, null);
         }
-    }, [thread.id, thread.rootThreadId]);
+    }, [thread.id, thread.rootThreadId, closePhoneSheet]);
 
     // A pull request merged elsewhere (on GitHub, by a teammate) while the page is open celebrates as well.
     const linksKey = JSON.stringify(links.map(({ url, state }) => ({ url, state })));
     const seenLinks = useRef(linksKey);
 
     useEffect(() => {
-        const merged = newlyMerged(JSON.parse(seenLinks.current) as { url: string; state: string }[], JSON.parse(linksKey) as { url: string; state: string }[]);
+        const now = JSON.parse(linksKey) as { url: string; state: string }[];
+        const merged = newlyMerged(JSON.parse(seenLinks.current) as { url: string; state: string }[], now);
         seenLinks.current = linksKey;
 
         if (merged.length > 0) {
             fireMergeConfetti(null, merged);
+
+            // A teammate's merge does not take the sheet away while the person can still act on another pull request in it.
+            if (!now.some((link) => link.state === 'open' || link.state === 'draft')) {
+                closePhoneSheet();
+            }
         }
-    }, [linksKey]);
+    }, [linksKey, closePhoneSheet]);
 
     // A run this browser started has ended: open what its result asks for, and celebrate a merge.
     useEffect(() => {

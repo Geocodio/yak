@@ -1,3 +1,4 @@
+import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { boxOf, expectTouchTarget, phone } from './helpers.ts';
 
@@ -37,6 +38,64 @@ for (const [name, viewport] of [['a phone', phone.viewport], ['an upright fold',
 
 test.describe('the panel of a pull request on a phone', () => {
     test.use(phone);
+
+    /** Merges from the panel; the run ends as merged on the next look. */
+    async function mergeFromPanel(yak: Yak, page: Page, closesThread: boolean): Promise<void> {
+        await yak.open('thread/pull-request-menu/one-clean');
+        const row = yak.answers[MENU].pullRequests[0];
+        const run = { id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null };
+        yak.answer('POST', `${MENU}/*/merge`, { status: 202, json: run });
+        await page.getByTestId('phone-pull-request').click();
+        await page.getByTestId('phone-pull-request-sheet').getByTestId('merge-button').click();
+        await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/);
+        row.actionRuns = { merge: { ...run, status: 'done', finishedAt: new Date().toISOString(), startedBy: { name: 'Jane Cooper', isYou: true }, result: { outcome: 'merged', rowId: 1, number: 418, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, bypassRole: null, url: row.url, closesThread } } };
+        row.state = 'merged';
+    }
+
+    test('goes away with the confetti when the thread stays open after the merge', async ({ yak, page }) => {
+        await mergeFromPanel(yak, page, false);
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+        await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
+    });
+
+    test('goes away with the confetti while the next thread still loads', async ({ yak, page }) => {
+        await mergeFromPanel(yak, page, true);
+        yak.answer('GET', '/', never);
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+        await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
+    });
+
+    test('goes away with the confetti when the page hears of the merge before its own run ends', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('phone-pull-request').click();
+        await expect(page.getByTestId('phone-pull-request-sheet')).toBeVisible();
+
+        yak.props.familyPullRequests[0].state = 'merged';
+        yak.props.pullRequest.state = 'merged';
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'merged-on-github' });
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+        await expect(page.getByTestId('phone-pull-request-sheet')).toHaveCount(0);
+    });
+
+    test('stays when a teammate merges one of several, as the others can still merge', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/several');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await page.getByTestId('phone-pull-request').click();
+        const sheet = page.getByTestId('phone-pull-request-sheet');
+        await expect(sheet).toBeVisible();
+
+        yak.props.familyPullRequests.find((link: { state: string }) => link.state === 'open')!.state = 'merged';
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'merged-on-github' });
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+        // The end of the confetti is well after a sheet that closes with it has gone.
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(0, { timeout: 15_000 });
+        await expect(sheet).toBeVisible();
+    });
 
     test('merges one of several, in the same list as the desktop menu', async ({ yak, page }) => {
         await yak.open('thread/pull-request-menu/several');
