@@ -187,6 +187,19 @@ it('recognises every line of a file that is the key itself, or that a name annou
     'a name' => ["kind: Secret\ndata:\n  app.key: " . base64_encode("first-half-1\nsecond-half-2\n")],
 ]);
 
+it('recognises the passwords in the files of a program that signs in', function (string $name, string $content, array $expected) {
+    $inSecret = "kind: Secret\ndata:\n  {$name}: " . base64_encode($content) . "\n";
+    $patterns = fn (string $value): array => explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect(array_diff($expected, $patterns($inSecret)))->toBe([])
+        ->and(array_diff($expected, $patterns($content)))->toBe([]);
+})->with([
+    'a .netrc' => ['.netrc', "machine git.example.com\n  login sam\n  password hunter22!\nmachine b.example.com login sam password second-pass-2\n", ['hunter22!', 'second-pass-2']],
+    'a .pgpass' => ['.pgpass', "db.example.com:5432:app:sam:hunter22!\n*:*:*:sam:second-pass-2\n", ['hunter22!', 'second-pass-2']],
+    'a list of passwords' => ['credentials.txt', "first-half-1\nsecond-half-2\n", ['first-half-1', 'second-half-2']],
+    'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
+]);
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');

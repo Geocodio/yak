@@ -350,10 +350,13 @@ class SandboxSecrets
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
+        // The files that hold a key by their name, such as credentials.json: they only count here when they are in base64.
+        $keyFiles = self::announced('(?:netrc|pgpass|htpasswd|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?', $bothForms);
+
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter($longValues[0], $isRandom), ...$auth, ...self::inBase64([...$announced, ...$auth, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter($longValues[0], $isRandom), ...$auth, ...self::passwordsOfFiles($bothForms), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -399,6 +402,22 @@ class SandboxSecrets
         }
 
         return $texts;
+    }
+
+    /**
+     * The passwords in a .netrc, where a space announces them, and in a .pgpass, where they stand last.
+     *
+     * @return list<string>
+     */
+    private static function passwordsOfFiles(#[\SensitiveParameter] string $value): array
+    {
+        preg_match_all('/^[^:\s]+:(?:\d+|\*):[^:\s]+:[^:\s]+:(\S+)$/m', $value, $pgpass);
+
+        if (preg_match('/^\s*(?:machine\s+\S+|default)\s+(?:login|password)\s/m', $value) === 1) {
+            preg_match_all('/\spassword\s+(\S+)/', $value, $netrc);
+        }
+
+        return [...$pgpass[1], ...($netrc[1] ?? [])];
     }
 
     /**
