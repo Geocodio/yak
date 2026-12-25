@@ -316,7 +316,8 @@ class SandboxSecrets
      */
     private static function recognisable(#[\SensitiveParameter] array $values): array
     {
-        $parts = array_values(array_unique(array_merge(...array_map(self::parts(...), $values))));
+        // A line break would make two patterns of one, and an empty pattern matches every commit.
+        $parts = array_values(array_unique(array_filter(array_merge(...array_map(self::parts(...), $values)), fn (string $part): bool => trim($part) !== '' && preg_match('/[\r\n]/', $part) !== 1)));
         $forms = array_merge(...array_map(SecretRedactor::forms(...), [...$values, ...$parts]));
         $forms = array_values(array_unique(array_filter($forms, self::isRecognisable(...))));
         usort($forms, fn (string $first, string $second): int => strlen($second) <=> strlen($first));
@@ -374,11 +375,7 @@ class SandboxSecrets
      */
     private static function announced(string $names, #[\SensitiveParameter] string $value): array
     {
-        if (preg_match_all('/(?:' . $names . ')["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $found) === false) {
-            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
-        }
-
-        return array_merge(...array_slice($found, 1));
+        return array_merge(...array_slice(self::allMatches('/(?:' . $names . ')["\']?[ \t]*[:=][ \t]*(?:"(?=([^"\n]+)")(?:(?=((?:[^"\\\\\n]++|\\\\.)++)")|)|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value), 1));
     }
 
     /**
@@ -411,14 +408,13 @@ class SandboxSecrets
      */
     private static function passwordsOfFiles(#[\SensitiveParameter] string $value): array
     {
-        $field = '(?:\\\\.|[^:\\\\\r\n])+';
-        preg_match_all("/^{$field}:(?:\\d+|\\*):{$field}:{$field}:([^\r\n]+)/m", $value, $pgpass);
+        $field = '(?:[^:\\\\\r\n]++|\\\\.)++';
+        $passwords = self::allMatches("/^{$field}:(?:\\d+|\\*):{$field}:{$field}:([^\r\n]+)/m", $value)[1];
 
-        if (preg_match('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value) === 1) {
-            preg_match_all('/\spassword\s+(?|"((?:[^"\\\\]|\\\\.)+)"|(\S+))/', $value, $netrc);
+        if (self::allMatches('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value)[0] !== []) {
+            // Not every program knows quotes, so the first word counts too.
+            array_push($passwords, ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]);
         }
-
-        $passwords = [...$pgpass[1], ...($netrc[1] ?? [])];
 
         // A backslash stands before a sign that would end the password.
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
@@ -449,6 +445,18 @@ class SandboxSecrets
         $header = str_starts_with($text, 'eyJ') ? json_decode((string) base64_decode(strtr($text, '-_', '+/'), true), true) : null;
 
         return is_array($header) && isset($header['alg']) && array_diff(array_keys($header), ['alg', 'typ', 'kid', 'cty', 'enc', 'zip', 'jku', 'x5t', 'x5u', 'x5t#S256']) === [];
+    }
+
+    /**
+     * @return array<int, list<string>>
+     */
+    private static function allMatches(string $pattern, #[\SensitiveParameter] string $value): array
+    {
+        if (preg_match_all($pattern, $value, $found) === false) {
+            throw new RuntimeException('A key could not be read, so the output and pushes could not be checked for it.');
+        }
+
+        return $found;
     }
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
