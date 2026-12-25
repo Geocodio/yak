@@ -3,9 +3,8 @@ import { useState } from 'react';
 import { CopyLinkButton, OpenFileButton, ShareButton, ShareDialog, TeamBadge } from '@/components/threads/files/SharedFileActions';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { SharedFileThumb } from '@/components/threads/files/SharedFileThumb';
-import { cardPeople, kindLabel } from '@/components/threads/files/sharedFiles';
+import { cardPeople, kindLabel, newestUpdates, type FileUpdate } from '@/components/threads/files/sharedFiles';
 import { formatBytes } from '@/lib/format';
-import type { PersonRef } from '@/types/people';
 import type { SharedFile } from '@/types/threads';
 
 const formatTime = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -38,8 +37,8 @@ function FileRow({ file, threadId, canShare, isTeamThread, onOpenSharedFile }: {
 }
 
 /** The files one reply produced, under that reply. */
-export function SharedFilesCard({ files, threadId, canShare, isTeamThread, askedBy, onOpenSharedFile }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; askedBy?: PersonRef[]; onOpenSharedFile?: (fileId: string) => void }) {
-    const people = cardPeople(files, askedBy);
+export function SharedFilesCard({ files, threadId, canShare, isTeamThread, onOpenSharedFile }: { files: SharedFile[]; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
+    const people = cardPeople(files);
 
     return (
         <div className="min-w-0 overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="thread-shared-files">
@@ -58,16 +57,39 @@ export function SharedFilesCard({ files, threadId, canShare, isTeamThread, asked
     );
 }
 
-/** Yak saved a shared file again under the same name: a small row saying so, then the card with the same link. */
-export function SharedFileUpdate({ file, version, threadId, canShare, isTeamThread, onOpenSharedFile }: { file: SharedFile; version: SharedFile['versions'][number]; threadId: string; canShare: boolean; isTeamThread: boolean; onOpenSharedFile?: (fileId: string) => void }) {
+/** More files than this fold behind "Show more". */
+const SHOWN_UPDATES = 8;
+
+/** Yak saved shared files again under the same names: one row with a button for each file. The full card stays at version 1. */
+export function SharedFileUpdates({ updates, onOpenSharedFile }: { updates: FileUpdate[]; onOpenSharedFile?: (fileId: string) => void }) {
+    const [isShowingAll, setIsShowingAll] = useState(false);
+    const newest = newestUpdates(updates);
+    const people = cardPeople([], updates.flatMap(({ version }) => version.askedBy));
+
     return (
-        <div className="flex flex-col gap-2" data-testid="shared-file-update" data-file-name={file.name} data-version={version.version}>
-            <div className="flex flex-wrap items-center gap-2 @min-[34rem]:ml-9 text-[13px] text-muted">
+        <div className="flex min-w-0 flex-wrap items-start gap-2 text-[13px] text-muted @min-[34rem]:ml-9 @min-[34rem]:flex-nowrap" data-testid="shared-file-update">
+            <span className="flex min-h-[26px] shrink-0 items-center gap-2">
                 <RefreshCw size={14} aria-hidden />
-                <span>Updated <span className="font-medium text-body">{file.name}</span></span>
-                <span className="rounded-pill bg-panel-2 px-2 py-px text-[12px] text-body">Version {version.version}</span>
+                {newest.length === 1 ? 'Updated' : `Updated ${newest.length} files`}
+            </span>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {(isShowingAll ? newest : newest.slice(0, SHOWN_UPDATES)).map(({ file, version }) => (
+                    <span key={file.id} className="flex min-w-0 max-w-full" title={file.name} data-testid="shared-file-update-file" data-file-name={file.name} data-version={version.version}>
+                        <OpenFileButton
+                            file={file}
+                            className="!min-h-[26px] min-w-0 [&>svg]:shrink-0 !px-2 !py-0.5 max-sm:!min-h-[32px]"
+                            onOpenInDock={file.kind === 'report' && onOpenSharedFile !== undefined ? () => onOpenSharedFile(file.id) : undefined}
+                            label={<><span className="min-w-0 truncate">{file.name}</span><span className="shrink-0 font-normal text-muted">v{version.version}</span></>}
+                        />
+                    </span>
+                ))}
+                {newest.length > SHOWN_UPDATES && (
+                    <button type="button" aria-expanded={isShowingAll} onClick={() => setIsShowingAll(!isShowingAll)} className="min-h-[26px] cursor-pointer rounded-[8px] px-2 text-[12.5px] underline hover:bg-panel-2 hover:text-body" data-testid="shared-file-update-more">
+                        {isShowingAll ? 'Show fewer' : `Show ${newest.length - SHOWN_UPDATES} more`}
+                    </button>
+                )}
+                {people.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
             </div>
-            <SharedFilesCard files={[file]} threadId={threadId} canShare={canShare} isTeamThread={isTeamThread} askedBy={version.askedBy} onOpenSharedFile={onOpenSharedFile} />
         </div>
     );
 }
