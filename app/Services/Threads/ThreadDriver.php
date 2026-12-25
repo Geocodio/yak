@@ -864,7 +864,12 @@ class ThreadDriver
         }
 
         foreach ($change->uuidStates as $uuid => $state) {
-            $this->moveMessage($run, (string) $uuid, $state);
+            $isMoved = $this->moveMessage($run, (string) $uuid, $state);
+
+            // The start of a turn records its prompt. A message read later has no other record of its place among the replies.
+            if ($isMoved && $state === TurnMessageState::Started && (string) $uuid !== (string) $run->getAttribute('prompt_uuid')) {
+                $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'message.state', ['uuid' => (string) $uuid, 'state' => $state->value]);
+            }
 
             if ((string) $uuid !== (string) $run->getAttribute('prompt_uuid') || $run->agent_started_at !== null) {
                 continue;
@@ -922,12 +927,13 @@ class ThreadDriver
         }
     }
 
-    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): void
+    /** False when the turn has no message with this uuid. */
+    private function moveMessage(TaskRun $run, string $uuid, TurnMessageState $state): bool
     {
         $message = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', $uuid)->first();
 
         if ($message === null) {
-            return;
+            return false;
         }
 
         $message->forceFill(['state' => $state])->save();
@@ -951,6 +957,8 @@ class ThreadDriver
         if ($column !== null && $message->pending_steering_message_id !== null) {
             PendingSteeringMessage::query()->whereKey($message->pending_steering_message_id)->whereNull($column)->update([$column => now()]);
         }
+
+        return true;
     }
 
     /**

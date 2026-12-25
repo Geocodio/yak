@@ -766,8 +766,8 @@ final class ThreadMessagesData
     }
 
     /**
-     * The place of a steer Claude has read. Only a turn's start and end record message states, so a steer read in between
-     * has no "started" event: it sits after the events that were there when Claude took it in, never before its turn.
+     * The place of a steer Claude has read that has no "started" event, as in older threads: after the events that were
+     * there when Claude took it in, never before its turn. Event times are whole seconds, so this can be off by a reply.
      */
     private static function sequenceWhenSteered(Thread $thread, ThreadTurnMessage $row, ?int $turnSequence): ?int
     {
