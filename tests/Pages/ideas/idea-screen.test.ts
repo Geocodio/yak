@@ -198,7 +198,7 @@ test.describe('with room for both', () => {
         await open(yak, (idea) => {
             Object.assign(idea, { newThread: { ...props, defaultVisibility: 'team' } });
         });
-        const draft = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => key.includes('draft'))));
+        const draft = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => key.toLowerCase().includes('draft'))));
         const before = await draft();
         await page.getByTestId('idea-build').click();
 
@@ -292,6 +292,8 @@ test.describe('with room for both', () => {
         await expect(page.getByTestId('shared-file-view')).toBeVisible();
         await row(page, 'where-are-we.html').getByRole('button').click();
         await expect(page.getByTestId('where-open')).toBeVisible();
+        reply(yak, '<p>Here is version 2.</p>\n<p>Next:</p>\n<ul>\n<li>Show it on a phone</li>\n</ul>\n');
+        await expect(page.getByText('Here is version 2.')).toBeVisible();
         for (const part of ['idea-rest', 'idea-ticket', 'idea-build', 'idea-suggestions']) {
             await expect(page.getByTestId(part)).toHaveCount(0);
         }
@@ -327,6 +329,11 @@ test.describe('with room for both', () => {
         await page.reload();
         await expect(page.getByTestId('idea-row-item').first()).toBeVisible();
         await expect(page.getByTestId('idea-work-failed')).toHaveCount(0);
+
+        // Yak answers a helper that ended after its turn in a run of its own.
+        yak.props.agents.agents = [{ ...failed, followUpTurnId: 8 }] as never;
+        await page.reload();
+        await expect(page.getByTestId('idea-work-failed')).toContainText('This did not work');
     });
 
     test('a failed turn and a lost file leave the rest usable', async ({ yak, page }) => {

@@ -32,7 +32,7 @@ function WorkItems({ onAskYak }: { onAskYak?: (text: string) => void }) {
     const agents = useAgents()?.rows ?? [];
     const running = agents.filter(isRunning);
     const newestTurn = runs.find((run) => run.isLatestRun)?.runId;
-    const failed = agents.filter((agent) => agent.status === 'failed' && String(agent.startedByTurnId) === newestTurn);
+    const failed = agents.filter((agent) => agent.status === 'failed' && [agent.startedByTurnId, agent.followUpTurnId].some((turnId) => String(turnId) === newestTurn));
     const isWorking = composer.state === 'working';
     const now = running.length > 0
         ? running.map((agent) => ({ key: agent.id, name: agentTitle(agent), since: agent.startedAt }))
