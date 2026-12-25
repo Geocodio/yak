@@ -77,7 +77,7 @@ class ThreadFamilyWork
             return 'Commits are not pushed yet.';
         }
 
-        if ($openMembers->contains(fn (Thread $member): bool => $this->hasOpenQuestion($member))) {
+        if ($this->hasOpenQuestion($openMembers)) {
             return 'A question is waiting for an answer.';
         }
 
@@ -88,7 +88,7 @@ class ThreadFamilyWork
             return 'A turn is running or waits for its start.';
         }
 
-        if ($openMembers->contains(fn (Thread $member): bool => $this->hasWaitingRequest($member))) {
+        if ($this->hasWaitingRequest($openMembers)) {
             return 'A request is waiting to run.';
         }
 
@@ -178,9 +178,32 @@ class ThreadFamilyWork
             ->exists();
     }
 
-    private function hasOpenQuestion(Thread $thread): bool
+    /**
+     * Reads the last task of every thread at once; only a task with a question is looked at more closely.
+     *
+     * @param  Collection<int, Thread>  $threads
+     */
+    private function hasOpenQuestion(Collection $threads): bool
     {
-        return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+        if ($threads->contains(fn (Thread $member): bool => filled($member->open_questions))) {
+            return true;
+        }
+
+        $asking = $this->tasksOf($threads, 'max')->filter(fn (YakTask $task): bool => $task->hasOpenQuestion())->pluck('thread_id');
+
+        return $threads->whereIn('id', $asking)->contains(fn (Thread $member): bool => ThreadQuestionData::for($member) !== null);
+    }
+
+    /**
+     * The first (`min`) or the last (`max`) task of each thread, in one query.
+     *
+     * @param  Collection<int, Thread>  $threads
+     * @param  'min'|'max'  $end
+     * @return Collection<int, YakTask>
+     */
+    private function tasksOf(Collection $threads, string $end): Collection
+    {
+        return YakTask::query()->whereIn('id', YakTask::query()->selectRaw("{$end}(id)")->whereIn('thread_id', $threads->pluck('id'))->groupBy('thread_id'))->get();
     }
 
     /**
@@ -208,8 +231,17 @@ class ThreadFamilyWork
             ->exists();
     }
 
-    private function hasWaitingRequest(Thread $thread): bool
+    /**
+     * Messages wait on the root of a thread's first task, so one query finds the threads that have some.
+     *
+     * @param  Collection<int, Thread>  $threads
+     */
+    private function hasWaitingRequest(Collection $threads): bool
     {
-        return $thread->messagesRootTaskOrNull() !== null && PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists();
+        $rootIds = $this->tasksOf($threads, 'min')->mapWithKeys(fn (YakTask $task): array => [(int) $task->thread_id => $task->rootTask()->id]);
+        $waiting = PendingSteeringMessage::query()->whereIn('root_task_id', $rootIds->unique()->values())->queuedRequests()->pluck('root_task_id');
+
+        return $threads->whereIn('id', $rootIds->intersect($waiting)->keys())
+            ->contains(fn (Thread $member): bool => PendingSteeringMessage::queuedRequestsFor($member)->reorder()->exists());
     }
 }

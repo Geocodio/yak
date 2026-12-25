@@ -13,8 +13,10 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
+use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadReopener;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -135,4 +137,23 @@ it('keeps the choice to close of a merge that is under way when the agent names 
     callSetRemainingWork($thread, 'the docs');
 
     expect($row->refresh()->merge_keeps_open)->toBeFalse();
+});
+
+it('asks the database no more often for a thread with more sub-threads', function () {
+    $root = Thread::factory()->create();
+    YakTask::factory()->create(['thread_id' => $root->id, 'status' => TaskStatus::Success]);
+    $addSubThreads = fn (int $count) => Thread::factory()->child($root)->count($count)->create()->each(fn (Thread $child) => YakTask::factory()->create(['thread_id' => $child->id, 'status' => TaskStatus::Success]));
+    $queries = function () use ($root): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        expect(app(ThreadFamilyWork::class)->reasonToStayOpen($root->fresh()))->toBeNull();
+
+        return count(DB::getQueryLog());
+    };
+
+    $addSubThreads(1);
+    $withOne = $queries();
+    $addSubThreads(4);
+
+    expect($queries())->toBe($withOne);
 });
