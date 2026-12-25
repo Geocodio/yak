@@ -56,7 +56,7 @@ class StackMessenger
      * Stores the message, shows it on the page of the main thread and delivers it for `$asker`. A message from private work to a public
      * sub-thread does not name the thread it comes from.
      */
-    public function carry(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind, ?User $asker): StackThreadMessage
+    public function carry(Thread $from, Thread $to, string $text, StackThreadMessageKind $kind, ?User $asker, ?string $sendKey = null): StackThreadMessage
     {
         $message = StackThreadMessage::query()->create([
             'root_thread_id' => $from->rootThread()->id,
@@ -72,7 +72,7 @@ class StackMessenger
             default => 'message',
         }, $text);
         $framed = RepositoryMix::leavesPrivateWork($from, $to) ? self::UNNAMED_FRAME . "\n\n{$text}" : self::frame($from, StackResultBatcher::marked($from, $to, $text));
-        $this->deliver($to, $framed, $from, $asker);
+        $this->deliver($to, $framed, $from, $asker, $sendKey);
         $message->forceFill(['delivered_at' => now()])->save();
 
         return $message;
@@ -139,7 +139,7 @@ class StackMessenger
      * running turn only when that works in the same name, so it never runs with the accounts of somebody else, and
      * waits in the queue otherwise. The page shows `stack.message` lines, never the framed text.
      */
-    public function deliver(Thread $to, string $framed, Thread $from, ?User $asker = null): void
+    public function deliver(Thread $to, string $framed, Thread $from, ?User $asker = null, ?string $sendKey = null): void
     {
         if ($to->owner_side === ThreadOwnerSide::Device) {
             $this->inbox->record($to, StackMessageKind::Note, $from, $framed);
@@ -150,7 +150,7 @@ class StackMessenger
         $active = ThreadTurns::activeTurn($to);
         $person = $active === null ? null : $this->requesters->for($to);
         $joins = $active !== null && ($person === null ? $asker === null || TurnRequester::of($active)->isNobody() : $person->id === $asker?->id);
-        $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($asker));
+        $this->turns->steer($to, $framed, null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: ! $joins, author: TurnSpeaker::betweenThreads($asker));
 
         if ($active === null) {
             $this->queue->startNext($to);

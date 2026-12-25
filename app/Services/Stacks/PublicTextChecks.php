@@ -13,11 +13,14 @@ use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\StepHold;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\QueuedMessageRunner;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -58,22 +61,60 @@ class PublicTextChecks
     /** Delivers the texts of one sub-thread in the order they were written. A text that cannot go now waits for the next sweep. */
     public function deliverPending(int $childId): void
     {
-        foreach ($this->pending()->where('to_thread_id', $childId)->orderBy('id')->get() as $check) {
-            $child = Thread::query()->withoutGlobalScopes()->findOrFail($childId);
-
-            if (! $this->canTake($child, $check) || ! $this->claim($check)) {
-                continue;
-            }
-
+        foreach ($this->pending()->where('to_thread_id', $childId)->orderBy('id')->pluck('id') as $checkId) {
             try {
-                $isDelivered = $this->deliver($check->refresh(), $child);
+                // A worker of the previous release takes the same lock before it delivers.
+                Cache::lock("public-text-delivery:{$checkId}", 120)->get(fn () => $this->deliverOnce($checkId, $childId));
             } catch (Throwable $exception) {
                 report($exception);
-                $isDelivered = false;
             }
-
-            $isDelivered || $check->forceFill(['delivered_at' => null])->save();
         }
+    }
+
+    /**
+     * `delivered_at` comes last, so a worker that dies before it leaves the text for the next sweep. The request carries
+     * the key of the check, so that sweep finds it and writes no second one.
+     */
+    private function deliverOnce(int $checkId, int $childId): void
+    {
+        $check = $this->pending()->find($checkId);
+        $child = Thread::query()->withoutGlobalScopes()->findOrFail($childId);
+
+        if ($check === null) {
+            return;
+        }
+
+        if (! $this->isRequestStored($check)) {
+            if (! $this->canTake($child, $check) || ! $this->claim($check) || ! $this->deliver($check->refresh(), $child)) {
+                return;
+            }
+        } elseif ($this->canTake($child, $check)) {
+            app(QueuedMessageRunner::class)->startNext($child);
+        }
+
+        $check->forceFill(['delivered_at' => now()])->save();
+    }
+
+    /** Marks the text as sent, unless a press on the old page decided it in the meantime. A later press is refused. */
+    private function claim(PublicTextCheck $check): bool
+    {
+        return PublicTextCheck::query()->whereKey($check->id)->where('state', $check->state)
+            ->update(['state' => PublicTextCheckState::Sent, 'sent_text' => $check->sent_text ?? $check->text, 'decided_at' => $check->decided_at ?? now()]) === 1;
+    }
+
+    /** The key that the previous release gives the request of a check too. */
+    private static function sendKey(PublicTextCheck $check): string
+    {
+        return "public-text-{$check->id}";
+    }
+
+    private function isRequestStored(PublicTextCheck $check): bool
+    {
+        $key = self::sendKey($check);
+
+        return PendingSteeringMessage::query()->where('send_key', $key)->exists()
+            || ThreadTurnMessage::query()->where('send_key', $key)->exists()
+            || DB::table('drained_send_keys')->where('send_key', $key)->exists();
     }
 
     /**
@@ -88,13 +129,6 @@ class PublicTextChecks
             ->where(fn (Builder $query) => $query->where('state', PublicTextCheckState::Waiting)
                 ->orWhere(fn (Builder $sent) => $sent->where('state', PublicTextCheckState::Sent)->where('decided_at', '<=', now()->subMinute())))
             ->whereHas('to', fn (Builder $threads) => $threads->where('status', ThreadStatus::Open));
-    }
-
-    /** Marks the text as sent and delivered in one write, so neither a second worker nor a late press on the old page sends it again. */
-    private function claim(PublicTextCheck $check): bool
-    {
-        return PublicTextCheck::query()->whereKey($check->id)->where('state', $check->state)->whereNull('delivered_at')
-            ->update(['state' => PublicTextCheckState::Sent, 'sent_text' => DB::raw('coalesce(sent_text, text)'), 'decided_at' => $check->decided_at ?? now(), 'delivered_at' => now()]) === 1;
     }
 
     /** Work that a person stopped after the text was written stays stopped. */
@@ -128,11 +162,11 @@ class PublicTextChecks
 
                 return true;
             case PublicTextCheckKind::Message:
-                app(StackMessenger::class)->carry($from, $child, $text, StackThreadMessageKind::Message, $person);
+                app(StackMessenger::class)->carry($from, $child, $text, StackThreadMessageKind::Message, $person, self::sendKey($check));
 
                 return true;
             case PublicTextCheckKind::Rerun:
-                return app(StackActions::class)->rerun($child, null, errorText: $text, speaker: TurnSpeaker::betweenThreads($person));
+                return app(StackActions::class)->rerun($child, null, errorText: $text, speaker: TurnSpeaker::betweenThreads($person), sendKey: self::sendKey($check));
             case PublicTextCheckKind::Answer:
                 $this->answer($check, $child, $text, $person);
 

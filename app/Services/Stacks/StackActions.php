@@ -86,7 +86,7 @@ class StackActions
      *
      * @return bool Whether the sub-thread works again or waits for its first start.
      */
-    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null): bool
+    public function rerun(Thread $child, ?User $actor, ?string $brief = null, ?string $errorText = null, bool $isPersonRequest = false, ?TurnSpeaker $speaker = null, ?string $sendKey = null): bool
     {
         $lock = Cache::lock("stack-rerun:{$child->id}", 30);
 
@@ -104,7 +104,7 @@ class StackActions
 
             $child = $this->freshChild($child);
 
-            if (! $isReset || ! $this->startAgain($child, $newBrief, $errorText, $speaker)) {
+            if (! $isReset || ! $this->startAgain($child, $newBrief, $errorText, $speaker, $sendKey)) {
                 return false;
             }
 
@@ -122,7 +122,7 @@ class StackActions
      * A sub-thread that never had a turn gets its normal first start, with its whole brief. Any other starts a turn of
      * the first kind at once, so the work ends as it would have the first time: pushed, through CI, to its pull request.
      */
-    private function startAgain(Thread $child, ?string $brief, ?string $errorText, ?TurnSpeaker $speaker): bool
+    private function startAgain(Thread $child, ?string $brief, ?string $errorText, ?TurnSpeaker $speaker, ?string $sendKey): bool
     {
         if (! $child->runs()->exists()) {
             $this->spawner->requestStart($child);
@@ -138,7 +138,7 @@ class StackActions
 
         // Yak writes this request for the person whose work it is, so it names them and no page shows it as their words.
         $speaker ??= TurnSpeaker::betweenThreads(ActiveRequester::ofSubThread($child));
-        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, isQueueOnly: true, author: $speaker);
+        $request = $this->turns->steer($child, $this->rerunPrompt($brief, $errorText), null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $sendKey, isQueueOnly: true, author: $speaker);
 
         try {
             $this->turns->startRequest($task, $request->id, TaskRunKind::Initial);

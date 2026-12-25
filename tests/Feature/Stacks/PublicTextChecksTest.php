@@ -13,10 +13,12 @@ use App\Enums\TurnState;
 use App\Jobs\DeliverPublicTextsJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -32,6 +34,7 @@ use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\StackText;
 use App\Services\Tasks\TaskActions;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\YakToolRouter;
@@ -99,7 +102,7 @@ it('starts the public part at once, like the private parts', function () {
 });
 
 it('names no person and no private thread in the first prompt of the public part', function () {
-    $child = publicTextChild($this->parent, brief: 'Move the flag to the new helper.');
+    $child = app(ChildSpawner::class)->spawn($this->parent, 'helper', 'Move the flag to the new helper.', ThreadKind::Implement, null, repo: 'acme/open', title: 'Helper', requester: $this->owner);
 
     (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
 
@@ -109,6 +112,7 @@ it('names no person and no private thread in the first prompt of the public part
         ->toContain('You work on one part of a bigger job. Do the work below.')
         ->not->toContain('sub-thread named')
         ->not->toContain('Bluebird')
+        ->and($run->driver_user_id)->toBe($this->owner->id)
         ->and($child->refresh()->branch)->toBe('yak/thread-' . $child->id);
 });
 
@@ -239,12 +243,12 @@ it('sends a text that was left waiting, once', function (PublicTextCheckKind $ki
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
 
     expect($watch->turns)->toBe(1)
-        ->and(TaskRun::query()->where('thread_id', $child->id)->latest('id')->firstOrFail()->prompt)->toContain('Use the helper.')->not->toContain('Bluebird')
+        ->and(TaskRun::query()->where('thread_id', $child->id)->latest('id')->firstOrFail()->prompt)->toContain('Use the helper.')->not->toContain('Bluebird')->not->toContain('Acme Corp')
         ->and($check->fresh()->state)->toBe(PublicTextCheckState::Sent)
         ->and($check->fresh()->delivered_at)->not->toBeNull();
 })->with([PublicTextCheckKind::Message, PublicTextCheckKind::Rerun])->with([
     'waiting' => [[]],
-    'sent by a person, but not delivered' => [fn (): array => ['state' => PublicTextCheckState::Sent, 'sent_text' => 'Use the helper.', 'decided_at' => now()->subMinutes(5)]],
+    'sent by a person, but not delivered' => [fn (): array => ['text' => 'Use the helper of Acme Corp.', 'state' => PublicTextCheckState::Sent, 'sent_text' => 'Use the helper.', 'decided_at' => now()->subMinutes(5)]],
 ]);
 
 it('starts a sub-thread whose brief was left waiting', function () {
@@ -258,11 +262,21 @@ it('starts a sub-thread whose brief was left waiting', function () {
         ->and(PublicTextCheck::query()->where('to_thread_id', $child->id)->sole()->sent_text)->toBe("Bluebird helper\n\n" . $child->brief);
 });
 
-it('gives an answer that was left waiting to the questions of the sub-thread', function () {
+it('gives an answer that was left waiting to the questions of the sub-thread, once no step is held there', function () {
     $child = publicTextWorkedChild($this->parent, TurnState::Completed);
     $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $child->id]);
-    $check = publicTextLeftWaiting($child, PublicTextCheckKind::Answer, 'Use the staging bucket.', ['answers' => ['answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.'], 'data' => ['choices' => ['Live'], 'other' => null]], 'note' => null]]);
+    $check = publicTextLeftWaiting($child, PublicTextCheckKind::Answer, 'Use the bucket of Acme Corp.', [
+        'answers' => ['answers' => ['scope' => ['choices' => [], 'other' => 'Use the bucket of Acme Corp.'], 'data' => ['choices' => ['Live'], 'other' => null]], 'note' => null],
+        'state' => PublicTextCheckState::Sent, 'sent_text' => 'Use the staging bucket.', 'decided_at' => now()->subMinutes(5),
+    ]);
+    $hold = StepHold::factory()->create(['thread_id' => $child->id]);
 
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($task->refresh()->clarification_rounds[0]['answers'])->toBeNull()
+        ->and($check->fresh()->delivered_at)->toBeNull();
+
+    $hold->delete();
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
 
     $round = $task->refresh()->clarification_rounds[0];
@@ -300,6 +314,66 @@ it('tries a text again in the next sweep when the sub-thread is busy', function 
     $this->travel(2)->minutes();
     $this->artisan('yak:deliver-stack-results')->assertSuccessful();
     expect($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('keeps a text whose delivery failed for the next sweep, and does not call it delivered before it arrived', function () {
+    Exceptions::fake();
+    $child = publicTextWorkedChild($this->parent);
+    $check = publicTextLeftWaiting($child, PublicTextCheckKind::Rerun, 'It failed.');
+    $deliveredAtDuringDelivery = [];
+    $stack = Mockery::mock(StackActions::class);
+    $stack->shouldReceive('rerun')->twice()->andReturnUsing(function () use ($check, &$deliveredAtDuringDelivery): bool {
+        $deliveredAtDuringDelivery[] = $check->fresh()->delivered_at;
+
+        return count($deliveredAtDuringDelivery) > 1 ?: throw new RuntimeException('The worker stopped.');
+    });
+    app()->instance(StackActions::class, $stack);
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($check->fresh()->delivered_at)->toBeNull();
+    Exceptions::assertReported(RuntimeException::class);
+
+    $this->travel(2)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($check->fresh()->delivered_at)->not->toBeNull()->and($deliveredAtDuringDelivery)->toBe([null, null]);
+});
+
+it('runs a new try once when its first start failed after the turn was written', function () {
+    Exceptions::fake();
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldReceive('startRunner')->andThrow(new RuntimeException('Redis is away.'));
+    $child = publicTextWorkedChild($this->parent);
+    $check = publicTextLeftWaiting($child, PublicTextCheckKind::Rerun, 'Use the helper.');
+    $written = fn (): int => TaskRun::query()->where('thread_id', $child->id)->where('prompt', 'like', '%Use the helper.%')->count() + PendingSteeringMessage::query()->where('text', 'like', '%Use the helper.%')->count();
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($written())->toBe(1)->and($check->fresh()->delivered_at)->toBeNull();
+
+    // The turn that could not start ended.
+    TaskRun::query()->where('thread_id', $child->id)->whereNull('finished_at')->update(['turn_state' => TurnState::Failed, 'finished_at' => now()]);
+    $this->travel(2)->minutes();
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($written())->toBe(1)->and($check->fresh()->delivered_at)->not->toBeNull();
+});
+
+it('does not send a text that a person left out on the old page while the sweep started', function () {
+    $watch = publicTextWatchRunner();
+    $child = publicTextWorkedChild($this->parent);
+    $check = publicTextLeftWaiting($child, PublicTextCheckKind::Message, 'Use the helper.');
+    // The ownership check runs between the read and the write of the sweep.
+    $this->partialMock(ThreadOwnership::class, fn ($mock) => $mock->shouldReceive('yakMayRunTurns')->andReturnUsing(function () use ($check): bool {
+        PublicTextCheck::query()->whereKey($check->id)->update(['state' => PublicTextCheckState::LeftOut]);
+
+        return true;
+    }));
+
+    $this->artisan('yak:deliver-stack-results')->assertSuccessful();
+
+    expect($watch->turns)->toBe(0)->and($check->fresh()->state)->toBe(PublicTextCheckState::LeftOut);
 });
 
 it('queues one job for each sub-thread and wakes nothing in the command', function () {
