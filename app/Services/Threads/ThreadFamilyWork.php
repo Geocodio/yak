@@ -95,10 +95,12 @@ class ThreadFamilyWork
 
     /**
      * Pull requests of the thread's whole family that are neither merged nor closed.
+     *
+     * @param  list<string>  $exceptUrls
      */
-    public function openPullRequestCount(Thread $thread): int
+    public function openPullRequestCount(Thread $thread, array $exceptUrls = []): int
     {
-        return $this->openPullRequestUrls(array_values(array_map('intval', $this->family($thread)->pluck('id')->all())))->count();
+        return $this->openPullRequestUrls(array_values(array_map('intval', $this->family($thread)->pluck('id')->all())))->diff($exceptUrls)->count();
     }
 
     /**

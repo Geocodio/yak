@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
 const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), ...overrides });
@@ -123,11 +123,15 @@ test('Claude picks the first choice: keep the thread open while more is to do, e
 });
 
 test('other work holds the thread open: another open pull request first, then what the server names', () => {
-    const data = (staysOpenBecause, ...pullRequests) => ({ pullRequests, afterMerge: { remainingWork: null, staysOpenBecause } });
+    const data = (staysOpenBecause, ...pullRequests) => ({ pullRequests, afterMerge: { remainingWork: null, staysOpenBecause, otherOpenPullRequests: 0 } });
 
     assert.equal(holdReason(data(null, row(1)), [1]), null);
     assert.equal(holdReason(data(null, row(1, { state: 'merged' }), row(2)), [2]), null);
     assert.equal(holdReason(data('A question is waiting for an answer.', row(1), row(2)), [1]), 'a pull request is still open');
     assert.equal(holdReason(data(null, row(1), row(2), row(3)), [1]), '2 pull requests are still open');
     assert.equal(holdReason(data('A question is waiting for an answer.', row(1)), [1]), 'a question is waiting for an answer');
+
+    const withSiblings = (count, ...rows) => ({ pullRequests: rows, afterMerge: { remainingWork: null, staysOpenBecause: 'A pull request is still open.', otherOpenPullRequests: count } });
+    assert.equal(othersOpen(withSiblings(1, row(1)), [1]), 'a pull request is still open');
+    assert.equal(othersOpen(withSiblings(1, row(1), row(2)), [1]), '2 pull requests are still open');
 });

@@ -1349,7 +1349,8 @@
             },
             "afterMerge": {
                 "remainingWork": null,
-                "staysOpenBecause": null
+                "staysOpenBecause": null,
+                "otherOpenPullRequests": 0
             },
             "pullRequests": [
                 {

@@ -66,6 +66,23 @@ test.describe('merge when ready', () => {
         await expect(page.getByTestId('armed-merge-body')).toContainText('The thread stays open.');
     });
 
+    test('while checks run, an open pull request of a sub-thread takes the choice away, as it does for a merge now', async ({ yak, page }) => {
+        await openWith(yak, (row) => {
+            row.merge.isMergeable = false;
+            row.requiredChecks = { passed: 1, total: 2 };
+            row.ci.status = 'running';
+        });
+        yak.answers[MENU].afterMerge = { remainingWork: null, staysOpenBecause: 'A pull request is still open.', otherOpenPullRequests: 1 };
+        yak.answer('POST', '/threads/thread01/pull-requests/1/armed-merge', () => ({ status: 201, json: armed() }));
+        await page.getByTestId('view-pull-request-menu').click();
+
+        await expect(page.getByTestId('arm-button')).toHaveText('Squash and merge when ready');
+        await expect(page.getByTestId('arm-other')).toHaveCount(0);
+        await expect(page.getByTestId('after-merge')).toHaveCount(0);
+        await page.getByTestId('arm-button').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge')).body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false });
+    });
+
     test('while Yak works on the review, merging now offers both ways', async ({ yak, page }) => {
         await openWith(yak, (row) => {
             row.reviewStatus = { ...row.reviewStatus, tone: 'work' };

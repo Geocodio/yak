@@ -149,7 +149,7 @@ export type ThreadPullRequestsData = {
     reviewerOptions: { login: string; name: string; avatarUrl: string | null }[];
     mergeAllRun: PullRequestActionRun<MergeAllResult> | null;
     /** What decides whether a merge closes the thread: what Claude says is still to do, and the work besides these pull requests that holds it open. */
-    afterMerge: { remainingWork: string | null; staysOpenBecause: string | null };
+    afterMerge: { remainingWork: string | null; staysOpenBecause: string | null; /** Open pull requests of the family that are not in this list, because each merges in its own sub-thread. */ otherOpenPullRequests: number };
     pullRequests: PullRequestRow[];
     withoutPullRequest: RepositoryWithoutPullRequest[];
     expectations: string[];

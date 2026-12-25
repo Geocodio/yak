@@ -103,7 +103,7 @@ test.describe('one pull request', () => {
 
     test('other work holds the thread open: one button and the reason, and the choice stays with Yak', async ({ yak, page }) => {
         await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => {
-            data.afterMerge = { remainingWork: 'the docs', staysOpenBecause: 'A question is waiting for an answer.' };
+            data.afterMerge = { remainingWork: 'the docs', staysOpenBecause: 'A question is waiting for an answer.', otherOpenPullRequests: 0 };
         });
         answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
         await openMenu(page);

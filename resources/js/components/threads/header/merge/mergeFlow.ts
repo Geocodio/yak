@@ -42,8 +42,8 @@ export function methodLabel(row: Pick<PullRequestRow, 'merge'>, method: MergeMet
 type AfterMergeFacts = { pullRequests: Pick<PullRequestRow, 'rowId' | 'state'>[]; afterMerge: ThreadPullRequestsData['afterMerge'] };
 
 /** The other pull requests that hold the thread open once these are merged, in words; null when none does. */
-export function othersOpen(data: Pick<AfterMergeFacts, 'pullRequests'>, mergingRowIds: number[]): string | null {
-    const count = data.pullRequests.filter((row) => row.state === 'open' && !mergingRowIds.includes(row.rowId)).length;
+export function othersOpen(data: AfterMergeFacts, mergingRowIds: number[]): string | null {
+    const count = data.pullRequests.filter((row) => row.state === 'open' && !mergingRowIds.includes(row.rowId)).length + data.afterMerge.otherOpenPullRequests;
 
     return count === 0 ? null : count === 1 ? 'a pull request is still open' : `${count} pull requests are still open`;
 }

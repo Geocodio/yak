@@ -81,9 +81,10 @@ it('tells the menu what is left, and what holds the thread open besides its own 
     YakTask::factory()->create(['thread_id' => $root->id, 'status' => TaskStatus::AwaitingCi, 'pr_url' => $row->pull_request_url, 'pr_number' => 7]);
     $panel = fn (): array => app(ThreadPullRequestsPanel::class)->build($root->refresh(), null)['afterMerge'];
 
-    expect($panel())->toBe(['remainingWork' => 'the docs', 'staysOpenBecause' => null]);
+    expect($panel())->toBe(['remainingWork' => 'the docs', 'staysOpenBecause' => null, 'otherOpenPullRequests' => 0]);
 
-    mergingPullRequest(Thread::factory()->child($root)->create(), 8);
+    // A sub-thread in the repository of the main thread merges by itself, so the menu does not list its pull request.
+    mergingPullRequest(Thread::factory()->child($root)->create(['repo' => $root->repo]), 8);
 
-    expect($panel()['staysOpenBecause'])->toBe('A pull request is still open.');
+    expect($panel())->toMatchArray(['staysOpenBecause' => 'A pull request is still open.', 'otherOpenPullRequests' => 1]);
 });
