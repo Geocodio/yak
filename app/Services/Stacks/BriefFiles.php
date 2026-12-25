@@ -96,7 +96,10 @@ final class BriefFiles
             } elseif ($disk->size($path) > $limit) {
                 $missing[] = "{$name} (over " . Number::fileSize($limit) . ')';
             } else {
-                $attachmentIds[] = TaskAttachment::storeContent($name, (string) $disk->get($path), $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id])->id;
+                $copy = TaskAttachment::storeContent($name, (string) $disk->get($path), $disk->mimeType($path) ?: 'application/octet-stream', ['yak_task_id' => $task->id]);
+                // The brief points at the file by this exact name, which passed names().
+                $copy->update(['original_name' => $name]);
+                $attachmentIds[] = $copy->id;
             }
         }
 

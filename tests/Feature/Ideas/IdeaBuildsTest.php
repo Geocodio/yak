@@ -94,20 +94,20 @@ it('gives the sub-thread a copy of each named file with its first message, and s
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     fakeSettingsBaselineGitHub();
     config(['yak.attachments.max_file_kb' => 1]);
-    ($this->share)('mockup.html', '<h1>Mockup</h1>');
+    ($this->share)('Mockup_v2.html', '<h1>Mockup</h1>');
     ($this->share)('private-notes.md', 'Not named, so it stays.');
     ($this->share)('images.zip', str_repeat('x', 2048));
-    ($this->build)(['files' => ['mockup.html', 'images.zip', 'gone.png']]);
+    ($this->build)(['files' => ['Mockup_v2.html', 'images.zip', 'gone.png']]);
     $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
 
     (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
 
     $message = ThreadTurnMessage::query()->whereHas('taskRun', fn ($run) => $run->where('thread_id', $child->id))->sole();
     $copy = TaskAttachment::query()->withoutGlobalScopes()->sole();
-    expect($copy->original_name)->toBe('mockup.html')
+    expect($copy->original_name)->toBe('Mockup_v2.html')
         ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
         ->and($copy->thread_turn_message_id)->toBe($message->id)
-        ->and(BriefFiles::withNames($child))->toEndWith("\n\nFiles: mockup.html, images.zip, gone.png")
+        ->and(BriefFiles::withNames($child))->toEndWith("\n\nFiles: Mockup_v2.html, images.zip, gone.png")
         ->and(Storage::disk('artifacts')->get($copy->disk_path))->toBe('<h1>Mockup</h1>')
         ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder).')->not->toContain('private-notes');
 });
