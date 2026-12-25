@@ -133,6 +133,14 @@ it('recognises a private key in JSON as the lines of its file', function (int $f
         ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '-----BEGIN') && strlen($pattern) < 100))->toBe([], 'every private key starts like that');
 })->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
 
+it('recognises the keys of a file that JSON holds as one text', function (int $flags) {
+    $json = json_encode(['name' => 'app', 'env' => "APP_PASSWORD=hunter22!\nREDIS_AUTH=correct-horse-battery\nDEBUG=1\n", 'npmrc' => "//npm.example.com/:_auth=c2FtOmh1bnRlcjIyMg==\nregistry=x\n"], $flags);
+
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$json], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect(array_diff(['hunter22!', 'correct-horse-battery', 'c2FtOmh1bnRlcjIyMg==', 'hunter222'], $patterns))->toBe([]);
+})->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
+
 it('recognises the longest key that a person can share', function () {
     $key = str_repeat('ab\\/', 4000);
 

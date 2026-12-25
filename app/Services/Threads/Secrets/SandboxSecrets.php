@@ -332,17 +332,18 @@ class SandboxSecrets
     {
         // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
         $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
-        $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses("{$value}\n{$unescaped}"), self::isRecognisable(...)));
+        $bothForms = "{$value}\n{$unescaped}";
+        $inAddresses = array_values(array_filter(SecretValue::secretsInAddresses($bothForms), self::isRecognisable(...)));
 
         // A key of one line counts as a whole, not each long part of it: the first part of many tokens is the same.
-        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
+        preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? $bothForms : '', $long);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
-        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $value)]), self::isRecognisable(...));
+        $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...self::announced('pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?', $bothForms)]), self::isRecognisable(...));
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isOneLine || $parts === [] ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($value), self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter(self::authValues($bothForms), self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -386,7 +387,9 @@ class SandboxSecrets
 
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
     {
-        return strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
+        // The first line of a private key is the same in every key.
+        return preg_match('/^"?-----BEGIN(?: [A-Z0-9 ]+-----)?$/', $text) !== 1
+            && strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
     }
 
     /** escapeshellarg() drops characters that the server's locale does not know. */
