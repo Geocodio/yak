@@ -53,9 +53,25 @@ test.describe('in a short window', () => {
         await expect.poll(async () => (await cards(page).boundingBox())!.height).toBeGreaterThan(short.height);
     });
 
+    test('the checklist leads to the first line of a question that is taller than the window', async ({ yak, page }) => {
+        const { question, card, composer } = savedPage('thread/questions/attachments').props;
+        const checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
+        await yak.open('thread/conversation/long', (props) => Object.assign(props, { question, card, composer, checklist }));
+        await scrollUp(page, 300);
+
+        await page.getByTestId('checklist-go').click();
+
+        await expect(page.getByTestId('questions-form').getByText('Yak needs your answer')).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByText('Which flow?').first()).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('questions-form')).toBeFocused();
+    });
+
     test('a pin holds the question in place, and the pick stays', async ({ yak, page }) => {
         await openLong(yak);
+        const { x } = (await cards(page).boundingBox())!;
         await page.getByTestId('question-q1').getByRole('checkbox').first().click();
+        // The closed details rail beside the thread does not pull it sideways.
+        expect((await cards(page).boundingBox())!.x).toBe(x);
         await pin(page).click();
         await expect(pin(page)).toHaveText('Unpin');
 
