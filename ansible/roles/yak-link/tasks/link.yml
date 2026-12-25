@@ -1,0 +1,268 @@
+---
+# The link between the main server and the runners. Every task that concerns a runner runs as that
+# runner and delegates to the main server, so an offline or failing runner never stops the main server.
+# What is used about a server is what the first play pinned in yak_servers, never its hostvars.
+
+# Before anything is written.
+- name: Check that no other interface of the main server has the network of the runner
+  ansible.builtin.script:
+    cmd: yak-link free {{ yak_link_interface }} {{ yak_servers[inventory_hostname].subnet }}
+  delegate_to: "{{ yak_link_main }}"
+  changed_when: false
+  check_mode: false
+  when: inventory_hostname in yak_runner_names
+
+# A runner with a stored key gets no peer either while its network is taken.
+- name: Find the runner networks that another interface has
+  ansible.builtin.script:
+    cmd: yak-link free {{ yak_link_interface }} {{ yak_servers[item].subnet }}
+  loop: "{{ yak_runner_names }}"
+  register: yak_link_free
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: inventory_hostname not in yak_runner_names
+
+- name: Install WireGuard
+  ansible.builtin.apt:
+    name: [wireguard-tools, nftables, ufw, iputils-ping]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create the folders of the link
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/wireguard
+    - /etc/wireguard/yak-peers
+
+# Made here and never read by Ansible.
+- name: Create the private key of this server
+  ansible.builtin.shell: |
+    umask 077
+    wg genkey > {{ yak_link_interface }}.key.new && mv {{ yak_link_interface }}.key.new {{ yak_link_interface }}.key
+  args:
+    chdir: /etc/wireguard
+    creates: "/etc/wireguard/{{ yak_link_interface }}.key"
+
+- name: Read the public key of this server
+  ansible.builtin.shell: wg pubkey < /etc/wireguard/{{ yak_link_interface }}.key
+  register: yak_link_own_key
+  changed_when: false
+  check_mode: false
+
+# The key goes into a config file of the main server, so a runner must not be able to add lines to it.
+- name: Check the public key of this server
+  ansible.builtin.assert:
+    that: yak_link_own_key.stdout is match('[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=\Z')
+    fail_msg: "{{ inventory_hostname }} did not return a WireGuard public key."
+    quiet: true
+
+# Kept on the main server, so a run without this runner leaves its peer in place. One at a time: two
+# runners with one key would cut each other, so the second one fails.
+- name: Store the public key of the runner on the main server
+  ansible.builtin.script:
+    cmd: >-
+      yak-link store {{ yak_link_interface }} {{ yak_link_own_key.stdout }} {{ inventory_hostname }}
+      {{ yak_runner_names | join(' ') }}
+  delegate_to: "{{ yak_link_main }}"
+  throttle: 1
+  register: yak_link_store
+  changed_when: "'stored' in yak_link_store.stdout"
+  when: inventory_hostname in yak_runner_names
+
+- name: Read the public key of the main server
+  ansible.builtin.shell: wg pubkey < /etc/wireguard/{{ yak_link_interface }}.key
+  delegate_to: "{{ yak_link_main }}"
+  register: yak_link_main_key
+  changed_when: false
+  check_mode: false
+  when: inventory_hostname in yak_runner_names
+
+- name: Set the peer of a runner
+  ansible.builtin.set_fact:
+    yak_link_own_address: "{{ yak_servers[inventory_hostname].link }}"
+    yak_link_peers:
+      - name: "{{ yak_link_main }}"
+        key: "{{ yak_link_main_key.stdout }}"
+        # The main server and the proxy on its sandbox gateway.
+        allowed:
+          - "{{ yak_link_main_address }}/32"
+          - "{{ yak_auth_proxy_address.split(':')[0] }}/32"
+        endpoint: "{{ yak_servers[yak_link_main].public }}"
+  when: inventory_hostname in yak_runner_names
+
+- name: Find the stored runner keys
+  ansible.builtin.find:
+    paths: /etc/wireguard/yak-peers
+    patterns: "*.pub"
+  register: yak_link_key_files
+  when: inventory_hostname not in yak_runner_names
+
+- name: Remove the keys of runners that left the inventory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ yak_link_key_files.files | default([]) | map(attribute='path') | list }}"
+  when: (item | basename | splitext | first) not in yak_runner_names
+
+- name: Read the stored runner keys
+  ansible.builtin.slurp:
+    src: "/etc/wireguard/yak-peers/{{ item }}.pub"
+  loop: "{{ yak_runner_names }}"
+  register: yak_link_stored
+  when:
+    - inventory_hostname not in yak_runner_names
+    - "'/etc/wireguard/yak-peers/' ~ item ~ '.pub' in yak_link_key_files.files | map(attribute='path')"
+
+- name: Start the peer list of the main server
+  ansible.builtin.set_fact:
+    yak_link_own_address: "{{ yak_link_main_address }}"
+    yak_link_peers: []
+  when: inventory_hostname not in yak_runner_names
+
+- name: Add a peer per runner with a stored key
+  ansible.builtin.set_fact:
+    yak_link_peers: "{{ yak_link_peers + [peer] }}"
+  vars:
+    peer:
+      name: "{{ item.item }}"
+      key: "{{ item.content | b64decode | trim }}"
+      allowed:
+        - "{{ yak_servers[item.item].link }}/32"
+        - "{{ yak_servers[item.item].subnet }}"
+      endpoint: "{{ yak_servers[item.item].public }}"
+  loop: "{{ yak_link_stored.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - inventory_hostname not in yak_runner_names
+    - item.content is defined
+    - item.item not in yak_link_free.results | selectattr('rc', 'ne', 0) | map(attribute='item')
+
+- name: Name the runners that are left out of the link
+  ansible.builtin.debug:
+    msg: "{{ item }} is left out of the link: {{ inventory_hostname }} holds no key of it or its network is taken. See the failed or unreachable runner above."
+  loop: "{{ yak_runner_names }}"
+  when:
+    - inventory_hostname not in yak_runner_names
+    - item not in yak_link_peers | map(attribute='name')
+
+- name: Note where the link port is open to
+  ansible.builtin.set_fact:
+    yak_link_sources: >-
+      {{ (yak_runner_names if inventory_hostname not in yak_runner_names else [yak_link_main])
+         | map('extract', yak_servers) | map(attribute='public') | list }}
+
+- name: Open the link port to the other side only
+  community.general.ufw:
+    rule: allow
+    from_ip: "{{ item }}"
+    port: "{{ yak_link_port }}"
+    proto: udp
+    comment: Yak link
+  loop: "{{ yak_link_sources }}"
+
+- name: Close the link port to addresses that are gone
+  ansible.builtin.include_tasks: ufw-close.yml
+
+- name: Install the link script
+  ansible.builtin.copy:
+    src: yak-link
+    dest: /usr/local/sbin/yak-link
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the link firewall of the main server
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - { src: yak-link.nft.j2, dest: /etc/wireguard/yak-link.nft }
+    - { src: yak-link-firewall.service.j2, dest: /etc/systemd/system/yak-link-firewall.service }
+  when: inventory_hostname not in yak_runner_names
+
+- name: Start the link firewall
+  ansible.builtin.systemd:
+    name: yak-link-firewall
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: inventory_hostname not in yak_runner_names
+
+# Every run, so a changed or flushed table is back.
+- name: Load the link firewall
+  ansible.builtin.command: systemctl reload yak-link-firewall
+  changed_when: false
+  when: inventory_hostname not in yak_runner_names
+
+- name: Create the drop-in folder of the link
+  ansible.builtin.file:
+    path: "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: Install the drop-in of the link
+  ansible.builtin.template:
+    src: wg-quick-override.conf.j2
+    dest: "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d/yak.conf"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the link config
+  ansible.builtin.template:
+    src: wg-yak.conf.j2
+    dest: "/etc/wireguard/{{ yak_link_interface }}.conf"
+    owner: root
+    group: root
+    mode: "0600"
+
+# Only these need the interface to go down. Peers change in place.
+- name: Note the address, port and MTU of the link
+  ansible.builtin.copy:
+    content: "{{ yak_link_own_address }} {{ yak_link_port }} 1420\n"
+    dest: /etc/wireguard/yak-link.interface
+    mode: "0600"
+  notify: Restart the link
+
+- name: Restart the link when its address, port or MTU changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Start the link
+  ansible.builtin.systemd:
+    name: "wg-quick@{{ yak_link_interface }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# Every run, so changed peers and lost routes are applied.
+- name: Apply the peers and routes
+  ansible.builtin.command: systemctl reload wg-quick@{{ yak_link_interface }}
+  changed_when: false
+
+# The link has to answer from both sides. The main server goes first: it opens a new session at once,
+# while a runner that was removed and added again holds its old one for a while.
+- name: Check the link from the main server
+  ansible.builtin.command: >-
+    /usr/local/sbin/yak-link check {{ yak_link_interface }}
+    {{ yak_servers[inventory_hostname].link }} {{ yak_servers[inventory_hostname].subnet.split('/')[0] }}
+  delegate_to: "{{ yak_link_main }}"
+  changed_when: false
+  when: inventory_hostname in yak_runner_names
+
+- name: Check the link from the runner
+  ansible.builtin.command: >-
+    /usr/local/sbin/yak-link check {{ yak_link_interface }}
+    {{ yak_link_main_address }} {{ yak_auth_proxy_address.split(':')[0] }}
+  changed_when: false
+  when: inventory_hostname in yak_runner_names

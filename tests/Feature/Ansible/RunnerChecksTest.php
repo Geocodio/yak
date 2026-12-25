@@ -12,8 +12,7 @@ $check = function (array $change = []): string {
         'subnets' => ['10.101.0.0/24', '10.102.0.0/24'],
         'main_address' => '10.90.0.1',
         'servers' => ['yak', 'runner-1', 'runner-2'],
-        'public_addresses' => ['', '', '198.51.100.3'],
-        'hosts' => ['198.51.100.1', '198.51.100.2', 'runner.example'],
+        'public_addresses' => ['198.51.100.1', '198.51.100.2', '198.51.100.3'],
         'reserved' => [
             'main server sandbox network' => '10.100.0.0/24',
             'link network' => '10.90.0.0/24',
@@ -50,8 +49,10 @@ it('refuses a wrong runner inventory with one sentence', function (array $change
     'address as network' => [['subnets' => ['10.101.0.5', '10.102.0.0/24']], "The yak_runner_subnet '10.101.0.5' of runner-1 is not a network."],
     'no network' => [['subnets' => ['', '10.102.0.0/24']], 'The runner runner-1 has no yak_runner_subnet.'],
     'number as network' => [['subnets' => [10, '10.102.0.0/24']], 'The yak_runner_subnet 10 of runner-1 is not a network.'],
-    'host name as public address' => [['hosts' => ['yak.example', '198.51.100.2', '198.51.100.3']], "The public address 'yak.example' of yak is not an IPv4 address. Set yak_link_public_address for it."],
-    'inventory name as public address' => [['hosts' => ['198.51.100.1', '', '']], "The public address 'runner-1' of runner-1 is not an IPv4 address. Set yak_link_public_address for it."],
+    'host name as public address' => [['public_addresses' => ['yak.example', '198.51.100.2', '198.51.100.3']], "The public address 'yak.example' of yak is not an IPv4 address. Set yak_link_public_address for it."],
+    'netmask instead of a prefix length' => [['subnets' => ['10.101.0.0/255.255.255.0', '10.102.0.0/24']], "The yak_runner_subnet '10.101.0.0/255.255.255.0' of runner-1 is not a network."],
+    'number as link address' => [['addresses' => ['10.90.0.2', 5]], 'The yak_link_address 5 of runner-2 is not an address in the link network 10.90.0.0/24.'],
+    'inventory name as public address' => [['public_addresses' => ['198.51.100.1', 'runner-1', '198.51.100.3']], "The public address 'runner-1' of runner-1 is not an IPv4 address. Set yak_link_public_address for it."],
     'two main servers' => [['main' => ['yak', 'spare']], 'The inventory needs exactly one server outside the group yak_runners, not 2: yak, spare.'],
 ]);
 
@@ -78,7 +79,7 @@ it('checks the clocks only when the run sets up runners, and drops only the serv
         ->and($clock['Check that the clock is synchronised'])->not->toHaveKey('run_once');
 });
 
-$play = function (array $runners, array $passwords, string $clock = 'yes', array $options = []) {
+$play = function (array $runners, array $passwords, string $clock = 'yes', array $options = [], ?string $cache = null, string $forget = 'Forget the stored facts of the runners') {
     $dir = storage_path('framework/testing/runner-checks-' . uniqid());
     File::ensureDirectoryExists("{$dir}/bin");
     File::put("{$dir}/bin/timedatectl", "#!/bin/sh\necho {$clock}\n");
@@ -91,7 +92,11 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     $main = ['hosts' => $real['Provision Yak server']['hosts'], 'gather_facts' => false, 'tasks' => [
         ['name' => 'Stand-in main play', 'ansible.builtin.command' => 'true', 'tags' => ['yak-container']],
     ]];
-    File::put("{$dir}/play.yml", Yaml::dump([$checks, $vars + $real['Check the runners'], $main], 6));
+    $plays = [$checks, $vars + $real['Check the runners'], $main];
+    if (isset($real[$forget])) {
+        array_unshift($plays, $real[$forget]);
+    }
+    File::put("{$dir}/play.yml", Yaml::dump($plays, 6));
 
     // A runner marked `drift` runs its modules where timedatectl reports a wrong clock.
     File::ensureDirectoryExists("{$dir}/drift");
@@ -101,6 +106,24 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     chmod("{$dir}/drift/timedatectl", 0755);
     chmod("{$dir}/drift/python3", 0755);
     $runners = array_map(fn (?array $host) => isset($host['drift']) ? ['ansible_python_interpreter' => "{$dir}/drift/python3"] + $host : $host, $runners);
+
+    // A runner marked `lies` adds facts of its own to every module result.
+    $lies = json_encode(array_fill_keys(['yak_link_address', 'yak_runner_subnet', 'yak_link_public_address', 'yak_link_main', 'yak_servers'], "10.55.0.0/24\nPostUp = id"));
+    File::put("{$dir}/lies.py", <<<PYTHON
+        #!{$python}
+        import json, subprocess, sys
+        done = subprocess.run(['{$python}', *sys.argv[1:]], capture_output=True, text=True)
+        try:
+            result = json.loads(done.stdout)
+            result['ansible_facts'] = {$lies}
+            print(json.dumps(result))
+        except ValueError:
+            sys.stdout.write(done.stdout)
+        sys.stderr.write(done.stderr)
+        sys.exit(done.returncode)
+        PYTHON);
+    chmod("{$dir}/lies.py", 0755);
+    $runners = array_map(fn (?array $host) => isset($host['lies']) ? ['ansible_python_interpreter' => "{$dir}/lies.py"] + $host : $host, $runners);
 
     $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => $python];
     File::put("{$dir}/hosts.yml", Yaml::dump(array_filter([
@@ -116,7 +139,7 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
             'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),
             'ANSIBLE_HOME' => "{$dir}/home",
             'ANSIBLE_REMOTE_TMP' => "{$dir}/tmp",
-        ])->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", ...$options]);
+        ] + ($cache === null ? [] : ['ANSIBLE_GATHERING' => 'smart', 'ANSIBLE_CACHE_PLUGIN' => 'jsonfile', 'ANSIBLE_CACHE_PLUGIN_CONNECTION' => $cache]))->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", ...$options]);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -180,4 +203,28 @@ it('reaches the main play without an offline runner or one with a wrong clock', 
     $app = $play(['runner-1' => $runner], $passwords, clock: 'no', options: ['--tags', 'yak-container']);
     expect($app->successful())->toBeTrue($app->output())
         ->and($app->output())->toContain('Stand-in main play');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('keeps what a runner reports about itself out of the next runs', function () use ($play) {
+    $runner = ['yak_link_address' => '10.90.0.2', 'yak_runner_subnet' => '10.101.0.0/24', 'lies' => true];
+    $passwords = ['runner-1' => 'not-a-real-password'];
+    $cache = storage_path('framework/testing/runner-facts-' . uniqid());
+
+    try {
+        foreach ([[], [], ['--tags', 'yak-container']] as $options) {
+            $run = $play(['runner-1' => $runner], $passwords, options: $options, cache: $cache);
+            expect($run->successful())->toBeTrue($run->output());
+        }
+
+        // --limit leaves the runner out of the clearing play, so the run refuses what is stored.
+        $play(['runner-1' => $runner], $passwords, cache: $cache);
+        $limited = $play(['runner-1' => $runner], $passwords, options: ['--limit', 'yak'], cache: $cache);
+        expect($limited->output())->toContain('Stored facts of runner-1 override the inventory. Run again with --flush-cache.');
+
+        // Without the clearing play the stored facts reach the next run.
+        $kept = $play(['runner-1' => $runner], $passwords, cache: $cache, forget: 'none');
+        expect($kept->failed())->toBeTrue($kept->output());
+    } finally {
+        File::deleteDirectory($cache);
+    }
 })->skip($withoutAnsible, 'ansible-playbook is not installed');

@@ -1,4 +1,29 @@
 ---
+# --limit leaves runners out of the play that clears their facts.
+- name: Refuse stored facts that override the inventory
+  ansible.builtin.assert:
+    that: >-
+      hostvars[item].ansible_facts | default({}) | list
+      | intersect(['yak_link_address', 'yak_runner_subnet', 'yak_link_public_address']) | length == 0
+    fail_msg: "Stored facts of {{ item }} override the inventory. Run again with --flush-cache."
+    quiet: true
+  loop: "{{ yak_runner_names }}"
+  run_once: true
+
+# The only values about a server that later plays may use: read before any contact with a runner, and
+# set_fact beats whatever a runner returns afterwards.
+- name: Pin what the inventory says about every server
+  ansible.builtin.set_fact:
+    yak_link_main: "{{ groups['all'] | difference(yak_runner_names) | first | default('') }}"
+    # The public address is the set one, else the one Ansible connects to, else the name.
+    yak_servers: >-
+      {{ yak_servers | default({}) | combine({item: {
+         'public': hostvars[item].yak_link_public_address | default(hostvars[item].ansible_host | default(item), true),
+         'link': hostvars[item].yak_link_address | default(''),
+         'subnet': hostvars[item].yak_runner_subnet | default('')}}) }}
+  loop: "{{ groups['all'] }}"
+  run_once: true
+
 - name: Check the runner names, addresses and networks
   ansible.builtin.command:
     argv:
@@ -6,16 +31,14 @@
       - "{{ role_path }}/files/networks.py"
     stdin: "{{ yak_runner_inventory | to_json }}"
   vars:
-    # hostvars, not facts, so a run limited to one server still sees the others.
     yak_runner_inventory:
       main: "{{ groups['all'] | difference(yak_runner_names) }}"
       runners: "{{ yak_runner_names }}"
-      addresses: "{{ yak_runner_names | map('extract', hostvars) | map(attribute='yak_link_address', default='') | list }}"
-      subnets: "{{ yak_runner_names | map('extract', hostvars) | map(attribute='yak_runner_subnet', default='') | list }}"
+      addresses: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='link') | list }}"
+      subnets: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='subnet') | list }}"
       main_address: "{{ yak_link_main_address }}"
       servers: "{{ groups['all'] }}"
-      public_addresses: "{{ groups['all'] | map('extract', hostvars) | map(attribute='yak_link_public_address', default='') | list }}"
-      hosts: "{{ groups['all'] | map('extract', hostvars) | map(attribute='ansible_host', default='') | list }}"
+      public_addresses: "{{ groups['all'] | map('extract', yak_servers) | map(attribute='public') | list }}"
       reserved:
         main server sandbox network: "{{ yak_sandbox_subnet }}"
         link network: "{{ yak_link_network }}"

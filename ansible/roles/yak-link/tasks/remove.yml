@@ -1,0 +1,44 @@
+---
+# The last runner left the inventory, so its machine must not reach this server any more.
+- name: Stop the link and its firewall
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop:
+    - "wg-quick@{{ yak_link_interface }}"
+    - yak-link-firewall
+
+# Also when the unit was not running. The config file goes last, so a run that stops here tries again.
+- name: Remove the routes and route rules of the link
+  ansible.builtin.command: /usr/local/sbin/yak-link down {{ yak_link_interface }}
+  changed_when: false
+
+- name: Check that no route rule of the link stays
+  ansible.builtin.command: ip rule show priority 5000
+  register: yak_link_rules
+  changed_when: false
+  failed_when: "'lookup main' in yak_link_rules.stdout"
+
+- name: Close the link port
+  ansible.builtin.include_tasks: ufw-close.yml
+  vars:
+    yak_link_sources: []
+
+- name: Remove the files of the link
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/wireguard/yak-peers
+    - /etc/wireguard/yak-link.interface
+    - /etc/wireguard/yak-link.nft
+    - "/etc/wireguard/{{ yak_link_interface }}.key"
+    - "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d"
+    - /etc/systemd/system/yak-link-firewall.service
+    - /usr/local/sbin/yak-link
+    - "/etc/wireguard/{{ yak_link_interface }}.conf"
+
+- name: Forget the units of the link
+  ansible.builtin.systemd:
+    daemon_reload: true

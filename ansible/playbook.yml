@@ -1,4 +1,15 @@
 ---
+# A runner can return facts with any result, and facts beat inventory values. So what earlier runs
+# stored about a runner is dropped before anything reads the inventory.
+- name: Forget the stored facts of the runners
+  hosts: yak_runners
+  gather_facts: false
+
+  tasks:
+    - name: Clear the facts of the runners
+      ansible.builtin.meta: clear_facts
+      tags: [always]
+
 - name: Check the inventory
   hosts: all
   gather_facts: false
@@ -44,7 +55,6 @@
 
   roles:
     - role: yak-link
-      when: yak_runner_names | length > 0
 
 - name: Provision Yak server
   hosts: all:!yak_runners

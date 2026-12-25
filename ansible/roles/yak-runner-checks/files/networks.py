@@ -7,15 +7,16 @@ import sys
 
 
 def network(text):
+    # A prefix length only: ipaddress also takes a netmask, which wg refuses.
     try:
-        return ipaddress.IPv4Network(text) if isinstance(text, str) and "/" in text else None
+        return ipaddress.IPv4Network(text) if isinstance(text, str) and re.fullmatch(r"[0-9.]+/[0-9]{1,2}", text) else None
     except ValueError:
         return None
 
 
 def address(text):
     try:
-        return ipaddress.IPv4Address(text)
+        return ipaddress.IPv4Address(text) if isinstance(text, str) else None
     except ValueError:
         return None
 
@@ -58,11 +59,9 @@ def problems(data):
             found += [f"The network {mine} of {name} overlaps {other} ({theirs})." for other, theirs in used if mine.overlaps(theirs)]
             used.append((name, mine))
 
-    # The link connects to these: the set address, else the one Ansible connects to, else the name.
-    for name, public, host in zip(data["servers"], data["public_addresses"], data["hosts"]):
-        used_address = str(public or host or name)
-        if address(used_address) is None:
-            found.append(f"The public address {used_address!r} of {name} is not an IPv4 address. Set yak_link_public_address for it.")
+    for name, public in zip(data["servers"], data["public_addresses"]):
+        if address(public) is None:
+            found.append(f"The public address {public!r} of {name} is not an IPv4 address. Set yak_link_public_address for it.")
 
     return found
 
