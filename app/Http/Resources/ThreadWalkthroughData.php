@@ -123,7 +123,8 @@ final class ThreadWalkthroughData
     }
 
     /**
-     * The archived versions, oldest first.
+     * The archived versions, oldest first. One whose video never came and that has no screenshots has nothing to open,
+     * so it is left out until a late render brings its video.
      *
      * @return list<array{number: int, anchorSequence: ?int, recordedAt: ?string, video: ?array{url: string, thumbnailUrl: ?string, durationSeconds: float, width: ?int, height: ?int, chapters: list<array{title: string, startSeconds: float}>}, screenshots: list<array{url: string, caption: ?string}>}>
      */
@@ -131,7 +132,9 @@ final class ThreadWalkthroughData
     {
         $walkthroughs = ThreadWalkthrough::query()->where('thread_id', $thread->id)->whereNotNull('archived_at')->with('artifacts')->orderBy('number')->get();
 
-        return array_values($walkthroughs->map(function (ThreadWalkthrough $walkthrough): array {
+        $shown = $walkthroughs->filter(fn (ThreadWalkthrough $walkthrough): bool => $walkthrough->artifacts->whereIn('role', ['archived_cut', 'archived_screenshot'])->isNotEmpty());
+
+        return array_values($shown->map(function (ThreadWalkthrough $walkthrough): array {
             $cut = $walkthrough->artifacts->firstWhere('role', 'archived_cut');
             $thumbnail = $walkthrough->artifacts->firstWhere('role', 'archived_thumbnail');
 

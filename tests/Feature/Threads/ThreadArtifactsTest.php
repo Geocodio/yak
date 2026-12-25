@@ -354,7 +354,9 @@ it('sets the earlier footage aside only while it has no video, whatever its rend
 
     $footage = $this->task->artifacts()->whereIn('role', ['script', 'manifest', 'shot', 'waiting_script', 'waiting_manifest', 'waiting_shot'])->orderBy('id')->get();
     expect($footage->pluck('role')->all())->toBe($isKept ? ['waiting_script', 'waiting_manifest', 'waiting_shot'] : [])
-        ->and($footage->every(fn (Artifact $artifact): bool => Storage::disk('artifacts')->get($artifact->disk_path) === 'earlier'))->toBeTrue();
+        ->and($footage->every(fn (Artifact $artifact): bool => Storage::disk('artifacts')->get($artifact->disk_path) === 'earlier'))->toBeTrue()
+        // The earlier version has no screenshots here, so without a video it has nothing to show.
+        ->and(ThreadWalkthroughData::earlier($this->thread->refresh()))->toHaveCount($isKept ? 0 : 1);
 })->with([
     'the render has not run' => ['due', true],
     'one try failed' => ['one try failed', true],
