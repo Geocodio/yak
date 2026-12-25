@@ -4,13 +4,17 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
+use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadState;
 use App\Events\ThreadListChanged;
 use App\Jobs\RecordThreadStatesJob;
+use App\Models\Device;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSnooze;
 use App\Models\ThreadStar;
 use App\Models\ThreadView;
+use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
@@ -183,6 +187,29 @@ it('sleeps on when the thread already asked for the same when it was snoozed', f
 
     expect(ThreadSnooze::query()->count())->toBe(1);
 });
+
+it('sleeps through a trip to a computer, unless something new waits after it', function (?string $news, int $snoozes) {
+    asksForReview($this->thread);
+    recordSnoozeStates($this->thread);
+    ThreadSnooze::factory()->create(['user_id' => $this->user->id, 'thread_id' => $this->thread->id]);
+    $this->travel(1)->minutes();
+    $device = Device::factory()->forUser($this->user)->create();
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Device, 'owner_device_id' => $device->id, 'owner_changed_at' => now()])->save();
+    recordSnoozeStates($this->thread);
+    expect(ThreadViewerState::query()->where('user_id', $this->user->id)->sole()->state)->toBe(ThreadState::Teleported);
+
+    $this->travel(5)->minutes();
+    if ($news === 'pull request') {
+        $this->thread->update(['last_pull_request_event_at' => now()]);
+    } elseif ($news === 'question') {
+        YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->thread->id, 'status' => TaskStatus::AwaitingClarification, 'started_by_user_id' => $this->user->id]);
+    }
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak, 'owner_device_id' => null, 'owner_changed_at' => now()])->save();
+    recordSnoozeStates($this->thread);
+
+    expect(ThreadViewerState::query()->where('user_id', $this->user->id)->sole()->state)->toBe($news === 'question' ? ThreadState::NeedsYou : ThreadState::ReviewForYou)
+        ->and(ThreadSnooze::query()->count())->toBe($snoozes);
+})->with(['nothing new' => [null, 1], 'the pull request moved' => ['pull request', 0], 'a question' => ['question', 0]]);
 
 it('tells only the person who snoozed', function () {
     Event::fake([ThreadListChanged::class]);

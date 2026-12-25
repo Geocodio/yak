@@ -80,7 +80,10 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
             $state = ThreadState::from($row['viewerState']);
             $isDusty = (bool) $row['isDusty'];
 
-            if ($state->countsTowardBadge() && $record?->state !== $state) {
+            // A question never hides behind a computer, so one that shows after the trip is new. A review may only be back.
+            $isOldReview = $state === ThreadState::ReviewForYou && $record !== null && $this->isOnlyBackFromComputer($root, $record);
+
+            if ($state->countsTowardBadge() && $record?->state !== $state && ! $isOldReview) {
                 ThreadSnooze::wake($user, $root->id);
             }
 
