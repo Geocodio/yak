@@ -132,3 +132,22 @@ it('relies on render jobs never running longer than the render worker allows', f
 
     expect($timeout === null || $timeout <= 900)->toBeTrue();
 })->with([RenderWalkthroughJob::class, RenderVideoJob::class]);
+
+it('queues a lost render of footage that was set aside once, then reports it and stops', function () {
+    Queue::fake();
+    $task = taskWithFootage();
+    $task->artifacts()->where('role', 'manifest')->update(['role' => 'waiting_manifest']);
+    $task->artifacts()->where('role', 'script')->update(['role' => 'waiting_script']);
+
+    $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+    Queue::assertPushed(RenderWalkthroughJob::class, 1);
+
+    Queue::fake();
+    $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+    Queue::assertPushed(SendNotificationJob::class, 1);
+
+    Queue::fake();
+    $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+    Queue::assertNothingPushed();
+});
