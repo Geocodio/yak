@@ -38,7 +38,7 @@ class SandboxSecrets
     private const int RECOGNISABLE_LETTERS = 12;
 
     /** Names that announce a secret, as a pattern. */
-    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
+    private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|salt|credentials?';
 
     /** Names of files that hold a key, such as credentials.json, as a pattern. */
     private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
@@ -354,10 +354,10 @@ class SandboxSecrets
         preg_match_all('#(?<==)[A-Za-z0-9+/_-]{20,}={0,2}#', $severalLines, $longValues);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $announced = array_map(trim(...), self::announced(self::NAMES_OF_SECRETS, $bothForms));
-        $inFiles = self::passwordsOfFiles($bothForms);
+        $inNetrc = self::passwordsOfNetrc($bothForms);
         // A long value under an ordinary name, such as DEPLOY=aB3..., says nothing about the lines beside it.
         $isNamed = fn (string $part): bool => preg_match('/=[^=]/', $part) === 1;
-        $parts = array_filter([...array_filter($long[0], fn (string $part): bool => $isRandom($part) && ! $isNamed($part)), ...$announced, ...$inFiles], self::isRecognisable(...));
+        $parts = array_filter([...array_filter($long[0], fn (string $part): bool => $isRandom($part) && ! $isNamed($part)), ...$announced, ...$inNetrc], self::isRecognisable(...));
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
@@ -367,7 +367,7 @@ class SandboxSecrets
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...self::keyFilesInYaml($value, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -412,8 +412,25 @@ class SandboxSecrets
     }
 
     /**
-     * The passwords in files that announce them in another way than `password:`. In a .netrc and a redis.conf a space
-     * does it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and XML and PHP have their own signs.
+     * The passwords in a .netrc, where a space announces them. Every other word of that file is ordinary.
+     *
+     * @return list<string>
+     */
+    private static function passwordsOfNetrc(#[\SensitiveParameter] string $value): array
+    {
+        if (self::allMatches('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value)[0] === []) {
+            return [];
+        }
+
+        // Not every program knows quotes, so the first word counts too.
+        $passwords = [...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]];
+
+        return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
+    }
+
+    /**
+     * The passwords in files that announce them in another way than `password:`. In a redis.conf a space does
+     * it, in a .pgpass and the userlist.txt of PgBouncer the password stands last, and XML and PHP have their own signs.
      *
      * @return list<string>
      */
@@ -422,14 +439,11 @@ class SandboxSecrets
         $field = '(?:[^:\\\\\r\n]++|\\\\.)++';
         $passwords = self::allMatches("/^{$field}:(?:\\d+|\\*):{$field}:{$field}:([^\r\n]+)/m", $value)[1];
 
-        if (self::allMatches('/^\s*(?:machine\s+\S+\s|default\s+(?:login|account|password)\s)/m', $value)[0] !== []) {
-            // Not every program knows quotes, so the first word counts too.
-            array_push($passwords, ...self::allMatches('/\spassword\s+(\S+)/', $value)[1], ...self::allMatches('/\spassword\s+"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)/', $value)[1]);
-        }
-
         // Redis reads \x21 and other signs behind a backslash as C does.
         $inRedis = self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)|\'((?:[^\'\\\\\r\n]++|\\\\.)++)\'(?=\s|$)|(\S+))/mi', $value)[1];
-        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
+        // user alice on >password ~* +@all
+        $ofRedisUsers = self::allMatches('/(?:^[ \t]*user[ \t]+\S+|\G(?!^))[^\r\n>]*?[ \t]>(\S+)/m', $value)[1];
+        array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis), ...$ofRedisUsers);
         $names = self::NAMES_OF_SECRETS;
         $inXml = self::allMatches("/<[\\w.:-]*(?:{$names})(?:\\s[^<>]*)?>([^<\r\n]+)</i", $value)[1];
         array_push($passwords, ...$inXml, ...array_map(fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_XML1), $inXml));
@@ -449,10 +463,10 @@ class SandboxSecrets
      */
     private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
     {
-        $names = self::NAMES_OF_KEY_FILES;
-        $blocks = $levels > 0 ? self::allMatches("/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi", strtr($value, ["\r\n" => "\n"]))[2] : [];
+        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . ')';
+        $blocks = $levels > 0 ? self::allMatches("/^([ \\t]*+)(?:-[ \\t]+)*[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi", strtr($value, ["\r\n" => "\n", '\\"' => '"']))[2] : [];
 
-        return array_merge(...array_map(fn (string $block): array => self::parts($block, $levels - 1), $blocks));
+        return array_merge(...array_map(fn (string $block): array => self::parts($block, $levels - 1), array_unique($blocks)));
     }
 
     /**
