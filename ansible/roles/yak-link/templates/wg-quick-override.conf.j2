@@ -8,4 +8,4 @@ After=yak-link-firewall.service
 [Service]
 # The stock reload would clear the private key, which is not in the config file.
 ExecReload=
-ExecReload=/usr/local/sbin/yak-link reload %i
+ExecReload=/usr/local/sbin/yak-link reload %i{{ ' ' ~ yak_link_own_network if yak_link_own_network is defined else '' }}

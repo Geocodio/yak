@@ -300,3 +300,9 @@ it('trusts exactly one certificate under its name', function (array $trusted, ar
     'replaced' => [[['yak', 'old']], ['add-certificate FILE', 'remove OLD']],
     'under another name' => [[['other', 'new']], ['remove NEW', 'add-certificate FILE']],
 ]);
+
+it('reads the sandbox network in a check run too, so the subnet check has its answer', function () use ($role) {
+    $task = collect(Yaml::parseFile($role('tasks/main.yml')))->firstWhere('name', 'Check if Incus sandbox network exists');
+
+    expect($task['check_mode'])->toBeFalse();
+});

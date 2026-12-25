@@ -1,5 +1,5 @@
 #!/bin/sh
-# Usage: yak-link up|down|reload INTERFACE, yak-link check INTERFACE LINK_ADDRESS [ADDRESS...],
+# Usage: yak-link up|down|reload INTERFACE [OWN_NETWORK], yak-link check INTERFACE LINK_ADDRESS [ADDRESS...],
 # yak-link free INTERFACE NETWORK, or yak-link store INTERFACE KEY NAME RUNNER...
 # wg-quick runs with Table = off, so the routes and route rules of the peers are set here. Safe to run again.
 set -eu
@@ -37,21 +37,40 @@ routes() {
     done
 }
 
+# A runner names its sandbox network, which a foreign route table must not take either. Without a
+# name no rule is touched. Its own priority, since routes() removes what it does not know at its own.
+own_rule() {
+    [ -n "$1" ] || return 0
+    for net in $(ip rule show priority 5100 | sed -n 's/.* to \([^ ]*\) lookup main.*/\1/p'); do
+        [ "$net" = "$2" ] || ip rule del priority 5100 to "$net" lookup main
+    done
+    [ -z "$2" ] || ip rule show priority 5100 | grep -qF "to $2 lookup main" ||
+        ip rule add priority 5100 to "$2" lookup main protocol kernel
+}
+
 peer_networks() {
     wg show "$dev" allowed-ips | cut -f2- | tr ' ' '\n' | grep / || true
 }
 
 case $action in
-    up) routes "$(peer_networks)" ;;
-    down) routes "" ;;
+    up)
+        routes "$(peer_networks)"
+        own_rule "${1:-}" "${1:-}"
+        ;;
+    down)
+        routes ""
+        own_rule "${1:-}" ""
+        ;;
     reload)
         # syncconf keeps the other peers up. It clears a private key that its input lacks, and the
         # config file has none, so awk adds it from the key file without showing it to anyone.
+        # The config is complete before syncconf sees it: in one pipeline it would also get a cut one.
         config=$(wg-quick strip "$dev")
-        printf '%s\n' "$config" |
-            awk -v file="/etc/wireguard/$dev.key" '{ print } $0 == "[Interface]" { if ((getline key < file) != 1) exit 1; print "PrivateKey = " key }' |
-            wg syncconf "$dev" /dev/stdin
+        config=$(printf '%s\n' "$config" |
+            awk -v file="${YAK_LINK_DIR:-/etc/wireguard}/$dev.key" '{ print } $0 == "[Interface]" { if ((getline key < file) != 1) exit 1; print "PrivateKey = " key }')
+        printf '%s\n' "$config" | wg syncconf "$dev" /dev/stdin
         routes "$(peer_networks)"
+        own_rule "${1:-}" "${1:-}"
         ;;
     check)
         for address in "$@"; do

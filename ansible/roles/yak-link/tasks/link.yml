@@ -87,6 +87,7 @@
 - name: Set the peer of a runner
   ansible.builtin.set_fact:
     yak_link_own_address: "{{ yak_servers[inventory_hostname].link }}"
+    yak_link_own_network: "{{ yak_servers[inventory_hostname].subnet }}"
     yak_link_peers:
       - name: "{{ yak_link_main }}"
         key: "{{ yak_link_main_key.stdout }}"

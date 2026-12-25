@@ -131,6 +131,7 @@
   register: incus_network_check
   changed_when: false
   failed_when: false
+  check_mode: false
 
 # A runner gets a new yak_runner_subnet only with a new network, so a changed one stops here.
 - name: Check that the sandbox network of the runner has its yak_runner_subnet

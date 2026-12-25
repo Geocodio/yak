@@ -228,7 +228,7 @@ it('keeps what a runner reports about itself away from the inventory values', fu
 
     // With the setting on, the same runner does replace them, and the check stops the run.
     $injected = ['ANSIBLE_INJECT_FACT_VARS' => 'true'];
-    expect($play(['runner-1' => $runner], $passwords, env: $injected, checked: false)->output() . '')->toContain('seen faked faked 2');
+    expect($play(['runner-1' => $runner], $passwords, env: $injected, checked: false)->output())->toContain('seen faked faked 2');
 
     $refused = $play(['runner-1' => $runner], $passwords, env: $injected);
     expect($refused->failed())->toBeTrue()

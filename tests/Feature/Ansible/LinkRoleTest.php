@@ -136,6 +136,34 @@ it('renders the config of the main server and of a runner', function (int $count
     });
 })->with([0, 1, 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
+it('names the sandbox network of a runner to the link script, and none on the main server', function () use ($ansible, $local, $rolePath) {
+    $vars = $local() + ['yak_link_own_address' => '10.90.0.1', 'yak_link_peers' => []];
+    $play = [
+        'hosts' => 'all',
+        'gather_facts' => false,
+        'vars_files' => [base_path('ansible/group_vars/yak.yml')],
+        'tasks' => [
+            ['name' => 'Config', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-yak.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.conf']],
+            ['name' => 'Drop-in', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-quick-override.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.service']],
+        ],
+    ];
+    $inventory = [
+        'all' => ['hosts' => ['yak' => $vars]],
+        'yak_runners' => ['hosts' => ['runner-1' => $vars + ['yak_link_own_network' => '10.101.0.0/24']]],
+    ];
+
+    $ansible($inventory, $play, function (string $dir) {
+        expect(file_get_contents("{$dir}/runner-1.conf"))
+            ->toContain("PostUp = /usr/local/sbin/yak-link up %i 10.101.0.0/24\n", "PreDown = /usr/local/sbin/yak-link down %i 10.101.0.0/24\n")
+            ->and(file_get_contents("{$dir}/runner-1.service"))->toContain("yak-link reload %i 10.101.0.0/24\n")
+            ->and(file_get_contents("{$dir}/yak.conf"))->toContain("PostUp = /usr/local/sbin/yak-link up %i\n", "PreDown = /usr/local/sbin/yak-link down %i\n")
+            ->and(file_get_contents("{$dir}/yak.service"))->toContain("yak-link reload %i\n");
+    });
+
+    $peer = collect(Yaml::parseFile($rolePath('tasks/link.yml')))->firstWhere('name', 'Set the peer of a runner');
+    expect($peer['ansible.builtin.set_fact']['yak_link_own_network'])->toBe('{{ yak_servers[inventory_hostname].subnet }}');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
 it('closes the link port only for addresses and ports that are gone', function () use ($ansible, $local, $tasks) {
     $rule = fn (string $address, int $port = 51820) => "ufw allow from {$address} to any port {$port} proto udp comment 'Yak link'";
     $close = $tasks()['Close the link port to addresses that are gone'];
@@ -253,4 +281,23 @@ it('refuses a runner network that another interface has', function (string $insi
     'the same network' => ['10.101.0.0/24 dev br-1 proto kernel scope link\\n', '', 'br-1'],
     'a part of it' => ['10.101.0.128/25 via 10.0.0.1 dev eth1\\n', '', 'eth1'],
     'a wider connected network' => ['', '10.101.0.0/16 dev docker0 proto kernel scope link\\n', 'docker0'],
+]);
+
+it('keeps a rule for the sandbox network of a runner, once, and follows a changed one', function (array $arguments, string $rules, array $expected) use ($script) {
+    [$code, $said] = $script($arguments, [
+        'wg' => 'true',
+        'ip' => 'case "$*" in "rule show priority 5100") printf "' . $rules . '" ;; "rule show priority 5000" | "-4 route"*) ;; *) echo "$*" >&2 ;; esac',
+    ]);
+
+    expect($code)->toBe(0, $said)
+        ->and(array_values(array_filter(explode("\n", $said))))->toBe($expected);
+})->with([
+    'none yet' => [['up', 'wg-yak', '10.101.0.0/24'], '', ['rule add priority 5100 to 10.101.0.0/24 lookup main protocol kernel']],
+    'in place' => [['up', 'wg-yak', '10.101.0.0/24'], '5100:\tfrom all to 10.101.0.0/24 lookup main proto kernel\n', []],
+    'changed network' => [['up', 'wg-yak', '10.103.0.0/24'], '5100:\tfrom all to 10.101.0.0/24 lookup main\n', [
+        'rule del priority 5100 to 10.101.0.0/24 lookup main',
+        'rule add priority 5100 to 10.103.0.0/24 lookup main protocol kernel',
+    ]],
+    'link removed' => [['down', 'wg-yak', '10.101.0.0/24'], '5100:\tfrom all to 10.101.0.0/24 lookup main\n', ['rule del priority 5100 to 10.101.0.0/24 lookup main']],
+    'main server' => [['up', 'wg-yak'], '5100:\tfrom all to 10.101.0.0/24 lookup main\n', []],
 ]);

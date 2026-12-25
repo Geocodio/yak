@@ -6,8 +6,8 @@ MTU = 1420
 # yak-link sets the routes.
 Table = off
 PostUp = wg set %i private-key /etc/wireguard/%i.key
-PostUp = /usr/local/sbin/yak-link up %i
-PreDown = /usr/local/sbin/yak-link down %i
+PostUp = /usr/local/sbin/yak-link up %i{{ ' ' ~ yak_link_own_network if yak_link_own_network is defined else '' }}
+PreDown = /usr/local/sbin/yak-link down %i{{ ' ' ~ yak_link_own_network if yak_link_own_network is defined else '' }}
 {% for peer in yak_link_peers %}
 
 [Peer]

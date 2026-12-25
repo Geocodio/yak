@@ -41,6 +41,8 @@
     owner: root
     group: root
     mode: "0600"
+  # The diff shows the secrets that sit beside a changed line.
+  diff: false
 
 # The key opens every account that installed the app. 0640 with a group: only root and the gid the
 # container's www-data runs as can read it.
