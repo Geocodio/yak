@@ -52,6 +52,13 @@ class ThreadArtifacts
         $shell = ThreadShell::for($thread);
 
         $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $run): ?array {
+            $parts = $this->partsToDrop($thread, $task, $run);
+
+            // Clips are large, and a person who pressed Stop waits for this copy, so what is dropped stays in the sandbox.
+            if ($parts !== []) {
+                $shell->run($container, 'cd ' . escapeshellarg("{$workspacePath}/.yak-artifacts") . ' && rm -rf -- ' . implode(' ', $parts));
+            }
+
             SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath);
 
             $collected = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
@@ -60,7 +67,7 @@ class ThreadArtifacts
                 return null;
             }
 
-            $hasOnlyScreenshots = $this->dropFootage($thread, $task, $run, $collected);
+            $hasOnlyScreenshots = $this->dropFootage($collected, $parts);
             $this->dropSupersededRecording($thread, $task, $collected, $hasOnlyScreenshots);
             $artifacts = ArtifactPersister::persist($task, $run);
 
@@ -182,29 +189,46 @@ class ThreadArtifacts
     }
 
     /**
-     * A recording whose filming was skipped, or that was stopped halfway, leaves no video behind. Its screenshots stay
-     * with their captions, except when it starts again later or when a finished walkthrough from before would make way
-     * for a half-done one. Returns whether screenshots are what is left.
+     * What a recording leaves out of its collection. One whose filming was skipped, or that was stopped halfway, leaves
+     * no video behind. Its screenshots stay with their captions, except when it starts again later or when a finished
+     * walkthrough from before would make way for a half-done one.
+     *
+     * @return list<string> names inside `.yak-artifacts`; empty when the recording is kept whole
      */
-    private function dropFootage(Thread $thread, YakTask $task, ?TaskRun $run, string $collected): bool
+    private function partsToDrop(Thread $thread, YakTask $task, ?TaskRun $run): array
     {
         // The filming may have been skipped after this copy of the thread was read.
         $thread->refresh();
         $isInterrupted = $run?->turn_state === TurnState::Interrupted;
 
         if (! app(WalkthroughTurn::class)->isRecordingTurn($run) || (! $isInterrupted && $thread->walkthrough_filming_skipped_at === null)) {
-            return false;
+            return [];
         }
 
         $startsAgain = $isInterrupted && $thread->walkthrough_requested_at !== null;
         $hasEarlierWalkthrough = $isInterrupted && $task->artifacts()->whereIn('role', ['cut', 'script', 'screenshot'])->exists();
+
+        return ['script.json', 'shots', 'stills', 'vo', ...($startsAgain || $hasEarlierWalkthrough ? ['screenshots'] : [])];
+    }
+
+    /**
+     * Drops the parts here too, in case the sandbox still had them. Returns whether screenshots are what is left.
+     *
+     * @param  list<string>  $parts
+     */
+    private function dropFootage(string $collected, array $parts): bool
+    {
+        if ($parts === []) {
+            return false;
+        }
+
         $manifestPath = "{$collected}/manifest.json";
         $manifest = File::exists($manifestPath) ? json_decode(File::get($manifestPath), true) : null;
 
-        File::delete(["{$collected}/script.json", $manifestPath]);
+        File::delete($manifestPath);
 
-        foreach (['shots', 'stills', 'vo', ...($startsAgain || $hasEarlierWalkthrough ? ['screenshots'] : [])] as $directory) {
-            File::deleteDirectory("{$collected}/{$directory}");
+        foreach ($parts as $part) {
+            File::isDirectory("{$collected}/{$part}") ? File::deleteDirectory("{$collected}/{$part}") : File::delete("{$collected}/{$part}");
         }
 
         if (! File::isDirectory("{$collected}/screenshots") || File::files("{$collected}/screenshots") === []) {

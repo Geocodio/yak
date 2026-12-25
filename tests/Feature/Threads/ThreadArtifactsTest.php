@@ -208,6 +208,8 @@ function recordingWithFootage(TurnState $state, ?string $archive = null): TaskRu
     $test = test();
     $run = TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->task->id, 'turn_state' => $state]);
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record', 'intent' => 'record_walkthrough']);
+    // The parts that are dropped are removed in the sandbox first; here they stay, as if that had failed.
+    $test->sandboxes->queueExecResult(Process::result());
     queueRecording($test->sandboxes, [
         'script.json' => '{}',
         'manifest.json' => json_encode(['version' => 3, 'screenshots' => [['id' => 'form', 'caption' => 'The form']]]),
@@ -317,4 +319,13 @@ it('leaves an earlier walkthrough of screenshots alone when a later recording is
     app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
 
     expect($this->task->artifacts()->role('screenshot')->sole()->is($earlier))->toBeTrue();
+});
+
+it('removes the footage in the sandbox before the copy that a person waits for', function () {
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    $commands = collect($this->sandboxes->calls)->pluck('arguments.command.2');
+
+    expect($commands[0])->toBe("cd '/workspace/.yak-artifacts' && rm -rf -- script.json shots stills vo")
+        ->and($commands->search(fn (?string $command): bool => str_contains((string) $command, 'tar -cf')))->toBeGreaterThan(0);
 });
