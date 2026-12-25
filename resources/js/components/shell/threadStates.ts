@@ -2,13 +2,14 @@ import { isRepositorySlug } from '../../threads/workspaceRepository.ts';
 import type { ThreadListData, ThreadListGrouping, ThreadListOrder, ThreadListRow, ThreadRowDetail, UnthreadedPullRequest, ViewerState } from '@/types/shell';
 
 /** Highest priority first: the order of the state groups and of the starred rows. */
-export const STATE_ORDER: ViewerState[] = ['needs_you', 'review_for_you', 'ready_to_merge', 'your_turn', 'working', 'checks_running', 'waiting_on_others', 'merged', 'closed'];
+export const STATE_ORDER: ViewerState[] = ['needs_you', 'review_for_you', 'ready_to_merge', 'your_turn', 'teleported', 'working', 'checks_running', 'waiting_on_others', 'merged', 'closed'];
 
 export const STATE_LABELS: Record<ViewerState, string> = {
     needs_you: 'Needs you',
     review_for_you: 'Review for you',
     ready_to_merge: 'Ready to merge',
     your_turn: 'Your turn',
+    teleported: 'Teleported',
     working: 'Working',
     checks_running: 'Checks running',
     waiting_on_others: 'Waiting on others',

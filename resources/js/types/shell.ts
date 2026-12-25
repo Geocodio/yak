@@ -12,7 +12,7 @@ export type ThreadListOrder = 'newest' | 'activity' | 'title';
 export type ThreadRowDetail = 'source' | 'status' | 'repo' | 'pull_request' | 'starter' | 'time';
 
 /** What a thread asks of the person looking at it, highest priority first. Mirrors the server's thread state rule. */
-export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
+export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'teleported' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
 
 /** One of the viewer's open pull requests that no Yak thread works on. */
 export type UnthreadedPullRequest = { repo: string; number: number; title: string; url: string; isDraft: boolean; updatedAt: string | null };

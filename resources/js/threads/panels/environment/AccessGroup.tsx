@@ -4,7 +4,7 @@ import { usePage } from '@inertiajs/react';
 import { formatTime } from '@/components/shell/formatTime';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import { canTeleportThread } from '@/components/threads/teleport/canTeleportThread';
-import { ownerLabel } from '@/components/threads/teleport/TeleportNotice';
+import { ownerLabel } from '@/components/threads/teleport/ownerLabel';
 import { sshKeys } from '@/routes/settings';
 import type { PanelProps } from '@/threads/panels';
 import type { ThreadEnvironment } from '@/types/thread-changes';

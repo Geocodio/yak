@@ -492,6 +492,7 @@
             "review_for_you",
             "ready_to_merge",
             "your_turn",
+            "teleported",
             "working",
             "checks_running",
             "waiting_on_others",

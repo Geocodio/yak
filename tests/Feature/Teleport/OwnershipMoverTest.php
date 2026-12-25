@@ -3,11 +3,14 @@
 use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\TeleportError;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\Device;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Services\Teleport\OwnershipMover;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 
 function deviceOwnedThreadWithTeleport(?Device $device = null): array
 {
@@ -121,4 +124,17 @@ it('appends a thread state event carrying the new owner side', function () {
 
     $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'thread')->latest('sequence')->firstOrFail();
     expect($event->payload['ownerSide'])->toBe('yak');
+});
+
+it('refreshes the sidebar when a computer takes the thread', function () {
+    $device = Device::factory()->create();
+    $thread = Thread::factory()->create();
+    $teleport = Teleport::factory()->down()->inState(TeleportState::Ready)->create(['thread_id' => $thread->id, 'device_id' => $device->id]);
+    // Creating the thread already queued a pass, which holds the unique lock.
+    Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id)->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+
+    app(OwnershipMover::class)->toDevice($thread, $device, $teleport);
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
 });
