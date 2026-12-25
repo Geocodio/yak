@@ -1,6 +1,6 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { ArrowUpRight, CornerDownRight, Lightbulb, Search, Wrench } from 'lucide-react';
+import { ArrowUpRight, CornerDownRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
@@ -20,6 +20,7 @@ import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartMode } from './startDraft';
+import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, store } from '@/routes/threads';
@@ -32,10 +33,10 @@ import type { NewThreadPageData } from '@/types/threads';
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
 
-const MODES: { mode: StartMode; label: string; icon: typeof Wrench }[] = [
-    { mode: 'fix', label: 'Change', icon: Wrench },
-    { mode: 'research', label: 'Research', icon: Search },
-    { mode: 'idea', label: 'Idea', icon: Lightbulb },
+const MODES: ({ mode: StartMode } & (typeof WORK_TYPES)['change'])[] = [
+    { mode: 'fix', ...WORK_TYPES.change },
+    { mode: 'research', ...WORK_TYPES.research },
+    { mode: 'idea', ...WORK_TYPES.idea },
 ];
 
 /**

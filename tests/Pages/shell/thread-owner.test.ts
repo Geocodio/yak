@@ -29,7 +29,7 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     const group = page.getByTestId('thread-group-needs-owner');
 
     await expect(group.getByTestId('thread-group-count')).toHaveText('2');
-    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Asks a question');
+    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Question');
     await expect(group.getByRole('img', { name: 'Needs an owner' })).toHaveCount(2);
     await group.getByTestId('thread-title-slack001').hover();
     await expect(page.getByTestId('thread-tip-state')).toHaveText('Needs an owner · Asks a question');
@@ -37,7 +37,7 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
     answer();
 
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Asked you a question');
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Question');
     await expect(group.getByTestId('thread-group-count')).toHaveText('1');
     await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
 });

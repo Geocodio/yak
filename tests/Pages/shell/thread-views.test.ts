@@ -95,7 +95,7 @@ test('a row leaves out the details the person hides', async ({ yak, page }) => {
     await page.getByTestId('view-detail-source').click();
 
     await expect(page.getByTestId('thread-source-slack001')).toHaveCount(0);
-    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ details: ['status', 'pull_request', 'starter', 'time'] });
+    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ details: ['status', 'repo', 'pull_request', 'starter', 'time'] });
 });
 
 test('a saved view takes the title and its filters, and Mine leaves it', async ({ yak, page }) => {
