@@ -105,6 +105,7 @@ it('recognises a key, but not what also stands in ordinary text', function (stri
     'a Docker config' => ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', ['{"auths":{"ghcr.io":{"auth":"c2FtOmh1bnRlcjIyMg=="}}}', 'c2FtOmh1bnRlcjIyMg==', 'hunter222'], ['ghcr.io']],
     'a password under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=hunter22!\nGCP_AUTH=service_account\nSMTP_AUTH=cram-md5", ['short-key-1', 'hunter22!'], ['service_account', 'cram-md5']],
     'a token of three parts under the name auth' => ["APP_KEY=short-key-1\nauth: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", ['eyJzdWIiOiI0MiIsIm4iOjF9', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', 'short-key-1', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm4iOjF9.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9']],
+    'a key file in base64 that names its method' => ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9', ['eyJhbGciOiJIUzI1NiIsImt0eSI6Im9jdCIsImsiOiJjMlZqY21WMCJ9']],
     'a password of words under the name auth' => ["APP_KEY=short-key-1\nREDIS_AUTH=correct-horse-battery \r", ['short-key-1', 'correct-horse-battery']],
     'a password under the name auth beside others' => ["APP_KEY=short-key-1\n{auth: hunter22!, db: 1}", ['short-key-1', 'hunter22!, db: 1}', 'hunter22!,', 'hunter22!']],
     'a quoted password under the name auth' => ["APP_KEY=short-key-1\n\"auth\": \"ab\\\"cd12345\"", ['short-key-1', 'ab\\"cd12345', 'ab"cd12345']],

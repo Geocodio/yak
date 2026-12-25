@@ -385,11 +385,19 @@ class SandboxSecrets
         ];
     }
 
+    /** A key file in JSON can name its `alg` too, so only the fields of a header count. */
+    private static function isTokenHeader(#[\SensitiveParameter] string $text): bool
+    {
+        $header = str_starts_with($text, 'eyJ') ? json_decode((string) base64_decode(strtr($text, '-_', '+/'), true), true) : null;
+
+        return is_array($header) && isset($header['alg']) && array_diff(array_keys($header), ['alg', 'typ', 'kid', 'cty', 'enc', 'zip', 'jku', 'x5t', 'x5u', 'x5t#S256']) === [];
+    }
+
     private static function isRecognisable(#[\SensitiveParameter] string $text): bool
     {
         // The first line of a private key and the first part of a token (eyJ...) are the same in many keys.
         return preg_match('/^"?-----BEGIN(?: [A-Z0-9 ]+-----)?$/', $text) !== 1
-            && ! (str_starts_with($text, 'eyJ') && str_contains((string) base64_decode(strtr($text, '-_', '+/'), true), '"alg"'))
+            && ! self::isTokenHeader($text)
             && strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
     }
 
