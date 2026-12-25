@@ -434,6 +434,7 @@ if [ "$1" = "api" ]; then
     hasFileBody=
     takesInlineBody=
     previous=
+    previousArgument=
     for argument in "$@"; do
         case "$argument" in
             */merge | */merges) refuse ;;
@@ -457,15 +458,15 @@ if [ "$1" = "api" ]; then
             REPOS/*/MERGE | /REPOS/*/MERGE | HTTPS://*/MERGE) refuse ;;
             REPOS/*/MERGES | /REPOS/*/MERGES | HTTPS://*/MERGES) refuse ;;
         esac
-        # Any variable of a query can hold the verdict or a file. A body can start with an @name.
-        case "$field" in
-            BODY=*) ;;
-            [A-Z_]*=@*)
-                case "${field#*=}" in
-                    @*) hasFileBody=1 ;;
-                esac
-                ;;
+        # Only -F and --field read a file for a value that starts with @. After -f it is text, such as an @name.
+        case "$argument" in
+            -F?* | -iF?* | --field=*) flag=-F ;;
+            *) flag="$previousArgument" ;;
         esac
+        case "$flag:${field#*=}" in
+            -F:@* | -iF:@* | --field:@*) hasFileBody=1 ;;
+        esac
+        previousArgument="$argument"
         case "$field" in
             QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
             BODY=*) ;;

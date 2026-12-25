@@ -30,6 +30,8 @@ it('passes ordinary commands to the real gh', function (array $arguments) {
     'review with comments' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT']],
     'thread reply that says approve' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: "x", body: "I approve of this name"}) { clientMutationId } }']],
     'graphql comment review that says approve' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: COMMENT, body: "A person must approve"}) { clientMutationId } }']],
+    'review comment that names a person' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT', '-f', 'comments[][body]=@ana look']],
+    'attached review comment that names a person' => [['api', 'repos/o/r/pulls/1/reviews', '-fevent=COMMENT', '--raw-field=comments[][body]=@ana look']],
     'review that names a person' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT', '-f', 'body=@ana please look']],
     'comment from a file' => [['api', 'repos/o/r/issues/1/comments', '--input', 'body.json']],
     'repo flag first' => [['pr', '-R', 'o/r', 'view', '1']],
@@ -88,6 +90,9 @@ it('refuses a body it cannot read where one can merge or approve', function (arr
     'graphql input' => [['api', 'graphql', '--input', 'body.json']],
     'graphql query file' => [['api', 'graphql', '-F', 'query=@merge.graphql']],
     'query variable from a file' => [['api', 'graphql', '-f', 'query=mutation($e: X!) { a(e: $e) }', '-F', 'e=@event.txt']],
+    'review text from a file' => [['api', 'repos/o/r/pulls/1/reviews', '-f', 'event=COMMENT', '-F', 'body=@review.md']],
+    'attached query variable from a file' => [['api', 'graphql', '-f', 'query=mutation($e: X!) { a(e: $e) }', '-Fe=@event.txt']],
+    'long attached query variable from a file' => [['api', 'graphql', '-f', 'query=mutation($e: X!) { a(e: $e) }', '--field=e=@event.txt']],
     'review input with a slash' => [['api', 'repos/o/r/pulls/1/reviews/?x=1', '--input', 'body.json']],
     'review input' => [['api', 'repos/o/r/pulls/1/reviews', '--input=-']],
 ]);
