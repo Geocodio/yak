@@ -50,8 +50,9 @@ it('decides after the last merge whether the family closes', function (?string $
 
 it('follows the choice of the last merge, not of an earlier one', function () {
     $thread = Thread::factory()->create();
-    mergingPullRequest($thread, 7, ['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHour()]);
-    $last = mergingPullRequest($thread, 8);
+    $last = mergingPullRequest($thread, 7);
+    // The later row merged first, so the order of the rows does not give the answer.
+    mergingPullRequest($thread, 8, ['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHour()]);
 
     app(RecordPullRequestOutcome::class)->record($last->pull_request_url, merged: true);
 
