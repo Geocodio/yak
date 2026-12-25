@@ -106,16 +106,10 @@ function UnreadDot({ id }: { id: string }) {
     return <span role="img" aria-label="Unread" data-testid={`thread-unread-${id}`} className="size-1.5 shrink-0 rounded-full bg-info" />;
 }
 
-/** A line of this many letters is never cut: the repository beside it gives way. */
-const WHOLE_LINE = 16;
-
 /** What a main row says about its state, in a word or two: what it needs first, then what its family does. Null when it has nothing to say. */
 function statusOf(row: ThreadListRow, isQuiet: boolean): ReactNode {
-    const line = (text: string, tone?: string | false | null, testId?: string) => {
-        const short = shortLine(text);
-
-        return <span className={cn(short.length <= WHOLE_LINE ? 'shrink-0' : 'truncate', tone)} data-testid={testId}>{short}</span>;
-    };
+    // It never shrinks beside the repository, and ends in an ellipsis only when it is wider than the whole space but the gap.
+    const line = (text: string, tone?: string | false | null, testId?: string) => <span className={cn('max-w-[calc(100%-6px)] shrink-0 truncate', tone)} data-testid={testId}>{shortLine(text)}</span>;
 
     if (row.viewerState !== undefined && row.stateLine) {
         return line(row.stateLine, row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : !isQuiet && STATE_LINE_TONE[row.viewerState], `thread-state-line-${row.id}`);
@@ -243,14 +237,16 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                         <span className={cn('flex items-center gap-2 text-[11.5px]', hasSecondLine ? 'min-h-5' : 'empty:hidden', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
                             {hasSecondLine ? <RowMarks row={row} showsSource={shows('source')} /> : null}
                             <span className="flex min-w-0 items-center gap-1.5 overflow-hidden empty:hidden">
-                                {/* The repository gives way to the state, down to a few letters. */}
-                                {!showsRepository ? null : isRepositorySlug(row.repo) ? (
-                                    <span className="truncate font-mono text-[11px] text-body" style={{ minWidth: `${Math.min(repository.length, 4)}ch` }} data-testid={`thread-repo-${row.id}`}>{repository}</span>
-                                ) : status === null ? (
-                                    <span className="truncate">{row.repo === '' ? STATUS_TEXT[row.status] : 'No repository'}</span>
-                                ) : null}
-                                {row.isPublic ? <PublicRepoBadge iconOnly className="size-auto bg-transparent text-muted" /> : null}
-                                {status !== null && showsRepository && isRepositorySlug(row.repo) ? <span className="text-faint" aria-hidden>·</span> : null}
+                                {/* The repository, with its globe and the dot, gives all its room to the state when it must. */}
+                                <span className="flex min-w-0 items-center gap-1.5 overflow-hidden empty:hidden">
+                                    {!showsRepository ? null : isRepositorySlug(row.repo) ? (
+                                        <span className="truncate font-mono text-[11px] text-body" data-testid={`thread-repo-${row.id}`}>{repository}</span>
+                                    ) : status === null ? (
+                                        <span className="truncate">{row.repo === '' ? STATUS_TEXT[row.status] : 'No repository'}</span>
+                                    ) : null}
+                                    {row.isPublic ? <PublicRepoBadge iconOnly className="size-auto bg-transparent text-muted" /> : null}
+                                    {status !== null && showsRepository && isRepositorySlug(row.repo) ? <span className="text-faint" aria-hidden>·</span> : null}
+                                </span>
                                 {status}
                             </span>
                             {row.failureCount > 1 ? (
