@@ -361,13 +361,15 @@ class SandboxSecrets
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
+        // A salt says nothing about the lines beside it.
+        $salts = array_map(trim(...), self::announced('salt', $bothForms));
         // They only count here when they are in base64.
         $keyFiles = self::announced(self::NAMES_OF_KEY_FILES, $bothForms);
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...array_map(trim(...), self::announced('salt', $bothForms)), ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...$salts, ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$salts, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -404,7 +406,7 @@ class SandboxSecrets
 
             // Bytes that are no text come from a value that only looks like base64.
             if (preg_match('/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]++$/u', $text) === 1) {
-                array_push($texts, ...self::parts($text, $levels - 1, $isKey), ...(preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
+                array_push($texts, ...self::parts($text, $levels - 1, $isKey), ...($isKey && preg_match('/^[^\s:"{]*:(.+)$/u', $text, $login) === 1 ? [$login[1]] : []));
             }
         }
 
@@ -443,7 +445,7 @@ class SandboxSecrets
         $inRedis = self::allMatches('/^[ \t]*(?:requirepass|masterauth)[ \t]+(?|"((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$)|\'((?:[^\'\\\\\r\n]++|\\\\.)++)\'(?=\s|$)|(\S+))/mi', $value)[1];
         // user alice on >password ">two words" ~* +@all
         foreach (self::allMatches('/^[ \t]*user[ \t]+([^\r\n]+)/mi', $value)[1] as $rules) {
-            array_push($inRedis, ...self::allMatches('/(?<!\S)(?|">((?:[^"\\\\]++|\\\\.)++)"|\'>((?:[^\'\\\\]++|\\\\.)++)\'|>(\S+))(?!\S)/', $rules)[1]);
+            array_push($inRedis, ...self::allMatches('/(?<!\S)(?|">((?:[^"\\\\]++|\\\\.)++)"|\'>((?:[^\'\\\\]++|\\\\.)++)\'|>"((?:[^"\\\\]++|\\\\.)++)"|>\'((?:[^\'\\\\]++|\\\\.)++)\'|>(\S+))(?!\S)/', $rules)[1]);
         }
 
         array_push($passwords, ...$inRedis, ...array_map(stripcslashes(...), $inRedis));
@@ -466,7 +468,7 @@ class SandboxSecrets
      */
     private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
     {
-        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . ')';
+        $names = '(?:' . self::NAMES_OF_KEY_FILES . '|' . self::NAMES_OF_SECRETS . '|salt)';
         // The lines of a block stand further in than its name, also when a dash of a list stands before that name.
         $text = (string) preg_replace_callback('/^[ \t]*(?:-[ \t]+)+/m', fn (array $dashes): string => strtr($dashes[0], '-', ' '), strtr($value, ["\r\n" => "\n"]));
         $pattern = "/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi";
@@ -477,20 +479,14 @@ class SandboxSecrets
     }
 
     /**
-     * Long texts in base64 that hold several lines, JSON or an announced password, whatever their name is. The parts of a token also hold JSON,
-     * with ordinary words in it: they stand beside a dot.
+     * Long texts in base64, whatever their name is. The parts of a token are left out: they hold ordinary words in JSON
+     * and stand beside a dot.
      *
      * @return list<string>
      */
     private static function filesInBase64(#[\SensitiveParameter] string $value): array
     {
-        preg_match_all('#(?<![\w+/.-])[A-Za-z0-9+/]{20,}+={0,2}+(?![\w+/=.-])#', $value, $found);
-
-        return array_values(array_filter($found[0], function (string $text): bool {
-            $decoded = trim((string) base64_decode($text, true));
-
-            return str_contains($decoded, "\n") || is_array(json_decode($decoded, true)) || self::announced(self::NAMES_OF_SECRETS, $decoded) !== [] || self::passwordsOfFiles($decoded) !== [];
-        }));
+        return self::allMatches('#(?<![\w+/.-])[A-Za-z0-9+/]{20,}+={0,2}+(?![\w+/=.-])#', $value)[0];
     }
 
     /** A key file in JSON can name its `alg` too, so only the fields of a header count. */

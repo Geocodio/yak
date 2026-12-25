@@ -172,12 +172,12 @@ it('recognises a file that a key holds in base64', function (string $name) {
 })->with(['a Secret' => ['tls.key'], 'a kubeconfig' => ['client-key-data']]);
 
 it('leaves out the ordinary lines of a file beside a key', function () {
-    $files = array_map(base64_encode(...), ["listen 80;\nserver_name example.com;\n", "debug: true\nlog_level: info\n", '{"debug":true,"level":"info"}']);
-    $value = "kind: Secret\ndata:\n  nginx.conf: {$files[0]}\n  config.yaml: {$files[1]}\n  config.json: {$files[2]}\n  password: " . base64_encode('hunter222!') . "\n";
+    $files = array_map(base64_encode(...), ["listen 80;\nserver_name example.com;\n", "debug: true\nlog_level: info\n", '{"debug":true,"level":"info"}', 'note: an ordinary line 1']);
+    $value = "kind: Secret\ndata:\n  note.txt: {$files[3]}\n  nginx.conf: {$files[0]}\n  config.yaml: {$files[1]}\n  config.json: {$files[2]}\n  password: " . base64_encode('hunter222!') . "\n";
 
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect(array_intersect($patterns, ['listen 80;', 'server_name example.com;', 'debug: true', 'log_level: info', '{"debug":true,"level":"info"}']))->toBe([])
+    expect(array_intersect($patterns, ['listen 80;', 'server_name example.com;', 'debug: true', 'log_level: info', '{"debug":true,"level":"info"}', 'note: an ordinary line 1', 'an ordinary line 1']))->toBe([])
         ->and($patterns)->toContain('hunter222!');
 });
 
@@ -207,7 +207,7 @@ it('recognises the passwords in the files of a program that signs in', function 
     'a redis.conf' => ['redis.conf', "maxmemory 100mb\n# requirepass foobared-old\nrequirepass hunter222!\nmasterauth \"second pass-2\"\n", ['hunter222!', 'second pass-2']],
     'a redis.conf with escaped signs' => ['redis.conf', "requirepass \"two words, \\\"1\\\"\\x21\"\nmasterauth 'it\\'s-pass-2'\n", ['two words, "1"!', "it's-pass-2"]],
     'a redis.conf with users' => ['redis.conf', "requirepass hunter222!\nuser alice on >second-pass-2 >third-pass-3 ~* +@all\n", ['hunter222!', 'second-pass-2', 'third-pass-3']],
-    'a redis.conf with quoted users' => ['redis.conf', "USER alice on ~a>b >second-pass-2 \">two words, \\\"1\\\"\\x21\" '>it\\'s-pass-3' +@all\n", ['second-pass-2', 'two words, "1"!', "it's-pass-3"]],
+    'a redis.conf with quoted users' => ['redis.conf', "USER alice on ~a>b >second-pass-2 \">two words, \\\"1\\\"\\x21\" '>it\\'s-pass-3' >\"fourth pass-4\" >'fifth pass-5' +@all\n", ['second-pass-2', 'two words, "1"!', "it's-pass-3", 'fourth pass-4', 'fifth pass-5']],
     'the salts of a wp-config.php' => ['wp-config.php', "define('DB_PASSWORD', 'hunter222!');\ndefine('AUTH_SALT', 'x{ #second-pass-2');\n", ['hunter222!', 'x{ #second-pass-2']],
     'a Maven settings.xml' => ['settings.xml', "<server>\n  <username>sam</username>\n  <password>hunter&amp;222!</password>\n  <my.apiKey>second-pass-2</my.apiKey>\n</server>\n", ['hunter&amp;222!', 'hunter&222!', 'second-pass-2']],
     'a wp-config.php' => ['wp-config.php', "<?php\ndefine( 'DB_NAME', 'wordpress' );\ndefine( 'DB_PASSWORD', 'hunter222!' );\nreturn ['password' => 'second-pass-2'];\n", ['hunter222!', 'second-pass-2']],
@@ -234,6 +234,7 @@ it('recognises a key file in a block of YAML, but not the block beside it', func
     'with signs behind it and quotes' => ['"credentials.txt": >2-  # the old one', "\n"],
     'with Windows line ends' => ['app.key: |-', "\r\n"],
     'under a name for a password' => ['passphrase: |', "\n"],
+    'a salt' => ['app-salt: |', "\n"],
 ]);
 
 it('still counts a line that nothing announces beside a password in a file', function (string $line) {
@@ -250,6 +251,17 @@ it('reads a block in a list only up to the next name', function () {
     expect($patterns)->toContain('first-half-1', 'say \\"second-half-2\\"', 'say "second-half-2"')
         ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, 'listen 80')))->toBe([]);
 });
+
+it('recognises one line that a Secret holds in base64', function (string $name, string $content, string $expected) {
+    $value = "kind: Secret\npassword: short-key-1\ndata:\n  {$name}: " . base64_encode($content) . "\n";
+
+    expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain($expected);
+})->with([
+    'an address' => ['DATABASE_URL', 'mysql://app:hunter222!@db.example.com/app', 'hunter222!'],
+    'a salt' => ['APP_SALT', 'x{ #second-pass-2', 'x{ #second-pass-2'],
+    'a password under the name auth' => ['config.ini', 'redis_auth = hunter222!', 'hunter222!'],
+    'a .netrc under another name' => ['config', 'machine git.example.com login sam password hunter222!', 'hunter222!'],
+]);
 
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
