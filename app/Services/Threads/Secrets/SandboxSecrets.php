@@ -40,6 +40,9 @@ class SandboxSecrets
     /** Names that announce a secret, as a pattern. */
     private const string NAMES_OF_SECRETS = 'pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?';
 
+    /** Names of files that hold a key, such as credentials.json, as a pattern. */
+    private const string NAMES_OF_KEY_FILES = '(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?';
+
     /** How often text in base64 can hold text in base64: a Secret of Kubernetes holds a Docker config, which holds a login. */
     private const int BASE64_LEVELS = 3;
 
@@ -358,13 +361,13 @@ class SandboxSecrets
         // Other files name a way to sign in too.
         $auth = array_filter(array_map(trim(...), self::announced('auth', $bothForms)), fn (string $text): bool => ! in_array(strtolower(rtrim($text, ',;}')), self::WAYS_TO_SIGN_IN, true));
 
-        // The files that hold a key by their name, such as credentials.json: they only count here when they are in base64.
-        $keyFiles = self::announced('(?:netrc|pgpass|htpasswd|auth|login|pass|passwords?|secrets?|tokens?|keys?|credentials?)(?:[.-][\w.-]+)?', $bothForms);
+        // They only count here when they are in base64.
+        $keyFiles = self::announced(self::NAMES_OF_KEY_FILES, $bothForms);
 
         $isOneLine = ! str_contains(trim($value), "\n");
         $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
-        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
+        $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...self::keyFilesInYaml($value, $levels), ...self::inBase64([...$announced, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line
         // break would make two patterns of one, and an empty pattern matches every commit.
         $fromJson = array_filter(array_map(fn (string $text): mixed => json_decode("\"{$text}\""), $found), is_string(...));
@@ -435,6 +438,19 @@ class SandboxSecrets
 
         // A backslash stands before a sign that would end the password.
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
+    }
+
+    /**
+     * What identifies the key files that YAML holds as a block: the lines below `app.key: |` that stand further in.
+     *
+     * @return list<string>
+     */
+    private static function keyFilesInYaml(#[\SensitiveParameter] string $value, int $levels): array
+    {
+        $names = self::NAMES_OF_KEY_FILES;
+        $blocks = $levels > 0 ? self::allMatches("/^([ \\t]*+)[\"']?[\\w.-]*?{$names}[\"']?:[ \\t]*[|>][-+\\d]*[ \\t]*(?:#[^\n]*)?\n((?:(?:\\1[ \\t]+[^\n]*+|[ \\t]*+)(?:\n|\\z))++)/mi", strtr($value, ["\r\n" => "\n"]))[2] : [];
+
+        return array_merge(...array_map(fn (string $block): array => self::parts($block, $levels - 1), $blocks));
     }
 
     /**

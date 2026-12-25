@@ -214,6 +214,20 @@ it('recognises the passwords in the files of a program that signs in', function 
     'an htpasswd' => ['htpasswd', "sam:\$2y\$05\$abcdefgh\nalex:\$2y\$05\$ijklmnop\n", ['sam:$2y$05$abcdefgh']],
 ]);
 
+it('recognises a key file in a block of YAML, but not the block beside it', function (string $head, string $end) {
+    $value = str_replace("\n", $end, "kind: Secret\npassword: hunter222!\nstringData:\n  {$head}\n    first-half-1\n\n    second-half-2\n  nginx.conf: |\n    listen 80 default;\n");
+
+    $patterns = fn (string $value): array => explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    foreach ([$value, "kind: Secret\ndata:\n  values.yaml: " . base64_encode($value)] as $key) {
+        expect($patterns($key))->toContain('first-half-1', 'second-half-2', 'hunter222!')->not->toContain('listen 80 default;');
+    }
+})->with([
+    'as it is' => ['app.key: |', "\n"],
+    'with signs behind it and quotes' => ['"credentials.txt": >2-  # the old one', "\n"],
+    'with Windows line ends' => ['app.key: |-', "\r\n"],
+]);
+
 it('leaves out the ordinary lines of a .netrc', function (string $password) {
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password {$password}\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
