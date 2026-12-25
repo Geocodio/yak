@@ -181,6 +181,23 @@ test.describe('one pull request', () => {
         await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('yak.merge-intent.thread01'))).toContain('"headSha":"418418418418418418418418abcdef01"');
     });
 
+    test('the choice for the thread survives the trip to connect GitHub', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/no-token', (data) => {
+            data.connectGitHubUrl = '/settings/github/connect?return=%2Fthreads%2Fthread01';
+        });
+        await openMenu(page);
+        await page.getByTestId('merge-button-other').click();
+        await page.route('**/settings/github/connect**', (route) => route.fulfill({ body: 'github' }));
+        await page.getByTestId('continue-with-github').click();
+        await page.waitForURL('**/settings/github/connect**');
+
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 94, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        menuData(yak).hasGitHubToken = true;
+        await page.goto('/threads/thread01');
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ keep_open: true });
+    });
+
     test('after the way back from GitHub the stored merge continues once', async ({ yak, page }) => {
         answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 94, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
         await page.addInitScript(() => window.sessionStorage.setItem('yak.merge-intent.thread01', JSON.stringify({ rowId: 1, headSha: '418418418418418418418418abcdef01', method: 'squash' })));
