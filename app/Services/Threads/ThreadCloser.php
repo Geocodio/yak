@@ -9,7 +9,6 @@ use App\Models\ThreadRepository;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
@@ -19,7 +18,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 /**
  * Closes a thread: its sandbox is destroyed and its channel is forgotten.
  * Time never closes a thread: an unused one only loses its sandbox. Work closes by itself after a merge, and only when
- * its family has no work left (ThreadFamilyWork), or when a job that Yak started found nothing to do (NothingToDo). A person can always close by hand.
+ * its family has no work left (ThreadFamilyWork) and neither the agent nor the person who merged keeps it open, or when a job that Yak started found nothing to do (NothingToDo). A person can always close by hand.
  */
 class ThreadCloser
 {
@@ -36,7 +35,9 @@ class ThreadCloser
             return;
         }
 
-        if ($reason === 'pr_merged' && app(ThreadFamilyWork::class)->reasonToStayOpen($thread) !== null) {
+        $familyWork = app(ThreadFamilyWork::class);
+
+        if ($reason === 'pr_merged' && ($familyWork->reasonToStayOpen($thread) !== null || $familyWork->isKeptOpenAfterMerge($thread))) {
             return;
         }
 
@@ -62,7 +63,6 @@ class ThreadCloser
         // Only now: a closed thread sends no notice that its review cannot go on.
         ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('review_fix_run_id')->distinct()->pluck('review_fix_run_id')
             ->each(fn (int $runId) => rescue(fn () => FinishFixTurnJob::dispatch($runId)));
-        app(PublicTextChecks::class)->closeWaitingFor($thread);
         app(ThreadEventSource::class)->closed($thread, $reason);
 
         try {

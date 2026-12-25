@@ -50,6 +50,14 @@ it('makes the checks unknown again when the branch gets another commit, and only
     expect($this->row->refresh())->ci_status->toBe('running')->ci_checks->toBeNull()->ci_finished_at->toBeNull()->hasGreenChecks()->toBeFalse();
 });
 
+it('does not carry the choice for the thread of a merged pull request into the next one', function () {
+    $this->row->forceFill(['merge_keeps_open' => true, 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()])->save();
+
+    $this->row->recordPush($this->thread, 'bbb');
+
+    expect($this->row->refresh())->pull_request_url->toBeNull()->merge_keeps_open->toBeNull();
+});
+
 it('keeps the answer of fast checks that came before the push was recorded', function () {
     $this->row->recordChecks('passing', 'bbb');
     $this->row->recordPush($this->thread, 'bbb');

@@ -145,12 +145,14 @@ use Illuminate\Support\Str;
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
+ * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
  * @property CarbonImmutable|null $place_taken_at
  * @property CarbonImmutable|null $walkthrough_requested_at
  * @property int $walkthrough_interruptions
+ * @property CarbonImmutable|null $walkthrough_filming_skipped_at A person chose screenshots without a video for the recording in progress.
  * @property CarbonImmutable|null $all_ready_notified_at
  * @property int|null $continued_from_thread_id
  * @property int|null $follows_thread_id
@@ -270,6 +272,7 @@ class Thread extends Model
             'waiting_priority_at' => 'immutable_datetime',
             'place_taken_at' => 'immutable_datetime',
             'walkthrough_requested_at' => 'immutable_datetime',
+            'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
             'is_idea' => 'boolean',
             'idea_let_go_at' => 'immutable_datetime',

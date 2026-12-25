@@ -95,3 +95,14 @@ it('the recording turn teaches page, terminal, code and diagram shots as the lin
         ->toContain('more than a third')
         ->not->toContain('3–12 shots');
 });
+
+it('asks for screenshots instead of a film only when a person skipped the filming', function () {
+    expect(YakPromptBuilder::recordWalkthroughPrompt())->not->toContain('SKIP THE FILMING')
+        ->and(YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: true))
+        ->toContain('CHECK AND FIX')
+        ->toContain('SKIP THE FILMING')
+        ->toContain('do not run `yak-browser script` or `yak-browser shoot`')
+        ->toContain('mkdir -p .yak-artifacts/screenshots')
+        ->toContain('yak-browser screenshot "$PWD/.yak-artifacts/screenshots/<id>.png"')
+        ->toContain('{"screenshots": [{"id": "<id>"');
+});

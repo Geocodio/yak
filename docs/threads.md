@@ -300,13 +300,23 @@ Yak merges a pull request only when a person asks, and always with that person's
 
 Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
 
+### Keep the thread open after a merge
+
+A merge of the last open pull request closes the thread, unless more is to do. The menu has a button for each:
+
+- When Claude knows of more work in this thread, the menu says what is still to do. The green button is **Merge and keep open**, and **Merge and close thread** is below it.
+- Otherwise the green button is the usual merge, which also closes the thread, and **Merge and keep open** is below it.
+- When other work holds the thread open, for example another open pull request or a sub-thread that works, there is one button and the menu names the reason.
+
+Your click counts more than what Claude says. It also counts when you chose with **Merge when ready** and somebody merges on GitHub first. When nobody chooses, for example for a merge on GitHub or one that Yak makes because you asked in the thread, Claude's word decides. Claude records the work with the `set_remaining_work` tool and clears it when nothing is left. You can also ask for it: "keep this thread open after the merge". A thread that stays open does not start the next work by itself. It waits for your message.
+
 ### Merge when ready
 
 You can arm a merge instead of waiting yourself. Yak then merges the pull request with your account as soon as its checks pass and, when Yak reviews it, the review is done.
 
 There are two ways to arm it:
 
-- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu.
+- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
 - **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
 
 An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
@@ -592,7 +602,7 @@ A closed thread is read-only and its sandbox is removed. A person who can drive 
 
 A thread closes by itself only after a merge: at least one pull request of its family was merged, and none is still open. Pull requests that were all closed without a merge leave the thread open, and so does time. An unused thread loses its sandbox after a while, and your next message rebuilds it. Two other kinds close by themselves: the thread of an automation run that had nothing to report, and the thread of a CI failure, a flaky test or a Sentry issue that Yak started itself when it finds nothing to do, for example because the failure is already fixed or an open pull request covers it. That one is in the **Closed** view and says "Yak found nothing to do". It stays open when Yak could not fix the problem, asks something or changed a file, and when somebody claimed it.
 
-After a merge, a thread stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
+After a merge, a thread stays open when the person who merged chose so, or when they did not choose and Claude says that more is to do (see [Keep the thread open after a merge](#keep-the-thread-open-after-a-merge)). It also stays open while any thread of its family has an open pull request, pushed work without a pull request, a push error, an open question, a turn that runs or waits, a request waiting in the queue, a sub-thread or a part of a plan that has not started, or work that waits for CI or for a person. Closing a thread by hand is the exception: it always closes, and keeps the branches of open pull requests. A sub-thread's pull request goes out before its sandbox is removed.
 
 ## Use a thread on a phone
 

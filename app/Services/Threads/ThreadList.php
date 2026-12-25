@@ -5,8 +5,6 @@ namespace App\Services\Threads;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\IdeaState;
 use App\Enums\NeedsYouReason;
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
 use App\Enums\StackThreadMessageKind;
@@ -28,7 +26,6 @@ use App\Http\Resources\ThreadOriginData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\StackThreadMessage;
@@ -66,7 +63,7 @@ use Illuminate\Support\Str;
  * that need the viewer, each with its sub-threads nested underneath.
  *
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
- * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
+ * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
@@ -592,7 +589,6 @@ class ThreadList
             ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
             ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
         $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits, $reviewWork);
-        $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
@@ -607,14 +603,13 @@ class ThreadList
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $waits[$child->id]),
                 'isPublic' => $child->isResearchChild() ? (bool) $root->has_public_repo_limits : (bool) $child->has_public_repo_limits,
                 ...self::subThreadKeys($child, $subThreads[$child->id]),
-                ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
             $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $reviewWork, [], $now))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
-                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), ...(isset($reviewKinds[$root->id]) ? ['reviewKind' => $reviewKinds[$root->id]] : []), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
+                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
             }
 
             if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {
@@ -626,19 +621,8 @@ class ThreadList
 
             if ($row['needsYouReason'] === null && $needyChildren !== []) {
                 $count = count($needyChildren);
-                $reviewKindsOfNeedy = [];
-
-                foreach ($needyChildren as $child) {
-                    $kind = $child['needsYouReason'] === NeedsYouReason::PublicText->value ? ($child['reviewKind'] ?? null) : null;
-
-                    if ($kind === 'brief' || $kind === 'message') {
-                        $reviewKindsOfNeedy[] = $kind;
-                    }
-                }
-
                 $row['needsYouReason'] = $needyChildren[0]['needsYouReason'];
                 $row['needsYouLabel'] = match (true) {
-                    count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
                     $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
@@ -718,45 +702,6 @@ class ThreadList
         }
 
         return $row === null ? null : self::withoutListKeys($row);
-    }
-
-    /**
-     * What a person has to read for each sub-thread before its text is sent: its brief first, else a message.
-     *
-     * @param  Collection<int, int>  $childIds
-     * @return array<int, 'brief'|'message'>
-     */
-    private static function reviewKinds(Collection $childIds): array
-    {
-        if ($childIds->isEmpty()) {
-            return [];
-        }
-
-        $kinds = [];
-
-        foreach (PublicTextCheck::query()->whereIn('to_thread_id', $childIds)->where('state', PublicTextCheckState::Waiting)->get(['to_thread_id', 'kind']) as $check) {
-            $kinds[$check->to_thread_id] = ($kinds[$check->to_thread_id] ?? null) === 'brief' || $check->kind === PublicTextCheckKind::Brief ? 'brief' : 'message';
-        }
-
-        return $kinds;
-    }
-
-    /**
-     * What the main row says when its sub-threads wait for a person to read their text: "1 brief to review".
-     *
-     * @param  list<'brief'|'message'>  $kinds
-     */
-    private static function reviewSentence(array $kinds): string
-    {
-        $count = count($kinds);
-        $briefs = count(array_filter($kinds, fn (string $kind): bool => $kind === 'brief'));
-        $noun = match (true) {
-            $briefs === $count => 'brief',
-            $briefs === 0 => 'message',
-            default => 'text',
-        };
-
-        return "{$count} {$noun}" . ($count === 1 ? '' : 's') . ' to review';
     }
 
     /**

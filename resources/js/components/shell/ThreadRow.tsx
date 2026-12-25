@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
-import { ChevronRight, CircleAlert, Eye, Star, Trash2 } from 'lucide-react';
+import { ChevronRight, CircleAlert, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
@@ -70,7 +70,6 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
     const stateText = row.stateText ?? '';
     const word = stateWord({ state, stateText });
     const isUnread = row.isUnread && !active;
-    const isReviewing = row.reviewKind != null;
 
     return (
         <div data-testid={`thread-row-${row.id}`}>
@@ -80,16 +79,14 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                     aria-current={active ? 'page' : undefined}
                     className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-1.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 max-md:h-10', active && 'bg-brand-soft font-medium hover:bg-brand-soft', state === 'closed' && 'opacity-70')}
                 >
-                    {isReviewing ? <Eye size={14} aria-hidden className="shrink-0 text-accent-text" data-testid={`thread-review-${row.id}`} /> : <StateIcon state={state} size={14} />}
+                    <StateIcon state={state} size={14} />
                     {/* `relative` lets the cut-off title clip its screen-reader text too, which would make the list scroll sideways. */}
                     <span className={cn('relative truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                         {row.name === undefined ? row.title : readableName(row.name)}
-                        <span className="sr-only">, {isReviewing ? 'needs review' : word.toLowerCase()}</span>
+                        <span className="sr-only">, {word.toLowerCase()}</span>
                     </span>
                     {isUnread ? <UnreadDot id={row.id} /> : null}
-                    {isReviewing ? (
-                        <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>Review</span>
-                    ) : state === 'needs_you' ? (
+                    {state === 'needs_you' ? (
                         <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{word}</span>
                     ) : row.pullRequests.length > 0 ? (
                         <PullRequestNumber row={row} />

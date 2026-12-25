@@ -136,7 +136,7 @@ When the main thread is private, its sub-threads work and commit as usual, but n
 
 Only the owner can give that answer. Until then each sandbox keeps the only copy of its work. Yak stops such a sandbox to free its place, but never removes it. Deleting the thread throws the work away.
 
-A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread waits for a person to check it. See [Public repos](public-repos.md).
+A sub-thread of a limited thread is limited too, and text that a private thread writes for a public sub-thread goes there at once, so it can end up in public. See [Public repos](public-repos.md).
 
 ## Usage alerts
 

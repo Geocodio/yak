@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { Eye, Globe, Lock, Users } from 'lucide-react';
+import { Globe, Lock, Users } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
@@ -44,16 +44,14 @@ function Marked({ icon: Icon, children }: { icon: MarkIcon; children: ReactNode 
 function StateLine({ row, isClaimable }: { row: ThreadListRow; isClaimable: boolean }) {
     const state = stateOf(row);
     const { icon, tone, label, detail } =
-        row.reviewKind != null
-            ? { icon: <Eye size={14} />, tone: 'text-accent-text', label: 'Needs review', detail: null }
-            : row.state !== undefined
-              ? { icon: <StateIcon state={row.state} size={14} />, tone: TONE_TEXT[toneOf(row.state)], label: row.stateText || stateWord({ state: row.state, stateText: '' }), detail: null }
-              : {
-                    icon: <ThreadStateIcon state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} />,
-                    tone: state === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[state],
-                    label: isClaimable ? NEEDS_OWNER_LABEL : STATE_LABELS[state],
-                    detail: stateDetail(row),
-                };
+        row.state !== undefined
+            ? { icon: <StateIcon state={row.state} size={14} />, tone: TONE_TEXT[toneOf(row.state)], label: row.stateText || stateWord({ state: row.state, stateText: '' }), detail: null }
+            : {
+                  icon: <ThreadStateIcon state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} />,
+                  tone: state === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[state],
+                  label: isClaimable ? NEEDS_OWNER_LABEL : STATE_LABELS[state],
+                  detail: stateDetail(row),
+              };
 
     return (
         <span className={cn('mt-1 flex gap-1.5', tone)} data-testid="thread-tip-state">

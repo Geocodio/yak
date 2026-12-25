@@ -391,13 +391,13 @@ class YakPromptBuilder
         }
 
         // An installation may have its own version of the template, so the notice stands in front of it.
-        $notice = self::isAgentsRound($round) ? SpeakerLine::agentAnswered((string) ($round['answered_by'] ?? 'a person')) . "\n\n" : '';
+        $notice = self::isAgentsRound($round) ? SpeakerLine::agentAnswered(SpeakerLine::agentSendsFor($task->thread, (string) ($round['answered_by'] ?? 'a person'))) . "\n\n" : '';
 
         return $notice . Prompts::render('tasks-clarification-answers', [
             'taskDescription' => self::originalTask($task),
             'answers' => self::answerLines($round),
             'note' => self::roundNote($round),
-            'answeredBy' => self::roundAuthor($round),
+            'answeredBy' => self::roundAuthor($round, $task->thread),
             'isLastRound' => $task->clarificationRoundCount() >= YakTask::MAX_CLARIFICATION_ROUNDS,
             'otherRepositories' => self::otherRepositories($task),
         ]);
@@ -440,9 +440,17 @@ class YakPromptBuilder
     /**
      * @param  array<string, mixed>  $round
      */
-    private static function roundAuthor(array $round): string
+    private static function roundAuthor(array $round, ?Thread $thread): string
     {
-        return (self::isAgentsRound($round) ? 'an agent, for ' : '') . SpeakerLine::neutralise((string) ($round['answered_by'] ?? 'the user'));
+        $name = (string) ($round['answered_by'] ?? 'the user');
+
+        if (! self::isAgentsRound($round)) {
+            return SpeakerLine::neutralise($name);
+        }
+
+        $personName = SpeakerLine::agentSendsFor($thread, $name);
+
+        return 'an agent' . ($personName === null ? '' : ', for ' . SpeakerLine::neutralise($personName));
     }
 
     /**
@@ -479,8 +487,8 @@ class YakPromptBuilder
             ->map(fn (array $round): array => [
                 'answers' => self::answerLines($round),
                 'note' => self::roundNote($round),
-                'answeredBy' => self::roundAuthor($round),
-                'agentNotice' => self::isAgentsRound($round) ? SpeakerLine::agentAnswered((string) ($round['answered_by'] ?? 'a person')) : null,
+                'answeredBy' => self::roundAuthor($round, $task->thread),
+                'agentNotice' => self::isAgentsRound($round) ? SpeakerLine::agentAnswered(SpeakerLine::agentSendsFor($task->thread, (string) ($round['answered_by'] ?? 'a person'))) : null,
             ])
             ->values()
             ->all();
@@ -538,9 +546,19 @@ class YakPromptBuilder
     /**
      * The prompt behind the "Record walkthrough" thread action.
      */
-    public static function recordWalkthroughPrompt(): string
+    public static function recordWalkthroughPrompt(bool $skipsFilming = false): string
     {
-        return Prompts::render('tasks-record-walkthrough', []);
+        $prompt = Prompts::render('tasks-record-walkthrough', []);
+
+        return $skipsFilming ? $prompt . "\n\n" . self::skipFilmingPrompt() : $prompt;
+    }
+
+    /**
+     * Tells a recording turn, also one that already runs, to finish its checks and take screenshots without a video.
+     */
+    public static function skipFilmingPrompt(): string
+    {
+        return trim(view('prompts.partials.skip-filming')->render());
     }
 
     /**

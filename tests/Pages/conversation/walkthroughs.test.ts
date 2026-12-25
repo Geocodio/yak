@@ -129,3 +129,44 @@ test('shows each research report after the run that wrote it and a sidebar row t
 
     await expect.poll(() => isInView(page, '#research-report-latest')).toBe(true);
 });
+
+test('skips the filming and stops the recording from its card', async ({ yak, page }) => {
+    await yak.open('thread/conversation/walkthrough-recording');
+    const card = page.getByTestId('walkthrough-recording');
+    let isSkipSent = () => {};
+    const skipAnswer = new Promise<void>((resolve) => {
+        isSkipSent = resolve;
+    });
+    yak.answer('POST', '/threads/thread01/walkthrough/skip-filming', async () => {
+        await skipAnswer;
+        Object.assign(yak.props.walkthrough!, { isFilmingSkipped: true, canSkipFilming: false });
+    });
+
+    await card.getByRole('button', { name: 'Skip filming' }).click();
+
+    await expect(page.getByTestId('walkthrough-skip-filming')).toContainText('Skipping…');
+    await expect(page.getByTestId('walkthrough-stop')).toBeDisabled();
+    isSkipSent();
+    await expect(card).toContainText('Checking the change, no video');
+    await expect(page.getByTestId('walkthrough-skip-filming')).toHaveCount(0);
+
+    await card.getByRole('button', { name: 'Stop' }).click();
+
+    await yak.waitForSent('POST', '/threads/thread01/stop');
+});
+
+test('offers only Stop once filming has started', async ({ yak, page }) => {
+    await yak.open('thread/conversation/walkthrough-recording', (props) => {
+        props.walkthrough!.canSkipFilming = false;
+    });
+    await expect(page.getByTestId('walkthrough-stop')).toBeVisible();
+    await expect(page.getByTestId('walkthrough-skip-filming')).toHaveCount(0);
+});
+
+test('gives a reader no buttons on a recording', async ({ yak, page }) => {
+    await yak.open('thread/conversation/walkthrough-recording', (props) => {
+        props.composer.state = 'readonly';
+    });
+    await expect(page.getByTestId('walkthrough-recording')).toBeVisible();
+    await expect(page.getByTestId('walkthrough-stop')).toHaveCount(0);
+});

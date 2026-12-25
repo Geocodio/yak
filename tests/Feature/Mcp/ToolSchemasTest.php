@@ -64,7 +64,7 @@ it('hides the same tools as before', function (Closure $makeThread, array $hidde
         $parent = Thread::factory()->create();
 
         return Thread::factory()->create(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id]);
-    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
+    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
     'limited thread' => [function () {
         $thread = Thread::factory()->create();
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);

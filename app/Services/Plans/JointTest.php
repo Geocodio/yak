@@ -4,7 +4,6 @@ namespace App\Services\Plans;
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\JointTestState;
-use App\Enums\PublicTextCheckKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
@@ -18,7 +17,6 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\FinishedWithoutPullRequest;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackActions;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\ActiveRequester;
@@ -48,7 +46,6 @@ class JointTest
         private readonly QueuedMessageRunner $queue,
         private readonly StackActions $stack,
         private readonly ActiveRequester $requesters,
-        private readonly PublicTextChecks $checks,
     ) {}
 
     /**
@@ -142,14 +139,7 @@ class JointTest
                 // The words of this turn and the brief of the part both reach the next turn, so it has a person only when both have the same.
                 $tester = $this->requesters->for($thread);
                 $speaker = TurnSpeaker::betweenThreads($tester?->id === ActiveRequester::ofSubThread($child)?->id ? $tester : null);
-                $text = "The test of all parts together failed:\n{$summary}";
-
-                if ($this->checks->isNeeded($thread, $child)) {
-                    $this->checks->ask($thread, $child, PublicTextCheckKind::Rerun, mb_substr($text, 0, PublicTextChecks::MAX_LENGTH));
-                    $isSentBack = true;
-                } else {
-                    $isSentBack = $this->stack->rerun($child, null, errorText: $text, speaker: $speaker);
-                }
+                $isSentBack = $this->stack->rerun($child, null, errorText: "The test of all parts together failed:\n{$summary}", speaker: $speaker);
             } catch (ThreadActionRefused) {
                 $isSentBack = false;
             }
@@ -339,6 +329,7 @@ class JointTest
                 'key' => $part->key,
                 'name' => $part->name,
                 'repo' => $part->repo,
+                'isPublic' => $part->childThread?->hasPublicRepoLimits() ?? false,
                 'branch' => $part->childThread?->branch,
                 'pullRequest' => $part->childThread?->primaryRepository?->pull_request_url,
             ])->all(),

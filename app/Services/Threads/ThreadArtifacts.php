@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\TurnState;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\Artifact;
 use App\Models\ArtifactVersion;
@@ -48,6 +49,13 @@ class ThreadArtifacts
         $shell = ThreadShell::for($thread);
 
         $artifacts = SandboxArtifactCollector::exclusive($task, function () use ($thread, $task, $shell, $container, $workspacePath, $run): ?array {
+            $parts = $this->partsToDrop($thread, $task, $run);
+
+            // Clips are large, and a person who pressed Stop waits for this copy, so what is dropped stays in the sandbox.
+            if ($parts !== []) {
+                $shell->run($container, 'cd ' . escapeshellarg("{$workspacePath}/.yak-artifacts") . ' && rm -rf -- ' . implode(' ', $parts));
+            }
+
             SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath);
 
             $collected = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
@@ -56,8 +64,15 @@ class ThreadArtifacts
                 return null;
             }
 
-            $this->dropSupersededRecording($thread, $task, $collected);
+            $hasOnlyScreenshots = $this->dropFootage($collected, $parts);
+            $this->dropSupersededRecording($thread, $task, $collected, $hasOnlyScreenshots);
             $artifacts = ArtifactPersister::persist($task, $run);
+
+            // The manifest only carried the captions; a stored one reads as footage that waits for its render.
+            if ($hasOnlyScreenshots) {
+                $this->delete($task, ['manifest']);
+            }
+
             $this->anchorSharedFiles($thread, $artifacts);
 
             // `shared/` stays so Claude can open and edit its own files next turn; every other capture folder is cleared.
@@ -170,16 +185,91 @@ class ThreadArtifacts
         }
     }
 
-    private function dropSupersededRecording(Thread $thread, YakTask $task, string $collected): void
+    /**
+     * What a recording leaves out of its collection. One whose filming was skipped, or that was stopped halfway, leaves
+     * no video behind. Its screenshots stay with their captions, except when it starts again later or when a finished
+     * walkthrough from before would make way for a half-done one.
+     *
+     * @return list<string> names inside `.yak-artifacts`; empty when the recording is kept whole
+     */
+    private function partsToDrop(Thread $thread, YakTask $task, ?TaskRun $run): array
     {
-        if (! File::exists("{$collected}/script.json")) {
+        // The filming may have been skipped after this copy of the thread was read.
+        $thread->refresh();
+        $isInterrupted = $run?->turn_state === TurnState::Interrupted;
+
+        if (! app(WalkthroughTurn::class)->isRecordingTurn($run) || (! $isInterrupted && $thread->walkthrough_filming_skipped_at === null)) {
+            return [];
+        }
+
+        $startsAgain = $isInterrupted && $thread->walkthrough_requested_at !== null;
+        $hasEarlierWalkthrough = $isInterrupted && $task->artifacts()->whereIn('role', ['cut', 'script', 'screenshot'])->exists();
+
+        return ['script.json', 'shots', 'stills', 'vo', ...($startsAgain || $hasEarlierWalkthrough ? ['screenshots'] : [])];
+    }
+
+    /**
+     * Drops the parts here too, in case the sandbox still had them. Returns whether screenshots are what is left.
+     *
+     * @param  list<string>  $parts
+     */
+    private function dropFootage(string $collected, array $parts): bool
+    {
+        if ($parts === []) {
+            return false;
+        }
+
+        $manifestPath = "{$collected}/manifest.json";
+        $manifest = File::exists($manifestPath) ? json_decode(File::get($manifestPath), true) : null;
+
+        File::delete($manifestPath);
+
+        foreach ($parts as $part) {
+            File::isDirectory("{$collected}/{$part}") ? File::deleteDirectory("{$collected}/{$part}") : File::delete("{$collected}/{$part}");
+        }
+
+        if (! File::isDirectory("{$collected}/screenshots") || File::files("{$collected}/screenshots") === []) {
+            return false;
+        }
+
+        // Without its version the manifest starts no render.
+        File::put($manifestPath, (string) json_encode(['screenshots' => is_array($manifest) ? $manifest['screenshots'] ?? [] : []]));
+
+        return true;
+    }
+
+    private function dropSupersededRecording(Thread $thread, YakTask $task, string $collected, bool $hasOnlyScreenshots): void
+    {
+        if (! $hasOnlyScreenshots && ! File::exists("{$collected}/script.json")) {
             return;
         }
 
-        app(ThreadWalkthroughs::class)->beginRecording($thread, $task);
+        $walkthroughs = app(ThreadWalkthroughs::class);
+        // A video that can still come belongs to the walkthrough before this one, so its footage waits for the render.
+        $hasUnrenderedFootage = $hasOnlyScreenshots && $walkthroughs->hasUnrenderedFootage($task);
+        $walkthroughs->beginRecording($thread, $task, keepsFootage: $hasUnrenderedFootage);
 
-        foreach ($task->artifacts()->whereIn('role', self::RECORDING_ROLES)->get() as $artifact) {
-            Storage::disk('artifacts')->delete((string) $artifact->disk_path);
+        if (! $hasOnlyScreenshots) {
+            $this->delete($task, [...self::RECORDING_ROLES, ...array_values(ThreadWalkthroughs::WAITING_ROLES)]);
+
+            return;
+        }
+
+        $this->delete($task, self::RECORDING_ROLES);
+        // No render comes to replace the earlier video, which plays on from its archived copy. A running render writes to the same files.
+        $this->delete($task, ThreadWalkthroughs::RENDERED_ROLES, keepsFiles: $hasUnrenderedFootage);
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    private function delete(YakTask $task, array $roles, bool $keepsFiles = false): void
+    {
+        foreach ($task->artifacts()->whereIn('role', $roles)->get() as $artifact) {
+            if (! $keepsFiles) {
+                Storage::disk('artifacts')->delete((string) $artifact->disk_path);
+            }
+
             $artifact->delete();
         }
     }

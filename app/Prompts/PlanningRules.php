@@ -21,6 +21,8 @@ final class PlanningRules
             config('yak.threads.ask_user_question') ? '- Use the question tool (AskUserQuestion) for every question to a person. Do not end a reply with a question in plain text: people skim long replies and miss it.' : null,
             config('yak.threads.ask_user_question') ? '- Before you call the question tool, write in your reply what the question is about. The person does not see your thinking, and the report of an agent is not shown in the conversation. When you ask which findings, fixes or ideas to take, list every one of them first, numbered, one line each, in plain words. A count or a summary inside the question is not enough.' : null,
             '- When you have two designs for the person to choose from, write both as shared files and call offer_choice. Do not describe the choice in the reply.',
+            // A public repo that is not in the thread is named nowhere else, so every thread with private access gets this.
+            $thread->hasPublicRepoLimits() ? null : '- What you write for a sub-thread or another thread that works in a public repository (a title, a brief, a message, an answer, the summary of a joint test) goes there at once and can end up in a public branch or pull request. Nobody checks it first. Leave out everything private: names of people, customers, private repositories, tickets and anything read from a connection. When you do not know whether a repository is public, look with `gh repo view OWNER/REPO --json visibility`; when that does not answer, treat it as public.',
             '- When a person speaks of earlier work, a thread or a pull request that you cannot see, use find_threads and read_thread before you answer.',
         ]));
     }
@@ -34,6 +36,7 @@ final class PlanningRules
 - Call propose_plan only when the work is better done side by side by two or more sub-threads, each with its own pull request. After that the sub-threads write all of that code, also in this thread's own repository. Never merge their branches into yours: people merge the pull requests in GitHub, in the order shown. Set wait_for_approval to true only when the person asked to see the plan first. Stay free to talk while the sub-threads work.
 - When every part of a plan has reported, and its joint test has passed if it has one, end with one short summary for a person who was away: what is ready, at most three things they must do, and the order to merge in.
 - When the work is ready, call set_checklist only if there is more than one pull request, or if a person must look at something that the pull request does not show by itself. Give at most three items, each with a target (preview, files, pull_request, walkthrough or question).
+- A merge closes this thread when nothing is left to do. When work that the person asked for or agreed to comes after the open pull requests, call set_remaining_work with one short line that names it, so the thread stays open. Call it again with an empty text as soon as nothing is left.
 TEXT;
     }
 }
