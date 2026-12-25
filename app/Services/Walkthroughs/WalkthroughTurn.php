@@ -47,6 +47,9 @@ class WalkthroughTurn
     /** The step a recording films in, as its prompt names it. */
     public const FILM_STEP = 'Film the walkthrough';
 
+    /** The step that takes its place once the filming is skipped. */
+    public const SCREENSHOT_STEP = 'Take the screenshots';
+
     /** Marks Yak's message to the running recording that a person skipped the filming; the conversation does not show it. */
     public const SKIP_INTENT = 'skip_filming';
 
@@ -242,7 +245,12 @@ class WalkthroughTurn
      */
     public static function isFilming(Thread $thread): bool
     {
-        return collect($thread->steps ?? [])->contains(fn (array $step): bool => $step['state'] !== 'pending' && strcasecmp($step['title'], self::FILM_STEP) === 0);
+        return collect($thread->steps ?? [])->contains(fn (array $step): bool => $step['state'] !== 'pending' && self::isFilmStep($step['title']));
+    }
+
+    public static function isFilmStep(string $title): bool
+    {
+        return strcasecmp($title, self::FILM_STEP) === 0;
     }
 
     /**

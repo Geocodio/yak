@@ -80,7 +80,7 @@ final class ThreadWalkthroughData
             'isRecording' => $isRecording,
             'recordingStartedAt' => $isRecording ? ($activeRun->agent_started_at ?? $activeRun->started_at)->toIso8601String() : null,
             // The list is emptied when a recording starts, so these are the checks of this run only.
-            'recordingSteps' => $isRecording ? $thread->steps ?? [] : [],
+            'recordingSteps' => $isRecording ? self::recordingSteps($thread) : [],
             'isFilmingSkipped' => $isRecording && $thread->walkthrough_filming_skipped_at !== null,
             'canSkipFilming' => $isRecording && $thread->walkthrough_filming_skipped_at === null && ! WalkthroughTurn::isFilming($thread),
             'isRendering' => ! $isRenderFailed && $script !== null && $currentCut === null,
@@ -105,6 +105,21 @@ final class ThreadWalkthroughData
             'renderError' => $isRenderFailed ? ($renderStatus->error ?? 'The render failed without a recorded reason.') : null,
             'canRetryRender' => $thread->isOpen() && $task->artifacts()->rawFootage()->exists(),
         ];
+    }
+
+    /**
+     * Once the filming is skipped, its step reads as what comes instead; the agent renames it only with its next update.
+     *
+     * @return list<array{title: string, state: 'pending'|'active'|'done'}>
+     */
+    private static function recordingSteps(Thread $thread): array
+    {
+        $isFilmingSkipped = $thread->walkthrough_filming_skipped_at !== null;
+
+        return array_map(
+            fn (array $step): array => $isFilmingSkipped && WalkthroughTurn::isFilmStep($step['title']) ? [...$step, 'title' => WalkthroughTurn::SCREENSHOT_STEP] : $step,
+            $thread->steps ?? [],
+        );
     }
 
     /**

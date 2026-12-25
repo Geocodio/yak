@@ -92,7 +92,7 @@ it('tells the running recording to skip the filming and shows it on the page', f
     // A second click changes nothing.
     skipFilming()->assertSessionHas('success');
 
-    expect(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['isRecording' => true, 'canSkipFilming' => false, 'isFilmingSkipped' => true])
+    expect(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['isRecording' => true, 'canSkipFilming' => false, 'isFilmingSkipped' => true, 'recordingSteps' => [['title' => 'The note shows on hover', 'state' => 'active'], ['title' => 'Take the screenshots', 'state' => 'pending']]])
         ->and(collect(ThreadMessagesData::for($this->thread))->pluck('text')->implode(' '))->not->toContain('SKIP THE FILMING');
 });
 
