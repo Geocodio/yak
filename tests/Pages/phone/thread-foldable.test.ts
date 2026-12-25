@@ -94,6 +94,12 @@ test.describe('a thread on a phone that folds', () => {
         await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
     });
 
+    test('marks that arrow while a sub-thread asks this person', async ({ yak, page }) => {
+        await yak.open('thread/families/stack', undefined, '/threads/thread01#panel=files');
+        await page.getByTestId('thread-dock-hide-thread').click();
+        await expect(page.getByTestId('thread-dock-needs-you')).toBeVisible();
+    });
+
     test('shows no mark on that arrow for a question to somebody else', async ({ yak, page }) => {
         await yak.open('thread/conversation/question', ({ openQuestions }) => openQuestions.forEach((question) => (question.forName = 'Priya')), '/threads/thread01#panel=files');
         await page.getByTestId('thread-dock-hide-thread').click();
