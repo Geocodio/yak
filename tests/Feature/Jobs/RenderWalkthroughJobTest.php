@@ -674,6 +674,8 @@ it('gives a video that is ready late to the walkthrough it was filmed for', func
     $renderer->shouldReceive('renderWalkthrough')->once()->andReturnUsing(function (string $script, string $manifest, array $clips, ?array $voiceover, array $theme, ?string $origin, string $output) use ($task, $isRunning): string {
         if ($isRunning) {
             collectScreenshotsOnly($task);
+        } else {
+            expect(json_decode(File::get($manifest), true))->toHaveKey('version', 3);
         }
 
         expect(File::exists($script))->toBeTrue()->and($clips)->toHaveCount(2)->and(File::exists($clips['a']))->toBeTrue();

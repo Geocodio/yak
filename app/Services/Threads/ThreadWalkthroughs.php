@@ -45,6 +45,8 @@ class ThreadWalkthroughs
                     // The `file` type keeps it out of every lookup that selects live media by type.
                     $task->artifacts()->where('role', $role)->update(['role' => $waitingRole, 'type' => 'file', 'thread_walkthrough_id' => $archived->id]);
                 }
+
+                $this->moveManifestAside($task, $archived);
             }
 
             return ThreadWalkthrough::query()->create([
@@ -54,6 +56,23 @@ class ThreadWalkthroughs
                 'anchor_sequence' => ThreadEvent::query()->where('thread_id', $thread->id)->max('sequence'),
             ]);
         });
+    }
+
+    /**
+     * The next recording writes its own `manifest.json` at the same place. The other footage stays where it is: the
+     * next recording has none, and a render that already runs still reads it there.
+     */
+    private function moveManifestAside(YakTask $task, ThreadWalkthrough $walkthrough): void
+    {
+        $manifest = $task->artifacts()->where('role', self::WAITING_ROLES['manifest'])->where('thread_walkthrough_id', $walkthrough->id)->first();
+
+        if ($manifest === null || ! Storage::disk('artifacts')->exists((string) $manifest->disk_path)) {
+            return;
+        }
+
+        $path = "{$task->id}/walkthroughs/{$walkthrough->number}/manifest.json";
+        Storage::disk('artifacts')->copy((string) $manifest->disk_path, $path);
+        $manifest->update(['disk_path' => $path]);
     }
 
     /**
