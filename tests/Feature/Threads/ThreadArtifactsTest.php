@@ -309,3 +309,12 @@ it('keeps nothing that the archive holds beside the artifacts folder', function 
         ->and($this->task->artifacts()->role('screenshot')->count())->toBe(1)
         ->and(glob($disk->path("{$this->task->id}/.pull-*")))->toBe([]);
 });
+
+it('leaves an earlier walkthrough of screenshots alone when a later recording is stopped halfway', function () {
+    Storage::disk('artifacts')->put("{$this->task->id}/screenshots/done.png", 'done');
+    $earlier = Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'done.png', 'disk_path' => "{$this->task->id}/screenshots/done.png", 'size_bytes' => 4]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->role('screenshot')->sole()->is($earlier))->toBeTrue();
+});

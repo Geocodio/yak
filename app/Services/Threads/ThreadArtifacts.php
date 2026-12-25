@@ -197,13 +197,13 @@ class ThreadArtifacts
         }
 
         $startsAgain = $isInterrupted && $thread->walkthrough_requested_at !== null;
-        $hasEarlierVideo = $isInterrupted && $task->artifacts()->whereIn('role', ['cut', 'script'])->exists();
+        $hasEarlierWalkthrough = $isInterrupted && $task->artifacts()->whereIn('role', ['cut', 'script', 'screenshot'])->exists();
         $manifestPath = "{$collected}/manifest.json";
         $manifest = File::exists($manifestPath) ? json_decode(File::get($manifestPath), true) : null;
 
         File::delete(["{$collected}/script.json", $manifestPath]);
 
-        foreach (['shots', 'stills', 'vo', ...($startsAgain || $hasEarlierVideo ? ['screenshots'] : [])] as $directory) {
+        foreach (['shots', 'stills', 'vo', ...($startsAgain || $hasEarlierWalkthrough ? ['screenshots'] : [])] as $directory) {
             File::deleteDirectory("{$collected}/{$directory}");
         }
 
