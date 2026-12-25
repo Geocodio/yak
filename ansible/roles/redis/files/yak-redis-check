@@ -8,22 +8,22 @@ name=yak-redis-check
 log=$(mktemp)
 remove() { docker rm -f -v "$name" >/dev/null 2>&1 || true; }
 trap 'remove; rm -f "$log"' EXIT
+trap 'exit 1' HUP INT TERM
 
 remove
-docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null
+docker image inspect "$image" >/dev/null 2>&1 || timeout 120 docker pull -q "$image" >/dev/null
 
 # The config goes in on stdin, so the passwords are in no other file, argument or container log.
 docker run --rm -i --network none --log-driver none --name "$name" "$image" \
     redis-server - --port 6390 <"$1" >"$log" 2>&1 &
 run=$!
 
-tries=0
-while [ "$tries" -lt 100 ] && kill -0 "$run" 2>/dev/null; do
-    # NOAUTH is an answer too: the config asks for a password.
-    case $(docker exec "$name" redis-cli -p 6390 ping 2>/dev/null) in
-        PONG* | NOAUTH*) exit 0 ;;
+deadline=$(($(date +%s) + 20))
+while [ "$(date +%s)" -lt "$deadline" ] && kill -0 "$run" 2>/dev/null; do
+    # Only a refusal is right: PONG means a config without a password.
+    case $(timeout 5 docker exec "$name" redis-cli -p 6390 ping 2>/dev/null) in
+        NOAUTH*) exit 0 ;;
     esac
-    tries=$((tries + 1))
     sleep 0.2
 done
 

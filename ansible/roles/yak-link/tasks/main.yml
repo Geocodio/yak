@@ -3,13 +3,17 @@
   ansible.builtin.include_tasks: link.yml
   when: yak_runner_names | length > 0
 
-# The one look a run without runners takes: the last runner may have left a link behind.
+# The one look a run without runners takes: the last runner may have left a link behind, or only the
+# Redis socket, which a deploy of the app installs without the link.
 - name: Look for a link that no runner needs
   ansible.builtin.stat:
-    path: "/etc/wireguard/{{ yak_link_interface }}.conf"
+    path: "{{ item }}"
+  loop:
+    - "/etc/wireguard/{{ yak_link_interface }}.conf"
+    - /etc/systemd/system/yak-redis-link.socket
   register: yak_link_leftover
   when: yak_runner_names | length == 0
 
 - name: Take the link down
   ansible.builtin.include_tasks: remove.yml
-  when: yak_link_leftover.stat.exists | default(false)
+  when: yak_link_leftover.results | default([]) | selectattr('stat', 'defined') | selectattr('stat.exists') | list | length > 0

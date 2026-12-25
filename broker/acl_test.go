@@ -152,3 +152,32 @@ func TestARunnerBrokerNeedsNoMoreThanItsRedisUser(t *testing.T) {
 	}
 
 }
+
+// A key of another type under a channel's name would break the app's one read over all channels.
+func TestARunnersRedisUserCannotWriteOtherTypesOrOtherKeys(t *testing.T) {
+	address, _ := startRedisWithRunnerUser(t, runnerRedisUser(t, "runner-1", "secret"))
+	ctx := context.Background()
+	client := newRedisClient(address, "runner-1", "secret")
+	t.Cleanup(func() { _ = client.Close() })
+	entry := func(stream string) error {
+		return client.XAdd(ctx, &redis.XAddArgs{Stream: stream, Values: map[string]any{"line": "x"}}).Err()
+	}
+
+	if err := entry("threads:5:out@runner-1"); err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range map[string]error{
+		"SET on a stream key":       client.Set(ctx, "threads:5:out@runner-1", "x", 0).Err(),
+		"SET on a new stream key":   client.Set(ctx, "runs:5:out@runner-1", "x", 0).Err(),
+		"HSET on a stream key":      client.HSet(ctx, "threads:6:out@runner-1", "a", "b").Err(),
+		"XADD on the host reading":  entry("broker:host@runner-1"),
+		"XADD on the channel set":   entry("broker:channels@runner-1"),
+		"another runner":            entry("threads:5:out@runner-10"),
+		"a key of the main server":  entry("threads:5:out"),
+		"the main server's reading": client.Set(ctx, "broker:host", "x", 0).Err(),
+	} {
+		if err == nil || !strings.HasPrefix(err.Error(), "NOPERM") {
+			t.Errorf("%s: want a refusal, got %v", name, err)
+		}
+	}
+}

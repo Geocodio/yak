@@ -6,6 +6,8 @@ Description=Redis on the link to the runners
 ListenStream={{ yak_link_main_address }}:6379
 # The link may come up after this socket.
 FreeBind=true
+# Drops the connections of a runner that is gone without closing them.
+KeepAlive=true
 
 [Install]
 WantedBy=sockets.target

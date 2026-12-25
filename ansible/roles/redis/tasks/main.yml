@@ -65,8 +65,8 @@
     group: "1000"
     # With runners, a config Redis cannot start with never replaces the running one.
     validate: "{{ '/usr/local/sbin/yak-redis-check %s' if yak_runner_names | length > 0 else omit }}"
-  # A diff would print the passwords. no_log would also hide why the check failed.
-  diff: "{{ false if yak_runner_names | length > 0 else omit }}"
+  # A diff would print the passwords, also the old ones. no_log would hide why the check failed.
+  diff: false
   register: redis_config
 
 # Settings and password live in the config file; see redis.conf.j2.

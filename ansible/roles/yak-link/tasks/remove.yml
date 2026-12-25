@@ -42,6 +42,13 @@
   register: yak_redis_link_stop
   failed_when: yak_redis_link_stop is failed and 'Could not find' not in yak_redis_link_stop.msg | default('')
 
+# A deploy that was cut off may leave the container of the config check behind.
+- name: Remove a left check of the Redis config
+  ansible.builtin.command: docker rm -f -v yak-redis-check
+  register: yak_redis_check_left
+  changed_when: "'yak-redis-check' in yak_redis_check_left.stdout | default('')"
+  failed_when: false
+
 - name: Close Redis to the runners
   ansible.builtin.include_role:
     name: redis

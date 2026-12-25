@@ -14,5 +14,9 @@ maxmemory-policy noeviction
 # share the host's network path to the Docker bridge.
 requirepass {{ redis_password }}
 {% for name in yak_runner_names %}
-user {{ name }} on #{{ yak_runner_redis_passwords[name] | hash('sha256') }} ~*@{{ name }} resetchannels -@all +ping +hello +client|setinfo +client|setname +smembers +sismember +set +hget +hset +hdel +del +xgroup|create +xreadgroup +xrange +xadd +xack +xdel
+user {{ name }} on #{{ yak_runner_redis_passwords[name] | hash('sha256') }} resetchannels -@all +ping +hello +client|setinfo +client|setname (~threads:*@{{ name }} ~runs:*@{{ name }} +xgroup|create +xreadgroup +xrange +xadd +xack +xdel +del) (~broker:channels@{{ name }} +smembers +sismember) (~broker:containers@{{ name }} +hget +hset +hdel) (~broker:alive@{{ name }} ~broker:host@{{ name }} +set)
 {% endfor %}
+{% if yak_runner_names | length > 0 %}
+# Replies a client does not read are outside maxmemory. Past this limit, Redis cuts the largest clients.
+maxmemory-clients 256mb
+{% endif %}
