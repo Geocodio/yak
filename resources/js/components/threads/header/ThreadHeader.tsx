@@ -96,6 +96,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const { withoutPullRequest, isFamily: hasPullRequestFamily, only: onlyPullRequest, threadIdOf } = pullRequestFamily({ isSubThread: parent !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
     const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
     const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
+    const review = pullRequest === null ? null : reviewOf(pullRequest.url);
+    const hasReviewWords = review !== null && review.status.tone !== 'idle';
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
     const [isLinkingTicket, setIsLinkingTicket] = useState(false);
@@ -280,9 +282,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. */}
-            <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
-                <div className="min-w-0 flex-1">
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem. */}
+            <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
+                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40">
                     <div className="flex min-w-0 items-center gap-2">
                         <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
                             {isRenaming ? (
@@ -356,53 +358,55 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     </div>
                 </div>
 
-                <span className="shrink-0 empty:hidden max-sm:hidden">
-                    <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
-                </span>
+                <div className="flex shrink-0 items-center gap-x-3 gap-y-2 max-sm:gap-2 lg:shrink lg:grow lg:flex-wrap lg:@max-[40rem]:gap-x-2">
+                    <span className="shrink-0 empty:hidden max-sm:hidden">
+                        <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
+                    </span>
 
-                <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
+                    <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} isTight={hasPullRequestFamily || hasReviewWords} onSelect={onSelectDock} />
 
-                {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
-                {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
+                    {hasLinearTickets && (isDesktop || hasLinearIssues) && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
+                    {isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
-                {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                    hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
-                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                    {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
+                        hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
+                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                        ) : (
+                            <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
+                        )
+                    ) : isDesktop && isHeldForCoOwner ? (
+                        <HeldPullRequestButton />
                     ) : (
-                        <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
-                    )
-                ) : isDesktop && isHeldForCoOwner ? (
-                    <HeldPullRequestButton />
-                ) : (
-                    showOpenPullRequest && (
-                        <span className="inline-flex shrink-0" data-testid="thread-header-open-pr">
-                            <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={isRecording} />
-                        </span>
-                    )
-                )}
+                        showOpenPullRequest && (
+                            <span className="inline-flex shrink-0" data-testid="thread-header-open-pr">
+                                <OpenPullRequestButton thread={thread} publishWarning={publishWarning} isRecording={isRecording} />
+                            </span>
+                        )
+                    )}
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                    {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
-                    {isDesktop && !isSnug && <ShareButton thread={thread} />}
-                    <Menu
-                        trigger={<MoreHorizontal size={15} aria-hidden />}
-                        aria-label="More actions"
-                        align="end"
-                        items={menuItems}
-                        className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
-                        data-testid="thread-menu"
-                    />
-                    <button
-                        type="button"
-                        aria-pressed={isRailOpen}
-                        aria-label="Overview"
-                        title="Overview"
-                        data-testid="thread-rail-toggle"
-                        onClick={onToggleRail}
-                        className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
-                    >
-                        <PanelRight size={14} aria-hidden />
-                    </button>
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                        {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
+                        {isDesktop && !isSnug && <ShareButton thread={thread} />}
+                        <Menu
+                            trigger={<MoreHorizontal size={15} aria-hidden />}
+                            aria-label="More actions"
+                            align="end"
+                            items={menuItems}
+                            className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
+                            data-testid="thread-menu"
+                        />
+                        <button
+                            type="button"
+                            aria-pressed={isRailOpen}
+                            aria-label="Overview"
+                            title="Overview"
+                            data-testid="thread-rail-toggle"
+                            onClick={onToggleRail}
+                            className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
+                        >
+                            <PanelRight size={14} aria-hidden />
+                        </button>
+                    </div>
                 </div>
             </div>
             {!isDesktop && (
