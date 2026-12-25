@@ -92,7 +92,7 @@ it('pins the host sshd off the loopback addresses the wake proxy binds', functio
 });
 
 it('is wired into the playbook after incus and yak-broker with its tag', function () {
-    $roles = collect(Yaml::parseFile(base_path('ansible/playbook.yml'))[0]['roles']);
+    $roles = collect(collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Provision Yak server')['roles']);
     $names = $roles->pluck('role')->all();
 
     expect($roles->firstWhere('role', 'yak-ssh')['tags'])->toBe(['yak-ssh'])

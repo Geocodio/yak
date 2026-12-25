@@ -1,0 +1,46 @@
+---
+- name: Check the runner names, addresses and networks
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/networks.py"
+    stdin: "{{ yak_runner_inventory | to_json }}"
+  vars:
+    # hostvars, not facts, so a run limited to one server still sees the others.
+    yak_runner_inventory:
+      main: "{{ groups['all'] | difference(yak_runner_names) }}"
+      runners: "{{ yak_runner_names }}"
+      addresses: "{{ yak_runner_names | map('extract', hostvars) | map(attribute='yak_link_address', default='') | list }}"
+      subnets: "{{ yak_runner_names | map('extract', hostvars) | map(attribute='yak_runner_subnet', default='') | list }}"
+      main_address: "{{ yak_link_main_address }}"
+      reserved:
+        main server sandbox network: "{{ yak_sandbox_subnet }}"
+        link network: "{{ yak_link_network }}"
+        Yak app network: "{{ yak_app_network_subnet }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: yak_runner_networks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Stop on a wrong runner inventory
+  ansible.builtin.fail:
+    msg: "{{ (yak_runner_networks.stdout_lines + yak_runner_networks.stderr_lines) | join(' ') }}"
+  when: yak_runner_networks.rc != 0
+  run_once: true
+
+# assert prints the expression and the message, never the password.
+- name: Check that every runner has a Redis password
+  ansible.builtin.assert:
+    that: (yak_runner_redis_passwords | default({}, true))[item] | default('', true) | string | trim | length > 0
+    fail_msg: "Set yak_runner_redis_passwords.{{ item }} in vault/secrets.yml."
+    quiet: true
+  loop: "{{ yak_runner_names }}"
+  run_once: true
+
+# Only the server the main play connects to anyway: an offline runner must not stop a deploy.
+- name: Check the clock of the main server
+  ansible.builtin.import_tasks: clock.yml
+  when: inventory_hostname not in yak_runner_names
