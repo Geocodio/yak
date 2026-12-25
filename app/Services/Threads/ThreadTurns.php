@@ -1227,6 +1227,20 @@ class ThreadTurns
         });
     }
 
+    /**
+     * Adds text to the prompt of a turn that has not started. False when it runs or has ended. Takes the same row lock
+     * as the start, which reads the prompt again under it, so the text is never lost in between.
+     */
+    public function appendToWaitingPrompt(TaskRun $run, string $text): bool
+    {
+        return DB::transaction(function () use ($run, $text): bool {
+            Thread::query()->withoutGlobalScopes()->whereKey($run->thread_id)->lockForUpdate()->value('id');
+
+            return in_array($run->refresh()->getAttribute('turn_state'), self::WAITING_STATES, true)
+                && $run->forceFill(['prompt' => rtrim((string) $run->prompt) . "\n\n" . $text])->save();
+        });
+    }
+
     private function wait(Thread $thread, TaskRun $run, TurnState $state, ThreadBlockReason $reason): void
     {
         if (! $this->moveWaiting($run, $state)) {

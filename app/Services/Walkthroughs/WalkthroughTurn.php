@@ -218,11 +218,19 @@ class WalkthroughTurn
             return;
         }
 
-        $isWaiting = in_array($run->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true);
-        $message = app(ThreadTurns::class)->steer($thread, YakPromptBuilder::skipFilmingPrompt(), null, null, joinsTaskRunId: $isWaiting ? $run->id : null, intent: self::SKIP_INTENT);
+        $turns = app(ThreadTurns::class);
 
-        // A turn that still waits reads it as it starts. Any other recording that did not take it in would film anyway.
-        if (! $isWaiting && $message->mode === SteeringMode::Queue) {
+        // A turn that still waits reads it in its prompt, whichever runner it starts on.
+        if ($turns->appendToWaitingPrompt($run, YakPromptBuilder::skipFilmingPrompt())) {
+            ThreadPageRevision::bump($thread->id);
+
+            return;
+        }
+
+        $message = $turns->steer($thread, YakPromptBuilder::skipFilmingPrompt(), null, null, intent: self::SKIP_INTENT);
+
+        // A recording that did not take it in would film anyway.
+        if ($message->mode === SteeringMode::Queue) {
             $message->withdraw();
             $this->forgetSkip($thread);
 

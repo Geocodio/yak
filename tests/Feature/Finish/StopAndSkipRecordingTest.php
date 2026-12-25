@@ -16,6 +16,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Queue;
@@ -96,13 +97,19 @@ it('tells the running recording to skip the filming and shows it on the page', f
         ->and(collect(ThreadMessagesData::for($this->thread))->pluck('text')->implode(' '))->not->toContain('SKIP THE FILMING');
 });
 
-it('hands the skip to a recording that still waits for its sandbox', function () {
+it('hands the skip to a recording that still waits for its sandbox, also when it starts a new runner', function () {
     $this->recording->update(['turn_state' => TurnState::WaitingForSandbox]);
+    $this->thread->update(['runner_state' => RunnerState::None]);
 
     skipFilming()->assertSessionHas('success');
 
-    expect(PendingSteeringMessage::query()->sole()->joins_task_run_id)->toBe($this->recording->id)
-        ->and($this->thread->refresh()->walkthrough_filming_skipped_at)->not->toBeNull();
+    expect($this->thread->refresh()->walkthrough_filming_skipped_at)->not->toBeNull()
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+
+    $this->fakes['commands']->shouldReceive('startRunner')->once();
+    $this->fakes['commands']->shouldReceive('turn')->once()->withArgs(fn ($thread, string $uuid, string $text): bool => str_contains($text, 'PHASE B') && str_contains($text, 'SKIP THE FILMING'));
+
+    app(ThreadTurns::class)->dispatchTurn($this->thread, $this->recording);
 });
 
 it('refuses to skip once filming has started or the recording has ended', function (Closure $change, string $sentence) {
