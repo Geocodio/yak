@@ -751,6 +751,9 @@ class ThreadTurns
             }
         }
 
+        // A skipped filming that Claude never read is about this turn only: a recording that starts again gets it in its prompt.
+        PendingSteeringMessage::query()->whereIn('id', $unreadSteers)->where('intent', WalkthroughTurn::SKIP_INTENT)->delete();
+
         ThreadTurnMessage::query()
             ->where('task_run_id', $run->id)
             ->where('state', TurnMessageState::Started)

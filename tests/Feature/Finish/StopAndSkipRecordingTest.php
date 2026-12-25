@@ -97,6 +97,19 @@ it('tells the running recording to skip the filming and shows it on the page', f
         ->and(collect(ThreadMessagesData::for($this->thread))->pluck('text')->implode(' '))->not->toContain('SKIP THE FILMING');
 });
 
+it('does not carry an unread skip into the next turn', function (Closure $end) {
+    $this->fakes['commands']->shouldReceive('steer')->once();
+    skipFilming()->assertSessionHas('success');
+
+    $end->call($this);
+
+    expect(PendingSteeringMessage::query()->where('intent', WalkthroughTurn::SKIP_INTENT)->count())->toBe(0)
+        ->and(PendingSteeringMessage::yakNotesFor($this->task)->count())->toBe(0);
+})->with([
+    'stopped' => [fn () => app(ThreadTurns::class)->stop($this->thread, $this->person)],
+    'gave way' => [fn () => $this->walkthrough->giveWay($this->thread)],
+]);
+
 it('hands the skip to a recording that still waits for its sandbox, also when it starts a new runner', function () {
     $this->recording->update(['turn_state' => TurnState::WaitingForSandbox]);
     $this->thread->update(['runner_state' => RunnerState::None]);
