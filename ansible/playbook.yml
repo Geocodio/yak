@@ -45,6 +45,52 @@
   roles:
     - role: yak-link
 
+# hosts is all so that an offline runner never ends the run before the main play.
+- name: Set up the runners
+  hosts: all
+  gather_facts: false
+  become: true
+  force_handlers: true
+  tags: [yak-runner, incus, sandbox]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  pre_tasks:
+    - name: Leave the main server out
+      ansible.builtin.meta: end_host
+      when: inventory_hostname not in yak_runner_names
+      tags: always
+
+    - name: Read the facts of the runner
+      ansible.builtin.setup:
+
+  roles:
+    - role: base
+      tags: [base]
+      vars:
+        ufw_allowed_ports: ["22"]
+
+    - role: admin-users
+      tags: [admin-users]
+
+    # Role variables, since they beat group_vars/yak.yml.
+    - role: incus
+      vars:
+        yak_sandbox_subnet: "{{ yak_servers[inventory_hostname].subnet }}"
+        # The first address of the network is the gateway.
+        yak_sandbox_address: >-
+          {%- set network = yak_servers[inventory_hostname].subnet.split('/') -%}
+          {%- set octets = network[0].split('.') -%}
+          {{ octets[0] }}.{{ octets[1] }}.{{ octets[2] }}.{{ octets[3] | int + 1 }}/{{ network[1] }}
+        # The runner firewall masquerades instead, so traffic over the link keeps its address.
+        yak_sandbox_nat: "false"
+        yak_sandbox_ingress_sources: ["{{ yak_link_main_address }}"]
+        yak_sandbox_public_addresses:
+          - "{{ yak_servers[inventory_hostname].public }}"
+          - "{{ yak_servers[yak_link_main].public }}"
+        yak_sandbox_build_base: false
+
 - name: Provision Yak server
   hosts: all:!yak_runners
   become: true

@@ -135,8 +135,8 @@
 - name: Create Incus sandbox network
   ansible.builtin.command: >
     incus network create yak-sandbox
-    ipv4.address=10.100.0.1/24
-    ipv4.nat=true
+    ipv4.address={{ yak_sandbox_address }}
+    ipv4.nat={{ yak_sandbox_nat }}
     ipv6.address=none
     --description="Yak sandbox network"
   when: incus_network_check.rc != 0
@@ -186,12 +186,19 @@
 # default action instead of a catch-all drop and egress ends in a plain allow.
 - name: Compute the sandbox ACL address sets
   ansible.builtin.set_fact:
-    yak_sandbox_bridge_host: 10.100.0.1
+    yak_sandbox_bridge_host: "{{ yak_sandbox_address.split('/')[0] }}"
     yak_host_public_cidrs: >-
-      {{ ansible_facts['all_ipv4_addresses'] | reject('equalto', '10.100.0.1') | map('regex_replace', '$', '/32') | join(',') }}
+      {{ (own + (yak_sandbox_public_addresses | difference(own))) | map('regex_replace', '$', '/32') | join(',') }}
+  vars:
+    # The link address stays out of the list: a changed list restarts every running sandbox. The
+    # interface is looked for too, since cached facts can outlive the last runner.
+    skipped: >-
+      {{ [yak_link_main_address] if yak_runner_names | length > 0 or (yak_link_interface | replace('-', '_')) in ansible_facts else [] }}
+    own: >-
+      {{ ansible_facts['all_ipv4_addresses'] | reject('equalto', yak_sandbox_address.split('/')[0]) | reject('in', skipped) | list }}
 
-- name: Compute the private ranges without the bridge host address
-  ansible.builtin.script: private_ranges.py {{ yak_sandbox_bridge_host }}
+- name: Compute the private ranges without the addresses that sandboxes use
+  ansible.builtin.script: private_ranges.py {{ [yak_sandbox_bridge_host, yak_sandbox_proxy_host] | unique | join(' ') }}
   args:
     executable: python3
   register: private_ranges_result
@@ -263,7 +270,7 @@
   community.general.ufw:
     rule: deny
     direction: in
-    from_ip: 10.100.0.0/24
+    from_ip: "{{ yak_sandbox_subnet }}"
     to_port: "{{ item }}"
     proto: tcp
     comment: "Block Incus sandboxes from yak host services"
@@ -297,6 +304,7 @@
     to_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
     proto: tcp
     comment: "Yak auth proxy (sandboxes)"
+  when: inventory_hostname not in yak_runner_names
 
 - name: Allow the Yak container to reach the auth proxy
   community.general.ufw:
@@ -306,6 +314,7 @@
     to_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
     proto: tcp
     comment: "Yak auth proxy (account validation)"
+  when: inventory_hostname not in yak_runner_names
 
 - name: Increase inotify limits for container density
   ansible.posix.sysctl:
@@ -325,6 +334,7 @@
   ansible.builtin.shell: >
     incus info yak-base >/dev/null 2>&1 &&
     incus file pull yak-base/etc/yak/{{ yak_sandbox_base_marker }} - >/dev/null 2>&1
+  when: yak_sandbox_build_base
   register: base_template_check
   changed_when: false
   failed_when: false
@@ -341,7 +351,7 @@
       incus snapshot delete yak-base ready 2>/dev/null || true
       incus delete yak-base --force
     fi
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
   changed_when: true
 
 - name: Build yak-browser bundle on the controller
@@ -354,7 +364,7 @@
   become: false
   run_once: true
   changed_when: false
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage yak-browser bundle on the host for baking into yak-base
   # The bundle is gitignored, produced by the preceding task, and pushed
@@ -366,7 +376,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Package the agent runner on the controller
   # The SDK runner (runner/) runs inside every thread sandbox at /opt/yak-runner,
@@ -378,7 +388,7 @@
   become: false
   run_once: true
   changed_when: false
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage the agent runner on the host for baking into yak-base
   ansible.builtin.copy:
@@ -387,7 +397,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage the sandbox welcome splash and shell profile on the host for baking into yak-base
   ansible.builtin.copy:
@@ -399,7 +409,7 @@
   loop:
     - yak-motd.sh
     - yak-workspace.sh
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage this installation's yak-base extras script on the host
   ansible.builtin.copy:
@@ -408,7 +418,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: base_template_check.rc != 0 and yak_sandbox_base_extras | length > 0
+  when: base_template_check.rc | default(0) != 0 and yak_sandbox_base_extras | length > 0
 
 - name: Set UFW default forward policy to ACCEPT (sandboxes need outbound NAT)
   ansible.builtin.lineinfile:
@@ -648,7 +658,7 @@
     # Stop the container and create the base snapshot
     incus stop yak-base
     incus snapshot create yak-base ready
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
   changed_when: true
 
 - name: Print Incus status
@@ -698,3 +708,7 @@
     minute: "0"
     user: root
     job: "zpool trim incus-pool"
+
+- name: Set up what only a runner server needs
+  ansible.builtin.include_tasks: runner.yml
+  when: inventory_hostname in yak_runner_names

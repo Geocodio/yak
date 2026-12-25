@@ -10,11 +10,11 @@ $tasks = fn () => collect(['main', 'link', 'ufw-close', 'remove'])
     ->flatMap(fn (string $file) => Yaml::parseFile($rolePath("tasks/{$file}.yml")))
     ->keyBy('name');
 
-it('links the servers after the runner checks and before the main play', function () {
+it('links the servers after the runner checks and before anything is set up', function () {
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')));
     $link = $plays->firstWhere('name', 'Link the servers');
 
-    expect($plays->pluck('name')->all())->toBe(['Check the inventory', 'Check the runners', 'Link the servers', 'Provision Yak server'])
+    expect($plays->pluck('name')->all())->toBe(['Check the inventory', 'Check the runners', 'Link the servers', 'Set up the runners', 'Provision Yak server'])
         ->and($link)->toMatchArray(['hosts' => 'all', 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-link', 'yak-runner']])
         ->and($link)->not->toHaveKey('any_errors_fatal')
         ->and($link['roles'])->toBe([['role' => 'yak-link']]);

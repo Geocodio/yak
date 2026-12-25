@@ -1,0 +1,222 @@
+<?php
+
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Symfony\Component\Yaml\Yaml;
+
+$role = fn (string $path): string => base_path("ansible/roles/incus/{$path}");
+
+$runnerPlay = fn (): array => collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Set up the runners');
+
+$withoutAnsible = fn () => Process::run('command -v ansible-playbook')->failed();
+
+/**
+ * Renders the access list of the main server and of a runner with the tasks of the role and the
+ * values of the runner play, for made-up facts.
+ *
+ * @param  array<string, list<string>>  $addresses  the IPv4 addresses that each server reports
+ * @return array<string, string> the rendered file per server
+ */
+$renderAcl = function (array $addresses, bool $withRunner) use ($role, $runnerPlay): array {
+    $dir = storage_path('framework/testing/incus-runner-' . uniqid());
+    File::ensureDirectoryExists($dir);
+
+    $runnerValues = collect($runnerPlay()['roles'])->firstWhere('role', 'incus')['vars'];
+    $names = ['Compute the sandbox ACL address sets', 'Compute the private ranges without the addresses that sandboxes use', 'Set the private ranges fact'];
+    $tasks = collect(Yaml::parseFile($role('tasks/main.yml')))->whereIn('name', $names)->map(function (array $task) use ($role): array {
+        // A play outside the role does not find its files, and only gathered facts are in ansible_facts.
+        $task = json_decode(str_replace('ansible_facts', 'reported', json_encode($task, JSON_UNESCAPED_SLASHES)), true);
+        if (isset($task['ansible.builtin.script'])) {
+            $task['ansible.builtin.script'] = str_replace('private_ranges.py', $role('files/private_ranges.py'), $task['ansible.builtin.script']);
+        }
+
+        return $task;
+    })->values()->all();
+    $tasks[] = ['name' => 'Render', 'ansible.builtin.template' => ['src' => $role('templates/yak-sandbox-acl.yaml.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.yaml']];
+
+    $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => "{$dir}/tmp"];
+    $hosts = [];
+    foreach ($addresses as $name => $reported) {
+        $hosts[$name] = ['reported' => ['all_ipv4_addresses' => $reported] + (in_array('10.90.0.1', $reported) ? ['wg_yak' => []] : [])];
+    }
+    $inventory = ['all' => [
+        // Inventory values lose against everything else, as role defaults do.
+        'vars' => $local + Yaml::parseFile($role('defaults/main.yml')),
+        'hosts' => ['yak' => $hosts['yak']],
+    ]];
+    if ($withRunner) {
+        $inventory['yak_runners'] = ['hosts' => ['runner-1' => $hosts['runner-1']]];
+    }
+
+    $base = ['gather_facts' => false, 'vars_files' => [base_path('ansible/group_vars/yak.yml')]];
+    $plays = [$base + ['hosts' => 'yak', 'tasks' => $tasks]];
+    if ($withRunner) {
+        $servers = ['yak' => ['public' => '198.51.100.11'], 'runner-1' => ['public' => '198.51.100.12', 'link' => '10.90.0.2', 'subnet' => '10.101.0.0/24']];
+        $plays[] = $base + ['hosts' => 'runner-1', 'tasks' => [
+            ['name' => 'Pin', 'ansible.builtin.set_fact' => ['yak_servers' => $servers, 'yak_link_main' => 'yak']],
+            ['name' => 'Access list', 'block' => $tasks, 'vars' => $runnerValues],
+        ]];
+    }
+
+    File::put("{$dir}/hosts.yml", Yaml::dump($inventory, 8));
+    File::put("{$dir}/play.yml", Yaml::dump($plays, 10, 2, Yaml::DUMP_MULTI_LINE_LITERAL_BLOCK));
+    File::put("{$dir}/ansible.cfg", "[defaults]\ninject_facts_as_vars = False\n");
+
+    try {
+        $result = Process::env(['ANSIBLE_CONFIG' => "{$dir}/ansible.cfg", 'ANSIBLE_HOME' => "{$dir}/home"])
+            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
+        expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
+
+        return collect(File::glob("{$dir}/*.yaml"))->mapWithKeys(fn (string $path) => [basename($path, '.yaml') => File::get($path)])->all();
+    } finally {
+        File::deleteDirectory($dir);
+    }
+};
+
+/**
+ * What Incus does with a connection out of a sandbox: a drop rule beats every allow rule.
+ */
+$verdict = function (string $acl, string $address, string $protocol, int $port = 0): string {
+    $matches = function (array $rule) use ($address, $protocol, $port): bool {
+        if (isset($rule['protocol']) && $rule['protocol'] !== ($protocol === 'icmp' ? 'icmp4' : $protocol)) {
+            return false;
+        }
+        $inRange = fn (string $range): bool => $port >= (int) explode('-', $range)[0] && $port <= (int) (explode('-', $range)[1] ?? $range);
+        if (isset($rule['destination_port']) && collect(explode(',', $rule['destination_port']))->doesntContain($inRange)) {
+            return false;
+        }
+
+        return ! isset($rule['destination']) || collect(explode(',', $rule['destination']))->contains(function (string $cidr) use ($address): bool {
+            [$network, $bits] = explode('/', $cidr);
+
+            return (ip2long($address) >> (32 - (int) $bits)) === (ip2long($network) >> (32 - (int) $bits));
+        });
+    };
+    $hits = collect(Yaml::parse($acl)['egress'])->filter($matches)->pluck('action');
+
+    return $hits->contains('drop') ? 'drop' : ($hits->first() ?? 'allow');
+};
+
+it('leaves the access list of the main server alone when it gets a link address', function () use ($renderAcl) {
+    $before = $renderAcl(['yak' => ['198.51.100.11', '10.100.0.1', '172.17.0.1']], false)['yak'];
+    $linked = ['198.51.100.11', '10.90.0.1', '10.100.0.1', '172.17.0.1'];
+    $runner = ['198.51.100.12', '10.90.0.2'];
+
+    expect($renderAcl(['yak' => $linked, 'runner-1' => $runner], true)['yak'])->toBe($before)
+        // Facts from the cache still name the link after the last runner left.
+        ->and($renderAcl(['yak' => $linked], false)['yak'])->toBe($before)
+        ->and($before)->toContain("destination: 198.51.100.11/32,172.17.0.1/32\n")->not->toContain('10.90.0.1');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('gives the sandboxes of a runner only DNS, DHCP and the proxy', function () use ($renderAcl, $verdict) {
+    $acl = $renderAcl(['yak' => ['198.51.100.11'], 'runner-1' => ['198.51.100.12', '10.90.0.2', '10.101.0.1']], true)['runner-1'];
+
+    expect(collect(Yaml::parse($acl)['ingress'])->pluck('source')->all())->toBe(['10.101.0.1/32', '10.90.0.1/32']);
+
+    foreach ([['10.101.0.1', 'udp', 53], ['10.101.0.1', 'udp', 67], ['10.101.0.1', 'tcp', 53], ['10.100.0.1', 'tcp', 8787], ['1.1.1.1', 'tcp', 443]] as $open) {
+        expect($verdict($acl, ...$open))->toBe('allow', implode(' ', $open));
+    }
+
+    $closed = [
+        ['10.101.0.1', 'tcp', 8787], ['10.101.0.1', 'tcp', 22], ['10.101.0.1', 'tcp', 8443], ['10.101.0.1', 'icmp'],
+        ['10.100.0.1', 'tcp', 22], ['10.100.0.1', 'tcp', 53], ['10.100.0.1', 'tcp', 8786], ['10.100.0.1', 'tcp', 8788], ['10.100.0.1', 'udp', 53], ['10.100.0.1', 'icmp'],
+        ['10.90.0.1', 'tcp', 22], ['10.90.0.1', 'tcp', 8787], ['10.90.0.2', 'tcp', 8443], ['10.100.0.2', 'tcp', 80], ['10.101.0.2', 'tcp', 80],
+        ['198.51.100.11', 'tcp', 443], ['198.51.100.12', 'tcp', 22],
+    ];
+    foreach ($closed as $target) {
+        expect($verdict($acl, ...$target))->toBe('drop', implode(' ', $target));
+    }
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('carves several addresses out of the private ranges', function () use ($role) {
+    $result = Process::run(['python3', $role('files/private_ranges.py'), '10.101.0.1', '10.100.0.1']);
+    $cidrs = explode(',', trim($result->output()));
+    $covers = fn (string $ip): int => collect($cidrs)->filter(function (string $cidr) use ($ip): bool {
+        [$network, $bits] = explode('/', $cidr);
+
+        return (ip2long($ip) >> (32 - (int) $bits)) === (ip2long($network) >> (32 - (int) $bits));
+    })->count();
+
+    expect($covers('10.101.0.1') + $covers('10.100.0.1'))->toBe(0)
+        ->and([$covers('10.101.0.2'), $covers('10.100.0.2'), $covers('10.90.0.1'), $covers('192.168.1.1')])->toBe([1, 1, 1, 1]);
+});
+
+it('sets up the runners between the link and the main play', function () use ($runnerPlay) {
+    $names = array_column(Yaml::parseFile(base_path('ansible/playbook.yml')), 'name');
+    $play = $runnerPlay();
+
+    expect(array_search('Set up the runners', $names))->toBe(array_search('Link the servers', $names) + 1)
+        ->and($play)->toMatchArray(['hosts' => 'all', 'gather_facts' => false, 'force_handlers' => true, 'tags' => ['yak-runner', 'incus', 'sandbox']])
+        ->and($play['pre_tasks'][0])->toMatchArray(['ansible.builtin.meta' => 'end_host', 'when' => 'inventory_hostname not in yak_runner_names', 'tags' => 'always'])
+        ->and(array_column($play['roles'], 'role'))->toBe(['base', 'admin-users', 'incus'])
+        ->and($play['roles'][0]['vars']['ufw_allowed_ports'])->toBe(['22']);
+});
+
+it('keeps the auth proxy rules on the main server and builds no base image on a runner', function () use ($role) {
+    $tasks = collect(Yaml::parseFile($role('tasks/main.yml')))->keyBy('name');
+
+    foreach (['Allow the sandbox bridge to reach the auth proxy', 'Allow the Yak container to reach the auth proxy'] as $name) {
+        expect($tasks[$name]['when'])->toBe('inventory_hostname not in yak_runner_names');
+    }
+    expect($tasks['Check if base template exists at current version']['when'])->toBe('yak_sandbox_build_base')
+        ->and($tasks['Set up what only a runner server needs']['when'])->toBe('inventory_hostname in yak_runner_names')
+        ->and(substr_count(file_get_contents($role('tasks/main.yml')), 'base_template_check.rc != 0'))->toBe(0);
+});
+
+it('opens HTTP/3 only where port 443 is open', function () {
+    $task = collect(Yaml::parseFile(base_path('ansible/roles/base/tasks/main.yml')))->firstWhere('name', 'Allow HTTP/3 through UFW');
+
+    expect($task['when'])->toBe("'443' in (ufw_allowed_ports | map('string'))");
+});
+
+it('lets only the main server reach the Incus API and keeps the client key on it', function () use ($role) {
+    $tasks = collect(Yaml::parseFile($role('tasks/runner.yml')))->keyBy('name');
+
+    expect($tasks['Let only the main server reach the Incus API']['community.general.ufw'])->toMatchArray([
+        'interface' => '{{ yak_link_interface }}', 'from_ip' => '{{ yak_link_main_address }}', 'to_port' => '{{ yak_incus_port }}',
+    ]);
+
+    $onMain = ['Make the client certificate of the main server', 'Set the rights of the client certificate and key', 'Read the client certificate of the main server'];
+    foreach ($onMain as $name) {
+        expect($tasks[$name]['delegate_to'])->toBe('{{ yak_link_main }}');
+    }
+    // Only the certificate is ever read, so the key cannot show up anywhere.
+    expect($tasks[$onMain[2]]['ansible.builtin.slurp']['src'])->toEndWith('/client.crt')
+        ->and($tasks[$onMain[0]]['throttle'])->toBe(1)
+        ->and(file_get_contents(base_path('ansible/roles/yak-link/tasks/remove.yml')))->toContain('"{{ yak_incus_client_path }}"');
+});
+
+it('masquerades only what leaves for the internet and never sends the proxy traffic past the link', function () use ($role) {
+    expect(file_get_contents($role('templates/yak-runner.nft.j2')))
+        ->toContain('oifname != { "{{ yak_link_interface }}", "yak-sandbox" } masquerade')
+        ->toContain('ip daddr {{ yak_sandbox_proxy_host }} oifname != "{{ yak_link_interface }}" drop')
+        ->toContain('iifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
+        ->toContain('oifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
+        ->not->toContain('flush ruleset');
+});
+
+it('trusts exactly one certificate under its name', function (array $trusted, array $calls) use ($role) {
+    $dir = storage_path('framework/testing/incus-trust-' . uniqid());
+    File::ensureDirectoryExists($dir);
+    // trust.py hashes the bytes inside the PEM lines, so any bytes do.
+    File::put("{$dir}/client.crt", "-----BEGIN CERTIFICATE-----\n" . base64_encode('new') . "\n-----END CERTIFICATE-----\n");
+    $listing = json_encode(array_map(fn (array $entry) => ['name' => $entry[0], 'fingerprint' => hash('sha256', $entry[1])], $trusted));
+    File::put("{$dir}/incus", "#!/bin/sh\nif [ \"\$1\" = query ]; then echo " . escapeshellarg($listing) . "; else echo \"\$3 \$4\" >> {$dir}/calls; fi\n");
+    chmod("{$dir}/incus", 0755);
+
+    try {
+        $result = Process::env(['PATH' => "{$dir}:" . getenv('PATH')])->run(['python3', $role('files/trust.py'), "{$dir}/client.crt", 'yak']);
+
+        expect($result->successful())->toBeTrue($result->errorOutput())
+            ->and(trim($result->output()))->toBe($calls === [] ? '' : 'changed')
+            ->and(File::exists("{$dir}/calls") ? file("{$dir}/calls", FILE_IGNORE_NEW_LINES) : [])
+            ->toBe(str_replace(['NEW', 'OLD', 'FILE'], [hash('sha256', 'new'), hash('sha256', 'old'), "{$dir}/client.crt"], $calls));
+    } finally {
+        File::deleteDirectory($dir);
+    }
+})->with([
+    'none yet' => [[], ['add-certificate FILE']],
+    'already trusted' => [[['yak', 'new'], ['someone', 'else']], []],
+    'replaced' => [[['yak', 'old']], ['add-certificate FILE', 'remove OLD']],
+    'under another name' => [[['other', 'new']], ['remove NEW', 'add-certificate FILE']],
+]);

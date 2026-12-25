@@ -1,0 +1,13 @@
+---
+# What differs between the main server and a runner. These are the values of the main server;
+# the play that sets up the runners passes its own.
+# The address of the sandbox bridge: the gateway of the sandboxes.
+yak_sandbox_address: 10.100.0.1/24
+yak_sandbox_nat: "true"
+# Where sandboxes reach the auth proxy. A runner reaches it on the main server, over the link.
+yak_sandbox_proxy_host: "{{ yak_auth_proxy_address.split(':')[0] }}"
+# Who may connect to a sandbox besides its gateway.
+yak_sandbox_ingress_sources: []
+# Public addresses that sandboxes must not reach, besides those of the server itself.
+yak_sandbox_public_addresses: []
+yak_sandbox_build_base: true

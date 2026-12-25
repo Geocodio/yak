@@ -47,6 +47,9 @@ yak_link_network: 10.90.0.0/24
 yak_link_main_address: 10.90.0.1
 yak_link_port: 51820
 yak_runner_names: "{{ groups['yak_runners'] | default([]) }}"
+# The Incus API of a runner, and the key and certificate the main server signs in to it with.
+yak_incus_port: 8443
+yak_incus_client_path: /etc/yak/incus-client
 # The Yak containers are the only members of this network and it is their egress network, so the auth proxy sees this source address.
 yak_app_network_name: yak-app
 yak_app_network_subnet: 172.30.0.0/29

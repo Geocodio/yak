@@ -1,0 +1,17 @@
+# Managed by Ansible. The first two lines replace this table and leave every other table alone.
+table inet yak_runner
+delete table inet yak_runner
+table inet yak_runner {
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr {{ yak_sandbox_subnet }} oifname != { "{{ yak_link_interface }}", "yak-sandbox" } masquerade
+    }
+    # The link has a smaller MTU than the sandboxes. rt mtu takes the smaller of both routes.
+    chain forward {
+        type filter hook forward priority mangle; policy accept;
+        # Without the link this would follow the default route, to whoever answers there.
+        ip daddr {{ yak_sandbox_proxy_host }} oifname != "{{ yak_link_interface }}" drop
+        iifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu
+        oifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu
+    }
+}

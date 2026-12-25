@@ -42,6 +42,8 @@
     - "/etc/systemd/system/wg-quick@{{ yak_link_interface }}.service.d"
     - /etc/systemd/system/yak-link-firewall.service
     - /usr/local/sbin/yak-link
+    # The key and certificate that the runners trusted.
+    - "{{ yak_incus_client_path }}"
     - "/etc/wireguard/{{ yak_link_interface }}.conf"
 
 - name: Forget the units of the link
