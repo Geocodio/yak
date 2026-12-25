@@ -65,7 +65,8 @@ class LinearToolRouter implements YakToolRouter
 
         $row = $this->issues->link($thread, $snapshot, $isTrustedCreation ? 'created' : 'linked', null, extraAttributes: $isTrustedCreation ? [] : ['check_state' => 'asking']);
 
-        IdeaTicketTurn::recordLinked($thread, $row);
+        $request = $call->input['request'] ?? null;
+        IdeaTicketTurn::recordLinked($thread, $row, is_string($request) && $request !== '' ? $request : null);
         $this->sync->linked($row);
 
         return new YakToolResult(false, "Linked {$snapshot->identifier}." . ($row->check_state === 'asking' ? ' A person needs to confirm before Yak updates it.' : ''));

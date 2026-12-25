@@ -1382,6 +1382,10 @@
         "created": {
           "description": "True when you created the ticket in this turn.",
           "type": "boolean"
+        },
+        "request": {
+          "description": "In an idea: the build file that the ticket was made from, such as build.md.",
+          "type": "string"
         }
       },
       "type": "object",

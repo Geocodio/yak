@@ -40,9 +40,9 @@ beforeEach(function (): void {
     $this->pageOf = fn (string $name): ?array => collect($this->actingAs($this->jane)->get(route('threads.show', $this->idea))->viewData('page')['props']['sharedFiles'])->firstWhere('name', $name)['page'];
     $this->tickets = fn (): array => (array) $this->actingAs($this->jane)->get(route('threads.show', $this->idea))->viewData('page')['props']['idea']['tickets'];
     $this->makeTicket = fn (string $name = 'build.md', int $version = 1) => $this->actingAs($this->jane)->post(route('threads.linear-issues.create', $this->idea), ['version' => $version, 'file' => Artifact::query()->where('filename', $name)->value('public_id')]);
-    $this->linkTicket = function (bool $isCreated = true): void {
+    $this->linkTicket = function (bool $isCreated = true, ?string $request = null): void {
         Http::fake(['*' => Http::response(['data' => ['issue' => ['id' => 'issue-a', 'identifier' => 'ENG-123', 'title' => 'Dark invoices', 'createdAt' => now()->toIso8601String(), 'url' => 'https://linear.app/t/issue/ENG-123', 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null]]])]);
-        expect(app(YakToolRouter::class)->handle($this->idea, new YakToolCall('call-1', 'link_linear_issue', ['issue' => 'ENG-123', 'created' => $isCreated]))->isError)->toBeFalse();
+        expect(app(YakToolRouter::class)->handle($this->idea, new YakToolCall('call-1', 'link_linear_issue', ['issue' => 'ENG-123', 'created' => $isCreated, ...($request === null ? [] : ['request' => $request])]))->isError)->toBeFalse();
     };
     $this->parts = fn (string $open): string => '<title>Where we are</title><section data-yak-part="decided"><h2>You decided</h2><ul><li>Blue <b>it is</b> (Jane)</li><li>Two themes<ul><li>dark</li></ul></li></ul></section>'
         . $open . '<section data-yak-part="looked"><ul><li><a href="https://example.com/a">A page</a></li><li><a href="javascript:alert(1)">Bad</a></li></ul></section><section data-yak-part="tested"><h2>Tested</h2><ul></ul></section>';
@@ -129,6 +129,23 @@ it('counts the ticket that Yak creates after a question or a held step ended the
 
     ($this->linkTicket)();
     expect(($this->tickets)())->toBe(['build.md' => 'linked']);
+});
+
+it('gives the ticket to the build that Yak names while two builds wait', function (): void {
+    LinearOauthConnection::factory()->create();
+
+    foreach (['build-api.md', 'build-site.md'] as $name) {
+        ($this->share)($name, 'Text');
+        ($this->makeTicket)($name)->assertSessionMissing('error');
+        TaskRun::query()->where('thread_id', $this->idea->id)->update(['turn_state' => 'completed']);
+        $this->task->fresh()->update(['status' => 'success']);
+        ActionRun::query()->delete();
+        Thread::query()->whereKey($this->idea->id)->update(['lock_holder' => 'none']);
+        $this->travel(5)->minutes();
+    }
+
+    ($this->linkTicket)(request: 'build-api.md');
+    expect(($this->tickets)())->toMatchArray(['build-api.md' => 'linked', 'build-site.md' => 'missing']);
 });
 
 it('creates nothing from a text that the person has not read', function (?string $text, int $version, string $error): void {
