@@ -24,6 +24,8 @@ class EmailNotHandledMail extends NoticeMail implements ShouldQueue
 
     public const string REASON_DUPLICATE_FORWARD = 'duplicate_forward';
 
+    public const string REASON_REPOSITORY = 'repository';
+
     public function __construct(
         public string $reason,
         public string $inboundAddress,
@@ -32,6 +34,8 @@ class EmailNotHandledMail extends NoticeMail implements ShouldQueue
         public ?string $sentTo = null,
         public ?string $replyToMessageId = null,
         public ?string $threadUrl = null,
+        public ?string $refusalSentence = null,
+        public ?string $connectUrl = null,
     ) {}
 
     public function envelope(): Envelope
@@ -40,7 +44,7 @@ class EmailNotHandledMail extends NoticeMail implements ShouldQueue
 
         return new Envelope(
             subject: match ($this->reason) {
-                self::REASON_WRONG_RECIPIENT, self::REASON_DUPLICATE_FORWARD => 'Re: ' . ($this->subjectLine ?? 'your email'),
+                self::REASON_WRONG_RECIPIENT, self::REASON_DUPLICATE_FORWARD, self::REASON_REPOSITORY => 'Re: ' . ($this->subjectLine ?? 'your email'),
                 default => 'Yak could not verify an email sent from your address',
             },
             replyTo: [new Address($replyTo)],
@@ -74,6 +78,13 @@ class EmailNotHandledMail extends NoticeMail implements ShouldQueue
                 'title' => 'Yak already started on this email',
                 'sentence' => 'It did not start another thread. To add something, reply on the thread, or write a new note above the forward and send it again.',
                 'buttons' => array_filter(['Open thread in Yak' => $this->threadUrl]),
+            ],
+            self::REASON_REPOSITORY => [
+                'tone' => 'warn',
+                'badge' => 'Not started',
+                'title' => "Yak didn't act on \"{$this->subjectLine}\"",
+                'sentence' => (string) $this->refusalSentence,
+                'buttons' => array_filter(['Connect GitHub' => $this->connectUrl]),
             ],
             default => [
                 'tone' => 'warn',

@@ -11,7 +11,7 @@ export function AccountProblemCard({ notice }: { notice: ThreadNotice }) {
                     <p className="mt-1 text-[13px] text-muted">{notice.body}</p>
                     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
                         {notice.accountSettingsUrl !== null && (
-                            <a href={notice.accountSettingsUrl} data-testid="thread-replace-token" className="rounded-card bg-fail px-3 py-1.5 text-[13px] font-medium text-white">
+                            <a href={notice.accountSettingsUrl} data-testid="thread-replace-token" className="rounded-card bg-fail px-3 py-1.5 text-[13px] font-medium text-accent-ink">
                                 Replace token
                             </a>
                         )}

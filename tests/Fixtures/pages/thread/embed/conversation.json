@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": {
@@ -27,6 +26,7 @@
         "nav": null,
         "operationsPanel": null,
         "setup": null,
+        "repositoryAccess": null,
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -235,6 +235,8 @@
             "isRecording": false,
             "recordingStartedAt": null,
             "recordingSteps": [],
+            "isFilmingSkipped": false,
+            "canSkipFilming": false,
             "isRendering": false,
             "video": {
                 "url": "/artifacts/02y847wa/walkthrough.mp4?expires=1773050400&signature=6383a2f4ef9eaf33bb0e20b7a7e4b3e1ca18fa4893e3ec81bd49bd6fd23258ec",
@@ -356,6 +358,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -370,10 +373,6 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
-        "settingsStop": null,
-        "allowances": [],
-        "endedAllowances": [],
-        "holds": [],
         "question": {
             "taskId": "s4rqdaj3",
             "expiresAt": "2026-03-09T09:30:00+00:00",
@@ -401,6 +400,10 @@
                 }
             ]
         },
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -655,6 +658,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

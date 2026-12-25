@@ -3,12 +3,12 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
-use App\Models\AutomationRun;
+use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Push\LiveActivities\LiveActivities;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
 use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
@@ -18,7 +18,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 /**
  * Closes a thread: its sandbox is destroyed and its channel is forgotten.
  * Time never closes a thread: an unused one only loses its sandbox. Work closes by itself after a merge, and only when
- * its family has no work left (ThreadFamilyWork). A person can always close by hand.
+ * its family has no work left (ThreadFamilyWork) and neither the agent nor the person who merged keeps it open, or when a job that Yak started found nothing to do (NothingToDo). A person can always close by hand.
  */
 class ThreadCloser
 {
@@ -35,7 +35,9 @@ class ThreadCloser
             return;
         }
 
-        if ($reason === 'pr_merged' && app(ThreadFamilyWork::class)->reasonToStayOpen($thread) !== null) {
+        $familyWork = app(ThreadFamilyWork::class);
+
+        if ($reason === 'pr_merged' && ($familyWork->reasonToStayOpen($thread) !== null || $familyWork->isKeptOpenAfterMerge($thread))) {
             return;
         }
 
@@ -49,24 +51,19 @@ class ThreadCloser
             report($exception);
         }
 
+        app(ThreadTurns::class)->endForRemoval($thread);
         $this->sandbox->destroy($thread);
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
 
         $thread->forceFill([
             'status' => ThreadStatus::Closed,
             'closed_at' => now(),
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
-        app(PublicTextChecks::class)->closeWaitingFor($thread);
+        // Only now: a closed thread sends no notice that its review cannot go on.
+        ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('review_fix_run_id')->distinct()->pluck('review_fix_run_id')
+            ->each(fn (int $runId) => rescue(fn () => FinishFixTurnJob::dispatch($runId)));
         app(ThreadEventSource::class)->closed($thread, $reason);
-
-        // A run that waits for an answer ends when a person closes its thread instead of answering; a move took the run along.
-        $askingRun = $thread->isRoot() && $thread->automation_run_id !== null
-            ? AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
-            : null;
-
-        if ($askingRun !== null) {
-            app(AutomationOutcomes::class)->closedWithoutAnswer($askingRun);
-        }
 
         try {
             app(LiveActivities::class)->threadClosed($thread);

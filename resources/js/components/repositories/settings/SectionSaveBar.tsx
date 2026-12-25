@@ -17,7 +17,7 @@ export function SectionSaveBar({ isDirty, processing, onSave, onDiscard, label =
     return (
         <div
             data-testid="section-save-bar"
-            className="sticky bottom-0 z-10 -mx-6 mt-6 flex flex-wrap items-center gap-3 border-t border-hair bg-panel px-6 py-3 max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))] max-lg:pb-3"
+            className="sticky bottom-0 z-10 -mx-6 mt-6 flex flex-wrap items-center gap-3 border-t border-hair bg-panel px-6 py-3"
         >
             <span className="mr-auto flex items-center gap-2 text-[13px] text-muted">
                 <span className="size-2 rounded-full bg-warn" aria-hidden />

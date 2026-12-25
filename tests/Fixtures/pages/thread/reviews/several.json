@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -29,6 +28,7 @@
                     "id": "thread01",
                     "title": "Export usage as CSV",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -107,6 +107,7 @@
                             "id": "w3wst15j",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -166,6 +167,7 @@
                             "id": "xhvjz9bx",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -272,6 +274,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -368,6 +371,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -625,6 +634,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -1428,6 +1438,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

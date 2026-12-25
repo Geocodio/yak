@@ -1,10 +1,10 @@
-import { cn } from '@geocodio/console-ui';
+import { Badge, cn } from '@geocodio/console-ui';
 import { GitBranch } from 'lucide-react';
 import { Link } from '@inertiajs/react';
 import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { show } from '@/routes/threads';
-import { isWithoutRepository, shownRepository } from '@/threads/workspaceRepository';
+import { isWithoutRepository, readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
 import type { ThreadPageData } from '@/types/threads';
 import { formatCount } from '@/lib/format';
 
@@ -33,6 +33,7 @@ export const CHANNEL_SOURCES = ['slack', 'linear', 'sentry', 'github', 'email', 
 export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, request, parent, takenOver, repositories, isShort = false, onOpenChanges }: Props) {
     const repository = thread.hasRepository ? shownRepository(thread) : null;
     const hasSeveral = repositories.length > 1;
+    const isReadOnly = readOnlyRepositories(thread).length > 0;
 
     return (
         <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted" data-testid="thread-header-meta">
@@ -48,6 +49,8 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
                     <SourceLink source={request.source} starterName={request.starter.name} testId="thread-source-link" />
                 </span>
             )}
+            {thread.canClaim === true && parent === null && <Badge tone="neutral" className="shrink-0 lg:@max-[72rem]:hidden" data-testid="thread-no-owner">No owner</Badge>}
+            {thread.ownerName !== undefined && parent === null && <span className="min-w-0 shrink truncate" title={`Owned by ${thread.ownerName}`} data-testid="thread-owner">Owned by {thread.ownerName}</span>}
             {repository === null ? (
                 isWithoutRepository(thread) ? (
                     <span className="shrink-0" data-testid="thread-no-repository-pill">No repository</span>
@@ -59,6 +62,7 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
             ) : (
                 <span className={cn('min-w-0 shrink truncate font-mono text-[12px]', parent !== null && (isShort ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden'))}>{repository}</span>
             )}
+            {isReadOnly && !hasSeveral && <Badge tone="neutral">Read only</Badge>}
             {isPublicRepo && <PublicRepoHeaderBadge />}
             {!hasSeveral && parent === null && thread.branch !== null && (
                 <span className="hidden min-w-0 shrink-[2] items-center gap-1.5 md:flex">
@@ -66,7 +70,7 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
                     <code className="truncate font-mono text-[12px]" data-testid="thread-header-branch">{thread.branch}</code>
                 </span>
             )}
-            {diffTotals !== null && (
+            {diffTotals !== null && !isReadOnly && (
                 <button type="button" onClick={onOpenChanges} title="Review changes" aria-label={`Review changes, ${diffTotals.additions} lines added, ${diffTotals.deletions} removed`} className="inline-flex shrink-0 cursor-pointer gap-1.5 rounded-[5px] px-1.5 py-px font-mono text-[12px] font-medium tabular-nums hover:bg-panel-2" data-testid="thread-header-diff">
                     <span className="text-ok">+{formatCount(diffTotals.additions)}</span>
                     <span className="text-fail">−{formatCount(diffTotals.deletions)}</span>

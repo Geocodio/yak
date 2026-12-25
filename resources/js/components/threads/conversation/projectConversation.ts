@@ -1,5 +1,5 @@
 import type { AssistantBlock, ThreadEventState, TranscriptEntry } from '@/types/thread-events';
-import type { StepQuery, StepView } from '@/components/activity/types';
+import type { StepImage, StepQuery, StepView } from '@/components/activity/types';
 import type { StepHold } from '@/types/threads';
 import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMarkdown.ts';
 import type { ConversationItem } from './conversationItem';
@@ -57,7 +57,7 @@ function lineCount(value: unknown): number {
 
 const toolCategories: Record<string, StepView['category']> = { Bash: 'command', Read: 'read', Grep: 'search', Glob: 'search', WebFetch: 'fetch', WebSearch: 'fetch' };
 
-type ToolResult = { text: string; isError: boolean };
+type ToolResult = { text: string; isError: boolean; images?: StepImage[] };
 
 export function toolLabel(tool: ToolUse): string {
     const input = tool.input;
@@ -88,7 +88,7 @@ function toStep(tool: ToolUse, result: ToolResult | undefined): StepView {
         retried: false,
         at: null,
         createdAt: null,
-        content: { input: label, output: result?.text ?? null, ...(query ? { query } : {}) },
+        content: { input: label, output: result?.text ?? null, ...(query ? { query } : {}), ...(result?.images ? { images: result.images } : {}) },
     };
 }
 
@@ -312,7 +312,7 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     const results = new Map<string, ToolResult>();
     state.entries.forEach((entry) => {
         if (entry.role === 'tool_result') {
-            results.set(entry.toolUseId, { text: entry.text, isError: entry.isError });
+            results.set(entry.toolUseId, { text: entry.text, isError: entry.isError, images: entry.images });
         }
     });
 
@@ -361,12 +361,12 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         } else if (entry.role === 'system' && entry.subtype === 'init' && entry.model) {
             model = entry.model;
         } else if (entry.role === 'result') {
-            // The result repeats the final assistant text; it is shown only when the turn had no such text.
+            // The result repeats the final assistant text; it is shown only when the turn had no such text. One without text, as of a session that failed to start, says nothing.
             const resultText = entry.text?.trim() ?? '';
-            const isRepeat = resultText !== '' && lastAssistantText.includes(resultText);
+            const isRepeat = lastAssistantText.includes(resultText);
             lastAssistantText = '';
 
-            if (!isRepeat) {
+            if (resultText !== '' && !isRepeat) {
                 items.push({ kind: 'result', key: `result:${sequence}`, sequence, role: 'assistant', text: entry.text, ...(entry.html ? { html: entry.html } : {}), ...(entry.summary ? { summary: entry.summary } : {}), ...(entry.workSummary ? { workSummary: entry.workSummary } : {}) });
             }
         } else if (entry.role === 'user') {

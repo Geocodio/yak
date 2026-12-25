@@ -26,6 +26,7 @@ class AddRepository
         private readonly ExtraRepositorySetup $setup,
         private readonly RepositoryCardPublisher $cards,
         private readonly RepositoryMix $mix,
+        private readonly ThreadRepositoryRoles $roles,
     ) {}
 
     public function add(Thread $thread, string $slug, RepositoryRole $role, string $reason): AddRepositoryOutcome
@@ -40,12 +41,30 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
         }
 
+        if ($thread->is_idea && $role === RepositoryRole::Changes) {
+            return new AddRepositoryOutcome('invalid', message: 'An idea only reads repositories. Add it with the role context. A person starts the work on it as a new thread.');
+        }
+
         // The slug Yak stores for a repository it knows, found by slug or GitHub name, is the one every check and the new row use.
         $lowered = mb_strtolower($slug);
         $slug = Repository::query()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->value('slug') ?? $slug;
+
+        // Nothing about the repository is looked up before everyone who asked here is known to be able to open it.
+        $refusal = $this->access->refusalForThread($thread, $slug);
+
+        if ($refusal !== null) {
+            return new AddRepositoryOutcome('no_access', message: $refusal);
+        }
+
+        $otherAccount = $this->mix->otherAccountInThread($thread, $slug);
+
+        if ($otherAccount !== null) {
+            return new AddRepositoryOutcome('invalid', message: $otherAccount);
+        }
+
         $existing = $thread->repositories()->whereRaw('lower(repo) = ?', [mb_strtolower($slug)])->first();
 
-        if ($existing !== null) {
+        if ($existing !== null && ! ($role === RepositoryRole::Changes && $existing->role === RepositoryRole::Context)) {
             return new AddRepositoryOutcome('duplicate', $existing->sandbox_path);
         }
 
@@ -53,9 +72,23 @@ class AddRepository
             return new AddRepositoryOutcome('invalid', message: RepositoryMix::publicChanges($slug));
         }
 
+        if ($existing?->is_context_by_person) {
+            return new AddRepositoryOutcome('invalid', message: "A person chose {$slug} as context in this thread, so it stays read only here. Ask them whether you may change it. If they agree, give its work to a sub-thread, which opens its own pull request.");
+        }
+
+        if ($existing?->setup_status === RepositorySetupStatus::Failed) {
+            return new AddRepositoryOutcome('setup_failed', $existing->sandbox_path, $existing->setup_error);
+        }
+
+        if ($existing !== null) {
+            $this->roles->promoteToChanges($existing);
+
+            return new AddRepositoryOutcome('promoted', $existing->sandbox_path);
+        }
+
         $path = ThreadRepository::sandboxPathFor($slug, $role, array_values($thread->repositories()->get()->map(fn (ThreadRepository $repository): string => $repository->sandbox_path)->all()));
 
-        $result = $this->access->check($slug);
+        $result = $this->access->check($slug, $thread);
 
         if (! $result->allowed) {
             $this->cards->publishDenied($thread->id, $slug, $role->value, $reason !== '' ? $reason : null, $result);

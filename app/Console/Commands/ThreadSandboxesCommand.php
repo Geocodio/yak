@@ -8,11 +8,14 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
+use App\Services\Automations\AutomationOutcomes;
+use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WaitingPlace;
 use Closure;
@@ -32,6 +35,7 @@ class ThreadSandboxesCommand extends Command
         $this->reconcile($manager);
         app(UnpushedCommits::class)->publishReleased();
         app(UnpushedCommits::class)->retryDue();
+        $this->destroyBusyClosed($sandboxes);
         $this->pauseWokenWithoutTurn($sandboxes);
         $this->stopIdlePaused($sandboxes);
         $this->destroyOldStopped($sandboxes);
@@ -70,6 +74,31 @@ class ThreadSandboxesCommand extends Command
                         ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
                 }
             });
+    }
+
+    /**
+     * Work left in a closed thread has no channel that could end it, so its sandbox would count as busy forever.
+     */
+    private function destroyBusyClosed(ThreadSandbox $sandboxes): void
+    {
+        $this->withState([ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped])
+            ->where('status', ThreadStatus::Closed)
+            ->get()
+            ->filter(fn (Thread $thread): bool => $thread->isSandboxBusy())
+            ->each(fn (Thread $thread) => $this->isolated(function () use ($sandboxes, $thread): void {
+                if ($thread->refresh()->isOpen()) {
+                    return;
+                }
+
+                app(ThreadTurns::class)->endForRemoval($thread);
+                // Before the sandbox: once nothing works in it, the next sweep does not come back here.
+                app(AutomationOutcomes::class)->threadGoesAway($thread);
+                $sandboxes->destroy($thread);
+                // Ending the work opened the channel again.
+                $streams = app(BrokerStreams::class);
+                $streams->unregister("threads:{$thread->id}");
+                $streams->delete("threads:{$thread->id}");
+            }));
     }
 
     private function pauseWokenWithoutTurn(ThreadSandbox $sandboxes): void

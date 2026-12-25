@@ -2,11 +2,14 @@
 
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
+use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\SandboxArtifactCollector;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -20,6 +23,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -33,7 +37,7 @@ beforeEach(function () {
 });
 
 /** Queues the sandbox answers for a `.yak-artifacts` folder holding the given files. */
-function queueRecording(FakeSandboxManager $sandboxes, array $files): void
+function queueRecording(FakeSandboxManager $sandboxes, array $files, ?string $archive = null): void
 {
     $source = sys_get_temp_dir() . '/yak-rec-' . uniqid();
 
@@ -42,7 +46,7 @@ function queueRecording(FakeSandboxManager $sandboxes, array $files): void
         File::put("{$source}/.yak-artifacts/{$name}", $content);
     }
 
-    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    $archive ??= Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
     File::deleteDirectory($source);
 
     $sandboxes->queueExecResult(Process::result('', '', 0));
@@ -197,3 +201,165 @@ it('keeps that run when the turn-end collection sees the same file unchanged', f
     $file = $this->task->artifacts()->shared()->sole();
     expect($file->versions()->count())->toBe(1)->and($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
 });
+
+/** A recording turn in the given state, with the files of a shoot that was under way in the sandbox. */
+function recordingWithFootage(TurnState $state, ?string $archive = null): TaskRun
+{
+    $test = test();
+    $run = TaskRun::factory()->create(['thread_id' => $test->thread->id, 'yak_task_id' => $test->task->id, 'turn_state' => $state]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record', 'intent' => 'record_walkthrough']);
+    // The parts that are dropped are removed in the sandbox first; here they stay, as if that had failed.
+    $test->sandboxes->queueExecResult(Process::result());
+    queueRecording($test->sandboxes, [
+        'script.json' => '{}',
+        'manifest.json' => json_encode(['version' => 3, 'screenshots' => [['id' => 'form', 'caption' => 'The form']]]),
+        'shots/intro.webm' => 'video',
+        'stills/intro.png' => 'png',
+        'screenshots/form.png' => 'png',
+        'shared/report.csv' => 'a,b',
+    ], $archive);
+
+    return $run;
+}
+
+/** A finished walkthrough from before, with its video and a render that failed after it. */
+function earlierVideo(): Artifact
+{
+    $task = test()->task;
+    Storage::disk('artifacts')->put("{$task->id}/walkthrough.mp4", 'cut');
+
+    return Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 3]);
+}
+
+it('keeps the screenshots and drops the video when the filming was skipped or the recording was stopped', function (TurnState $state, bool $isSkipped) {
+    $this->thread->update(['walkthrough_filming_skipped_at' => $isSkipped ? now() : null]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage($state));
+
+    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe(['screenshot', 'shared'])
+        ->and($this->task->artifacts()->role('screenshot')->sole()->caption)->toBe('The form')
+        ->and(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['number' => 1, 'isRendering' => false, 'isRenderFailed' => false, 'video' => null]);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+})->with(['skipped' => [TurnState::Completed, true], 'stopped' => [TurnState::Interrupted, false]]);
+
+it('moves the earlier video to its own version when a new walkthrough has only screenshots', function () {
+    $this->thread->update(['walkthrough_filming_skipped_at' => now()]);
+    earlierVideo();
+    VideoMetric::create(['yak_task_id' => $this->task->id, 'status' => VideoMetric::STATUS_FAILED, 'render_ms' => 0, 'error' => 'Out of memory']);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Completed));
+
+    expect(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['number' => 2, 'isRenderFailed' => false, 'video' => null])
+        ->and(ThreadWalkthroughData::earlier($this->thread)[0]['video'])->not->toBeNull();
+});
+
+it('leaves an earlier video alone when a later recording is stopped halfway', function () {
+    $cut = earlierVideo();
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe(['cut', 'shared'])
+        ->and($cut->fresh())->not->toBeNull();
+});
+
+it('collects nothing of a recording that starts again later', function () {
+    $this->thread->update(['walkthrough_requested_at' => now()]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->pluck('role')->all())->toBe(['shared']);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+});
+
+it('never follows a link of the sandbox to other files on the host', function (string $link) {
+    $disk = Storage::disk('artifacts');
+    $disk->put('999/shots/other.webm', 'of another thread');
+    $source = sys_get_temp_dir() . '/yak-link-' . uniqid();
+
+    if ($link === '.yak-artifacts') {
+        File::ensureDirectoryExists($source);
+        symlink($disk->path('999'), "{$source}/.yak-artifacts");
+    } else {
+        File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
+        File::put("{$source}/.yak-artifacts/screenshots/form.png", 'png');
+        symlink($disk->path('999/shots'), "{$source}/.yak-artifacts/{$link}");
+    }
+
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    $run = recordingWithFootage(TurnState::Interrupted, $archive);
+
+    app(ThreadArtifacts::class)->collect($this->thread, $run);
+
+    expect($disk->get('999/shots/other.webm'))->toBe('of another thread')
+        ->and($this->task->artifacts()->role('shot')->count())->toBe(0);
+})->with(['shots', 'stills', 'screenshots/more', '.yak-artifacts']);
+
+it('keeps nothing that the archive holds beside the artifacts folder', function () {
+    $disk = Storage::disk('artifacts');
+    $disk->put('999/shots/other.webm', 'of another thread');
+    $source = sys_get_temp_dir() . '/yak-beside-' . uniqid();
+    File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
+    File::put("{$source}/.yak-artifacts/screenshots/form.png", 'png');
+    symlink($disk->path('999/shots'), "{$source}/screenshots");
+    $archive = Process::run(['tar', '-cf', '-', '-C', $source, 'screenshots', '.yak-artifacts'])->output();
+    queueRecording($this->sandboxes, [], $archive);
+
+    app(ThreadArtifacts::class)->collect($this->thread);
+
+    expect($disk->allFiles('999'))->toBe(['999/shots/other.webm'])
+        ->and(is_link($disk->path("{$this->task->id}/screenshots")))->toBeFalse()
+        ->and($this->task->artifacts()->role('screenshot')->count())->toBe(1)
+        ->and(glob($disk->path("{$this->task->id}/.pull-*")))->toBe([]);
+});
+
+it('leaves an earlier walkthrough of screenshots alone when a later recording is stopped halfway', function () {
+    Storage::disk('artifacts')->put("{$this->task->id}/screenshots/done.png", 'done');
+    $earlier = Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'done.png', 'disk_path' => "{$this->task->id}/screenshots/done.png", 'size_bytes' => 4]);
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    expect($this->task->artifacts()->role('screenshot')->sole()->is($earlier))->toBeTrue();
+});
+
+it('removes the footage in the sandbox before the copy that a person waits for', function () {
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
+
+    $commands = collect($this->sandboxes->calls)->pluck('arguments.command.2');
+
+    expect($commands[0])->toBe("cd '/workspace/.yak-artifacts' && rm -rf -- script.json shots stills vo")
+        ->and($commands->search(fn (?string $command): bool => str_contains((string) $command, 'tar -cf')))->toBeGreaterThan(0);
+});
+
+it('sets the earlier footage aside only while it has no video, whatever its render did so far', function (string $render, bool $isKept) {
+    $this->thread->update(['walkthrough_filming_skipped_at' => now()]);
+    $metric = fn (string $status) => VideoMetric::create(['yak_task_id' => $this->task->id, 'status' => $status, 'render_ms' => 0]);
+
+    if ($render === 'an older one failed') {
+        $metric(VideoMetric::STATUS_FAILED);
+        $this->travel(5)->minutes();
+    }
+
+    foreach (['script' => 'script.json', 'manifest' => 'manifest.json', 'shot' => 'shots/intro.webm'] as $role => $file) {
+        Storage::disk('artifacts')->put("{$this->task->id}/{$file}", 'earlier');
+        Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'file', 'role' => $role, 'filename' => basename($file), 'disk_path' => "{$this->task->id}/{$file}", 'size_bytes' => 7]);
+    }
+
+    match ($render) {
+        'done' => earlierVideo(),
+        'one try failed' => $metric(VideoMetric::STATUS_FAILED),
+        default => null,
+    };
+
+    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Completed));
+
+    $footage = $this->task->artifacts()->whereIn('role', ['script', 'manifest', 'shot', 'waiting_script', 'waiting_manifest', 'waiting_shot'])->orderBy('id')->get();
+    expect($footage->pluck('role')->all())->toBe($isKept ? ['waiting_script', 'waiting_manifest', 'waiting_shot'] : [])
+        ->and($footage->every(fn (Artifact $artifact): bool => Storage::disk('artifacts')->get($artifact->disk_path) === 'earlier'))->toBeTrue()
+        // The earlier version has no screenshots here, so without a video it has nothing to show.
+        ->and(ThreadWalkthroughData::earlier($this->thread->refresh()))->toHaveCount($isKept ? 0 : 1);
+})->with([
+    'the render has not run' => ['due', true],
+    'one try failed' => ['one try failed', true],
+    'the render of an older recording failed' => ['an older one failed', true],
+    'the video is there' => ['done', false],
+]);

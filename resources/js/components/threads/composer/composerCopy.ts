@@ -1,10 +1,7 @@
 import type { TeleportData, ThreadComposer, ThreadNotice } from '@/types/threads';
 
-/** Composer copy while a teleport is requested or the thread is on a computer. */
-export const teleportComposerHint = {
-    waiting: 'Yak keeps working until you run the command on your computer.',
-    onDevice: (name: string) => `This thread is on ${name}. Teleport it to Yak to message here.`,
-};
+/** The hint while a teleport to a computer is requested. */
+export const TELEPORT_WAITING_HINT = 'Yak keeps working until you run the command on your computer.';
 
 export const DEFAULT_HINT = 'Enter to send, Shift+Enter for a new line';
 const DEFAULT = { placeholder: 'Message Yak', hint: DEFAULT_HINT, isDefaultHint: true };
@@ -18,10 +15,7 @@ const savedFor = (when: string) => ({
 /** The composer placeholder and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
 export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
     if (teleportState === 'waiting') {
-        return { ...DEFAULT, hint: teleportComposerHint.waiting, isDefaultHint: false };
-    }
-    if (teleportState === 'on_device') {
-        return { ...DEFAULT, hint: teleportComposerHint.onDevice('another computer'), isDefaultHint: false };
+        return { ...DEFAULT, hint: TELEPORT_WAITING_HINT, isDefaultHint: false };
     }
     switch (notice?.kind) {
         case 'restoring':
@@ -52,14 +46,15 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
  * The line that says where replies to the request land, shown while the composer has nothing else to say:
  * the issue or thread it came from, or how the first message of a thread nobody owns yet makes its sender the owner.
  */
-export function channelHint(source: { key: string; label: string }, isOwnerless: boolean): string | null {
+export function channelHint(source: { key: string; reference: string | null }, isOwnerless: boolean): string | null {
     if (isOwnerless) {
         return 'Your first message makes you the owner.';
     }
     switch (source.key) {
         case 'linear':
+            return 'Replies here and in the Linear issue land in this thread.';
         case 'github':
-            return `Replies here and in the ${source.label} issue land in this thread.`;
+            return source.reference === null ? null : 'Replies here and /yak comments on the issue land in this thread.';
         case 'slack':
             return 'Replies here and in the Slack thread land in this thread.';
         case 'email':

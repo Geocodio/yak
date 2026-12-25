@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -28,6 +27,7 @@
                     "id": "thread01",
                     "title": "Ship the importer",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -64,6 +64,7 @@
                             "id": "sct00001",
                             "title": "Scout the API",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "running",
                             "isQueued": false,
@@ -111,6 +112,7 @@
                             "id": "set00001",
                             "title": "Update the settings page",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -149,15 +151,16 @@
                             "stateText": "Waits for a free place",
                             "takenOver": false,
                             "canClose": true,
-                            "viewerState": "waiting_on_others",
+                            "viewerState": "working",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": null
+                            "stateLine": "Queued"
                         },
                         {
                             "id": "bdr00001",
                             "title": "Build the client",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -205,6 +208,7 @@
                             "id": "ask00001",
                             "title": "Ask about the table",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -252,6 +256,7 @@
                             "id": "mrg00001",
                             "title": "Page the client",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -299,6 +304,7 @@
                             "id": "rdr00001",
                             "title": "Read the website README",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -380,6 +386,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -476,6 +483,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -740,6 +753,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -1346,6 +1360,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

@@ -47,6 +47,20 @@ test.describe('one pull request', () => {
         await shot(page, 'menu-one-pr-dark');
     });
 
+    test('a mouse click opens the menu without a ring on a button, and the keyboard still starts at the first one', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        await expect(page.getByTestId('view-pull-request-menu')).toBeVisible();
+        await page.getByTestId('view-pull-request-menu').hover();
+        await openMenu(page);
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('pull-request-popup')).toBeFocused();
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('pull-request-popup')).toHaveCount(0);
+        await page.getByTestId('view-pull-request-menu').press('Enter');
+        await expect(page.getByTestId('merge-button')).toBeFocused();
+    });
+
     test('lists the methods and says which one the repository turns off', async ({ yak, page }) => {
         await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => {
             data.pullRequests[0].merge.methods[2].isAllowed = false;});
@@ -66,9 +80,53 @@ test.describe('one pull request', () => {
         await page.getByTestId('merge-button').click();
 
         const sent = await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/);
-        expect(sent.body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash' });
+        expect(sent.body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash', keep_open: false });
         await expect(page.locator('[data-testid^="merge-dialog"]')).toHaveCount(0);
         await expect(page.getByTestId('merge-running')).toContainText('Merging #418');
+    });
+
+    test('nothing left to do: the usual merge says that it closes the thread, and the other button keeps it open', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await openMenu(page);
+
+        await expect(page.getByTestId('after-merge')).toHaveText('Squash and merge also closes this thread.');
+        await expect(page.getByTestId('remaining-work')).toHaveCount(0);
+        await page.getByTestId('merge-button-other').click();
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash', keep_open: true });
+    });
+
+    test('more to do: Claude says what, the green button keeps the thread open, and the other one closes it', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => {
+            data.afterMerge.remainingWork = 'the settings page and the docs.';
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await openMenu(page);
+
+        await expect(page.getByTestId('remaining-work')).toHaveText('Still to do in this thread: the settings page and the docs.');
+        await expect(page.getByTestId('merge-button')).toHaveText('Merge and keep open');
+        await expect(page.getByTestId('merge-button-other')).toHaveText('Merge and close thread');
+        await shot(page, 'menu-more-to-do');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await shot(page, 'menu-more-to-do-dark');
+        await page.getByTestId('merge-button').click();
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ keep_open: true });
+    });
+
+    test('other work holds the thread open: one button and the reason, and the choice stays with Yak', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => {
+            data.afterMerge = { remainingWork: 'the docs', staysOpenBecause: 'A question is waiting for an answer.', otherOpenPullRequests: 0 };
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 91, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await openMenu(page);
+
+        await expect(page.getByTestId('after-merge')).toHaveText('The thread stays open: a question is waiting for an answer.');
+        await expect(page.getByTestId('merge-button-other')).toHaveCount(0);
+        await page.getByTestId('merge-button').click();
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toEqual({ head_sha: '418418418418418418418418abcdef01', method: 'squash' });
     });
 
     test('a draft offers Ready for review, and a ready one offers Convert to draft', async ({ yak, page }) => {
@@ -115,7 +173,7 @@ test.describe('one pull request', () => {
         await openMenu(page);
 
         await expect(page.getByTestId('merged-summary')).toContainText('Merged by you');
-        await expect(page.getByTestId('merged-summary')).toContainText('Branch deleted');
+        await expect(page.getByTestId('merged-summary')).toContainText('Branch deleted · Thread stays open');
         await expect(page.getByTestId('thread-header-pr-state')).toHaveText('Merged');
         await shot(page, 'menu-merged');
     });
@@ -135,6 +193,23 @@ test.describe('one pull request', () => {
         await page.route('**/settings/github/connect**', (route) => route.fulfill({ body: 'github' }));
         await page.getByTestId('continue-with-github').click();
         await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem('yak.merge-intent.thread01'))).toContain('"headSha":"418418418418418418418418abcdef01"');
+    });
+
+    test('the choice for the thread survives the trip to connect GitHub', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/no-token', (data) => {
+            data.connectGitHubUrl = '/settings/github/connect?return=%2Fthreads%2Fthread01';
+        });
+        await openMenu(page);
+        await page.getByTestId('merge-button-other').click();
+        await page.route('**/settings/github/connect**', (route) => route.fulfill({ body: 'github' }));
+        await page.getByTestId('continue-with-github').click();
+        await page.waitForURL('**/settings/github/connect**');
+
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 94, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        menuData(yak).hasGitHubToken = true;
+        await page.goto('/threads/thread01');
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ keep_open: true });
     });
 
     test('after the way back from GitHub the stored merge continues once', async ({ yak, page }) => {
@@ -222,6 +297,21 @@ test.describe('the dialogs of a merge that did not go through', () => {
         await page.getByTestId('merge-anyway').click();
 
         expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ force: true });
+    });
+
+    test('blocked: the dialog says what happens to the thread, and a retry keeps the choice', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/merge-blocked', (data) => {
+            Object.assign(data.pullRequests[0].merge, { isMergeable: true });
+            Object.assign(data.pullRequests[0].actionRuns.merge.result, { canBypass: false, canMergeAnyway: true });
+        });
+        const run = menuData(yak).pullRequests[0].actionRuns.merge;
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ ...run, status: 'pending', result: null }));
+        await openMenu(page);
+        await page.getByTestId('merge-button-other').click();
+
+        await expect(page.getByTestId('merge-dialog-blocked').getByTestId('after-merge')).toHaveText('The thread stays open after the merge.');
+        await page.getByTestId('merge-anyway').click();
+        expect((await yak.waitForSent('POST', /\/merge$/, 2)).body).toMatchObject({ force: true, keep_open: true });
     });
 
     test('blocked: a blocker GitHub did not name offers Try again, which merges again', async ({ yak, page }) => {
@@ -340,11 +430,43 @@ test.describe('several pull requests', () => {
         answerWith(yak, '/threads/thread01/pull-requests/merge-all', () => ({ id: 97, kind: 'pull-request.merge-all', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
         await page.getByTestId('thread-header-pull-requests').click();
         await expect(page.getByTestId('merge-all-button')).toContainText('Merge all 3');
+        await expect(page.getByTestId('after-merge')).toHaveText('Merging them also closes this thread.');
         await page.getByTestId('merge-all-button').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/merge-all');
         expect(Object.keys(sent.body.heads)).toHaveLength(3);
         expect(sent.body.method).toBe('squash');
+        expect(sent.body.keep_open).toBe(false);
+    });
+
+    test('the merge of all keeps the thread open when Claude says that more is to do', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/several', (data) => {
+            data.afterMerge.remainingWork = 'the settings page';
+            for (const row of data.pullRequests) {
+                Object.assign(row, { isDraft: false, mergeableState: 'clean' });
+                row.merge.isMergeable = true;
+            }
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/merge-all', () => ({ id: 97, kind: 'pull-request.merge-all', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await page.getByTestId('thread-header-pull-requests').click();
+
+        await expect(page.getByTestId('merge-all-button-other')).toHaveText('Merge all 3, close thread');
+        await expect(page.getByTestId('merge-all-button')).toHaveText('Merge all 3, keep open');
+        await shot(page, 'menu-several-more-to-do');
+        await page.getByTestId('merge-all-button').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/pull-requests/merge-all')).body.keep_open).toBe(true);
+    });
+
+    test('the last open pull request of a list has the choice, because its merge can close the thread', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/several', (data) => {
+            data.pullRequests[1].state = 'merged';
+            data.pullRequests[2].state = 'merged';
+        });
+        await page.getByTestId('thread-header-pull-requests').click();
+
+        await expect(page.getByTestId('merge-last').getByTestId('merge-button-other')).toHaveText('Merge and keep open');
+        await expect(page.getByTestId('merge-row-418')).toHaveCount(0);
+        await shot(page, 'menu-last-of-several');
     });
 
     test('the merge for the ready ones sends only the heads of the pull requests it names', async ({ yak, page }) => {

@@ -257,6 +257,20 @@ it('says ready when nothing is open and everything is in, and reviewed with the 
     expect(($this->status)()['blockers'])->toBe([['kind' => 'approval', 'name' => null]]);
 });
 
+it('names each failed check with its page on GitHub, and leaves out the checks that passed and the review of Yak itself', function (): void {
+    ($this->row)()->update(['ci_status' => 'failing', 'ci_checks' => [
+        ['name' => 'tests', 'state' => 'failing', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
+        ['name' => 'lint', 'state' => 'passing', 'url' => 'https://github.com/acme/app/actions/runs/1/job/3'],
+        ['name' => ReviewWording::CHECK_NAME, 'state' => 'failing', 'url' => null],
+        ['name' => 'phpstan', 'state' => 'failing'],
+    ]]);
+
+    expect(($this->status)()['blockers'])->toBe([
+        ['kind' => 'checks', 'name' => 'tests', 'url' => 'https://github.com/acme/app/actions/runs/1/job/2'],
+        ['kind' => 'checks', 'name' => 'phpstan', 'url' => "{$this->url}/checks"],
+    ]);
+});
+
 it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {
     ($this->row)()->update(['ci_status' => 'running']);
     expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'blockers' => [['kind' => 'checks_running', 'name' => null]]]);
@@ -440,6 +454,13 @@ it('counts only a reply that a person can post, and names who it is to', functio
 it('is ready when Yak settled a finding that a later review still lists as open', function (): void {
     $finding = addressFinding($this->review, 'should_fix', ['resolution_status' => 'still_outstanding']);
     ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'handled']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready', 'blockers' => []]);
+});
+
+it('is ready when only nits are open and Yak settled an item', function (): void {
+    $nit = addressFinding($this->review, 'consider');
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$nit->id}", 'status' => 'handled']);
 
     expect(($this->status)())->toMatchArray(['key' => 'ready', 'blockers' => []]);
 });

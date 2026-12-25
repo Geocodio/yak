@@ -46,7 +46,7 @@ final class AppEmbedRoutes
         'threads.runs.log',
         'threads.tasks.log',
         'threads.agents.log',
-        'threads.repositories.progress',
+        'threads.step-images.show',
         'threads.co-owner.candidates',
         'threads.stack.show',
         'threads.reopen',
@@ -65,9 +65,6 @@ final class AppEmbedRoutes
         'threads.pull-request.store',
 
         'threads.clarification-answers.store',
-        // The review card of a public sub-thread: send its text or leave it out.
-        'threads.public-text.send',
-        'threads.public-text.leave-out',
         'threads.open-questions.answer',
         'threads.open-questions.dismiss',
         'threads.repository-answer.store',
@@ -88,6 +85,9 @@ final class AppEmbedRoutes
         'threads.setup-and-continue',
         'threads.request-review',
         'threads.retry-render',
+        // The buttons of the recording card.
+        'threads.stop',
+        'threads.walkthrough.skip-filming',
         'threads.run-next',
         'threads.rerun',
         'threads.continue',

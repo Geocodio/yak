@@ -9,9 +9,10 @@ export type FrameMessage =
     | { type: 'yak.notes.pick'; anchor: FrameAnchor; rect: FrameRect }
     | { type: 'yak.notes.hover'; rect: FrameRect | null }
     | { type: 'yak.notes.rects'; items: { key: string; rect: FrameRect | null }[] }
-    | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null }
+    | { type: 'yak.notes.scroll'; x: number; y: number; maxY: number | null; pageHeight: number | null }
     | { type: 'yak.notes.pointer'; anchor: FrameAnchor | null; x: number; y: number; mode: 'point' | 'note' }
     | { type: 'yak.notes.key'; key: 'n' | 'Escape' }
+    | { type: 'yak.notes.typing'; on: boolean }
     | { type: 'yak.notes.location'; path: string };
 
 const MAX_SELECTOR = 1024;
@@ -64,6 +65,11 @@ export function readAnchor(value: unknown): FrameAnchor | null {
     return { id, selector, tag, text, path: typeof path === 'string' && path !== '' && path.length <= MAX_SELECTOR ? path : null };
 }
 
+/** A length in pixels, or null when the page runs an older script or sends something else. */
+function readLength(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 /** A message from the frame, or null when it is not one of ours or breaks a cap. The file inside the frame can post anything. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
     if (!isRecord(data) || typeof data.type !== 'string') {
@@ -113,7 +119,7 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
                 return null;
             }
 
-            return { type: data.type, x: data.x, y: data.y, maxY: typeof data.maxY === 'number' && Number.isFinite(data.maxY) && data.maxY >= 0 ? data.maxY : null };
+            return { type: data.type, x: data.x, y: data.y, maxY: readLength(data.maxY), pageHeight: readLength(data.pageHeight) };
         case 'yak.notes.pointer': {
             const { x, y, mode } = data;
 
@@ -132,6 +138,8 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         }
         case 'yak.notes.key':
             return data.key === 'n' || data.key === 'Escape' ? { type: data.type, key: data.key } : null;
+        case 'yak.notes.typing':
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on } : null;
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
         default:

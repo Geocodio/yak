@@ -3,14 +3,22 @@ import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
-/** How the sidebar groups its rows: by the state each thread has for the viewer, or by the day of its last activity. */
-export type ThreadListGrouping = 'state' | 'date';
+/** What the sidebar groups its rows by: the state each thread has for the viewer, the day of its last activity, or where it comes from. */
+export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'none';
+
+export type ThreadListOrder = 'newest' | 'activity' | 'title';
+
+/** The parts of a sidebar row that a person can hide. The title always shows. */
+export type ThreadRowDetail = 'source' | 'status' | 'repo' | 'pull_request' | 'starter' | 'time';
 
 /** What a thread asks of the person looking at it, highest priority first. Mirrors the server's thread state rule. */
-export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
+export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'teleported' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
 
 /** One of the viewer's open pull requests that no Yak thread works on. */
 export type UnthreadedPullRequest = { repo: string; number: number; title: string; url: string; isDraft: boolean; updatedAt: string | null };
+
+/** What a person started a thread for, as they pick it in the new thread form. */
+export type ThreadWorkType = 'change' | 'research' | 'idea';
 
 export type ThreadSource = { key: string; label: string; reference: string | null; url: string | null };
 export type ThreadStarter = { key: string; name: string; avatarUrl: string | null };
@@ -34,17 +42,21 @@ export type ThreadListView = {
     isHidden: boolean;
     /** Null when the view keeps the grouping the person has; absent from an older server. */
     grouping?: ThreadListGrouping | null;
+    /** The filters the page applies, the second level, the order and the row details. Null for a view from before they were kept. */
+    options?: Record<string, unknown> | null;
 };
 
 export type ThreadListRow = {
     id: string;
     title: string;
     repo: string;
+    /** Null on a sub-thread, and for setup and reviews; absent from an older server. */
+    workType?: ThreadWorkType | null;
     step: string | null;
     status: 'running' | 'blocked' | 'paused' | 'stopped' | 'closed' | 'waiting_for_repository';
     /** The thread waits for a free sandbox or for its turn on an account, and goes on by itself. Absent from an older server. */
     isQueued?: boolean;
-    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | 'connection' | 'choice' | 'plan' | 'public_text' | 'held_step' | null;
+    needsYouReason: 'question' | 'blocked' | 'co_owner' | 'early_warning' | 'repository_question' | 'access_request' | 'connection' | 'choice' | 'plan' | 'held_step' | null;
     needsYouLabel: string | null;
     needsYouDetail: string | null;
     isUnread: boolean;
@@ -73,8 +85,6 @@ export type ThreadListRow = {
     failureCount: number;
     /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */
     name?: string;
-    /** Sub-thread rows only: what a person must read before the text reaches the sub-thread; absent from an older server. */
-    reviewKind?: 'brief' | 'message' | null;
     /** Sub-thread rows only, and absent from an older server. */
     state?: BoardRowState;
     /** What `state` means for this viewer, such as "Asks Jane". */
@@ -110,8 +120,12 @@ export type ThreadListData = {
     attentionCount?: number;
     /** The person's grouping; absent from an older server, which groups by date only. */
     grouping?: ThreadListGrouping;
+    /** The person's second level, order and row details, as far as they chose them. */
+    arrangement?: Record<string, unknown>;
     /** Group keys the person folded, such as `state:merged` or `date:older`. */
     collapsedGroups?: string[];
+    /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */
+    needsOwner?: ThreadListRow[];
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
     unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };

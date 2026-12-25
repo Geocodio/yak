@@ -2,20 +2,26 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
+use App\Enums\TaskMode;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
+use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Support\LocalLinkFiles;
 use App\Support\SecretFilePatterns;
 use App\Support\SecretRedactor;
+use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -30,6 +36,7 @@ class ThreadRepositoryPullRequests
     public function __construct(
         private readonly SandboxManager $sandboxes,
         private readonly RepositoryCiRetry $ciRetry,
+        private readonly PullRequestOpening $opening,
     ) {}
 
     public function publishForTask(YakTask $task): void
@@ -44,8 +51,9 @@ class ThreadRepositoryPullRequests
     /**
      * @param  bool  $isRetry  Retries the pushes an earlier publish could not make: a repository GitHub has already is skipped,
      *                         and a failure counts one attempt for the thread's push.
+     * @param  bool  $commitsLooseFiles  Whether files the turn left uncommitted are committed first.
      */
-    public function publishChangedRepositories(Thread $thread, bool $isRetry = false): void
+    public function publishChangedRepositories(Thread $thread, bool $isRetry = false, bool $commitsLooseFiles = true): void
     {
         $rows = ThreadRepository::query()
             ->where('thread_id', $thread->id)
@@ -56,7 +64,7 @@ class ThreadRepositoryPullRequests
 
         foreach ($rows as $row) {
             try {
-                $this->publish($thread, $row, $isRetry);
+                $this->publish($thread, $row, $isRetry, $commitsLooseFiles);
             } catch (\Throwable $exception) {
                 Log::channel('yak')->warning('Publishing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $exception->getMessage()]);
                 $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}", $isRetry);
@@ -64,17 +72,61 @@ class ThreadRepositoryPullRequests
         }
     }
 
-    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry): void
+    /**
+     * Opens the pull requests a person asked for, without waiting for CI, on a thread that changed only its extra repositories.
+     * The opening ends once every one of them is done, or with the first that fails.
+     *
+     * @return bool Whether there was one to open.
+     */
+    public function openRequested(Thread $thread): bool
+    {
+        $rows = ThreadRepository::query()
+            ->where('thread_id', $thread->id)
+            ->where('role', RepositoryRole::Changes->value)
+            ->whereNotNull('last_pushed_sha')
+            ->whereNull('pull_request_url')
+            ->orderBy('id')
+            ->get();
+
+        $task = $thread->pullRequestTask();
+
+        if ($rows->isEmpty() || $task === null) {
+            return false;
+        }
+
+        Bus::batch($rows->map(fn (ThreadRepository $row): OpenRepositoryPullRequestJob => new OpenRepositoryPullRequestJob($row->id))->all())
+            ->allowFailures()
+            ->catch(static fn (Batch $batch, \Throwable $failure) => app(PullRequestOpening::class)->finish($task, $failure))
+            ->finally(static fn () => app(PullRequestOpening::class)->finish($task))
+            ->onQueue('default')
+            ->dispatch();
+
+        return true;
+    }
+
+    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry, bool $commitsLooseFiles): void
     {
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
 
-        $this->commitStrayWork($thread, $row);
+        // The loose files of a research thread are notes, so only what it committed is published, whichever way it gets here.
+        if ($commitsLooseFiles && $thread->pullRequestTask()?->mode !== TaskMode::Research) {
+            $this->commitStrayWork($thread, $row);
+        }
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
+        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
+            return;
+        }
+
         // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
-        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row))) || ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row))) {
+        if ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) {
+            // Open PR claims the opening before it pushes, and then opens these pull requests itself.
+            if ($this->opening->flag($thread->id) !== 'opening') {
+                $this->openWhenPassing($row);
+            }
+
             return;
         }
 
@@ -104,8 +156,28 @@ class ThreadRepositoryPullRequests
 
         if ($repository?->settings()->ciSystem() === 'none') {
             $this->ciRetry->handleResult($row, true, null, null);
-        } elseif ($row->ci_status === 'passing' && $row->pull_request_url === null) {
-            // GitHub had this commit already, so no new result comes to open the pull request that waited for the owner.
+        } else {
+            $this->openWhenPassing($row);
+        }
+    }
+
+    /**
+     * GitHub has this commit already, so no new CI result comes to open a pull request that waited for the owner or failed to open.
+     * A commit that a co-owner was asked about is left to their answer.
+     */
+    private function openWhenPassing(ThreadRepository $row): void
+    {
+        if ($row->ci_status !== 'passing' || $row->pull_request_url !== null) {
+            return;
+        }
+
+        $wasJudged = CoOwnerRequest::query()
+            ->where('thread_repository_id', $row->id)
+            ->where('judged_commit_sha', $row->last_pushed_sha)
+            ->where('status', '!=', CoOwnerRequestStatus::Superseded)
+            ->exists();
+
+        if (! $wasJudged) {
             OpenRepositoryPullRequestJob::dispatch($row->id);
         }
     }
@@ -146,7 +218,7 @@ class ThreadRepositoryPullRequests
         }
 
         $this->git($thread, $row, ['add', '--', ...$addable]);
-        $this->git($thread, $row, ['commit', '-m', $thread->title]);
+        $this->git($thread, $row, [...CommitAuthor::gitArguments($thread), 'commit', '-m', $thread->title]);
     }
 
     /**

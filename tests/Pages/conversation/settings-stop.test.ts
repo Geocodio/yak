@@ -51,6 +51,8 @@ async function openStopped(yak: Yak, page: Page, change: Partial<SettingsStop> =
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
     yak.append('entry', { role: 'assistant', messageId: 'm-settings', blocks: [{ type: 'tool_use', id: 'toolu_settings', name: 'Edit', input: { file_path: '/workspace/.claude/settings.json', old_string: '["Read"]', new_string: '["Read", "Bash(curl:*)"]' } }] });
     yak.append('auto_mode.off', { cause: 'the Claude settings changed', setting: '.claude/settings.json: changed during the session', blocked: true, settingsChanged: true });
+    // The card is drawn anew when the line of the event arrives, so an element found before that is gone.
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-item-keys', /auto-mode-off:/);
     await expect(card(page)).toBeVisible();
 }
 
@@ -70,7 +72,12 @@ test('the card says what Claude changed, which step changed it, and why Yak stop
 });
 
 test('accepting shows what it does, sends the change the person saw, and the card folds to one line', async ({ yak, page }) => {
-    yak.answer('POST', '/threads/thread01/settings/accept', { status: 202, json: {} });
+    // The run starts with the request: a reload before the click must not show it yet.
+    yak.answer('POST', '/threads/thread01/settings/accept', () => {
+        yak.props.actionRuns = { 'settings.accept': run('settings.accept', 'pending', 'Checking the branch on GitHub') };
+
+        return { status: 202, json: {} };
+    });
     await openStopped(yak, page);
 
     await page.getByTestId('settings-accept').click();
@@ -83,7 +90,6 @@ test('accepting shows what it does, sends the change the person saw, and the car
     await expect(panel).toContainText('If Claude changes the file again, Yak stops again.');
     await shoot(page, 'accept-panel');
 
-    yak.props.actionRuns = { 'settings.accept': run('settings.accept', 'pending', 'Checking the branch on GitHub') };
     await panel.getByTestId('settings-accept-confirm').click();
     await expect.poll(() => yak.sentTo('POST', '/threads/thread01/settings/accept').at(-1)?.body).toEqual({ hash: 'a'.repeat(64) });
     await expect(panel.getByTestId('settings-accept-confirm')).toHaveText('Accepting…');
@@ -134,7 +140,9 @@ test('a reset ticks its three steps off and ends in one line', async ({ yak, pag
     await expect(panel.getByTestId('settings-reset-steps')).toHaveAttribute('aria-live', 'polite');
     await shoot(page, 'reset-panel');
 
-    yak.props.actionRuns = { 'settings.reset': run('settings.reset', 'pending', 'Ending the held steps') };
+    yak.answer('POST', '/threads/thread01/settings/reset', () => {
+        yak.props.actionRuns = { 'settings.reset': run('settings.reset', 'pending', 'Ending the held steps') };
+    });
     await panel.getByTestId('settings-reset-confirm').click();
     await expect.poll(() => yak.sentTo('POST', '/threads/thread01/settings/reset').length).toBe(1);
     await expect(panel.locator('[data-state]')).toHaveCount(3);
@@ -173,10 +181,13 @@ test('a failed reset says why and offers to try again', async ({ yak, page }) =>
 
 for (const [kind, name] of [['settings.reset', 'reset'], ['settings.accept', 'accept']] as const) {
     test(`a ${name} that fails while its panel is open closes the panel and says why`, async ({ yak, page }) => {
-        yak.answer('POST', '/threads/thread01/settings/accept', { status: 202, json: {} });
+        yak.answer('POST', `/threads/thread01/settings/${name}`, () => {
+            yak.props.actionRuns = { [kind]: run(kind, 'pending') };
+
+            return name === 'accept' ? { status: 202, json: {} } : undefined;
+        });
         await openStopped(yak, page);
         await page.getByTestId(`settings-${name}`).click();
-        yak.props.actionRuns = { [kind]: run(kind, 'pending') };
         await page.getByTestId(`settings-${name}-confirm`).click();
         await expect(page.getByTestId(`settings-${name}-confirm`)).toBeDisabled();
         await expect(page.getByTestId(`settings-${name}-confirm`)).toHaveText(name === 'reset' ? 'Resetting…' : 'Accepting…');

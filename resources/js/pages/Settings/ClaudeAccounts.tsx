@@ -12,6 +12,7 @@ import { AwakeShareCard, type AwakeShareRow } from '@/components/accounts/AwakeS
 import { EditAccountDialog } from '@/components/accounts/EditAccountDialog';
 import { RemoveAccountDialog } from '@/components/accounts/RemoveAccountDialog';
 import { RoutingGrid } from '@/components/accounts/routing/RoutingGrid';
+import { FallbackCard } from '@/components/accounts/routing/FallbackCard';
 import { routeCount } from '@/components/accounts/routing/routes';
 import { StopBanners } from '@/components/accounts/routing/StopBanners';
 import { useRouting } from '@/components/accounts/routing/useRouting';
@@ -128,6 +129,13 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
         </Card>
     );
 
+    const coverOf = (accountId: number) => {
+        const standIn = routing?.accounts.find((routed) => routed.id === accountId)?.standIn;
+        const name = routing?.accounts.find((routed) => routed.id === standIn?.accountId)?.name;
+
+        return standIn && name ? { name, until: standIn.until } : undefined;
+    };
+
     const cards = (list: ClaudeAccount[], readOnly: boolean) => list.map((account) => (
         <AccountCard
             key={account.id}
@@ -137,6 +145,8 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
             isArmed={armedId === account.id}
             onArm={(routed) => setArmedId((current) => (current === routed.id ? null : routed.id))}
             readOnly={readOnly}
+            isFallback={routing?.fallbackAccountId === account.id}
+            cover={coverOf(account.id)}
             {...rowProps}
         />
     ));
@@ -176,6 +186,8 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
                         </Deferred>
                     )}
                 </section>
+
+                {isLoaded && <FallbackCard routing={routing} only={ROUTING_PROPS} onAddShared={canManageYakAccounts ? () => setDialog({ mode: 'addSystem' }) : undefined} />}
 
                 {isLoaded && routing.accounts.length > 0 && <RoutingGrid routing={routing} armed={routing.accounts.find((account) => account.id === armedId) ?? null} onDisarm={() => setArmedId(null)} onRoute={route} />}
 

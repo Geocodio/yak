@@ -27,6 +27,17 @@
     var pointerTimer = null;
     var pointerPending = null;
 
+    // The page of an idea opens by itself while the person may be writing a message, so it takes the cursor only once they are in it.
+    if (window.name === 'yak-idea-page') {
+        var focusElement = HTMLElement.prototype.focus;
+
+        HTMLElement.prototype.focus = function () {
+            if (document.hasFocus()) {
+                focusElement.apply(this, arguments);
+            }
+        };
+    }
+
     function send(message) {
         window.parent.postMessage(message, parentOrigin);
     }
@@ -330,6 +341,26 @@
         return element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName);
     }
 
+    var isTyping = false;
+
+    // From the first change a person makes in a field until they leave it, so that nothing replaces the page under them.
+    function setTyping(on) {
+        if (on !== isTyping) {
+            isTyping = on;
+            send({ type: 'yak.notes.typing', on: on });
+        }
+    }
+
+    window.addEventListener('input', function (event) {
+        if (event.isTrusted && event.target === document.activeElement && isEditable(event.target)) {
+            setTyping(true);
+        }
+    }, true);
+
+    window.addEventListener('focusout', function () {
+        setTyping(false);
+    }, true);
+
     window.addEventListener('keydown', function (event) {
         if ((event.key === 'n' || event.key === 'N') && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(event.target)) {
             send({ type: 'yak.notes.key', key: 'n' });
@@ -338,12 +369,31 @@
         }
     }, true);
 
+    var sentHeight = null;
+    var heightScheduled = false;
+
+    // Content that arrives after the page loaded changes the height without a scroll or a resize. A page that animates reports at most ten times a second.
+    function scheduleHeight() {
+        if (heightScheduled) {
+            return;
+        }
+        heightScheduled = true;
+        setTimeout(function () {
+            heightScheduled = false;
+            if (document.documentElement.scrollHeight !== sentHeight) {
+                sendScroll();
+            }
+        }, 100);
+    }
+
     function sendScroll() {
+        sentHeight = document.documentElement.scrollHeight;
         send({
             type: 'yak.notes.scroll',
             x: window.scrollX,
             y: window.scrollY,
-            maxY: Math.max(0, document.documentElement.scrollHeight - window.innerHeight),
+            maxY: Math.max(0, sentHeight - window.innerHeight),
+            pageHeight: sentHeight,
         });
     }
 
@@ -384,8 +434,15 @@
     window.addEventListener('popstate', sendLocation);
 
     function start() {
-        new ResizeObserver(scheduleReport).observe(document.documentElement);
-        new MutationObserver(scheduleReport).observe(document.documentElement, {
+        var onChange = function () {
+            scheduleReport();
+            scheduleHeight();
+        };
+        new ResizeObserver(onChange).observe(document.documentElement);
+        // The `load` of a picture does not bubble, so it is caught on the way down.
+        document.addEventListener('load', scheduleHeight, true);
+        window.addEventListener('load', scheduleHeight);
+        new MutationObserver(onChange).observe(document.documentElement, {
             subtree: true,
             childList: true,
             attributes: true,

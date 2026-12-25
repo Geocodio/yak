@@ -2,6 +2,7 @@
 
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Jobs\Deployments\DeployBranchJob;
+use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -294,6 +295,36 @@ it('ignores a repository event for a repository Yak does not track', function ()
     expect(Repository::where('github_full_name', 'someone-else/unknown')->exists())->toBeFalse();
 });
 
+it('follows a repository that moves to another account with the installation there', function (?int $stored, int $installationId, int $ownerId, ?int $expected) {
+    config()->set('yak.channels.github.installation_id', 42);
+    User::factory()->create(['github_id' => 101]);
+    $repo = Repository::factory()->create(['slug' => 'old-owner/widgets', 'github_repo_id' => 555, 'github_full_name' => 'old-owner/widgets', 'github_installation_id' => $stored]);
+    $payload = renamePayload('new-owner/widgets');
+
+    postGitHubEvent([...$payload, 'action' => 'transferred', 'repository' => [...$payload['repository'], 'owner' => ['id' => $ownerId]], 'installation' => ['id' => $installationId]], 'repository')->assertOk();
+
+    expect($repo->refresh()->github_installation_id)->toBe($expected)->and($repo->github_full_name)->toBe('new-owner/widgets');
+})->with([
+    'a person to the company' => [7, 42, 50, null],
+    'the company to a person on Yak' => [null, 7, 101, 7],
+    'the company to a stranger' => [null, 8, 666, null],
+    'a person to a stranger' => [7, 8, 666, 7],
+]);
+
+it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, bool $isHandled) {
+    config()->set('yak.channels.github.installation_id', 42);
+    Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
+
+    $response = postGitHubEvent([...pullRequestOpenedPayload($fullName, $fullName === 'jane/widgets' ? 555 : 666), 'installation' => ['id' => $installationId]], 'pull_request')->assertOk();
+
+    if ($isHandled) {
+        Bus::assertDispatched(RefreshPullRequestMergeabilityJob::class);
+    } else {
+        Bus::assertNothingDispatched();
+        $response->assertJsonPath('skipped', 'account not on Yak');
+    }
+})->with(['a stranger' => [8, 'stranger/widgets', false], 'a personal repository on Yak' => [7, 'jane/widgets', true], 'the company' => [42, 'acme/new', true]]);
+
 it('ignores repository events other than renamed and transferred', function () {
     $repo = Repository::factory()->create([
         'slug' => 'acme/api',
@@ -358,4 +389,15 @@ it('moves the agreed version and a waiting draft of an automation to the new slu
     expect($versions->needsConsent($agreed->fresh()->card, $versions->card($automation->fresh())))->toBeFalse()
         ->and($agreed->fresh()->card_hash)->toBe($versions->cardHash($automation->fresh()))
         ->and($draft->fresh()->payload)->toBe(['repo' => 'acme/new', 'what' => 'Fix it']);
+});
+
+it('moves work asked for on an issue to the new slug, also after it moved to another repository', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/old']);
+    $task = YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/old', 'external_id' => 'acme/old#12']);
+    $moved = YakTask::factory()->create(['source' => 'dashboard', 'repo' => 'acme/api', 'external_id' => 'acme/old#12-followup-9']);
+    $other = YakTask::factory()->create(['source' => 'github', 'repo' => 'acme/older', 'external_id' => 'acme/older#12']);
+
+    app(RenameRepositorySlug::class)->handle($repository, 'acme/new');
+
+    expect([$task->fresh()->external_id, $moved->fresh()->external_id, $other->fresh()->external_id])->toBe(['acme/new#12', 'acme/new#12-followup-9', 'acme/older#12']);
 });

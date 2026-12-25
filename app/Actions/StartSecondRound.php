@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\StoppedReviews;
+use App\Services\ReviewCoverage;
 use App\Services\Threads\ThreadReviewFlow;
 
 class StartSecondRound
@@ -57,7 +58,7 @@ class StartSecondRound
             ->where('commit_sha_reviewed', (string) $pullRequest['head']['sha'])
             ->exists();
 
-        if ($alreadyReviewed) {
+        if ($alreadyReviewed || app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
             return false;
         }
 

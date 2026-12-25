@@ -95,6 +95,13 @@ class ThreadRecovery
             return app(StackActions::class)->rerun($thread, $actor, isPersonRequest: $actor !== null);
         }
 
+        // A research sub-thread has no sandbox of its own: the one to rebuild is its parent's.
+        $parent = $thread->isOpen() ? $thread->sandboxParent() : null;
+
+        if ($parent !== null) {
+            return $this->retryRestore($parent, $actor);
+        }
+
         $job = ShortLockWait::threadTransaction(function () use ($thread): RetryThreadRestoreJob|bool {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 

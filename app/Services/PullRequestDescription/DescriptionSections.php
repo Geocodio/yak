@@ -2,6 +2,8 @@
 
 namespace App\Services\PullRequestDescription;
 
+use App\Channels\GitHub\GitHubIssue;
+use App\Channels\GitHub\PullRequestAuthor;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
@@ -43,6 +45,11 @@ final class DescriptionSections
 
     private const int MAXIMUM_CAPTION_LENGTH = 200;
 
+    private const string PROJECT_URL = 'https://github.com/Geocodio/yak';
+
+    /** From GitHub and not from this install, whose address stays out of public pull requests. */
+    private const string MASCOT_URL = 'https://raw.githubusercontent.com/Geocodio/yak/main/public/mascot-avatar.png';
+
     /** @var array<string, string> */
     private const array AUTOMATED_SOURCES = [
         'sentry' => 'a Sentry alert',
@@ -72,7 +79,7 @@ final class DescriptionSections
         $root = $task->rootTask();
 
         if (Repository::isPublicByName($row === null ? (string) $task->repo : $row->repo)) {
-            return self::publicHeader($root);
+            return self::publicHeader($root, $row);
         }
 
         $threadUrl = TaskPageUrl::for($task);
@@ -95,7 +102,7 @@ final class DescriptionSections
             $sentence .= " {$responsible} is responsible.";
         }
 
-        $sentence .= self::requestedBySentence($task, $root);
+        $sentence .= self::requestedBySentence($task, $root) . self::fixesSentence($root, $row);
 
         $content = $sentence . ($row === null ? self::previewSentence($task->repo, $task->branch_name) : self::previewSentence($row->repo, $row->branch));
 
@@ -107,14 +114,24 @@ final class DescriptionSections
     }
 
     /**
-     * The header of a public pull request: only the GitHub login of the person who started the run. It has no
-     * thread link, channel, ticket, name, image or preview.
+     * The header block of a public pull request holds only the sentence that closes the issue. Who made the pull
+     * request is in the closing line.
      */
-    private static function publicHeader(YakTask $root): string
+    private static function publicHeader(YakTask $root, ?ThreadRepository $row): string
     {
-        $login = trim((string) $root->author?->github_login);
+        return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, trim(self::fixesSentence($root, $row)));
+    }
 
-        return PullRequestBodySections::wrap(PullRequestBodySections::HEADER, $login === '' ? 'Opened by Yak.' : "Opened by Yak for @{$login}.");
+    /**
+     * GitHub closes the issue when a pull request that says this merges, so only the one in the issue's own repository
+     * does: the pull request of an extra repository is one part of the work, and in another repository the number is
+     * somebody else's issue.
+     */
+    private static function fixesSentence(YakTask $root, ?ThreadRepository $row): string
+    {
+        $issue = $row === null ? GitHubIssue::of($root) : null;
+
+        return $issue === null || ! $issue->isInRepositoryOf($root) ? '' : " Fixes #{$issue->number}.";
     }
 
     /**
@@ -377,10 +394,27 @@ final class DescriptionSections
         return $block === '' ? null : $block;
     }
 
-    /** Points at `/yak`, the short summon every install answers, not the longer @-mention of the app's handle. */
-    public static function closing(): string
+    /**
+     * Points at `/yak`, the short summon every install answers, not the longer @-mention of the app's handle. In a
+     * public pull request the line also signs the work, with nothing private: only the GitHub login of the person
+     * behind `$task`, and no thread link, channel, ticket or name.
+     */
+    public static function closing(string $repo, ?YakTask $task = null): string
     {
-        return PullRequestBodySections::wrap(PullRequestBodySections::CLOSING, 'Start a comment with `/yak` to ask for a change.');
+        $howToAsk = 'Start a comment with `/yak` to ask for a change.';
+
+        if (! Repository::isPublicByName($repo)) {
+            return PullRequestBodySections::wrap(PullRequestBodySections::CLOSING, $howToAsk);
+        }
+
+        $root = $task?->rootTask();
+        // Work started in Yak itself has no message author, only the person the pull request opens as.
+        $person = $root === null ? null : ($root->author ?? PullRequestAuthor::forTask($root));
+        $login = trim((string) $person?->github_login);
+        $mascot = '<a href="' . self::PROJECT_URL . '" aria-label="Yak"><img src="' . self::MASCOT_URL . '" alt="" width="20" align="absmiddle"></a>';
+        $signature = ($login === '' ? 'Made with' : "**@{$login}** made this with") . ' [Yak](' . self::PROJECT_URL . ').';
+
+        return PullRequestBodySections::wrap(PullRequestBodySections::CLOSING, "---\n\n{$mascot} {$signature} {$howToAsk}");
     }
 
     /**

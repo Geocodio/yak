@@ -74,7 +74,7 @@ func newHarness(t *testing.T) *harness {
 			}
 			return ""
 		},
-		Home: t.TempDir(),
+		Home: t.TempDir(), Protocol: agentsProtocol, ProcessAlive: func(int) bool { return true },
 	}
 	return h
 }

@@ -9,6 +9,7 @@ use App\Models\ActionRun;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
@@ -94,6 +95,18 @@ it('marks a failure that also happens on the default branch as shared', function
 it('carries the wait of a task parked on the default branch', function () {
     $thread = ciThread($this->user, 'awaitingCi', ['waiting_on_default_branch_at' => '2026-11-27 14:10:00', 'default_branch_wait_checks' => ['Audit']]);
     fakeChecks([checkRun('Audit', 'completed', 'failure'), checkRun('Tests')], [checkRun('Audit', 'completed', 'failure')]);
+
+    $checks = readThreadChecks($thread, $this->user);
+
+    expect($checks['sharedWithDefaultBranch'])->toBeTrue()
+        ->and($checks['defaultBranchWait'])->toBe(['since' => '2026-11-27T14:10:00+00:00', 'limitHours' => 24]);
+});
+
+it('carries the wait of a later push, also when the default branch runs the same tests under another name', function () {
+    $thread = ciThread($this->user, 'success');
+    ThreadRepository::query()->updateOrCreate(['thread_id' => $thread->id, 'repo' => 'org/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'ci_status' => 'failing'])
+        ->forceFill(['waiting_on_default_branch_at' => '2026-11-27 14:10:00', 'default_branch_wait_checks' => ['Tests 5']])->save();
+    fakeChecks([checkRun('Tests 2', 'completed', 'failure')], [checkRun('Tests 5', 'completed', 'failure')]);
 
     $checks = readThreadChecks($thread, $this->user);
 
@@ -228,6 +241,7 @@ it('re-runs only the failed workflow runs in the job', function () {
     Http::fake([
         'api.github.com/repos/org/app/actions/runs/7/rerun-failed-jobs' => Http::response([], 201),
         'api.github.com/repos/org/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/app/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/app/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
             ['id' => 8, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'success'],
@@ -248,6 +262,7 @@ it('fails the re-run with a fixed sentence, never GitHub\'s own words', function
     Http::fake([
         'api.github.com/repos/org/app/actions/runs/7/rerun-failed-jobs' => Http::response(['message' => 'ghs_secret_token is disabled'], 403),
         'api.github.com/repos/org/app/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/app/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/app/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
         ]]),

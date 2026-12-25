@@ -67,7 +67,7 @@ export function PreviewPane({
                     <span className="text-[11px] text-faint">Sample: {fixtures[0].label}</span>
                 ) : null}
             </div>
-            <div className={cn('min-h-0 flex-1 overflow-auto p-4 transition-opacity', loading && 'opacity-60')} role="region" aria-label="Rendered prompt" tabIndex={0}>
+            <div className={cn('min-h-0 flex-1 overflow-auto p-4 outline-none transition-opacity', loading && 'opacity-60')} role="region" aria-label="Rendered prompt" tabIndex={0}>
                 {preview.ok ? (
                     mode === 'rendered' ? (
                         <div data-testid="prompt-preview-content">

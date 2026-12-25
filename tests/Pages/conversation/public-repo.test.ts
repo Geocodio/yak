@@ -16,6 +16,7 @@ test.describe('a thread in a public repo', () => {
         const overview = page.getByTestId('public-repo-tooltip');
         await expect(overview).toContainText('Read code, push branches, open pull requests');
         await expect(overview).toContainText('Docs and public packages');
+        await expect(overview.getByRole('listitem').filter({ hasText: 'Other Yak threads' }).getByLabel('Allowed')).toBeVisible();
         await expect(overview).toContainText('Yak cannot read them here');
         await expect(overview.getByTestId('public-limits-connections')).toHaveText('Off this turn: Turn started by Yak');
         await expect(overview.getByTestId('public-limits-why')).toContainText('Anyone can write issues and comments on a public repo, and Yak reads them.');
@@ -212,16 +213,13 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('palette-action-thread-create-pull-request')).toContainText('Open public pull request');
     });
 
-    test('the confirmation of a private thread says that the pull request is public', async ({ yak, page }) => {
+    test('a private thread opens the public pull request with one click', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner', (props) => {
             props.publicRepoLimits = { repo: 'acme/cli', activeConnections: [], hasHiddenConnections: false };
         });
 
         await page.getByTestId('thread-header-open-pr').getByTestId('open-pull-request').click();
 
-        await expect(page.getByTestId('private-publish-dialog')).toContainText('the pull request is public');
-        await expect(page.getByTestId('private-publish-confirm')).toHaveText('Open public pull request anyway');
-        await page.getByTestId('private-publish-confirm').click();
         expect((await yak.waitForSent('POST', '/threads/thread01/pull-request')).body).toMatchObject({ acknowledged_private_publish: true });
     });
 

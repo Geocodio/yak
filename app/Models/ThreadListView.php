@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Repositories\RepositoryPeople;
 use Database\Factories\ThreadListViewFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property list<string> $repos
  * @property bool $is_shared
  * @property ?string $grouping
+ * @property array<string, mixed>|null $options
  */
 class ThreadListView extends Model
 {
@@ -40,6 +42,7 @@ class ThreadListView extends Model
             'starters' => 'array',
             'repos' => 'array',
             'is_shared' => 'boolean',
+            'options' => 'array',
         ];
     }
 
@@ -77,7 +80,7 @@ class ThreadListView extends Model
     /**
      * The viewer's own views and every shared one, oldest first, with a flag for shared views the viewer hid.
      *
-     * @return list<array{id: int, name: string, filter: string, sources: list<string>, starters: list<string>, repos: list<string>, grouping: ?string, isShared: bool, isMine: bool, ownerName: string, isHidden: bool}>
+     * @return list<array{id: int, name: string, filter: string, sources: list<string>, starters: list<string>, repos: list<string>, grouping: ?string, options: array<string, mixed>|null, isShared: bool, isMine: bool, ownerName: string, isHidden: bool}>
      */
     public static function listFor(User $user): array
     {
@@ -88,6 +91,8 @@ class ThreadListView extends Model
             ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('is_shared', true))
             ->orderBy('id')
             ->get()
+            // A shared view that filters on a repository the viewer cannot open on GitHub does not show to them, so it names none.
+            ->filter(fn (self $view): bool => $view->user_id === $user->id || array_all($view->repos, fn (string $slug): bool => app(RepositoryPeople::class)->canSeeSlug($user, $slug)))
             ->map(fn (self $view): array => [
                 'id' => $view->id,
                 'name' => $view->name,
@@ -96,6 +101,7 @@ class ThreadListView extends Model
                 'starters' => $view->starters,
                 'repos' => $view->repos,
                 'grouping' => $view->grouping,
+                'options' => $view->options,
                 'isShared' => $view->is_shared,
                 'isMine' => $view->user_id === $user->id,
                 'ownerName' => $view->user->name ?? 'a former teammate',

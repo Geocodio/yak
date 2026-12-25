@@ -16,7 +16,7 @@ return [
     */
 
     'cli' => [
-        'protocol' => 1,
+        'protocol' => 2,
         'min_protocol' => 1,
     ],
 
@@ -35,6 +35,9 @@ return [
         'commit' => env('SENTRY_RELEASE') ?: null,
         'deployed_at' => is_readable('/etc/yak-deployed-at') ? (trim((string) file_get_contents('/etc/yak-deployed-at')) ?: null) : null,
     ],
+
+    // While this file is there, the queue workers of this container take no job. The entrypoint makes it, a deploy removes it.
+    'hold_jobs_file' => '/etc/yak-holds-jobs',
 
     // Read by the app API to tell the phone whether push works; the sender reads the same values.
     // The .p8 key is multi-line, so it lives in a file and only its path is configuration.
@@ -312,7 +315,8 @@ return [
     |--------------------------------------------------------------------------
     */
 
-    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request.
+    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request. A branch that
+    // no workflow can run on does not wait at all.
     'ci_start_grace_seconds' => (int) env('YAK_CI_START_GRACE_SECONDS', 180),
 
     'ci_timeout_minutes' => (int) env('YAK_CI_TIMEOUT_MINUTES', 30),
@@ -628,6 +632,20 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    /*
+    |--------------------------------------------------------------------------
+    | Co-owner gate
+    |--------------------------------------------------------------------------
+    |
+    | `enforce` or `off`, for a repository whose `.yak/config.yml` does not say.
+    | With `enforce`, a risky change asked for by somebody without write access
+    | on GitHub waits for a person who has it before its pull request opens.
+    |
+    */
+    'co_owner_gate' => [
+        'default_mode' => 'enforce',
+    ],
+
     'pr_review' => [
         // Largest classifier prompt (concerns plus diff), in characters.
         'classifier_max_diff_characters' => 200000,
@@ -823,6 +841,8 @@ return [
         'stop_to_destroy_hours' => (int) env('YAK_THREADS_STOP_TO_DESTROY_HOURS', 72),
         'max_destroy_after_hours' => (int) env('YAK_THREADS_MAX_DESTROY_AFTER_HOURS', 168),
         'session_retention_days' => (int) env('YAK_THREADS_SESSION_RETENTION_DAYS', 30),
+        // Days a copy of an image that a tool returned to Claude is kept, whether its thread is open or closed.
+        'step_image_retention_days' => (int) env('YAK_THREADS_STEP_IMAGE_RETENTION_DAYS', 14),
         'stream_catchup_minutes' => (int) env('YAK_THREADS_STREAM_CATCHUP_MINUTES', 10),
         'awake_cap' => (int) env('YAK_THREADS_AWAKE_CAP', 8),
         // Most places that automation work may hold awake at once; kept below the global cap so people always have one.

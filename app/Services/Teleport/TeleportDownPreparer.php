@@ -41,6 +41,7 @@ class TeleportDownPreparer
         private readonly DownManifestBuilder $manifests,
         private readonly EnsurePushedBranch $pushedBranches,
         private readonly BranchNamer $namer,
+        private readonly TeleportWorktrees $worktrees,
     ) {}
 
     /**
@@ -93,7 +94,7 @@ class TeleportDownPreparer
         }
 
         $teleport->progressStep(TeleportStep::StopTurn, 'running');
-        $this->turns->stop($thread);
+        $this->turns->stop($thread, keepsRecording: true);
 
         if (ThreadTurns::activeTurn($thread) !== null) {
             return false;
@@ -201,6 +202,7 @@ class TeleportDownPreparer
             $heads[$repository->repo] = $head;
         }
 
+        $this->worktrees->save($thread);
         $teleport->forceFill(['payload' => [...($teleport->payload ?? []), 'wip_commit_made' => $made, 'repo_failures' => $failures]])->save();
         $teleport->progressStep(TeleportStep::Push, 'done');
 

@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 import { flash } from '../settings/helpers.ts';
 import { boxOf, phone } from './helpers.ts';
 
@@ -47,7 +47,7 @@ test.describe('a running thread on a phone', () => {
         await yak.open('thread/phone/changes');
         await expect(page.getByTestId('thread-phone-tab-overview')).toBeVisible();
         const tabs = page.locator('[data-testid^="thread-phone-tab-"]:not([data-testid$="dot"]):not([data-testid$="count"])');
-        await expect(tabs).toHaveText(['Chat', 'Overview', 'Preview', 'Files1', 'Terminal', 'Helpers']);
+        await expect(tabs).toHaveText(['Chat', 'Overview', 'Preview', 'Files1', 'Terminal', 'Subagents']);
 
         for (const tab of ['files', 'terminal', 'agents', 'overview', 'preview', 'chat']) {
             await page.getByTestId(`thread-phone-tab-${tab}`).click();
@@ -101,6 +101,18 @@ test.describe('a running thread on an unfolded phone', () => {
         yak.append('thread', { status: 'closed', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'closed' });
 
         await expect(page.getByTestId('thread-composer')).toHaveCount(0);
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
+    });
+
+    test('brings the tabs back when the thread moves to a computer while the field has the focus', async ({ yak, page }) => {
+        await yak.open('thread/phone/running');
+        await page.getByTestId('thread-composer-input').tap();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
+
+        yak.props.teleport = savedPage('thread/cards/teleport-on-computer').props.teleport;
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'moved' });
+
+        await expect(page.getByTestId('teleport-card')).toBeVisible();
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
     });
 });

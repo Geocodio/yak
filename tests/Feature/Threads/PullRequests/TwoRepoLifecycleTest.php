@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 
 it('runs a thread with a primary, a changes and a context repo from push to close', function () {
     $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
@@ -121,6 +122,29 @@ it('pushes a changes repo whose setup never finished, and flags the thread when 
         ->unpushed_commits_attempts->toBe(0);
 });
 
+it('pushes a changes repo again after a turn when GitHub cannot be reached for a moment', function () {
+    Sleep::fake();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main']);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $web = ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/rename']);
+    $primary = Mockery::mock(EnsurePushedBranch::class);
+    $primary->shouldReceive('pushPrimaryIfBehind')->twice()->andReturn(false);
+    app()->instance(EnsurePushedBranch::class, $primary);
+
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->queueExecResult(Process::result('1'));
+    $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: Could not resolve host: github.com', exitCode: 128));
+    $sandboxes->queueExecResult(Process::result('1'));
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('abc1234'));
+
+    app(UnpushedCommits::class)->pushAfterTurn($thread);
+
+    expect($thread->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($web->fresh()->last_pushed_sha)->toBe('abc1234');
+    Sleep::assertSleptTimes(1);
+});
+
 it('flags the thread when publishing a changes repo fails before the push', function () {
     $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
     ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web']);
@@ -140,7 +164,6 @@ it('retries the changes repos on every push of the thread and keeps their failur
     app()->instance(EnsurePushedBranch::class, $primary);
 
     $sandboxes = app(SandboxManager::class);
-    $sandboxes->queueExecResult(Process::result());
     $sandboxes->queueExecResult(Process::result('1'));
     $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: unable to access GitHub', exitCode: 128));
 
@@ -169,7 +192,7 @@ it('counts one attempt for a turn whose changes repo push fails after the turn a
     $primary->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(false);
     app()->instance(EnsurePushedBranch::class, $primary);
     $sandboxes = app(SandboxManager::class);
-    foreach ([[], ['1'], ['', 'remote: Internal Server Error', 128], [], ['1'], ['', 'remote: Internal Server Error', 128]] as $answer) {
+    foreach ([[], ['1'], ['', 'remote: Internal Server Error', 128], ['1'], ['', 'remote: Internal Server Error', 128]] as $answer) {
         $sandboxes->queueExecResult(Process::result($answer[0] ?? '', $answer[1] ?? '', $answer[2] ?? 0));
     }
 

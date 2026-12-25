@@ -15,10 +15,15 @@ use App\Models\ThreadShare;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\StepImages;
+use App\Services\Threads\ThreadDeleter;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(fn () => $this->withoutVite());
 
@@ -129,7 +134,7 @@ test('a person a private thread is not shared with cannot close or delete it', f
 test('deleting a thread removes it, its sub-threads and their rows, and leaves GitHub alone', function () {
     Http::fake();
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['branch' => 'yak/work']);
+    $thread = Thread::factory()->create(['branch' => 'yak/work', 'event_sequence' => 1]);
     $child = Thread::factory()->child($thread)->create(['branch' => 'yak/work-child']);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
@@ -156,6 +161,29 @@ test('deleting a thread removes it, its sub-threads and their rows, and leaves G
         ->assertSessionHas('success', 'The thread was deleted.');
     $this->actingAs($user)->get('/threads/nope0000')->assertNotFound();
     $this->actingAs(User::factory()->create())->get(route('threads.show', ['thread' => $thread->public_id]))->assertNotFound();
+});
+
+test('deleting a thread removes its session files and step images from disk', function () {
+    Storage::fake('artifacts');
+    $storePath = sys_get_temp_dir() . '/' . Str::uuid();
+    config()->set('yak.threads.session_store_path', $storePath);
+    [$thread, $other] = Thread::factory()->count(2)->create();
+
+    foreach ([$thread, $other] as $each) {
+        File::ensureDirectoryExists("{$storePath}/{$each->id}");
+        Storage::disk('artifacts')->put(StepImages::path($each, 'a.png'), 'x');
+    }
+
+    app()->instance(ThreadSandbox::class, Mockery::mock(ThreadSandbox::class)->shouldReceive('destroy')->getMock());
+
+    app(ThreadDeleter::class)->delete($thread);
+
+    expect(File::isDirectory("{$storePath}/{$thread->id}"))->toBeFalse()
+        ->and(File::isDirectory("{$storePath}/{$other->id}"))->toBeTrue();
+    Storage::disk('artifacts')->assertMissing(StepImages::path($thread, 'a.png'));
+    Storage::disk('artifacts')->assertExists(StepImages::path($other, 'a.png'));
+
+    File::deleteDirectory($storePath);
 });
 
 test('deleting from the sidebar list leaves the person where they are', function () {

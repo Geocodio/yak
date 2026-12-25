@@ -26,9 +26,11 @@ class ThreadRequesters
 {
     /**
      * Task sources written by Yak itself or for a signed-in Yak user (whose id is the task's starter): a task under
-     * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it.
+     * one with no author user adds nobody. A source that carries text from a person outside Yak is never on it. The run
+     * of an automation asks in the name of its maker, who is the starter. When an
+     * outside text set it off, the co-owner gate still holds a change of Yak's own config files.
      */
-    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair'];
+    public const array SOURCES_ADDING_NOBODY = ['dashboard', 'app', 'manual', 'teleport', 'stack', 'system', 'ci', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'automation'];
 
     /**
      * Sources `TurnSpeaker` treats as written by Yak that the gate still judges without an author: a Sentry alert
@@ -59,12 +61,15 @@ class ThreadRequesters
      * prompt row says; and so does everyone who saved a file, teleported a
      * thread, or wrote a queued message a retry folded into a description.
      *
+     * An alert that nobody sent counts as a requester without access, because outsiders can shape its text. A caller that
+     * asks which people are behind the work leaves it out with `$countsAlerts`.
+     *
      * @return Collection<int, array{user: ?User, name: string}>
      */
-    public function everyoneWhoAskedIn(Thread $thread): Collection
+    public function everyoneWhoAskedIn(Thread $thread, bool $countsAlerts = true): Collection
     {
         $family = $this->family($thread);
-        $threadIds = $family->pluck('id')->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->values()->all();
+        $threadIds = self::idsOf($family, $thread);
         $askedIds = $family->flatMap(fn (object $row): array => self::withPeople(json_decode($row->asked_by_user_ids ?? '[]', true), $row->brief_by_user_id) ?? [])->unique()->values();
 
         $messages = $this->messages($threadIds, null, isForGate: true)->get();
@@ -89,12 +94,12 @@ class ThreadRequesters
             return $message;
         };
 
-        $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person): array {
+        $fromTasks = $tasks->flatMap(function (YakTask $task) use ($person, $countsAlerts): array {
             $people = [];
 
             if ($task->author_user_id !== null) {
                 $people[] = $person($task->author_user_id, (string) $task->source);
-            } elseif (! $this->addsNobodyWithoutAuthor($task)) {
+            } elseif (! $this->addsNobodyWithoutAuthor($task) && ($countsAlerts || $task->source !== TurnSpeaker::SENTRY_SOURCE)) {
                 $people[] = new ThreadTurnMessage([
                     'author_name' => $task->author_name ?: ($task->slack_follow_up_user_id ?: ($task->slack_user_id ?: (string) $task->source ?: 'unknown')),
                     'source' => (string) $task->source,
@@ -118,6 +123,25 @@ class ThreadRequesters
         $fromNotes = $this->noteAuthors($messages);
 
         return $this->distinct($messages->concat($fromTasks)->concat($fromEdits)->concat($fromTeleports)->concat($fromQueue)->concat($fromNotes)->concat($fromAsked), fallsBackToSource: true);
+    }
+
+    /**
+     * The threads whose work shaped this one: its root and sub-threads, and those it continues from or that continue it.
+     *
+     * @return list<int>
+     */
+    public function familyIds(Thread $thread): array
+    {
+        return self::idsOf($this->family($thread), $thread);
+    }
+
+    /**
+     * @param  Collection<int, object{id: int|string, brief_by_user_id: int|null, asked_by_user_ids: string|null}>  $family
+     * @return list<int>
+     */
+    private static function idsOf(Collection $family, Thread $thread): array
+    {
+        return array_values($family->pluck('id')->map(fn (mixed $id): int => (int) $id)->push((int) $thread->id)->unique()->all());
     }
 
     /**

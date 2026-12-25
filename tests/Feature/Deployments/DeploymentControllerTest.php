@@ -23,7 +23,8 @@ test('index renders active deployments by default and hides destroyed ones', fun
             ->has('deployments.data', 1, fn (Assert $row) => $row
                 ->where('hostname', $active->hostname)
                 ->etc())
-            ->where('filters.status', 'active'));
+            ->where('filters.scope', 'active')
+            ->where('filters.status', []));
 });
 
 test('index filters by status', function () {
@@ -36,7 +37,7 @@ test('index filters by status', function () {
             ->has('deployments.data', 1, fn (Assert $row) => $row
                 ->where('hostname', 'hib-one.yak.example.com')
                 ->etc())
-            ->where('filters.status', 'hibernated'));
+            ->where('filters.status', ['hibernated']));
 });
 
 test('index status=all includes destroyed deployments', function () {

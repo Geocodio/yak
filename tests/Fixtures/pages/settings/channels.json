@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -35,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -132,6 +132,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -151,7 +157,7 @@
                 "message": null,
                 "isChecking": false,
                 "isStale": false,
-                "description": "Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries.",
+                "description": "Required. Yak opens PRs against your GitHub org via a GitHub App. CI check runs trigger retries. Write /yak on an issue to start work.",
                 "docsUrl": "https://geocodio.github.io/yak/channels/#github-required",
                 "enabled": false,
                 "required": true,
@@ -230,7 +236,7 @@
         ]
     },
     "url": "/channels",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "c51119b0b4cfad11c0ee1c37016aa488",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -242,6 +248,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

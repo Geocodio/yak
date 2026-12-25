@@ -3,6 +3,7 @@
 namespace App\Services\CoOwner;
 
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubIssue;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\TaskStatus;
 use App\Jobs\CreatePullRequestJob;
@@ -164,7 +165,9 @@ class CoOwnerDecisions
         $followUp = null;
         $this->claim($request, $user, CoOwnerRequestStatus::ChangesRequested, function (YakTask $task) use ($request, $user, $feedback, &$followUp): void {
             $request->update(['feedback' => $feedback]);
-            $followUp = $this->followUps->create($task, $feedback, (string) $task->source, $user->name, replier: $user);
+            // The issue that asked for the work hears about its pull request, which only this follow-up opens.
+            $channelCard = GitHubIssue::answeredOn($task) === null ? null : $task->channel_card;
+            $followUp = $this->followUps->create($task, $feedback, (string) $task->source, $user->name, replier: $user, channelCard: $channelCard);
 
             if ($followUp === null) {
                 throw CoOwnerDecisionException::alreadyResolved();

@@ -8,12 +8,15 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\DeleteSentryWorkflowsJob;
 use App\Jobs\RemoveDatasetDataJob;
+use App\Models\Scopes\VisibleRepositoryScope;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\RepositoryConfig;
 use App\Services\Tasks\TaskActions;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use Carbon\CarbonImmutable;
 use Database\Factories\RepositoryFactory;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -42,6 +45,7 @@ use InvalidArgumentException;
  * @property int $tasks_recent_count
  * @property int|null $github_repo_id
  * @property string $github_full_name
+ * @property int|null $github_installation_id the installation of the GitHub App on a personal account; null for the one in the config
  * @property array<string, mixed>|null $preview_manifest
  * @property array<string, mixed>|null $preview_env_overrides
  * @property int $current_template_version
@@ -63,6 +67,7 @@ use InvalidArgumentException;
  * @property string|null $public_site_url
  * @property CarbonImmutable|null $config_read_at
  * @property CarbonImmutable|null $approval_checked_at
+ * @property CarbonImmutable|null $people_read_at when Yak last read from GitHub who can open the repository
  * @property CarbonImmutable|null $co_owner_gate_enforced_at
  * @property int $approval_level
  * @property string $approval_mode
@@ -71,6 +76,7 @@ use InvalidArgumentException;
  * @property string|null $config_commit_sha
  * @property string|null $config_read_error
  */
+#[ScopedBy(VisibleRepositoryScope::class)]
 class Repository extends Model
 {
     /** @use HasFactory<RepositoryFactory> */
@@ -119,6 +125,27 @@ class Repository extends Model
     }
 
     /**
+     * Drops only the visibility scope, for internal code in a request that must know every repository.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeWithoutVisibilityScope(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope(VisibleRepositoryScope::class);
+    }
+
+    /**
+     * The GitHub accounts that can open the repository; see {@see RepositoryPeople}.
+     *
+     * @return HasMany<RepositoryPerson, $this>
+     */
+    public function people(): HasMany
+    {
+        return $this->hasMany(RepositoryPerson::class);
+    }
+
+    /**
      * Repositories that link the given Sentry project slug.
      *
      * @param  Builder<self>  $query
@@ -139,6 +166,9 @@ class Repository extends Model
 
     protected static function booted(): void
     {
+        static::saved(fn () => app(RepositoryPeople::class)->forget());
+        static::deleted(fn () => app(RepositoryPeople::class)->forget());
+
         static::saving(function (self $repository): void {
             if ($repository->exists && ($repository->isDirty('git_url') || $repository->isDirty('github_full_name')) && ! $repository->isDirty('github_visibility')) {
                 $repository->github_visibility = null;
@@ -202,7 +232,9 @@ class Repository extends Model
     {
         return [
             'build_credentials' => 'encrypted:array',
+            'github_installation_id' => 'integer',
             'approval_checked_at' => 'immutable_datetime',
+            'people_read_at' => 'immutable_datetime',
             'github_visibility' => GitHubVisibility::class,
             'is_default' => 'boolean',
             'automation_pr_budget' => 'integer',
@@ -433,6 +465,20 @@ class Repository extends Model
         }
 
         return $byName;
+    }
+
+    /**
+     * The installation of the GitHub App that reaches this repository, by its GitHub name or slug: the one of a personal
+     * account, or `$default`, which is the one in the config.
+     */
+    public static function installationIdFor(string $fullName, ?int $default = null): int
+    {
+        $personal = self::query()->withoutVisibilityScope()
+            ->whereNotNull('github_installation_id')
+            ->where(fn (Builder $match) => $match->where('github_full_name', $fullName)->orWhere('slug', $fullName))
+            ->value('github_installation_id');
+
+        return (int) ($personal ?? $default ?? config('yak.channels.github.installation_id'));
     }
 
     /**

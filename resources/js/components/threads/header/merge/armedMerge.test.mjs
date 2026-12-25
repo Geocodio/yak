@@ -78,3 +78,9 @@ test('final states have no buttons and say what happened', () => {
     assert.equal(armedBody(armed({ state: 'cancelled', reason: 'expired' })), 'Nothing passed within a day, so Yak stopped waiting.');
     assert.deepEqual(armedActions(merged), []);
 });
+
+test('an armed merge says what happens to the thread when the person chose it', () => {
+    assert.match(armedBody(armed({ keepsOpen: true })), /The thread stays open\.$/);
+    assert.match(armedBody(armed({ keepsOpen: false })), /The thread closes after it\.$/);
+    assert.match(armedBody(armed({ keepsOpen: null })), /once the checks pass\.$/);
+});

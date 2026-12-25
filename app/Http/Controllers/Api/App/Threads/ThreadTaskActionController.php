@@ -43,7 +43,7 @@ class ThreadTaskActionController extends Controller
     {
         $head = $this->actions->guardMove($thread);
         $repo = $request->validate(ThreadTaskActions::MOVE_RULES)['repo'];
-        $moved = $this->actions->move($head, $thread, $repo);
+        $moved = $this->actions->move($head, $thread, $repo, $this->user($request));
         $shown = $access->canSee($this->user($request), $moved['thread']) ? $moved['thread'] : $thread;
 
         return $this->answer($request, $shown, $moved['outcome']->status);

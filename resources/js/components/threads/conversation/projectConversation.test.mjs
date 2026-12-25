@@ -187,6 +187,12 @@ test('assistant text carries its server-rendered html', () => {
     assert.equal(items[0].html, '<h2>Hi</h2>');
 });
 
+test('a result without text shows no message', () => {
+    const failed = { role: 'result', subtype: 'error_during_execution', isError: true, text: null, costUsd: 0, durationMs: 0, numTurns: 0 };
+
+    assert.deepEqual(project(feedOf(entry(1, failed), entry(2, failed), entry(3, { ...failed, text: ' ' }))).items, []);
+});
+
 test('a tools item carries one step per tool use, with its label, result and failure', () => {
     const { items } = project(
         feedOf(

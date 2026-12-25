@@ -84,6 +84,7 @@ it('every git push of Yak goes through the private publish gate', function () {
         'Jobs/Concerns/FinishesAgentRuns.php' => ['pushes' => 1, 'gates' => 1],
         'Jobs/Concerns/ResumesAgentOnExistingBranch.php' => ['pushes' => 2, 'gates' => 2],
         'Services/Teleport/EnsurePushedBranch.php' => ['pushes' => 1, 'gates' => 1],
+        'Services/Teleport/TeleportWorktrees.php' => ['pushes' => 2, 'gates' => 1],
         'Services/Threads/PullRequests/ThreadRepositoryPullRequests.php' => ['pushes' => 1, 'gates' => 1],
         'Services/Threads/WipPush.php' => ['pushes' => 3, 'gates' => 1],
     ]);
@@ -246,3 +247,14 @@ it('a thread that is held back is told not to push a branch by itself', function
     $private->update(['publish_acknowledged_at' => now()]);
     expect($promptOf($private))->not->toContain($rule);
 });
+
+it('commits what a held thread left loose in an extra repository, except after a turn that was stopped halfway', function (bool $commitsLooseFiles) {
+    ['child' => $thread] = heldFamily($this->git);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'branch' => 'yak/joined', 'sandbox_path' => $this->git->workspace, 'setup_status' => 'ready']);
+    $head = $this->git->git(['rev-parse', 'HEAD'], $this->git->workspace);
+    file_put_contents("{$this->git->workspace}/stub.txt", 'test setup');
+
+    app(UnpushedCommits::class)->pushAfterTurn($thread, $commitsLooseFiles);
+
+    expect($this->git->git(['rev-parse', 'HEAD'], $this->git->workspace) !== $head)->toBe($commitsLooseFiles);
+})->with([true, false]);

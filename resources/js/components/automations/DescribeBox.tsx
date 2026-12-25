@@ -7,7 +7,7 @@ import { store } from '@/routes/automations/setup';
 import { DrawingBoard } from './DrawingBoard';
 import { firstError } from './automationActions';
 import { homeZone } from './schedule';
-import { canDraw, charactersLeft, DESCRIBE_PLACEHOLDER, MAX_LENGTH } from './templates';
+import { canDraw, charactersLeft, DESCRIBE_PLACEHOLDER, MAX_LENGTH } from './templateList';
 
 type Props = {
     text: string;

@@ -1,66 +1,81 @@
 import { Link, usePage } from '@inertiajs/react';
-import { TabBar, type TabBarItem, type TabBarLinkProps } from '@geocodio/console-ui';
-import { Code2, MessageSquare, Menu as MenuIcon, MessagesSquare, Plus } from 'lucide-react';
+import { cn } from '@geocodio/console-ui';
+import { Menu as MenuIcon, MessagesSquare, ScanSearch, SquarePen, type LucideIcon } from 'lucide-react';
+import type { MouseEvent } from 'react';
 import { isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
-import { home, prReviews, repos } from '@/routes';
-import type { SharedProps } from '@/types/shared';
 import { useBadgeCount } from '@/components/shell/useThreadList';
+import { home, prReviews } from '@/routes';
+import type { SharedProps } from '@/types/shared';
 
-/**
- * Tab links load their page in the background when the bar mounts and keep
- * it for 30 seconds, then refresh it in the background for another minute,
- * so switching tabs does not wait on the server. The current tab is not
- * prefetched.
- */
-function PrefetchingTabLink(props: TabBarLinkProps) {
-    return <Link {...props} prefetch={props['aria-current'] === 'page' ? false : ['mount', 'click']} cacheFor={['30s', '1m']} />;
+const SLOT = 'flex h-[52px] w-full cursor-pointer flex-col items-center justify-center gap-[3px] rounded-control text-[11px] leading-none font-medium select-none outline-offset-[-3px] [-webkit-tap-highlight-color:transparent]';
+
+/** A tap on the tab of the open page goes back to its top, as in every phone app. Says whether there was anywhere to go. */
+function scrollPageToTop(): boolean {
+    const scrolled = [...document.querySelectorAll('[data-testid="app-content"] *')].filter((element) => element.scrollTop > 0);
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    scrolled.forEach((element) => element.scrollTo({ top: 0, behavior }));
+
+    return scrolled.length > 0;
+}
+
+function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null }: { icon: LucideIcon; label: string; isActive: boolean; badge?: number | null }) {
+    return (
+        <>
+            <span className="relative">
+                <Icon size={22} strokeWidth={isCurrent ? 2.25 : 1.9} aria-hidden />
+                {badge !== null && badge > 0 && (
+                    <span className="tnum absolute -top-1.5 left-full -ml-2.5 min-w-[17px] rounded-pill border-2 border-panel bg-accent px-[3px] text-center text-[10px] leading-[13px] font-semibold text-accent-ink" data-testid="mobile-tab-tasks-badge">
+                        {badge > 99 ? '99+' : badge}
+                        <span className="sr-only"> need you</span>
+                    </span>
+                )}
+            </span>
+            <span>{label}</span>
+        </>
+    );
 }
 
 /**
- * The floating bar shown below `lg`: the three pages used every day (Threads is home), a
- * More slot that opens the navigation drawer for the rest, and the round
- * New thread button. The slots come from the same `NAV_ITEMS` the sidebar
- * uses, so a renamed page or a moved route changes both at once.
+ * The bar at the bottom edge of every page below `lg`, except a thread, which has the whole screen: its list of threads, a
+ * new thread, the reviews, and the drawer with everything else. It has its own room, so it never covers the page.
  */
 export function MobileTabBar() {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
 
-    // A thread page owns the whole screen below `lg`; the header's navigation button opens the drawer with the thread
-    // list and the sections.
-    const isThreadPage = threadIdOfUrl(url) !== null;
+    if (threadIdOfUrl(url) !== null) {
+        return null;
+    }
 
-    const slots = [
-        { key: 'tasks', label: 'Threads', icon: <MessagesSquare size={22} />, url: home.url(), activePrefix: true, badge },
-        { key: 'reviews', label: 'Reviews', icon: <MessageSquare size={22} />, url: prReviews.url(), activePrefix: false, badge: null },
-        { key: 'repos', label: 'Repos', icon: <Code2 size={22} />, url: repos.url(), activePrefix: false, badge: null },
-    ];
-    const items: TabBarItem[] = slots.map((slot) => ({
-        key: slot.url,
-        label: slot.label,
-        icon: slot.icon,
-        href: slot.url,
-        active: slot.activePrefix ? isThreadsSectionUrl(url) : isActive(url, slot.url),
-        badge: slot.badge,
-        testId: `mobile-tab-${slot.key}`,
-    }));
-
-    items.push({
-        key: 'more',
-        label: 'More',
-        icon: <MenuIcon size={22} />,
-        onSelect: openMobileNav,
-        testId: 'mobile-nav-trigger',
-    });
+    const isThreads = isThreadsSectionUrl(url);
+    const isReviews = isActive(url, prReviews.url());
+    const tone = (isCurrent: boolean) => cn(SLOT, isCurrent ? 'text-accent-text' : 'text-muted');
+    const goTo = (isCurrent: boolean) => (event: MouseEvent) => {
+        if (isCurrent && scrollPageToTop()) {
+            event.preventDefault();
+        }
+    };
+    // The pages load in the background when the bar mounts, so a change of tab does not wait on the server. They are kept for
+    // 30 seconds, and for another minute while a fresh copy loads.
+    const link = (isCurrent: boolean) => ({ 'aria-current': isCurrent ? ('page' as const) : undefined, onClick: goTo(isCurrent), className: tone(isCurrent), prefetch: isCurrent ? false : ['mount' as const, 'click' as const], cacheFor: ['30s', '1m'] });
 
     return (
-        <TabBar
-            className={isThreadPage ? 'hidden' : 'lg:hidden'}
-            LinkComponent={PrefetchingTabLink}
-            items={items}
-            action={{ label: 'New thread', icon: <Plus size={24} />, onSelect: () => openNewThread(), testId: 'tab-new-task' }}
-            data-testid="mobile-tab-bar"
-        />
+        <nav aria-label="Main" className="ui-tab-bar relative z-10 shrink-0 border-t border-hair bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden" data-testid="mobile-tab-bar">
+            <div className="mx-auto grid max-w-[560px] grid-cols-4 px-1">
+                <Link href={home.url()} {...link(isThreads)} data-testid="mobile-tab-tasks">
+                    <SlotContent icon={MessagesSquare} label="Threads" isActive={isThreads} badge={badge} />
+                </Link>
+                <button type="button" onClick={() => openNewThread()} className={tone(false)} data-testid="tab-new-task">
+                    <SlotContent icon={SquarePen} label="New thread" isActive={false} />
+                </button>
+                <Link href={prReviews.url()} {...link(isReviews)} data-testid="mobile-tab-reviews">
+                    <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} />
+                </Link>
+                <button type="button" onClick={openMobileNav} aria-haspopup="dialog" className={tone(!isThreads && !isReviews)} data-testid="mobile-nav-trigger">
+                    <SlotContent icon={MenuIcon} label="More" isActive={!isThreads && !isReviews} />
+                </button>
+            </div>
+        </nav>
     );
 }

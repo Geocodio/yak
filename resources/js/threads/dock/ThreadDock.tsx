@@ -17,11 +17,13 @@ type TogglesProps = {
     panels: Panel[];
     active: Panel | null;
     diff: PanelProps['diff'];
+    /** The pull request button beside the views says much, so their names wait for a wider header. */
+    isTight?: boolean;
     onSelect: (id: string | null) => void;
 };
 
 /** The header's view switcher: segmented buttons that open and close dock views; the open view renders through `ThreadDockPanel`. */
-export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: TogglesProps) {
+export function ThreadDockToggles({ thread, panels, active, diff, isTight = false, onSelect }: TogglesProps) {
     const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cancelRest = () => {
         if (restTimer.current !== null) {
@@ -56,13 +58,14 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         onClick={() => onSelect(isActive ? null : panel.id)}
                         {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
                         className={cn(
-                            'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[62rem]:gap-1.5 @min-[62rem]:px-2.5',
+                            'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[72rem]:gap-1.5 @min-[72rem]:px-2.5',
+                            !isTight && '@min-[62rem]:gap-1.5 @min-[62rem]:px-2',
                             isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
                         )}
                     >
                         {Icon !== undefined && <Icon size={13} aria-hidden />}
                         {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
-                        <span className="hidden @min-[62rem]:inline">{panel.label}</span>
+                        <span className={cn('hidden @min-[72rem]:inline', !isTight && '@min-[62rem]:inline')}>{panel.label}</span>
                         {panel.badge !== undefined && (
                             <span
                                 className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}

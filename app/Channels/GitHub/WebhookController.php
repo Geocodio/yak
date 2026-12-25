@@ -8,6 +8,7 @@ use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
@@ -17,12 +18,15 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\HandleCiJobFailureJob;
+use App\Jobs\HandleIssueSummonJob;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
@@ -37,10 +41,12 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
+use App\Services\DefaultBranchCi;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
@@ -94,9 +100,11 @@ class WebhookController extends Controller
         $response = $this->recordWebhook(
             'github',
             $action !== '' ? "{$event}.{$action}" : $event,
-            fn (): JsonResponse => $isResent && in_array($event, self::EVENTS_THAT_AGE, true)
-                ? $this->queue($request, 'runLateEvent', [$event], $event === 'pull_request_review' ? $this->pullRequestLockKey($request) : null, isIdempotent: true)
-                : $this->route($request, $github, $event),
+            fn (): JsonResponse => match (true) {
+                $this->isFromUnknownAccount($request) => response()->json(['ok' => true, 'skipped' => 'account not on Yak']),
+                $isResent && in_array($event, self::EVENTS_THAT_AGE, true) => $this->queue($request, 'runLateEvent', [$event], $event === 'pull_request_review' ? $this->pullRequestLockKey($request) : null, isIdempotent: true),
+                default => $this->route($request, $github, $event),
+            },
             ['repo' => (string) $request->input('repository.full_name', '')],
         );
 
@@ -105,6 +113,19 @@ class WebhookController extends Controller
         }
 
         return $response;
+    }
+
+    /**
+     * Whether the event comes from another account than the company's, about a repository that is not on Yak. Anyone on
+     * GitHub can install a public app, and what they do there must cost Yak no job and no call.
+     */
+    private function isFromUnknownAccount(Request $request): bool
+    {
+        $installationId = (int) $request->input('installation.id');
+        $companyInstallationId = (int) config('yak.channels.github.installation_id');
+
+        return $installationId > 0 && $companyInstallationId > 0 && $installationId !== $companyInstallationId
+            && $this->resolveRepositoryFromPayload($request) === null;
     }
 
     /**
@@ -260,6 +281,12 @@ class WebhookController extends Controller
             return $this->handleIssueComment($request, $github);
         }
 
+        if ($event === 'issues') {
+            return $request->input('action') === 'opened'
+                ? $this->dispatchIssueSummon($request, (array) $request->input('issue', []), commentId: null)
+                : response()->json(['ok' => true, 'skipped' => 'not a new issue']);
+        }
+
         if ($event === 'pull_request_review_comment') {
             if ((bool) config('yak.followup.github_review_triage_enabled', true)) {
                 return response()->json(['ok' => true, 'skipped' => 'handled by review triage']);
@@ -406,7 +433,12 @@ class WebhookController extends Controller
      */
     private function recordPullRequestActivity(Request $request, string $event): void
     {
-        app(GitHubEventSource::class)->fromWebhook($request, $event);
+        // Whether a new issue is for Yak itself or for an automation can take a question to GitHub.
+        if ($event === 'issues' && app(GitHubEventSource::class)->mustAskGitHub($request)) {
+            $this->dispatchJob($request, 'runAutomationEvent', [$event]);
+        } else {
+            app(GitHubEventSource::class)->fromWebhook($request, $event);
+        }
 
         $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
             $action = (string) $request->input('action');
@@ -505,6 +537,14 @@ class WebhookController extends Controller
     private function pullRequestLockKey(Request $request, string $numberKey = 'pull_request.number'): string
     {
         return 'github-pr:' . $request->input('repository.full_name', '') . ':' . $request->input($numberKey, '');
+    }
+
+    /** Starts the automations of an event whose sender GitHub has to be asked about. Runs in a queued job. */
+    public function runAutomationEvent(Request $request, string $event): JsonResponse
+    {
+        app(GitHubEventSource::class)->fromWebhook($request, $event);
+
+        return response()->json(['ok' => true]);
     }
 
     /** Runs a comment, review or review thread event whose author checks and replies call GitHub. */
@@ -775,7 +815,7 @@ class WebhookController extends Controller
             $commitSha = (string) $request->input('check_suite.head_sha', '');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($this->rerunFailedWorkflowsOnce($github, $task, $installationId, $repository, $branch, $commitSha)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -941,7 +981,7 @@ class WebhookController extends Controller
             $installationId = (int) config('yak.channels.github.installation_id');
 
             if ($installationId > 0 && $commitSha !== '') {
-                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository->github_full_name, $commitSha)) {
+                if ($routed->headTask !== null && $this->rerunFailedWorkflowsOnce($github, $routed->headTask, $installationId, $repository, (string) $request->input('check_suite.head_branch'), $commitSha, $routed->row)) {
                     return response()->json(['ok' => true, 'skipped' => 'rerunning failed jobs']);
                 }
 
@@ -1054,15 +1094,34 @@ class WebhookController extends Controller
      * The cache key absorbs duplicate check_suite events for the same run.
      * Returns true while a re-run is in flight, meaning the result is not
      * final yet.
+     *
+     * A commit whose every failure is on the default branch now gets no re-run.
+     *
+     * A branch behind a default branch that passes the failing checks gets no
+     * re-run: it builds the branch's own files, so the caller updates the
+     * branch first. The updated branch is current, so it gets the one re-run.
      */
-    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, string $repoSlug, string $commitSha): bool
+    private function rerunFailedWorkflowsOnce(AppService $github, YakTask $task, int $installationId, Repository $repository, string $branch, string $commitSha, ?ThreadRepository $row = null): bool
     {
+        $repoSlug = $repository->github_full_name;
+
         $failedFirstAttempts = array_filter(
             $github->listWorkflowRunsForCommit($installationId, $repoSlug, $commitSha),
             fn (array $run): bool => $run['status'] === 'completed'
                 && in_array($run['conclusion'], ['failure', 'timed_out'], true)
                 && (int) $run['run_attempt'] === 1,
         );
+
+        if ($failedFirstAttempts !== [] && $this->updatesStaleBranchInstead($task, $row, $repository, $branch)) {
+            return false;
+        }
+
+        // A failure the default branch has now would only fail again. The caller then waits for the default branch.
+        if ($failedFirstAttempts !== [] && app(DefaultBranchCi::class)->failuresSharedWithDefaultBranch($repository, $commitSha) !== null) {
+            TaskLogger::info($task, 'CI failed with failures the default branch has too, not repeating the jobs', ['commit' => $commitSha]);
+
+            return false;
+        }
 
         $isRerunPending = false;
         $rerunWorkflowNames = [];
@@ -1096,6 +1155,24 @@ class WebhookController extends Controller
         $task->touch();
 
         return true;
+    }
+
+    /**
+     * Whether the handling of this failure updates the branch from the default branch, so it needs no re-run.
+     * A device-owned thread holds the failure instead. On the task path (no repo row), a run that still works
+     * the branch, or takes it over, gets the failure as feedback, and a settled run ignores it.
+     */
+    private function updatesStaleBranchInstead(YakTask $task, ?ThreadRepository $row, Repository $repository, string $branch): bool
+    {
+        if ($task->thread?->owner_side === ThreadOwnerSide::Device) {
+            return false;
+        }
+
+        if ($row === null && (! in_array($task->status, [TaskStatus::AwaitingCi, TaskStatus::Retrying], true) || $task->hasNewerCodeRun())) {
+            return false;
+        }
+
+        return app(DefaultBranchCi::class)->isFailureFromStaleBase($repository, $branch, $row ?? $task);
     }
 
     private function handleClosed(Request $request): JsonResponse
@@ -1378,27 +1455,9 @@ class WebhookController extends Controller
             }
         }
 
-        return $this->startSecondRound($request, $github, $prNumber, 'threads_resolved');
-    }
+        StartSecondRoundJob::dispatch($repository->id, $prNumber, 'threads_resolved');
 
-    private function startSecondRound(Request $request, AppService $github, int $prNumber, string $trigger): JsonResponse
-    {
-        $repository = $this->resolveRepositoryFromPayload($request);
-
-        if ($repository === null || ! $repository->is_active) {
-            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
-        }
-
-        $pullRequest = $github->getPullRequestOrFail(
-            (int) config('yak.channels.github.installation_id'),
-            $repository->github_full_name,
-            $prNumber,
-        );
-
-        $started = $pullRequest !== null
-            && app(StartSecondRound::class)->handle($repository, $pullRequest, $trigger);
-
-        return response()->json(['ok' => true, 'second_round' => $started]);
+        return response()->json(['ok' => true, 'dispatched' => true]);
     }
 
     /**
@@ -1426,7 +1485,9 @@ class WebhookController extends Controller
         $issue = (array) $request->input('issue', []);
 
         if (! isset($issue['pull_request'])) {
-            return response()->json(['ok' => true, 'skipped' => 'not a PR comment']);
+            $comment = (array) $request->input('comment', []);
+
+            return $this->dispatchIssueSummon($request, $comment, commentId: (int) ($comment['id'] ?? 0));
         }
 
         $routed = $this->routeThreadRepository($request, [(int) $request->input('issue.number')]);
@@ -1500,6 +1561,46 @@ class WebhookController extends Controller
             summonerLogin: (string) ($author['login'] ?? ''),
             issueCommentId: (int) ($comment['id'] ?? 0),
             issueCommentBody: $body,
+        );
+
+        return response()->json(['ok' => true, 'summon' => true]);
+    }
+
+    /**
+     * A `/yak` summon on an issue, in its own text or in a comment. Anything else on an issue is left to the people there.
+     *
+     * @param  array<string, mixed>  $written  the issue or the comment that holds the text
+     */
+    private function dispatchIssueSummon(Request $request, array $written, ?int $commentId): JsonResponse
+    {
+        $instructions = app(FollowUpCommentParser::class)->parse((string) ($written['body'] ?? ''));
+
+        if ($instructions === null) {
+            return response()->json(['ok' => true, 'skipped' => 'no yak prefix']);
+        }
+
+        /** @var array<string, mixed> $author */
+        $author = (array) ($written['user'] ?? []);
+        $repoFullName = (string) $request->input('repository.full_name', '');
+
+        // A bot is a no here, which covers Yak itself. The job asks GitHub about a person nobody asked about yet.
+        if (app(AllowedPeople::class)->knownToPermit($repoFullName, $author) === false) {
+            return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
+        }
+
+        HandleIssueSummonJob::dispatch(
+            repoFullName: $repoFullName,
+            githubRepoId: (int) $request->input('repository.id', 0),
+            issue: [
+                'number' => (int) $request->input('issue.number'),
+                'title' => (string) $request->input('issue.title', ''),
+                'body' => (string) $request->input('issue.body', ''),
+                'url' => (string) $request->input('issue.html_url', ''),
+            ],
+            person: ['id' => (int) ($author['id'] ?? 0), 'login' => (string) ($author['login'] ?? '')],
+            instructions: $instructions,
+            commentId: $commentId,
+            summonUrl: (string) ($written['html_url'] ?? $request->input('issue.html_url', '')),
         );
 
         return response()->json(['ok' => true, 'summon' => true]);
@@ -1806,6 +1907,8 @@ class WebhookController extends Controller
                 $this->dispatchJob($request, 'refreshVisibility', [false]);
             }
 
+            SyncRepositoryPeopleJob::dispatch($repository->id);
+
             return response()->json(['ok' => true, 'updated' => true]);
         }
 
@@ -1830,6 +1933,16 @@ class WebhookController extends Controller
             if ($repoId > 0) {
                 $updates['github_repo_id'] = $repoId;
             }
+        }
+
+        // A transfer changes which installation reaches the repository: the one in the config for the company's account, and
+        // their own for a person on Yak. Any other account is a stranger's, and Yak does not follow the repository there.
+        $installationId = (int) $request->input('installation.id');
+
+        if ($installationId === (int) config('yak.channels.github.installation_id')) {
+            $updates['github_installation_id'] = null;
+        } elseif ($installationId > 0 && User::query()->where('github_id', (int) $request->input('repository.owner.id'))->exists()) {
+            $updates['github_installation_id'] = $installationId;
         }
 
         $repository->update($updates);

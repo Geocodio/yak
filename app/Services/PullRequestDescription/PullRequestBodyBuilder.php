@@ -25,28 +25,32 @@ class PullRequestBodyBuilder
     public function __construct(private readonly DescriptionImages $images) {}
 
     /**
-     * @param  AgentSummaryParts|null  $parts  The agent's text when it is not the task's own result summary.
+     * @param  AgentSummaryParts|null  $parts  The agent's text when it is not the report of the task's work.
      */
     public function build(YakTask $task, ?string $coOwnerName = null, ?AgentSummaryParts $parts = null): string
     {
-        $summary = $task->source === 'ci-failure'
-            ? CiFailureOutcome::withoutLine($task->result_summary)
-            : $task->result_summary;
-        $parts ??= AgentSummaryParts::fromMarkdown($summary);
+        $parts ??= AgentSummaryParts::fromMarkdown($task->source === 'ci-failure'
+            ? CiFailureOutcome::withoutLine(WorkReport::forTask($task))
+            : WorkReport::forTask($task));
 
-        if (Repository::isPublicByName((string) $task->repo)) {
+        $isPublic = Repository::isPublicByName((string) $task->repo);
+
+        if ($isPublic) {
             $coOwnerName = null;
         }
 
+        $header = DescriptionSections::header($task);
+        $summary = DescriptionSections::summary($parts);
+
         $blocks = [
-            DescriptionSections::header($task),
-            DescriptionSections::summary($parts),
+            // A public pull request opens with what changed; its header block only says which issue it closes.
+            ...($isPublic ? [$summary, $header] : [$header, $summary]),
             ...array_values($this->mediaBlocks($task)),
             $coOwnerName !== null ? DescriptionSections::coOwnerApproval($coOwnerName) : PullRequestBodySections::wrap(PullRequestBodySections::RISK, ''),
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts) ?: PullRequestBodySections::wrap(PullRequestBodySections::CHANGES, ''),
             $task->thread_id !== null ? PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, '') : '',
-            DescriptionSections::closing(),
+            DescriptionSections::closing((string) $task->repo, $task),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));
@@ -68,7 +72,7 @@ class PullRequestBodyBuilder
             DescriptionSections::notes($parts),
             DescriptionSections::changes($parts),
             PullRequestBodySections::wrap(PullRequestBodySections::SIBLINGS, $siblings),
-            DescriptionSections::closing(),
+            DescriptionSections::closing($row->repo, $newestTask),
         ];
 
         return implode("\n\n", array_filter($blocks, fn (string $block): bool => $block !== ''));

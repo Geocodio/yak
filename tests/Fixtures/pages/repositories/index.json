@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -29,6 +28,7 @@
                     "id": "revq0004",
                     "title": "Approved thread",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -83,6 +83,7 @@
                     "id": "revq0003",
                     "title": "With Yak thread",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "running",
                     "isQueued": false,
@@ -137,6 +138,7 @@
                     "id": "revq0002",
                     "title": "Not reviewed thread",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -191,6 +193,7 @@
                     "id": "revq0001",
                     "title": "Back to you thread",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -276,6 +279,7 @@
             },
             "attentionCount": 2,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -308,8 +312,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -321,7 +325,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -353,7 +357,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -384,6 +388,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane-cooper",
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -394,15 +404,15 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
-        "canAdd": true,
         "repositories": [
             {
                 "slug": "acme/api",
                 "name": "Api",
+                "access": "admin",
                 "ciLabel": "Drone",
                 "setupStatus": "ready",
-                "sandboxBaseVersion": 12,
-                "currentBaseVersion": 12,
+                "sandboxBaseVersion": 15,
+                "currentBaseVersion": 15,
                 "isActive": true,
                 "isDefault": false,
                 "isPublic": false,
@@ -417,10 +427,11 @@
             {
                 "slug": "acme/site",
                 "name": "Site",
+                "access": "admin",
                 "ciLabel": "GitHub Actions",
                 "setupStatus": "ready",
                 "sandboxBaseVersion": 6,
-                "currentBaseVersion": 12,
+                "currentBaseVersion": 15,
                 "isActive": true,
                 "isDefault": false,
                 "isPublic": false,
@@ -432,10 +443,15 @@
                 "approvalLevel": 1,
                 "approvalMode": "off"
             }
-        ]
+        ],
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
+        }
     },
     "url": "/repos",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "6a9f09b9871aa1794065a5d485de46bb",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -447,6 +463,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",
@@ -490,8 +507,9 @@
                     }
                 ]
             },
-            "attentionCount": 0,
+            "attentionCount": 2,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -502,6 +520,7 @@
                         "id": "revq0001",
                         "title": "Back to you thread",
                         "repo": "acme/widgets",
+                        "workType": "change",
                         "step": null,
                         "status": "stopped",
                         "isQueued": false,
@@ -550,6 +569,7 @@
                         "isDusty": false,
                         "idleDays": 0,
                         "stateLine": "Checks passed · your review",
+                        "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "back_to_you",
                             "pullRequests": [
@@ -567,8 +587,7 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        },
-                        "startedAt": "2026-03-02T09:30:00+00:00"
+                        }
                     }
                 ],
                 "notReviewed": [
@@ -576,6 +595,7 @@
                         "id": "revq0002",
                         "title": "Not reviewed thread",
                         "repo": "acme/widgets",
+                        "workType": "change",
                         "step": null,
                         "status": "stopped",
                         "isQueued": false,
@@ -624,6 +644,7 @@
                         "isDusty": false,
                         "idleDays": 0,
                         "stateLine": "Checks passed · your review",
+                        "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "not_reviewed",
                             "pullRequests": [
@@ -641,8 +662,7 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        },
-                        "startedAt": "2026-03-02T09:30:00+00:00"
+                        }
                     }
                 ],
                 "withYak": [
@@ -650,6 +670,7 @@
                         "id": "revq0003",
                         "title": "With Yak thread",
                         "repo": "acme/widgets",
+                        "workType": "change",
                         "step": null,
                         "status": "running",
                         "isQueued": false,
@@ -698,6 +719,7 @@
                         "isDusty": false,
                         "idleDays": 0,
                         "stateLine": null,
+                        "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "with_yak",
                             "pullRequests": [
@@ -715,8 +737,7 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        },
-                        "startedAt": "2026-03-02T09:30:00+00:00"
+                        }
                     }
                 ],
                 "approved": [
@@ -724,6 +745,7 @@
                         "id": "revq0004",
                         "title": "Approved thread",
                         "repo": "acme/widgets",
+                        "workType": "change",
                         "step": null,
                         "status": "stopped",
                         "isQueued": false,
@@ -772,6 +794,7 @@
                         "isDusty": false,
                         "idleDays": 0,
                         "stateLine": "Checking with GitHub",
+                        "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "approved",
                             "pullRequests": [
@@ -789,8 +812,7 @@
                             "isCiPassing": false,
                             "hasNewCommitsSinceApproval": false,
                             "otherApprovals": 0
-                        },
-                        "startedAt": "2026-03-02T09:30:00+00:00"
+                        }
                     }
                 ]
             },

@@ -15,6 +15,8 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\AgentJobDispatcher;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\Prompt\HandOffSection;
 use App\Services\Automations\Tools\StartThreadHandler;
@@ -62,6 +64,16 @@ it('starts a top-level thread for the person the automation acts for and marks i
         ->and($thread->parent_thread_id)->toBeNull()
         ->and($thread->title)->toBe('Fix the flaky test')
         ->and($run->effects()->where('kind', AutomationEffectKind::ThreadStarted)->count())->toBe(1);
+});
+
+it('links the thread to its run before the first turn starts, which gets its tokens by what set the thread off', function () {
+    $run = ($this->run)();
+    $linked = null;
+    $this->mock(AgentJobDispatcher::class)->shouldReceive('dispatch')->once()->andReturnUsing(function (YakTask $task) use (&$linked): void {
+        $linked = Thread::query()->whereKey($task->thread_id)->value('started_by_run_id');
+    });
+
+    expect(($this->startThread)($run)->isError)->toBeFalse()->and($linked)->toBe($run->id);
 });
 
 it('makes the started thread private for a private automation', function () {

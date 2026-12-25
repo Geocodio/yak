@@ -80,6 +80,7 @@ test('a retry that leaves the branch unchanged reruns the failed CI jobs instead
     Http::fake([
         'api.github.com/repos/org/flaky/actions/runs/*/rerun-failed-jobs' => Http::response([], 201),
         'api.github.com/repos/org/flaky/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/flaky/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/flaky/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
         ]]),
@@ -97,6 +98,7 @@ test('a retry that leaves the branch unchanged fails at once when no CI jobs can
     $task = unchangedRetryTask();
     Http::fake([
         'api.github.com/repos/org/flaky/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/flaky/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/flaky/actions/runs*' => Http::response(['workflow_runs' => []])]);
 
     finishTaskTurn(FinishRetryTurnJob::class, $task, (new FakeSandboxManager)->setBranchDiffCount(0), 'Nothing to change.', TaskRunKind::Retry);
@@ -137,6 +139,7 @@ test('a retry that leaves the branch unchanged still reruns when a failing check
         ]]),
         'api.github.com/repos/org/flaky/actions/runs/*/rerun-failed-jobs' => Http::response(['message' => 'Unable to rerun'], 403),
         'api.github.com/repos/org/flaky/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/flaky/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/flaky/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'failure'],
         ]]),
@@ -153,6 +156,7 @@ test('a retry that leaves a green branch without a pull request opens the pull r
     $task = unchangedRetryTask();
     Http::fake([
         'api.github.com/repos/org/flaky/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
+        'api.github.com/repos/org/flaky/commits/*/check-suites*' => Http::response(['check_suites' => []]),
         'api.github.com/repos/org/flaky/actions/runs*' => Http::response(['workflow_runs' => [
             ['id' => 7, 'head_sha' => 'abc', 'status' => 'completed', 'conclusion' => 'success'],
         ]])]);

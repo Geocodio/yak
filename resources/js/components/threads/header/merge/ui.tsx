@@ -13,13 +13,13 @@ const VARIANT = {
     github: 'border-transparent bg-[light-dark(#1f2328,#f0f2f4)] text-[light-dark(#ffffff,#1f2328)] hover:opacity-90',
 } as const;
 
-const SIZE = { md: 'h-[30px] gap-1.5 rounded-[6px] px-3 text-[12.5px]', sm: 'h-6 gap-1.5 rounded-[5px] px-2 text-[11.5px]' } as const;
+const SIZE = { md: 'h-[30px] gap-1.5 rounded-[6px] px-3 text-[12.5px] max-lg:h-11 max-lg:gap-2 max-lg:rounded-[9px] max-lg:text-[15px]', sm: 'h-6 gap-1.5 rounded-[5px] px-2 text-[11.5px] max-lg:h-10 max-lg:rounded-[8px] max-lg:px-3 max-lg:text-[14px]' } as const;
 
 type Look = { variant?: keyof typeof VARIANT; size?: keyof typeof SIZE };
 
 const BASE = 'inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap border font-medium no-underline transition-colors duration-150 motion-reduce:transition-none';
 
-/** The buttons of the PR menu and its dialogs: 30 and 24 pixels high, as the boards draw them. */
+/** The buttons of the PR menu and its dialogs: 30 and 24 pixels high, as the boards draw them, and tall enough for a finger below `lg`. */
 export function ActionButton({ variant = 'default', size = 'md', className, ...rest }: Look & ButtonHTMLAttributes<HTMLButtonElement>) {
     return <button type="button" {...rest} className={cn(BASE, 'disabled:cursor-not-allowed disabled:opacity-50', VARIANT[variant], SIZE[size], className)} />;
 }

@@ -249,19 +249,31 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Set git user.name and user.email globally inside the sandbox.
+     * Set the git author (Yak unless given) and Yak as the committer globally inside the sandbox.
      *
      * Required by jobs that produce commits in-sandbox. Read-only callers
      * (fetch/checkout) don't need this — call {@see injectGitCredentials}
      * alone instead.
+     *
+     * @param  array{0: string, 1: string}|null  $author  name and email
      */
-    public function configureGitIdentity(string $containerName): void
+    public function configureGitIdentity(string $containerName, ?array $author = null): void
     {
         $gitName = config('yak.git_user_name', 'Yak');
         $gitEmail = config('yak.git_user_email', 'yak@noreply.github.com');
 
-        $this->run($containerName, 'git config --global user.name ' . escapeshellarg($gitName), timeout: 10);
-        $this->run($containerName, 'git config --global user.email ' . escapeshellarg($gitEmail), timeout: 10);
+        [$authorName, $authorEmail] = $author ?? [$gitName, $gitEmail];
+
+        $result = $this->run($containerName, implode(' && ', [
+            'git config --global user.name ' . escapeshellarg($authorName),
+            'git config --global user.email ' . escapeshellarg($authorEmail),
+            'git config --global committer.name ' . escapeshellarg($gitName),
+            'git config --global committer.email ' . escapeshellarg($gitEmail),
+        ]), timeout: 10);
+
+        if ($result->failed()) {
+            Log::channel('yak')->warning('Could not set the commit author in the sandbox', ['container' => $containerName, 'error' => trim($result->errorOutput())]);
+        }
     }
 
     /**
@@ -277,28 +289,27 @@ class IncusSandboxManager implements SandboxShell
      * before each git network operation rather than relying on the
      * helper baked in at template-build time.
      *
-     * No-op when no installation_id is configured (e.g. local dev). A repo that counts as public never gets the
-     * workflows permission, and gets contents read when the caller does not push.
+     * No-op when no installation_id is configured (e.g. local dev). A caller that does not push gets contents read and no
+     * workflows permission: with write access, code in the sandbox could push to another repository past its co-owners.
      */
     public function injectGitCredentials(string $containerName, Repository $repository, bool $needsWrite = true): void
     {
-        $installationId = (int) config('yak.channels.github.installation_id');
+        $installationId = Repository::installationIdFor($repository->slug);
 
         if ($installationId === 0) {
             return;
         }
 
         $github = app(GitHubAppService::class);
-        $reach = new RepositoryReach($github);
+        $reach = new RepositoryReach($github, $installationId);
         $names = $reach->namesFor($repository);
 
         if ($names === []) {
             $this->run($containerName, 'git config --global --unset-all credential.https://github.com.helper || true', timeout: 10);
         } else {
-            $isPublic = $repository->isPublicOnGitHub();
-            $permissions = ['contents' => $needsWrite || ! $isPublic ? 'write' : 'read', 'metadata' => 'read'];
+            $permissions = ['contents' => $needsWrite ? 'write' : 'read', 'metadata' => 'read'];
 
-            if (! $isPublic && ($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
+            if ($needsWrite && ($github->installationPermissions($installationId)['workflows'] ?? null) === 'write') {
                 $permissions['workflows'] = 'write';
             }
 

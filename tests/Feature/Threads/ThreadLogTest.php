@@ -256,7 +256,7 @@ test('a row carries the cost summed over its runs and the follow-up count', func
         ->and($row['statusLine'])->toBe('Done, 1 follow-up');
 });
 
-test('the page costs the same number of queries for 5 rows and for 40', function () {
+test('the page costs the same number of queries for 7 rows and for 40', function () {
     $viewer = User::factory()->create();
     $countQueries = function () use ($viewer): int {
         DB::flushQueryLog();
@@ -283,10 +283,11 @@ test('the page costs the same number of queries for 5 rows and for 40', function
         }
     };
 
-    $seed(5);
+    // Seven rows have every kind of thread, also one without an owner that asks a co-owner.
+    $seed(7);
     $this->actingAs($viewer)->get(route('threads.log'));
     $few = $countQueries();
-    $seed(35);
+    $seed(33);
 
     expect($countQueries())->toBe($few);
 });

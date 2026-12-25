@@ -82,7 +82,8 @@
                     "step": null,
                     "takenOver": false,
                     "title": "starting",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -125,13 +126,14 @@
                         "name": "Test person"
                     },
                     "state": "waiting",
-                    "stateLine": null,
+                    "stateLine": "Queued",
                     "stateText": "Waits for a free place",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
                     "title": "queued",
-                    "viewerState": "your_turn"
+                    "viewerState": "working",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -180,7 +182,8 @@
                     "step": null,
                     "takenOver": false,
                     "title": "done",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -229,7 +232,8 @@
                     "step": null,
                     "takenOver": false,
                     "title": "failed",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -278,7 +282,8 @@
                     "step": null,
                     "takenOver": true,
                     "title": "takenOver",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -327,7 +332,8 @@
                     "step": null,
                     "takenOver": false,
                     "title": "working",
-                    "viewerState": "working"
+                    "viewerState": "working",
+                    "workType": null
                 },
                 {
                     "canClose": true,
@@ -376,7 +382,8 @@
                     "step": null,
                     "takenOver": false,
                     "title": "waiting",
-                    "viewerState": "your_turn"
+                    "viewerState": "your_turn",
+                    "workType": null
                 }
             ],
             "failureCount": 1,
@@ -418,7 +425,8 @@
             "step": null,
             "title": "Move search",
             "type": "thread",
-            "viewerState": "your_turn"
+            "viewerState": "working",
+            "workType": "change"
         }
     ]
 }

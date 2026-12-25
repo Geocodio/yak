@@ -33,7 +33,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
     usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds', 'breakdown'] });
 
     const now = useNow();
-    const isDesktop = useMediaQuery('(min-width: 1024px)');
+    const isDesktop = useMediaQuery('(min-width: 900px)');
     const [threshold, setThreshold] = useState<Threshold>(DEFAULT_THRESHOLD);
     const [pickedId, setPickedId] = useState<number | null>(null);
     const selected = accounts.find((account) => account.id === pickedId) ?? accounts.find((account) => account.weeks.length > 0) ?? accounts[0] ?? null;
@@ -51,7 +51,7 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                 </div>
             )} />
 
-            <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Usage">
+            <div className="min-h-0 flex-1 overflow-auto outline-none" tabIndex={0} role="region" aria-label="Usage">
                 <div className="mx-auto flex max-w-[1120px] flex-col gap-9 px-4 pb-14 pt-6 sm:px-8">
                     {accounts.length === 0 ? (
                         <div className="rounded-card border border-hair bg-panel p-4 shadow-card" data-testid="no-accounts">

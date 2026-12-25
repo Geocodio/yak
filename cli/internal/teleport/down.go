@@ -206,6 +206,8 @@ func Down(ctx context.Context, d Deps, in DownInput) (result DownResult, err err
 		return result, err
 	}
 
+	bringWorktreesBack(ctx, d, repo, remote, manifest.Worktrees)
+
 	body := api.CompleteDownRequest{Applied: applied, Downloaded: written}
 	if backup != "" {
 		body.LocalSessionBackup = filepath.Base(backup)

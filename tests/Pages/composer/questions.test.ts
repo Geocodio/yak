@@ -1,4 +1,14 @@
-import { expect, test } from '../support/yak.ts';
+import { readFileSync } from 'node:fs';
+import type { Locator } from 'playwright/test';
+import { expect, test, type Yak } from '../support/yak.ts';
+
+const LONG_QUESTION = "Who needs a second reviewer before a pull request opens? The check is off today unless a repository turns it on. A risky change is one that touches an area listed in the repository's risk profile.";
+const LONG_OPTIONS = [
+    ['Read access, risky changes (Recommended)', 'On for every repository. People with only read access need a reviewer for risky changes, and for every change when the repository has no risk list. Support must have read, not write, access.'],
+    ['Read access, every change', 'On for every repository. People with only read access need a reviewer for each pull request, even for a small text fix.'],
+    ['Some writers too', 'Choose this if support has write access. The app also needs to know who the engineers are, for example from a team, and everyone else needs a reviewer for risky changes.'],
+    ['Keep it per repository', 'The check stays off until a repository turns it on in its config file. A repository that forgets this has no check.'],
+].map(([label, description]) => ({ label, description, attachments: [], previewHtml: null }));
 
 const answers = '/threads/thread01/clarification-answers';
 /** Leaves the second question of the live page alone. */
@@ -6,6 +16,8 @@ const keepWidthQuestion = (props: { question: { questions: unknown[] } | null })
     props.question!.questions = [props.question!.questions[1]];
 };
 const form = (page: import('playwright/test').Page) => page.getByTestId('questions-form');
+
+const context = (page: import('playwright/test').Page) => page.getByTestId('question-context');
 
 test.describe("Yak's questions", () => {
     test('shows the form with its footer, answers some questions, skips one, uses Other and the note, and sends', async ({ yak, page }) => {
@@ -23,7 +35,7 @@ test.describe("Yak's questions", () => {
         await page.getByTestId('question-data-other').fill('Use staging');
         await page.getByTestId('questions-note').fill('Thanks');
         await page.getByTestId('questions-next').click();
-        await expect(page.getByText('2 of 3 answered')).toBeVisible();
+        await expect(form(page).getByText('2 of 3 answered')).toBeVisible();
         await page.getByTestId('questions-submit').click();
 
         expect((await yak.waitForSent('POST', answers)).body).toEqual({
@@ -53,7 +65,7 @@ test.describe("Yak's questions", () => {
 test.describe("Claude's live question", () => {
     test('shows a stepper through the questions, keeps earlier answers and takes the keyboard focus along', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
-        await expect(page.getByTestId('questions-live')).toContainText('Yak is waiting for your answer · 2 questions');
+        await expect(page.getByTestId('questions-live')).toContainText('Yak needs your answer');
         await expect(page.getByTestId('questions-note')).toHaveCount(0);
         await expect(page.getByTestId('questions-submit')).toHaveCount(0);
         await expect(page.getByTestId('questions-stepper')).toBeVisible();
@@ -79,6 +91,41 @@ test.describe("Claude's live question", () => {
             answers: { q1: { choices: ['Contacts'], other: null }, q2: { choices: ['Desktop'], other: null } },
             note: '',
         });
+    });
+
+    test('goes to the question from the checklist', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', (props) => {
+            props.checklist = [{ position: 1, text: 'Answer the open question', target: 'question', repo: null, threadId: 'thread01', href: '#questions', isDone: false, doneBy: null }];
+        });
+        await page.getByTestId('checklist-go').click();
+
+        await expect(form(page)).toBeInViewport();
+        await expect.poll(() => form(page).evaluate((card) => card.contains(document.activeElement))).toBe(true);
+    });
+
+    test('keeps the reply box to one line while the question is open, until the person uses it', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+        await expect(page.getByTestId('thread-stop')).toBeVisible();
+
+        await page.getByTestId('thread-composer-input').click();
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'false');
+        await expect(page.getByTestId('thread-send')).toBeVisible();
+
+        await page.getByTestId('questions-form').getByText('Yak needs your answer').click();
+        await expect(page.getByTestId('thread-composer')).toHaveAttribute('data-collapsed', 'true');
+    });
+
+    test('keeps the answers and says why when they cannot be sent', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', keepWidthQuestion);
+        yak.answer('POST', answers, { status: 500, body: 'no' });
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+
+        await page.getByTestId('questions-submit').click();
+
+        await expect(page.getByTestId('questions-error')).toContainText('Your answers could not be sent');
+        await expect(page.getByTestId('questions-submit')).toHaveText('Try again');
+        await expect(page.getByTestId('question-q2').getByRole('radio').first()).toHaveAttribute('aria-checked', 'true');
     });
 
     test('shows a single question without a stepper', async ({ yak, page }) => {
@@ -162,6 +209,57 @@ test.describe("Claude's live question", () => {
         expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
     });
 
+    for (const key of ['Meta+Enter', 'Control+Enter']) {
+        test(`sends the answers with ${key}, also from the note`, async ({ yak, page }) => {
+            await yak.open('thread/questions/live', keepWidthQuestion);
+            await page.getByTestId('question-q2').getByRole('radio').first().click();
+            await page.getByTestId('question-q2-add-note').click();
+            await page.getByTestId('question-q2-note').fill('Only on wide screens');
+
+            await page.keyboard.press(key);
+
+            expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Desktop'], other: 'Only on wide screens' });
+        });
+    }
+
+    test('goes to the next question with Cmd+Enter, and sends only from the last one with an answer', async ({ yak, page }) => {
+        await yak.open('thread/questions/live');
+        // A click on a part of the card that takes no focus itself.
+        await page.locator('#questions-title').click();
+        // A held key repeats: it moves one question, and does not run on to Send answers.
+        await page.keyboard.down('Meta');
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await page.keyboard.up('Meta');
+        await expect(page.getByTestId('question-q2')).toBeVisible();
+
+        await page.keyboard.press('Meta+Enter');
+        await expect(page.getByTestId('questions-submit')).toBeDisabled();
+        expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
+
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+        await page.keyboard.press('Meta+Enter');
+        expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Desktop'], other: null });
+    });
+
+    test('does not send with Cmd+Enter from a picture at full size', async ({ yak, page }) => {
+        yak.answer('GET', /^\/files\/.+/, () => ({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>', contentType: 'image/svg+xml' }));
+        await yak.open('thread/questions/attachments', (props) => {
+            props.question!.questions = [props.question!.questions[0]];
+        });
+        await page.getByTestId('question-q1').getByRole('radio').first().click();
+        await context(page).getByTestId('question-picture-open').click();
+        await expect(page.getByTestId('media-lightbox')).toBeVisible();
+
+        await page.getByTestId('media-lightbox').press('Meta+Enter');
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('media-lightbox')).toHaveCount(0);
+
+        await expect(page.getByTestId('questions-submit')).toBeEnabled();
+        expect(yak.sent.filter((sent) => sent.path === answers)).toEqual([]);
+    });
+
     test('cancels the questions', async ({ yak, page }) => {
         await yak.open('thread/questions/live');
         yak.answer('POST', answers, () => {
@@ -172,6 +270,37 @@ test.describe("Claude's live question", () => {
 
         expect((await yak.waitForSent('POST', answers)).body).toEqual({ cancel: true });
         await expect(form(page)).toHaveCount(0);
+    });
+
+    test('keeps the answers while offline and sends them on the next try', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', keepWidthQuestion);
+        yak.answer('POST', answers, () => {
+            yak.props.question = null;
+        });
+        await page.route(`**${answers}`, (route) => route.abort('internetdisconnected'));
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+
+        await page.getByTestId('questions-submit').click();
+        await expect(page.getByTestId('questions-error')).toContainText('You are offline. Your answers are kept here.');
+        await expect(page.getByTestId('questions-submit')).toHaveText('Try again');
+
+        await page.unroute(`**${answers}`);
+        await page.getByTestId('questions-submit').click();
+        expect((await yak.waitForSent('POST', answers)).body.answers).toEqual({ q2: { choices: ['Desktop'], other: null } });
+        await expect(form(page)).toHaveCount(0);
+    });
+
+    test('says that the cancel failed, and keeps Send for the answers', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', keepWidthQuestion);
+        yak.answer('POST', answers, { status: 500, body: 'no' });
+        await page.getByTestId('question-q2').getByRole('radio').first().click();
+
+        await page.getByTestId('questions-cancel').click();
+
+        await expect(page.getByTestId('questions-error')).toHaveText('The questions could not be cancelled. Try again.');
+        await expect(page.getByTestId('questions-submit')).toHaveText('Send answers');
+        await page.getByTestId('questions-cancel').click();
+        expect((await yak.waitForSent('POST', answers, 2)).body).toEqual({ cancel: true });
     });
 
     test('shows the cancel in the conversation, with the questions as not answered', async ({ yak, page }) => {
@@ -205,18 +334,207 @@ test.describe("Claude's live question", () => {
 
 test.describe('what Claude attaches to a question', () => {
     test.beforeEach(async ({ yak }) => {
-        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64').toString('latin1');
-        yak.answer('GET', /\/files\/[^/]+\/raw$/, (sent) => (sent.path.endsWith('V9TH/raw') || sent.path.endsWith('1C/raw') ? { body: png, contentType: 'image/png' } : { body: '<!doctype html><p>Mockup</p>', contentType: 'text/html' }));
+        yak.answer('GET', /^\/files\/.+/, (sent) => (sent.path.endsWith('/raw') ? { body: '<!doctype html><p>Mockup</p>', contentType: 'text/html' } : { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30"/></svg>', contentType: 'image/svg+xml' }));
     });
 
-    test('shows the context at rest and hides it on request', async ({ yak, page }) => {
+    test('shows the picture beside the answers and opens it at full size', async ({ yak, page }) => {
         await yak.open('thread/questions/attachments');
         await expect(page.getByTestId('question-context').locator('img[alt="Flow today"]')).toBeVisible();
+        await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
         await expect(page.getByText('![Flow today]')).toHaveCount(0);
 
-        await page.getByTestId('question-context-toggle').click();
+        await context(page).getByTestId('question-picture-zoom').click();
+        await expect(page.getByTestId('media-lightbox').locator('img[alt="Flow today"]')).toBeVisible();
+        await page.keyboard.press('Escape');
 
-        await expect(page.getByTestId('question-context').locator('img')).toHaveCount(0);
+        await expect(page.getByTestId('media-lightbox')).toHaveCount(0);
+        await expect(page.getByTestId('questions-form')).toBeVisible();
+    });
+
+    for (const [width, height] of [[1280, 720], [1440, 900], [1728, 1000]]) {
+        test(`shows a long question with its picture without a scroll at ${width} by ${height}`, async ({ yak, page }) => {
+            await page.setViewportSize({ width, height });
+            const notes = readFileSync('public/yak-notes.js', 'utf8');
+            yak.answer('GET', '/files/page/raw', { body: `<!doctype html><script>${notes}</script><body style="margin:0"><div style="height:1100px">Flow</div><p id="end">End</p>`, contentType: 'text/html' });
+            await yak.open('thread/questions/attachments', (props) => {
+                props.setup = null;
+                const question = props.question!.questions[0];
+                question.question = LONG_QUESTION;
+                question.context = [{ id: 'page', name: 'flow.html', alt: 'Proposed flow', kind: 'report', url: '/files/page', rawUrl: '/files/page/raw' }];
+                question.options = LONG_OPTIONS;
+            });
+
+            await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+            if (height > 800) {
+                await page.getByTestId('question-pin').click();
+            }
+            for (const row of await page.getByTestId('question-q1').getByRole('radio').all()) {
+                await expect(row).toBeInViewport({ ratio: 1 });
+            }
+            await expect(page.getByTestId('questions-submit')).toBeInViewport({ ratio: 1 });
+            // The end of the page inside the frame shows too: the page is scaled to its box.
+            await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+        });
+    }
+
+    /** Opens a question whose picture is this shared page, and gives the height of the window that it is drawn in. `before` runs before the notes script. */
+    const openWithPage = async (yak: Yak, page: import('playwright/test').Page, body: string, before = '') => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        yak.answer('GET', '/files/page/raw', { body: `<!doctype html>${before}<script>${readFileSync('public/yak-notes.js', 'utf8')}</script>${body}`, contentType: 'text/html' });
+        await yak.open('thread/questions/attachments', (props) => {
+            props.question!.questions[0].context = [{ id: 'page', name: 'flow.html', alt: 'Proposed flow', kind: 'report', url: '/files/page', rawUrl: '/files/page/raw' }];
+        });
+        await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+        // Pinned, the card has half of the thread; unpinned, the picture gets all the height.
+        await page.getByTestId('question-pin').click();
+
+        return () => page.frameLocator('[data-testid="question-context"] iframe').locator('body').evaluate(() => window.innerHeight);
+    };
+
+    test('opens with the picture beside the answers in view in a window as low as a phone on its side', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 440 });
+        await yak.open('thread/questions/attachments');
+        const picture = context(page).getByTestId('question-picture');
+        await expect(picture).toHaveAttribute('data-state', 'shown');
+        // The footer of the card covers the end of it until the person scrolls.
+        await expect(picture).toBeInViewport({ ratio: 0.6 });
+
+        // In a narrow card the picture stands above the answers, as wide as they are.
+        await page.setViewportSize({ width: 956, height: 440 });
+        const widthOf = async (element: Locator) => (await element.boundingBox())?.width ?? 0;
+        await expect.poll(async () => (await widthOf(page.getByTestId('questions-form'))) - (await widthOf(picture))).toBeLessThan(40);
+    });
+
+    test('opens a shared page at full size, and downloads the page itself', async ({ yak, page }) => {
+        await openWithPage(yak, page, '<h1>Proposed flow</h1>');
+
+        await context(page).getByTestId('question-picture-open').click();
+
+        const frame = page.getByTestId('media-lightbox-page');
+        await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+        await expect(frame.contentFrame().getByRole('heading', { name: 'Proposed flow' })).toBeVisible();
+        await expect(page.getByTestId('media-lightbox-download')).toHaveAttribute('href', '/files/page/raw?download=1');
+    });
+
+    test('does not shrink a shared page that is as tall as its window', async ({ yak, page }) => {
+        const windowHeight = await openWithPage(yak, page, '<body style="min-height: 100vh; margin: 16px"><p>Flow</p>');
+        // How much taller the page is laid out than its box at desktop width: the margins of 32 px once, not once per report.
+        const excess = async () => (await windowHeight()) - (await context(page).getByTestId('question-picture').evaluate((element) => (element.clientHeight * 800) / element.clientWidth));
+
+        // The page reports on every resize; each report must leave the size alone.
+        for (const width of [1441, 1440, 1442, 1440]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect.poll(excess).toBeGreaterThan(30);
+        }
+
+        await expect.poll(excess).toBeLessThan(36);
+    });
+
+    test('shows all of a shared page that draws its content late', async ({ yak, page }) => {
+        await openWithPage(yak, page, `<body style="margin:0"><div id="late"></div><script>
+            addEventListener('load', () => setTimeout(() => { late.innerHTML = '<div style="height:1100px">Flow</div><p id="end">End</p>'; }, 400));
+        </script>`);
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows all of a shared page that draws more while its frame grows', async ({ yak, page }) => {
+        // This script stands before the one that reports the height, so the chart is there when the taller frame is reported.
+        await openWithPage(yak, page, '<body style="margin:0"><div id="flow">Flow</div><div id="late"></div>', `<script>
+            addEventListener('message', (event) => { if (event.data === 'draw') { flow.style.height = '900px'; } });
+            addEventListener('resize', () => { if (flow.style.height !== '') { late.innerHTML = '<div style="height:350px">Chart</div><p id="end">End</p>'; } });
+        </script>`);
+        // The page draws once the card stands still, so no other resize measures it again.
+        await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'false');
+        const card = context(page).getByTestId('question-picture');
+        let width = -1;
+        await expect.poll(async () => width === (width = (await card.boundingBox())!.width), { intervals: [150] }).toBe(true);
+        await card.locator('iframe').evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.postMessage('draw', '*'));
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows the last row of a shared page that keeps adding rows', async ({ yak, page }) => {
+        await openWithPage(yak, page, `<body style="margin:0"><script>
+            let count = 0;
+            const timer = setInterval(() => {
+                document.body.insertAdjacentHTML('beforeend', '<div style="height:60px" id="row' + (++count) + '">Row</div>');
+                if (count === 22) clearInterval(timer);
+            }, 30);
+        </script>`);
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#row22')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows all of a shared page whose own picture loads late', async ({ yak, page }) => {
+        yak.answer('GET', '/files/tall.svg', async () => {
+            await new Promise((resolve) => setTimeout(resolve, 400));
+
+            return { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="1100"><rect width="100" height="1100"/></svg>', contentType: 'image/svg+xml' };
+        });
+        await openWithPage(yak, page, '<body style="margin:0"><img src="/files/tall.svg" alt="" style="display:block"><p id="end">End</p>');
+
+        await expect(page.frameLocator('[data-testid="question-context"] iframe').locator('#end')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('goes through several pictures, and says when one is gone', async ({ yak, page }) => {
+        await yak.open('thread/questions/attachments', (props) => {
+            const context = props.question!.questions[0].context;
+            context.push({ ...context[0], id: 'gone', alt: 'Flow later', missing: true });
+        });
+
+        await page.getByTestId('question-picture-2').click();
+        await expect(context(page).getByTestId('question-picture')).toContainText('This picture is not available');
+        await expect(context(page).getByTestId('question-picture-open')).toHaveCount(0);
+        await page.getByTestId('question-picture-1').click();
+        await expect(context(page).getByTestId('question-picture')).toHaveAttribute('data-state', 'shown');
+    });
+
+    test('says when a picture does not load', async ({ yak, page }) => {
+        yak.answer('GET', /^\/files\/[^/]+$/, { status: 500, body: '' });
+        await yak.open('thread/questions/attachments');
+
+        await expect(context(page).getByTestId('question-picture')).toContainText('This picture is not available');
+    });
+
+    test('folds the overview while the question needs its room, and brings it back after the answer', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('thread/questions/attachments');
+        yak.answer('POST', answers, () => {
+            yak.props.question = null;
+        });
+        await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'false');
+
+        await page.getByTestId('question-q1').getByRole('radio').first().click();
+        await page.getByTestId('questions-submit').click();
+
+        await expect(page.getByTestId('thread-sidebar')).toHaveAttribute('data-open', 'true');
+    });
+
+    test('keeps the overview folded when a view beside the question closes, and brings it back after the answer', async ({ yak, page }) => {
+        const sidebar = page.getByTestId('thread-sidebar');
+        const closeView = () => page.getByTestId('thread-dock-close').click();
+        await yak.open('thread/questions/attachments', undefined, '/threads/thread01#panel=preview');
+        yak.answer('POST', answers, () => {
+            yak.props.question = null;
+        });
+        await expect(page.getByTestId('preview-panel')).toBeVisible();
+
+        await closeView();
+        await expect(page.getByTestId('preview-panel')).toBeHidden();
+        await expect(sidebar).toHaveAttribute('data-open', 'false');
+        await expect.poll(async () => (await form(page).boundingBox())?.width).toBeGreaterThan(800);
+
+        // A view that opens and closes while the question waits changes nothing.
+        await page.getByTestId('thread-dock-toggle-preview').click();
+        await expect(page.getByTestId('preview-panel')).toBeVisible();
+        await closeView();
+        await expect(page.getByTestId('preview-panel')).toBeHidden();
+        await expect(sidebar).toHaveAttribute('data-open', 'false');
+
+        await page.getByTestId('question-q1').getByRole('radio').first().click();
+        await page.getByTestId('questions-submit').click();
+        await expect(sidebar).toHaveAttribute('data-open', 'true');
     });
 
     test("shows the options with a file as cards, in Claude's order", async ({ yak, page }) => {

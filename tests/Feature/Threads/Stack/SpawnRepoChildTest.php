@@ -31,7 +31,7 @@ function allowRepositoryAccess(bool $allowed = true, string $reason = 'Install t
             return ['result' => $this->check($slug), 'state' => 'ready'];
         }
 
-        public function check(string $slug): RepositoryAccessResult
+        public function check(string $slug, ?Thread $thread = null): RepositoryAccessResult
         {
             return new RepositoryAccessResult($this->allowed, $this->allowed ? null : $this->reason);
         }

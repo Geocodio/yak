@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +24,11 @@ type harness struct {
 	logs    *lockedBuffer
 }
 
+// clockAt makes the first runner of a channel generation seconds + 1.
+func clockAt(seconds int64) Option {
+	return func(b *Broker) { b.now = func() time.Time { return time.Unix(seconds, 0) } }
+}
+
 func newHarness(t *testing.T, prepare ...func(*harness)) *harness {
 	t.Helper()
 	server := miniredis.RunT(t)
@@ -32,6 +40,7 @@ func newHarness(t *testing.T, prepare ...func(*harness)) *harness {
 	for _, fn := range prepare {
 		fn(h)
 	}
+	h.options = append(h.options, clockAt(0))
 	ctx, cancel := context.WithCancel(context.Background())
 	broker := New(h.redis, h.spawner, h.revoker, slog.New(slog.NewTextHandler(h.logs, nil)), h.options...)
 	done := make(chan struct{})
@@ -246,4 +255,175 @@ func (r *recordingRevoker) list() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]string(nil), r.revoked...)
+}
+
+func TestARestartedBrokerIsAheadOfEveryLineBeforeIt(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	// Late copies and lines of an old runner at the end of the stream do not count.
+	for _, entry := range [][2]int{{500, 14}, {500, 15}, {499, 16}, {500, 11}, {500, 12}} {
+		app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:out", Values: map[string]any{"generation": entry[0], "sequence": entry[1], "line": "{}"}})
+	}
+	started := time.Now().Unix()
+
+	startBroker(t, server, &fakeSpawner{}, &refuseAppends{})
+
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 6 })
+	last := app.XRevRangeN(ctx, "threads:1:out", "+", "-", 1).Val()[0].Values
+	if last["line"] != `{"type":"broker.restarted"}` || int64(toInt(last["generation"])) < started {
+		t.Fatalf("restart line %v", last)
+	}
+}
+
+func TestAHangingCleanupHoldsUpOnlyItsOwnChannels(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1", "threads:2")
+	app.HSet(ctx, "broker:containers", "threads:1", "hangs", "threads:2", "c2")
+	spawner := &hangingCleanup{fakeSpawner: &fakeSpawner{}, container: "hangs", release: make(chan struct{})}
+	limit := Option(func(b *Broker) { b.cleanLimit = time.Hour })
+
+	startBroker(t, server, spawner, &refuseAppends{}, limit)
+
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:2:out").Val() == 1 })
+	app.SAdd(ctx, "broker:channels", "threads:3")
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:3:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c3")}})
+	waitFor(t, func() bool { return startedCount(spawner.fakeSpawner) == 1 })
+	// A new channel whose runner belongs in the container that is still being cleaned waits too. The
+	// command is read once its runner's container is stored.
+	app.SAdd(ctx, "broker:channels", "threads:4")
+	app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:4:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "hangs")}})
+	waitFor(t, func() bool { return app.HGet(ctx, "broker:containers", "threads:4").Val() == "hangs" })
+	time.Sleep(100 * time.Millisecond)
+	if app.XLen(ctx, "threads:1:out").Val() != 0 || startedCount(spawner.fakeSpawner) != 1 {
+		t.Fatal("a channel was announced or a runner started before the container was clean")
+	}
+	close(spawner.release)
+	waitFor(t, func() bool {
+		return app.XLen(ctx, "threads:1:out").Val() == 1 && startedCount(spawner.fakeSpawner) == 2
+	})
+}
+
+func TestABrokerThatStopsDuringTheCleanupAnnouncesNothing(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx, cancel := context.WithCancel(context.Background())
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	app.HSet(ctx, "broker:containers", "threads:1", "hangs")
+	spawner := &hangingCleanup{fakeSpawner: &fakeSpawner{}, container: "hangs", release: make(chan struct{})}
+	client := newRedisClient(server.Addr(), "", "")
+	t.Cleanup(func() { _ = client.Close() })
+	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), noStopWait)
+	done := make(chan struct{})
+	go func() { _ = broker.Run(ctx); close(done) }()
+	waitFor(t, func() bool { return server.Exists("broker:alive") })
+
+	cancel()
+
+	<-done
+	if server.Exists("threads:1:out") {
+		t.Fatal("a stopping broker announced a restart")
+	}
+}
+
+func TestAHangingCleanupEndsAtItsLimit(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	app.SAdd(ctx, "broker:channels", "threads:1")
+	app.HSet(ctx, "broker:containers", "threads:1", "hangs")
+	spawner := &hangingCleanup{fakeSpawner: &fakeSpawner{}, container: "hangs", release: make(chan struct{})}
+
+	startBroker(t, server, spawner, &refuseAppends{}, func(b *Broker) { b.cleanLimit = 50 * time.Millisecond })
+
+	waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 1 })
+}
+
+// hangingCleanup is a spawner whose cleanup of one container ends only on release or with its context.
+type hangingCleanup struct {
+	*fakeSpawner
+	container string
+	release   chan struct{}
+}
+
+func (h *hangingCleanup) KillAllRunners(ctx context.Context, container string) error {
+	if container != h.container {
+		return h.fakeSpawner.KillAllRunners(ctx, container)
+	}
+	select {
+	case <-h.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// failCalls fails the next calls of one command, like a Redis that is away.
+type failCalls struct {
+	command string
+	left    atomic.Int32
+}
+
+func (f *failCalls) DialHook(next redis.DialHook) redis.DialHook { return next }
+func (f *failCalls) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
+	return next
+}
+func (f *failCalls) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
+	return func(ctx context.Context, cmd redis.Cmder) error {
+		if cmd.Name() == f.command && f.left.Add(-1) >= 0 {
+			return io.EOF
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func TestStartingFailsWhenAContainerCannotBeRead(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	app.SAdd(context.Background(), "broker:channels", "threads:1")
+	client := newRedisClient(server.Addr(), "", "")
+	fail := &failCalls{command: "hget"}
+	fail.left.Store(1)
+	client.AddHook(fail)
+	t.Cleanup(func() { _ = client.Close() })
+	broker := New(client, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := broker.Run(context.Background()); err == nil {
+		t.Fatal("Run went on without knowing the containers")
+	}
+}
+
+func TestOldCommandsAreSkippedOnceRedisAnswersAgain(t *testing.T) {
+	for _, command := range []string{"xgroup", "xrange", "xdel"} {
+		t.Run(command, func(t *testing.T) {
+			server := miniredis.RunT(t)
+			app := appClient(t, server)
+			ctx := context.Background()
+			app.SAdd(ctx, "broker:channels", "threads:1")
+			app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "c1")}})
+			fail := &failCalls{command: command}
+			fail.left.Store(1)
+			client := newRedisClient(server.Addr(), "", "")
+			client.AddHook(fail)
+			spawner := &fakeSpawner{}
+			runCtx, cancel := context.WithCancel(ctx)
+			broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			done := make(chan struct{})
+			go func() { _ = broker.Run(runCtx); close(done) }()
+			t.Cleanup(func() {
+				cancel()
+				<-done
+				_ = client.Close()
+			})
+
+			waitFor(t, func() bool { return app.XLen(ctx, "threads:1:out").Val() == 1 })
+			app.XAdd(ctx, &redis.XAddArgs{Stream: "threads:1:in", Values: map[string]any{"command": fmt.Sprintf(serverStartCommand, "new")}})
+			waitFor(t, func() bool { return startedCount(spawner) == 1 && app.XLen(ctx, "threads:1:in").Val() == 0 })
+			if started := spawner.process(0); started.container != "new" {
+				t.Fatalf("the old command started a runner in %s", started.container)
+			}
+		})
+	}
 }

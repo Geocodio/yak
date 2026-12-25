@@ -15,7 +15,7 @@ it('shows Claude\'s question mid-turn and sends the answer to the runner', funct
     questionLineFor($thread, [colourQuestion(), widthQuestion()]);
 
     visit("/threads/{$thread->public_id}")
-        ->assertSeeIn('[data-testid="questions-live"]', 'Yak is waiting for your answer · 2 questions')
+        ->assertSeeIn('[data-testid="questions-live"]', 'Yak needs your answer')
         ->assertSeeIn('[data-testid="questions-form"]', 'Which screens first?')
         ->assertMissing('[data-testid="questions-note"]')
         ->assertMissing('[data-testid="questions-submit"]')

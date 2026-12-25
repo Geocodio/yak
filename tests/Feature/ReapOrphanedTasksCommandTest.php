@@ -175,7 +175,7 @@ test('stops the turn of a reaped thread task and leaves its sandbox alone', func
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->running()->create(['thread_id' => $thread->id, 'updated_at' => now()->subMinutes(30)]);
     $turns = Mockery::mock(ThreadTurns::class);
-    $turns->shouldReceive('stop')->once()->with(Mockery::on(fn (Thread $stopped): bool => $stopped->is($thread)));
+    $turns->shouldReceive('stop')->once()->with(Mockery::on(fn (Thread $stopped): bool => $stopped->is($thread)), null, true, true, false, true);
     app()->instance(ThreadTurns::class, $turns);
 
     $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 15])->assertSuccessful();

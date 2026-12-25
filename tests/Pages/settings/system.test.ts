@@ -1,7 +1,9 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 import { flash } from './helpers.ts';
+import { openPalette } from '../shell/helpers.ts';
+import { composeLook } from '../../../resources/js/look/look.ts';
 
 test.describe('the system section', () => {
     test('shows the package pages inside the Yak layout and moves between them', async ({ yak, page }) => {
@@ -17,6 +19,24 @@ test.describe('the system section', () => {
 
         await expect(page).toHaveURL('/system/p/dashboard');
         await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/dashboard"]')).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('mounts the package pages again when the theme changes, also between two dark ones', async ({ yak, page }) => {
+        const { parts } = savedPage('settings/look').props;
+        const look = (theme: string) => composeLook({ theme, font: 'plex', mode: 'system' }, parts);
+        yak.answer('PATCH', '/settings/look', { json: { look: look('volt'), previous: look('forest') } });
+        await yak.open('settings/system', (props) => {
+            props.look = look('forest');
+        });
+        const body = await page.getByTestId('system-body').elementHandle();
+
+        await openPalette(page);
+        await page.getByTestId('app-palette').fill('volt');
+        await page.getByTestId('palette-action-look-theme-volt').click();
+
+        await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 19, 2)');
+        await expect.poll(() => body?.evaluate((element) => element.isConnected)).toBe(false);
+        await expect(page.getByTestId('system-body')).toBeVisible();
     });
 
     test('shows an admin the awake sandboxes card with the slot summary', async ({ yak, page }) => {
@@ -128,12 +148,12 @@ test.describe('the skills', () => {
 });
 
 test.describe('the review settings of a repository', () => {
-    test('says that no fallback owner is set while the gate is enforced', async ({ yak, page }) => {
+    test('says that no fallback owner is set while the gate is on', async ({ yak, page }) => {
         await yak.open('settings/repository-review');
 
         await expect(page.getByText('Concerns present')).toBeVisible();
         await expect(page.getByTestId('co-owner-gate-status')).toBeVisible();
-        await expect(page.getByText('Enforce is on, but no fallback owner is set.')).toBeVisible();
+        await expect(page.getByText('No fallback owner is set.')).toBeVisible();
         await expect(page.getByText('No fallback owner', { exact: true })).toBeVisible();
     });
 
@@ -152,7 +172,7 @@ test.describe('the review settings of a repository', () => {
 
         const status = page.getByTestId('co-owner-gate-status');
         await expect(status).toContainText('The gate is off for this repository.');
-        await expect(status).toContainText('Held-change checks are not run while it is off.');
+        await expect(status).toContainText('people with only read access on GitHub can open pull requests through Yak alone');
         await expect(status).toContainText('Not used while the gate is off.');
     });
 });

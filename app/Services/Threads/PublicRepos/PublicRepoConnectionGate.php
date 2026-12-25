@@ -162,7 +162,7 @@ class PublicRepoConnectionGate
         return match ($thread->source) {
             ThreadSource::Sentry => 'a Sentry alert',
             ThreadSource::Automation => 'an automation',
-            ThreadSource::Github => 'a review request',
+            ThreadSource::Github => 'a request on GitHub',
             ThreadSource::Slack => 'Slack',
             ThreadSource::Linear => 'Linear',
             ThreadSource::Email => 'email',

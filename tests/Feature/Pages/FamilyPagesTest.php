@@ -4,7 +4,6 @@ use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\MessageDelivery;
-use App\Enums\PublicTextCheckKind;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
@@ -17,7 +16,6 @@ use App\Models\ClaudeAccount;
 use App\Models\CoOwnerRequest;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -31,7 +29,6 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Plans\ChoiceOffers;
 use App\Services\Plans\PlanChecklist;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
@@ -120,34 +117,6 @@ it('saves a main thread with a plan: a part that is ready, one that works, one t
     $parent = familyBoardWorld(test()->jane);
 
     savePage('thread/families/board', $parent);
-});
-
-it('saves a main thread with a plan whose public part waits for a person to check its brief and a message', function (): void {
-    Storage::fake('artifacts');
-    Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
-    $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
-    $parent->tasks()->update(['description' => 'Retry failed list uploads in the API and the CLI.']);
-    proposePlan($parent, [planPart('api'), planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
-    named(Thread::query()->where('name', 'api')->sole(), 'api00001');
-    $cli = named(Thread::query()->where('name', 'cli')->sole(), 'cli00001');
-    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
-    $brief->forceFill(['public_id' => 'chk00001', 'text' => 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.'])->save();
-    $message = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Also keep the retry count in the settings file.');
-    $message->forceFill(['public_id' => 'chk00002'])->save();
-
-    savePage('thread/families/public-text-check', $parent);
-});
-
-it('saves the page of a public sub-thread whose brief waits for a person to check it', function (): void {
-    Storage::fake('artifacts');
-    Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
-    $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
-    $parent->tasks()->update(['description' => 'Retry failed list uploads in the API and the CLI.']);
-    proposePlan($parent, [planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
-    $cli = named(Thread::query()->where('name', 'cli')->sole(), 'pbr00001');
-    PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole()->forceFill(['public_id' => 'chk00001', 'text' => 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.'])->save();
-
-    savePage('thread/families/public-brief-review', $cli);
 });
 
 it('saves a main thread that offers two pages to compare', function (): void {
@@ -504,6 +473,16 @@ it('saves a thread without a repository, and the same with a page that it shared
     Storage::disk('artifacts')->put('demo/report.html', '<h1>Meridian Clinics</h1>');
     Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => Artifact::SHARED_ROLE, 'filename' => 'report.html', 'disk_path' => 'demo/report.html']);
     savePage('thread/families/no-repository-with-page', $thread);
+});
+
+it('saves a thread that started without a repository and only reads one', function (): void {
+    $thread = named(Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG, 'title' => 'Map the channels', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->create(['repo' => Repository::WORKSPACE_SLUG]);
+    ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/docs', 'sandbox_path' => '/home/yak/extras/docs']);
+    ThreadDiff::factory()->create(['thread_id' => $thread->id, 'additions' => 0, 'deletions' => 0, 'files_count' => 0]);
+
+    savePage('thread/families/read-only-repository', $thread, [route('threads.pull-requests.show', $thread)]);
 });
 
 it('saves the board inside the app', function (): void {

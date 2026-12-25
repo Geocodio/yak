@@ -12,7 +12,7 @@ import { RunLegend } from '@/components/automations/RunStrip';
 import { homeZone } from '@/components/automations/schedule';
 import { SetupRunCard } from '@/components/automations/SetupRunCard';
 import { Templates } from '@/components/automations/Templates';
-import { TEMPLATES, type Template } from '@/components/automations/templates';
+import { TEMPLATES, type Template } from '@/components/automations/templateList';
 import { AppLayout } from '@/layouts/AppLayout';
 import { repos } from '@/routes';
 import type { AutomationsPageProps } from '@/types/automations';

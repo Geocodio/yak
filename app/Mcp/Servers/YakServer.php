@@ -15,7 +15,7 @@ class YakServer extends Server
 
     protected string $version = '1.0.0';
 
-    protected string $instructions = 'Yak tools for finding, reading and steering your Yak threads from this computer.';
+    protected string $instructions = 'Yak tools for starting, finding, reading and steering your Yak threads from this computer.';
 
     public function __construct(Transport $transport)
     {

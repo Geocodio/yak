@@ -53,6 +53,8 @@ func runHook(ctx *Context, args []string) int {
 		out = hook.SessionStart(deps, in)
 	case "user-prompt-submit":
 		out = hook.UserPromptSubmit(deps, in)
+	case "pre-tool-use":
+		out = hook.PreToolUse(deps, in)
 	}
 	fmt.Fprint(ctx.Stdout, out)
 	return 0

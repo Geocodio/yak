@@ -9,7 +9,9 @@ import (
 	"github.com/redis/go-redis/v9"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -414,7 +416,7 @@ func TestStartFailureEmitsExitedMinusOne(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	broker := New(client, failingSpawner{&fakeSpawner{}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	broker := New(client, failingSpawner{&fakeSpawner{}}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), clockAt(0))
 	go func() { _ = broker.Run(ctx) }()
 	h := &harness{redis: client}
 	time.Sleep(50 * time.Millisecond)
@@ -506,7 +508,7 @@ func TestSequenceIsMonotonicAcrossGenerations(t *testing.T) {
 	}
 }
 
-func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
+func TestARestartedBrokerNumbersItsRunnersAfterTheOldOnes(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
 	t.Cleanup(func() { _ = client.Close() })
@@ -514,7 +516,7 @@ func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
 	spawner := &fakeSpawner{}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { _ = New(client, spawner, nil, logger).Run(ctx); close(done) }()
+	go func() { _ = New(client, spawner, nil, logger, clockAt(100)).Run(ctx); close(done) }()
 	h := &harness{redis: client, spawner: spawner}
 	time.Sleep(100 * time.Millisecond)
 	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":{}}`)
@@ -524,17 +526,48 @@ func TestRestartedBrokerContinuesGenerationAndSequence(t *testing.T) {
 
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	defer cancel2()
-	go func() { _ = New(client, &fakeSpawner{}, nil, logger).Run(ctx2) }()
+	go func() { _ = New(client, &fakeSpawner{}, nil, logger, clockAt(200)).Run(ctx2) }()
 	entries := h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, "broker.restarted") == 1 })
 	last := entries[len(entries)-1]
-	prev := entries[len(entries)-2]
-	if last["generation"] != "1" || atoi(last["sequence"].(string)) <= atoi(prev["sequence"].(string)) {
-		t.Fatalf("last = %v, previous = %v", last, prev)
+	if previous := entries[len(entries)-2]; previous["generation"] != "101" || last["generation"] != "200" {
+		t.Fatalf("last = %v, previous = %v", last, previous)
 	}
 	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":{}}`)
-	entries = h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, `"generation":2`) >= 1 })
+	entries = h.out("threads:1", func(entries []map[string]any) bool { return countLines(entries, `"generation":201`) >= 1 })
 	if got := findEntry(entries, "broker.runner_started"); got == nil {
 		t.Fatal("no runner_started")
+	}
+}
+
+func TestABrokerRestartedWithinASecondOfAStartIsStillAhead(t *testing.T) {
+	server := miniredis.RunT(t)
+	app := appClient(t, server)
+	ctx := context.Background()
+	at := func(milliseconds int64) Option {
+		return func(b *Broker) { b.now = func() time.Time { return time.UnixMilli(milliseconds) } }
+	}
+	run := func(option Option) (stop func()) {
+		runCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		broker := New(app, &fakeSpawner{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), option)
+		go func() { _ = broker.Run(runCtx); close(done) }()
+		return func() { cancel(); <-done }
+	}
+	h := &harness{redis: app}
+	stop := run(at(1_000_900))
+	waitFor(t, func() bool { return server.Exists("broker:alive") })
+	h.command("threads:1", commandStart)
+	h.out("threads:1", func(entries []map[string]any) bool { return findEntry(entries, "broker.runner_started") != nil })
+	stop()
+
+	// The runner's generation is 1001, and so is the second broker's clock.
+	stop = run(at(1_001_100))
+	defer stop()
+	entries := h.out("threads:1", func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+
+	last, previous := entries[len(entries)-1], entries[len(entries)-2]
+	if last["generation"] != "1001" || previous["generation"] != "1001" || atoi(last["sequence"].(string)) <= atoi(previous["sequence"].(string)) {
+		t.Fatalf("last = %v, previous = %v", last, previous)
 	}
 }
 
@@ -575,11 +608,14 @@ func TestLateExitOfOldGenerationDoesNotRevokeNewPlaceholder(t *testing.T) {
 	})
 }
 
+// decoyPath differs from the real runner path so the kill tests never match a live runner.
+const decoyPath = "/opt/yak-runner-decoy/runner.mjs"
+
 // startDecoy starts a fake runner whose argv ends in the channel and whose child sleeps in a
 // session of its own, like a Bash tool process.
 func startDecoy(t *testing.T, channel, sleepMarker string) {
 	t.Helper()
-	decoy := exec.Command("perl", "-e", `use POSIX; if (!fork) { POSIX::setsid(); exec "sleep", "`+sleepMarker+`" } sleep 300;`, "/opt/yak-runner/runner.mjs", "--channel", channel)
+	decoy := exec.Command("perl", "-e", `use POSIX; if (!fork) { POSIX::setsid(); exec "sleep", "`+sleepMarker+`" } sleep 300;`, decoyPath, "--channel", channel)
 	// The real runner leads its own session (setsid). The kill script kills the runner's whole
 	// session, so a decoy sharing the test process's session would take the test run down with it.
 	decoy.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -605,7 +641,7 @@ func requirePerl(t *testing.T) {
 func TestKillAllScriptKillsToolProcessesInTheirOwnSession(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_1", "300.7")
-	if err := exec.Command("sh", "-c", killAllRunnersScript).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killAllScript(decoyPath)).Run(); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return !toolRunning("300.7") })
@@ -615,7 +651,7 @@ func TestKillRunnerScriptKillsOnlyItsChannel(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_1", "300.71")
 	startDecoy(t, "threads_2", "300.72")
-	if err := exec.Command("sh", "-c", killRunnerScript("threads:1")).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killChannelScript(decoyPath, "threads:1")).Run(); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { return !toolRunning("300.71") })
@@ -627,12 +663,21 @@ func TestKillRunnerScriptKillsOnlyItsChannel(t *testing.T) {
 func TestKillRunnerScriptDoesNotMatchPrefixChannel(t *testing.T) {
 	requirePerl(t)
 	startDecoy(t, "threads_12", "300.73")
-	if err := exec.Command("sh", "-c", killRunnerScript("threads:1")).Run(); err != nil {
+	if err := exec.Command("sh", "-c", killChannelScript(decoyPath, "threads:1")).Run(); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(500 * time.Millisecond)
 	if !toolRunning("300.73") {
 		t.Fatal("threads_12 was killed by the threads_1 script")
+	}
+}
+
+func TestKillScriptsTargetTheRealRunnerPath(t *testing.T) {
+	if !strings.Contains(killAllScript(runnerPath), `pgrep -f '[/]opt/yak-runner/runner.mjs'`) {
+		t.Fatal(killAllScript(runnerPath))
+	}
+	if !strings.Contains(killChannelScript(runnerPath, "threads:1"), `pgrep -f '[/]opt/yak-runner/runner.mjs --channel threads_1$'`) {
+		t.Fatal(killChannelScript(runnerPath, "threads:1"))
 	}
 }
 
@@ -702,6 +747,23 @@ func TestStartRunnerOnlyKillsItsOwnChannelBeforeStarting(t *testing.T) {
 	}
 }
 
+func TestAKillEndsAtItsLimitWhenAChildOfIncusKeepsTheOutputOpen(t *testing.T) {
+	folder := t.TempDir()
+	if err := os.WriteFile(filepath.Join(folder, "incus"), []byte("#!/bin/sh\nsleep 20 &\nwait\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", folder+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+
+	err := IncusSpawner{}.KillAllRunners(ctx, "c1")
+
+	if took := time.Since(started); err == nil || took > 10*time.Second {
+		t.Fatalf("the kill returned %v after %v", err, took)
+	}
+}
+
 func TestStartupKillsLeftoverRunnersOncePerContainer(t *testing.T) {
 	server := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
@@ -715,7 +777,9 @@ func TestStartupKillsLeftoverRunnersOncePerContainer(t *testing.T) {
 	broker := New(client, spawner, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	go func() { _ = broker.Run(runCtx) }()
 	h := &harness{redis: client}
-	h.out("threads:3", func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+	for _, channel := range []string{"threads:1", "threads:2", "threads:3"} {
+		h.out(channel, func(entries []map[string]any) bool { return findEntry(entries, "broker.restarted") != nil })
+	}
 	calls := spawner.killAllCalls()
 	sort.Strings(calls)
 	if strings.Join(calls, ",") != "c1,c2" {
@@ -750,5 +814,18 @@ func TestQuestionAnswersAndDeclinesAreWrittenToRunnerStdin(t *testing.T) {
 	lines := h.spawner.process(0).stdin.Lines()
 	if lines[1] != `{"answers":{"Which plan?":"Mirror owned"},"id":"q-1","type":"answer_question"}` || lines[2] != `{"id":"q-2","message":"Let Claude decide","type":"decline_question"}` {
 		t.Fatalf("stdin lines = %v", lines[1:])
+	}
+}
+
+func TestStopAgentIsWrittenToRunnerStdinWithItsTaskId(t *testing.T) {
+	h := newHarness(t)
+	h.command("threads:1", `{"type":"start_runner","container":"c1","uid":1001,"cwd":"/workspace","start":`+startLine+`}`)
+	h.command("threads:1", `{"type":"stop_agent","taskId":"a123"}`)
+	waitFor(t, func() bool {
+		process := h.spawner.process(0)
+		return process != nil && len(process.stdin.Lines()) == 2
+	})
+	if line := h.spawner.process(0).stdin.Lines()[1]; line != `{"taskId":"a123","type":"stop_agent"}` {
+		t.Fatalf("stdin line = %v", line)
 	}
 }

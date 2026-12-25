@@ -1,3 +1,4 @@
+import type { StepImage } from '@/components/activity/types';
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
 import type { ThreadDecision } from '@/types/thread-decisions';
@@ -45,7 +46,7 @@ export type AssistantBlock =
 
 export type TranscriptEntry = (
     | { role: 'assistant'; messageId: string; blocks: AssistantBlock[]; blockIndex?: number; startedAt?: string; cutOff?: boolean; cutReason?: CutReason }
-    | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean }
+    | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean; images?: StepImage[] }
     | { role: 'system'; subtype: 'init'; model?: string; sessionId?: string }
     | { role: 'system'; subtype: 'compacting' }
     | { role: 'system'; subtype: 'compact_boundary'; trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null; durationMs: number | null }
@@ -66,6 +67,9 @@ export type TranscriptEntry = (
     /** Set on a line an agent wrote; Claude's own transcript leaves these out and the agent's log shows them. */
     agentId?: string;
 };
+
+/** One entry an agent wrote, with its place and time in the thread's feed. */
+export type AgentEntry = { sequence: number; at: string; entry: TranscriptEntry };
 
 export type ChildCardState = 'starting' | 'queued' | 'working' | 'waiting' | 'done' | 'failed' | 'closed';
 
@@ -292,6 +296,8 @@ export type ThreadEventState = {
     apiRequestCards: Record<string, { sequence: number; data: ApiRequestsCardData }>;
     /** Latest state of each agent or workflow by task id, from the `agent.*` events. */
     agents: Record<string, ThreadAgent>;
+    /** Every entry of each agent in order, keyed by the id its lines carry: the task id or the tool call id. */
+    agentEntries: Record<string, AgentEntry[]>;
     /** How many `notes.changed` events arrived; the notes store reads again when it changes. */
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */

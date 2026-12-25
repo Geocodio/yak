@@ -4,6 +4,7 @@ use App\Ai\Agents\PullRequestTitleWriter;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\PullRequestChangeReport;
 use App\DataTransferObjects\PullRequestRiskReport;
+use App\Enums\ThreadSource;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -20,6 +21,7 @@ use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Threads\PullRequests\SiblingBlock;
 use App\Services\WalkthroughPrSection;
 use App\Support\TaskPageUrl;
+use Illuminate\Support\Arr;
 
 function publicPullRequestTask(string $repo, string $source, array $attributes = []): YakTask
 {
@@ -52,25 +54,46 @@ it('keeps the thread, the channel, the ticket and the name out of a public pull 
 
     $body = app(PullRequestBodyBuilder::class)->build($task, coOwnerName: 'Jane Cooper');
 
-    expect($body)->toContain('Opened by Yak for @jcooper.');
+    expect($body)->toStartWith('<!-- yak:description -->')
+        ->toContain('**@jcooper** made this with [Yak](https://github.com/Geocodio/yak). Start a comment with `/yak` to ask for a change.')
+        ->not->toContain('Opened by');
 
     foreach (publicPullRequestForbiddenTexts() as $text) {
         expect($body)->not->toContain($text);
     }
 })->with(['slack', 'linear', 'sentry', 'email', 'automation']);
 
-it('writes the header without a login when the person linked no GitHub account', function () {
+it('signs without a login when the person linked no GitHub account', function () {
     Repository::factory()->unknownVisibility()->create(['slug' => 'acme/open']);
     $task = publicPullRequestTask('acme/open', 'slack');
     $task->author->update(['github_login' => null]);
 
-    expect(DescriptionSections::header($task->fresh()))->toContain('Opened by Yak.')->not->toContain('Jane');
+    expect(DescriptionSections::closing('acme/open', $task->fresh()))->toContain('Made with [Yak](')->not->toContain('@')->not->toContain('Jane');
+});
+
+it('signs with the person who started the thread in Yak, and with nobody for an automation', function (ThreadSource $source, string $signature) {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $starter = User::factory()->withGitHub(78, 'priya')->create();
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'created_by_user_id' => $starter->id, 'source' => $source]);
+    $task = publicPullRequestTask('acme/open', $source->value, ['thread_id' => $thread->id, 'author_user_id' => null, 'started_by_user_id' => $starter->id]);
+
+    expect(DescriptionSections::closing('acme/open', $task))->toContain($signature);
+})->with([
+    'started in Yak' => [ThreadSource::Dashboard, '**@priya** made this with [Yak]('],
+    'automation' => [ThreadSource::Automation, 'Made with [Yak]('],
+]);
+
+it('says which issue a public pull request closes after the summary', function () {
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $task = publicPullRequestTask('acme/open', 'github', ['external_id' => 'acme/open#12', 'external_url' => 'https://github.com/acme/open/issues/12']);
+
+    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain("<!-- /yak:description -->\n\n<!-- yak:header -->\nFixes #12.\n<!-- /yak:header -->");
 });
 
 it('treats a repository that Yak does not know as public', function () {
     $task = publicPullRequestTask('acme/unknown', 'slack');
 
-    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain('Opened by Yak for @jcooper.')->not->toContain('Yak thread');
+    expect(app(PullRequestBodyBuilder::class)->build($task))->toContain('**@jcooper** made this with [Yak](')->not->toContain('Yak thread');
 });
 
 it('leaves the walkthrough player link and the dashboard out of the media of a public pull request', function () {
@@ -139,9 +162,9 @@ it('keeps the same body on a later sync', function () {
     $sections = (fn () => $this->sections($owned, $found, $context, $liveBody))->call($job);
 
     expect($found['header'])->toBeNull()
-        ->and($sections[PullRequestBodySections::HEADER])->toContain('Opened by Yak for @jcooper.')
-        ->and($liveBody)->toContain('Opened by Yak for @jcooper.')
-        ->and(implode($sections))->not->toContain('](');
+        ->and($liveBody)->toContain($sections[PullRequestBodySections::HEADER])->toContain($sections[PullRequestBodySections::CLOSING])
+        ->and($sections[PullRequestBodySections::CLOSING])->toContain('**@jcooper** made this with')
+        ->and(implode(Arr::except($sections, PullRequestBodySections::CLOSING)))->not->toContain('](');
 });
 
 it('keeps the header of a private pull request as it is', function () {

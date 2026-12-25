@@ -1,4 +1,4 @@
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import { Field, Textarea, TextInput } from '@geocodio/console-ui';
 import { BookOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -17,7 +17,7 @@ import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { PublicRepoLimits, type PublicLimits } from '@/threads/panels/environment/PublicRepoLimits';
 import repos from '@/routes/repos';
-import type { PageProps } from '@/types/shared';
+import type { PageProps, SharedProps } from '@/types/shared';
 import type { ConcernsPullRequest } from '@/types/approvals';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { RepositoryDocsLinks, RepositoryOptions, SandboxData, YakConfig } from '@/types/repositories';
@@ -71,6 +71,7 @@ export default function General({ header, repository, options, sandbox, docsLink
     const concernsPullRequest = fetchedConcernsPullRequest.data?.pullRequest ?? null;
     const fileValues = yakConfig?.values;
     const isReadingConfig = yakConfig === undefined;
+    const isYakAdmin = usePage<SharedProps>().props.auth.user?.isAdmin === true;
     const sentryOptions = sentryProjects.data ?? [];
     const isSentryListed = sentryOptions.length > 0;
     const isSentryLoading = sentryProjects.state === 'loading';
@@ -177,7 +178,7 @@ export default function General({ header, repository, options, sandbox, docsLink
                                 <TextInput placeholder="https://www.example.com" value={form.data.public_site_url} onChange={(e) => form.setData('public_site_url', e.target.value)} />
                             </Field>
                         )}
-                        {!isSentryListed && (
+                        {isYakAdmin && !isSentryListed && (
                             <Field
                                 label="Sentry project slugs"
                                 description="Maps incoming Sentry webhooks to this repository. One slug per line."
@@ -235,8 +236,9 @@ export default function General({ header, repository, options, sandbox, docsLink
                     slug={repository.slug}
                     field="is_default"
                     label="Default repository"
-                    description="Tasks that name no repository land here. Only one repository can be the default."
+                    description={`Tasks that name no repository land here. Only one repository can be the default.${isYakAdmin ? '' : ' A Yak admin picks it.'}`}
                     checked={repository.isDefault}
+                    disabled={!isYakAdmin}
                 />
                 <InstantSelectRow
                     slug={repository.slug}
@@ -269,15 +271,20 @@ export default function General({ header, repository, options, sandbox, docsLink
                         options={options.ciSystems}
                     />
                 )}
-                {isSentryLoading && (
+                {isYakAdmin && isSentryLoading && (
                     <SettingRow label="Sentry projects" description="Maps incoming Sentry alerts for these projects to this repository.">
                         <Skeleton className="h-8 w-48 rounded-control" data-testid="sentry-projects-loading" />
                     </SettingRow>
                 )}
-                {isSentryListed && (
+                {isYakAdmin && isSentryListed && (
                     <InstantSentryProjectsRow slug={repository.slug} projects={repository.sentryProjects} options={sentryOptions} alerts={sentryAlerts} />
                 )}
-                {repository.sentryProjects.length > 0 && (
+                {!isYakAdmin && repository.sentryProjects.length > 0 && (
+                    <SettingRow label="Sentry projects" description="Alerts of these projects start work here. A Yak admin links them.">
+                        <span className="text-[13px] text-muted">{repository.sentryProjects.join(', ')}</span>
+                    </SettingRow>
+                )}
+                {isYakAdmin && repository.sentryProjects.length > 0 && (
                     <SentryPolicyRows slug={repository.slug} policy={repository.sentryPolicy} defaults={sentryDefaults} startedToday={sentryToday.started} />
                 )}
             </SettingsCard>

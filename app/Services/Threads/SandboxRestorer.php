@@ -7,6 +7,7 @@ use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -14,18 +15,22 @@ use App\Models\ThreadRestoreStep;
 use App\Services\Datasets\DatasetAvailability;
 use App\Services\Datasets\DatasetClones;
 use App\Services\IncusSandboxManager;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
 /**
  * Rebuilds a thread sandbox in seven recorded steps. A retry resumes at the
- * first step that did not finish; an earlier restore that completed starts over.
+ * first step that did not finish; an earlier restore that completed, or whose sandbox is gone, starts over.
  */
 class SandboxRestorer
 {
@@ -83,7 +88,10 @@ class SandboxRestorer
         $steps = $thread->restoreSteps()->get();
         $isFinished = fn (ThreadRestoreStep $step): bool => in_array($step->status, [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped], true);
 
-        if ($steps->isNotEmpty() && ! $steps->every($isFinished)) {
+        // The finished steps of a sandbox that is gone went with it.
+        $isSandboxGone = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
+
+        if (! $isSandboxGone && $steps->isNotEmpty() && ! $steps->every($isFinished)) {
             return $steps;
         }
 
@@ -105,13 +113,15 @@ class SandboxRestorer
             RestoreStepName::RunSetupScript => $this->runSetupScript($step, $thread),
             RestoreStepName::RunRefreshTriggers => $this->runRefreshTriggers($step, $thread),
             RestoreStepName::SetUpExtraRepositories => $this->setUpExtraRepositories($step, $thread),
-            RestoreStepName::RestoreSessionFiles => $this->restoreSessionFiles($thread),
+            RestoreStepName::RestoreSessionFiles => $this->restoreSessionFiles($step, $thread),
             RestoreStepName::PrepareEnvironment => $this->prepareEnvironment($step, $thread),
         };
     }
 
     private function createSandbox(Thread $thread): bool
     {
+        app(TeleportWorktrees::class)->markMissing($thread);
+
         // A sandbox its starter warmed while typing is copied and started already.
         if (app(WarmSandboxes::class)->adopt($thread)) {
             return $this->recordRunning($thread);
@@ -183,6 +193,10 @@ class SandboxRestorer
             throw new RuntimeException("git fetch failed (exit {$fetch->exitCode()})");
         }
 
+        foreach (app(TeleportWorktrees::class)->restore($thread) as $line) {
+            $this->append($step, "{$line}\n");
+        }
+
         return true;
     }
 
@@ -238,11 +252,67 @@ class SandboxRestorer
         return true;
     }
 
-    private function restoreSessionFiles(Thread $thread): bool
+    private function restoreSessionFiles(ThreadRestoreStep $step, Thread $thread): bool
     {
         $this->sessions->restoreIntoSandbox($thread);
+        $this->restoreSharedFiles($step, $thread);
 
         return true;
+    }
+
+    /**
+     * Writes the current version of every shared file back into the workspace. The step output lists each file for the
+     * environment note. A file that cannot be written is left out and never blocks the restore.
+     */
+    private function restoreSharedFiles(ThreadRestoreStep $step, Thread $thread): void
+    {
+        if ($thread->sharesParentSandbox()) {
+            return;
+        }
+
+        $directory = ($thread->primaryRepository->sandbox_path ?? '/workspace') . '/.yak-artifacts/shared';
+        $shell = ThreadShell::for($thread);
+        $disk = Storage::disk('artifacts');
+
+        // A collection pulls all of `.yak-artifacts` as one archive under this limit, so half stays free for new captures.
+        $room = intdiv((int) config('yak.threads.artifact_pull_max_bytes'), 2);
+
+        // Newest save first: of two tasks with the same file name the newest wins, and it takes the room first.
+        $files = Artifact::query()
+            ->shared()
+            ->whereIn('yak_task_id', $thread->tasks()->withoutGlobalScopes()->select('id'))
+            ->with('versions')
+            ->get()
+            ->sortByDesc(fn (Artifact $file): array => [$file->versions->last()->created_at ?? $file->created_at, $file->id])
+            ->uniqueStrict('filename');
+
+        foreach ($files as $file) {
+            $name = (string) $file->filename;
+            $target = "{$directory}/{$name}";
+
+            try {
+                $source = (string) $file->disk_path;
+
+                if (! $disk->exists($source)) {
+                    throw new RuntimeException('The file is not on the artifacts disk.');
+                }
+
+                $size = $disk->size($source);
+
+                if ($size > $room) {
+                    throw new RuntimeException('There is no room for the file under the size limit.');
+                }
+
+                $shell->pushFile((string) $thread->sandbox_container, $disk->path($source), $target);
+                $room -= $size;
+                $this->append($step, "Put back: {$name}\n");
+            } catch (Throwable $exception) {
+                Log::warning('A shared file was not put back into the sandbox', ['thread' => $thread->id, 'file' => $name, 'error' => $this->scrub($exception->getMessage())]);
+                $this->append($step, "Not put back: {$name}\n");
+                // A part of a file would be collected as a new version of it.
+                rescue(fn () => $shell->run((string) $thread->sandbox_container, 'rm -f -- ' . escapeshellarg($target)));
+            }
+        }
     }
 
     private function prepareEnvironment(ThreadRestoreStep $step, Thread $thread): bool
@@ -259,10 +329,14 @@ class SandboxRestorer
         preg_match_all('/^\$ (.+)$/m', $refreshOutput, $matches);
         $setupRan = ($steps[RestoreStepName::RunSetupScript->value]->status ?? null) === RestoreStepStatus::Succeeded;
 
+        $sharedOutput = (string) ($steps[RestoreStepName::RestoreSessionFiles->value]->output ?? '');
+        preg_match_all('/^Not put back: (.+)$/m', $sharedOutput, $lost);
+        $isSharedPutBack = preg_match('/^Put back: /m', $sharedOutput) === 1;
+
         $sessionId = $thread->activeSession()?->session_id;
         $missingIgnored = $sessionId === null ? [] : app(TouchedIgnoredFiles::class)->missing($thread, $sessionId);
 
-        $this->note->write($thread, [...$this->note->sectionsForRestore($thread, $matches[1], $setupRan, $thread->wip_commit_sha, DatasetAvailability::forThread($thread), $missingIgnored), ...$this->note->sectionsForRepositories($thread)]);
+        $this->note->write($thread, [...$this->note->sectionsForRestore($thread, $matches[1], $setupRan, $thread->wip_commit_sha, DatasetAvailability::forThread($thread), $missingIgnored, $isSharedPutBack, $lost[1]), ...$this->note->sectionsForRepositories($thread)]);
 
         return true;
     }
@@ -276,7 +350,7 @@ class SandboxRestorer
 
         $incus = app(IncusSandboxManager::class);
         $container = $this->sandboxes->containerName($thread);
-        $incus->configureGitIdentity($container);
+        $incus->configureGitIdentity($container, CommitAuthor::for($thread));
 
         if ((int) config('yak.channels.github.installation_id') !== 0) {
             $incus->installGhWrapper($container);

@@ -182,6 +182,33 @@ it('keeps the model summary of an agent from its progress lines', function () {
         ->and(ThreadAgent::query()->where('tool_uses', '>', 0)->exists())->toBeTrue();
 });
 
+it('starts a resumed agent without the summary, tool and counts of its last run', function () {
+    $agent = ThreadAgent::factory()->finished()->create(['summary' => 'The import is safe.', 'last_tool' => 'Bash', 'last_tool_target' => 'npm test', 'total_tokens' => 38200, 'tool_uses' => 12, 'duration_ms' => 180_000]);
+    $events = [];
+
+    app(ThreadAgents::class)->apply($agent->thread, null, ['type' => 'system', 'subtype' => 'task_started', 'task_id' => $agent->task_id, 'task_type' => 'local_agent'], $events);
+
+    expect($agent->refresh()->status)->toBe(ThreadAgentStatus::Running)
+        ->and($agent->summary)->toBeNull()
+        ->and($agent->last_tool)->toBeNull()
+        ->and($agent->last_tool_target)->toBeNull()
+        ->and([$agent->total_tokens, $agent->tool_uses, $agent->duration_ms])->toBe([0, 0, 0]);
+});
+
+it('keeps the first task of a resumed agent and stores the follow-up where the agent went on', function () {
+    $agent = ThreadAgent::factory()->finished()->create(['prompt' => 'Review the import.']);
+    $line = ['type' => 'system', 'subtype' => 'task_started', 'task_id' => $agent->task_id, 'task_type' => 'local_agent', 'prompt' => 'Also check empty owners.'];
+    $events = [];
+
+    app(ThreadAgents::class)->apply($agent->thread, null, $line, $events);
+    array_map(fn (Closure $event) => $event(), $events);
+
+    $stored = ThreadEvent::query()->where('thread_id', $agent->thread_id)->orderBy('sequence')->get();
+    expect($agent->refresh()->prompt)->toBe('Review the import.')
+        ->and($stored->pluck('type')->all())->toBe(['entry', 'agent.started'])
+        ->and($stored[0]->payload)->toEqual(['role' => 'user', 'agentId' => $agent->task_id, 'kind' => 'steer', 'text' => 'Also check empty owners.']);
+});
+
 it('does not count an agent line as a step of the turn', function () {
     [$thread, $run] = agentFixtureTurn();
 

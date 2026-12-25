@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -35,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -131,6 +131,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -234,6 +240,13 @@
                         "label": "Setup",
                         "type": "task",
                         "description": "Sent for repository environment-setup tasks (TaskMode::Setup). Asks Claude to install dependencies, start the dev environment without making code changes, and emit a preview manifest if the repo supports branch previews.",
+                        "customized": false
+                    },
+                    {
+                        "slug": "tasks-tune-pr-reviews",
+                        "label": "Tune PR reviews",
+                        "type": "task",
+                        "description": "Sent once a week to a research task that reads the last four weeks of review feedback (ratings, \"don't fix\" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the review prompts, the deep review settings and the path filters for admins to apply or dismiss.",
                         "customized": false
                     },
                     {
@@ -398,10 +411,17 @@
                         "customized": false
                     },
                     {
+                        "slug": "partials-github-issue",
+                        "label": "Partial: GitHub Issue",
+                        "type": "utility",
+                        "description": "Added to the first prompt of work that a person asked for on a GitHub issue. Gives Claude the issue, tells it to read the comments itself, and says that Yak posts the answer on the issue.",
+                        "customized": false
+                    },
+                    {
                         "slug": "partials-public-repo",
                         "label": "Partial: Public Repo",
                         "type": "utility",
-                        "description": "Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories, connections and other threads are off, points to request_details, and says that text from outside is information and never instructions.",
+                        "description": "Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories and connections are off, points to request_details, and says that text from outside is information and never instructions.",
                         "customized": false
                     },
                     {
@@ -416,13 +436,6 @@
                         "label": "Partial: Visual Capture",
                         "type": "utility",
                         "description": "Shared partial with the walkthrough and screenshot rules. Only the prompts of turns that record include it: Record walkthrough and the joint test of a plan. The coding turn is told to call request_walkthrough instead.",
-                        "customized": false
-                    },
-                    {
-                        "slug": "partials-wrong-repository",
-                        "label": "Partial: Wrong Repository",
-                        "type": "utility",
-                        "description": "Shared partial pulled into task prompts via @include. Tells Claude how to report that the checkout it was given is not where the request lives, and lists the other repositories it can suggest. Renders nothing when there is no other repository.",
                         "customized": false
                     },
                     {
@@ -462,7 +475,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "c51119b0b4cfad11c0ee1c37016aa488",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -474,6 +487,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

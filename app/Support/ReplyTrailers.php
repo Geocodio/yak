@@ -4,13 +4,23 @@ namespace App\Support;
 
 /**
  * Lines Yak and its tools add to a reply for themselves: the visual capture verdict, the
- * "Generated with" credit, a co-author trailer and the session link. People never read them.
+ * "Generated with" credit, a co-author trailer, the session link and the outcome of a job that Yak started itself.
+ * People never read them.
  */
 final class ReplyTrailers
 {
-    private const LINE = '/^[\s>*_#-]*(?:\p{So}\s*)?(?:Visual capture:|Generated with\b|Co-Authored-By:|Claude-Session:|https:\/\/claude\.ai\/code\/session_\S*\s*$)/iu';
+    private const LINE = '/^[\s>*_#-]*(?:\p{So}\s*)?(?:Visual capture:|Generated with\b|Co-Authored-By:|Claude-Session:|Yak-Outcome:|https:\/\/claude\.ai\/code\/session_\S*\s*$)/iu';
 
-    private const STARTS = ['visual capture:', 'generated with', 'co-authored-by:', 'claude-session:', 'https://claude.ai/code/session_'];
+    private const STARTS = ['visual capture:', 'generated with', 'co-authored-by:', 'claude-session:', 'yak-outcome:', 'https://claude.ai/code/session_'];
+
+    /**
+     * Whether the agent ended its work with the verdict that nothing needs doing, as `prompts.partials.nothing-to-do` asks.
+     * Only the last line counts and never a quoted one: a reply can repeat an alert or a log that somebody else wrote.
+     */
+    public static function saysNothingToDo(string $text): bool
+    {
+        return preg_match('/(?:^|\R)[*_]*Yak-Outcome:[ \t*_]*nothing_to_do[ \t*_]*\s*\z/iu', $text) === 1;
+    }
 
     public static function strip(string $text): string
     {

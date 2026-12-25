@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -29,6 +28,7 @@
                     "id": "thread01",
                     "title": "Move invoices to cursor pagination",
                     "repo": "acme/api",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -108,6 +108,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -204,6 +205,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane",
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -461,6 +468,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -812,6 +820,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",
@@ -1029,6 +1038,11 @@
                 }
             ],
             "mergeAllRun": null,
+            "afterMerge": {
+                "remainingWork": null,
+                "staysOpenBecause": null,
+                "otherOpenPullRequests": 0
+            },
             "pullRequests": [
                 {
                     "rowId": 1,

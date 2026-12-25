@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -28,6 +27,7 @@
                     "id": "thread01",
                     "title": "Libero cupiditate laudantium itaque.",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -72,6 +72,7 @@
                     "id": "thread02",
                     "title": "Another thread",
                     "repo": "acme/widgets",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -140,6 +141,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -174,7 +176,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -206,7 +208,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -236,6 +238,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -342,7 +350,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "Genesis's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -371,7 +379,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
+                "uuid": "634d854e-131f-4045-a5f6-58477ad1e3aa",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -412,7 +420,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
+                "uuid": "dedcda0b-19ed-4c97-80d9-00621729dab2",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -456,7 +464,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -488,7 +496,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -517,7 +525,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "Genesis's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -528,31 +536,32 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
-                "claude-sonnet-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
+                "claude-sonnet-5-6": 1000000,
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
-            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-opus-5-6": "Opus 5.6",
+            "claude-sonnet-5-6": "Sonnet 5.6",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
-            "sonnet": "Sonnet 5.5",
+            "sonnet": "Sonnet 5.6",
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -630,7 +639,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:33:02+00:00",
-            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
+            "errorLog": null,
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -661,7 +670,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "j46e9fms": "message-7b653e69-df00-4bc0-86f5-2b8219d26e58"
+            "vfxyy0qb": "message-634d854e-131f-4045-a5f6-58477ad1e3aa"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -880,7 +889,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "6a9f09b9871aa1794065a5d485de46bb",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -892,6 +901,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",
@@ -928,7 +938,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
+                        "uuid": "634d854e-131f-4045-a5f6-58477ad1e3aa",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -950,24 +960,6 @@
                 },
                 {
                     "sequence": 5,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 6,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -981,7 +973,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 8,
+                    "sequence": 6,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -991,6 +983,24 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "634d854e-131f-4045-a5f6-58477ad1e3aa",
+                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -1035,7 +1045,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
+                        "uuid": "dedcda0b-19ed-4c97-80d9-00621729dab2",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -1068,7 +1078,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
+                        "uuid": "dedcda0b-19ed-4c97-80d9-00621729dab2",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"
@@ -1561,7 +1571,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "Genesis's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Genesis Gottlieb V",
@@ -1598,7 +1608,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1630,7 +1640,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.5",
+                        "label": "Sonnet 5.6",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -1659,7 +1669,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "Genesis's account",
             "usage": {
                 "turnCount": 2,
                 "costUsd": 0,

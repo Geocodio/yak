@@ -16,7 +16,9 @@ class SendKeys
     // Runner commands have no time limit, so the lock can in principle expire mid-action; the sender checks the database for a recorded send key before it acts.
     private const LOCK_SECONDS = 180;
 
-    private const RESULT_MINUTES = 10;
+    // A browser keeps an unsent message for 7 days (KEEP_FOR_MS in outboxStore.ts) and may send it again with the same key; not every
+    // path records that key on a message row, so this result is what stops the message from acting twice.
+    private const RESULT_DAYS = 8;
 
     public function __construct(private readonly int $lockWaitSeconds = 5) {}
 
@@ -38,7 +40,7 @@ class SendKeys
                 }
 
                 $result = $action();
-                Cache::put($key, $result, now()->addMinutes(self::RESULT_MINUTES));
+                Cache::put($key, $result, now()->addDays(self::RESULT_DAYS));
 
                 return $result;
             });

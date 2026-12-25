@@ -81,14 +81,14 @@ function SlotStrip({ waiting, freeCount }: { waiting: ThreadWaiting; freeCount: 
                             title={hasNoHover ? undefined : slotTitle(slot, grace)}
                             className={cn(
                                 'relative flex h-7 min-w-7 items-center justify-center overflow-hidden rounded-md px-1.5 text-[11px] tabular-nums',
-                                slot.state === 'running' && 'bg-ok text-white',
+                                slot.state === 'running' && 'bg-ok text-accent-ink',
                                 slot.state === 'paused' && !stoppable && 'border border-hair bg-panel-2 text-muted',
                                 stoppable && 'bg-warn-soft font-medium text-warn',
                                 slot.isMine && 'ring-1 ring-accent',
                             )}
                         >
                             {slot.state === 'running' ? (
-                                <span className="size-2 rounded-pill bg-white/85" aria-hidden />
+                                <span className="size-2 rounded-pill bg-accent-ink/85" aria-hidden />
                             ) : (
                                 <>
                                     {slot.idleMinutes !== null ? `${slot.idleMinutes}m` : '–'}

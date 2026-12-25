@@ -2,6 +2,7 @@ import { Checkbox, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { AppWindow, Clapperboard, Files, GitPullRequest, MessageCircleQuestion, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import { goToQuestions } from '@/components/threads/cards/questionPin';
 import { update } from '@/routes/threads/checklist';
 import { leavePage } from '@/threads/dock/panelFrame';
 import type { ChecklistItem } from '@/types/redesign';
@@ -42,14 +43,12 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
         router.patch(update.url({ thread: threadId, position }), { done }, { only: ['checklist', 'flash', 'errors'], preserveScroll: true, preserveState: true, onStart: () => setSaving({ position, done }), onFinish: () => setSaving(null) });
     };
 
-    const go = (item: ChecklistItem) => {
-        if (item.href === '#preview' || item.href === '#files') {
-            onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
-
+    const show = (item: ChecklistItem) => {
+        if (item.target === 'question' && goToQuestions()) {
             return;
         }
 
-        const target = document.querySelector<HTMLElement>(item.target === 'walkthrough' ? '#walkthrough-latest' : '[data-testid="open-questions"], [data-testid="questions-form"]');
+        const target = item.target === 'walkthrough' ? document.getElementById('walkthrough-latest') : null;
 
         if (target !== null) {
             target.scrollIntoView({ block: 'center' });
@@ -57,6 +56,16 @@ export function ChecklistCard({ items, threadId, canTick, showsNames, onOpenPane
         } else if (item.href !== null && !item.href.startsWith('#')) {
             leavePage(item.href);
         }
+    };
+
+    const go = (item: ChecklistItem) => {
+        if (item.href === '#preview' || item.href === '#files') {
+            onOpenPanel(item.href === '#preview' ? 'preview' : 'files', item.threadId);
+
+            return;
+        }
+
+        show(item);
     };
 
     return (

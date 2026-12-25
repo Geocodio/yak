@@ -1,6 +1,7 @@
 import { Skeleton } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { shareLookWith } from '@/look/lookStore';
 import { show } from '@/routes/threads';
 import type { PanelProps } from '@/threads/panels';
 import { isFrameMessage, panelFrameUrl, PANEL_FRAME_MIN_WIDTH, PANEL_FRAME_NAME, subThreadIdOfPanel } from './panelFrame';
@@ -10,7 +11,7 @@ type OpenSubThread = (threadId: string) => void;
 /** Opens a sub-thread beside its parent; the default opens its page. */
 export const OpenSubThreadContext = createContext<OpenSubThread>((threadId) => router.visit(show.url(threadId)));
 
-/** What a row that names a sub-thread calls when it is clicked: beside the parent from 1024 px, the full page below. */
+/** What a row that names a sub-thread calls when it is clicked: beside the parent from 900 px, the full page below. */
 export function useOpenSubThread(): OpenSubThread {
     return useContext(OpenSubThreadContext);
 }
@@ -73,6 +74,8 @@ export function SubThreadPanel({ activeDockId, onSelectView, onShowConversation 
 
         return () => window.removeEventListener('message', onMessage);
     }, [onSelectView, onShowConversation]);
+
+    useEffect(() => shareLookWith(() => frame.current?.contentWindow), []);
 
     if (src === null) {
         return null;

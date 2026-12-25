@@ -1,6 +1,6 @@
 import type { ThreadListData, ThreadListRow } from '@/types/shell';
 
-const LISTS = ['starred', 'needsYou', 'threads'] as const;
+const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads'] as const;
 
 function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     for (const row of rows) {
@@ -9,6 +9,13 @@ function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     }
 
     return into;
+}
+
+/** The row of a thread or sub-thread, wherever the list has it. */
+export function findRow(data: ThreadListData | null, threadId: string | null): ThreadListRow | null {
+    const rows = data === null ? [] : [...LISTS, 'merged' as const].flatMap((list) => data[list] ?? []).flatMap((row) => [row, ...(row.children ?? [])]);
+
+    return rows.find((row) => row.id === threadId) ?? null;
 }
 
 function keepInList(previous: ThreadListRow[], next: ThreadListRow[], held: ReadonlySet<string>, inNext: ReadonlySet<string>): ThreadListRow[] {
@@ -39,10 +46,10 @@ export function keepHeldRows(previous: ThreadListData | null, next: ThreadListDa
     }
 
     const inNext = new Set<string>();
-    LISTS.forEach((list) => idsOf(next[list], inNext));
+    LISTS.forEach((list) => idsOf(next[list] ?? [], inNext));
     const result = { ...next };
     LISTS.forEach((list) => {
-        result[list] = keepInList(previous[list], next[list], held, inNext);
+        result[list] = keepInList(previous[list] ?? [], next[list] ?? [], held, inNext);
     });
 
     return result;
@@ -63,7 +70,7 @@ export function withoutHiddenRows(data: ThreadListData, hidden: ReadonlySet<stri
 
     const result = { ...data };
     LISTS.forEach((list) => {
-        result[list] = withoutInList(data[list], hidden);
+        result[list] = withoutInList(data[list] ?? [], hidden);
     });
 
     return result;

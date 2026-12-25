@@ -4,6 +4,8 @@ namespace App\Services\HealthCheck;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Models\Repository;
+use App\Services\Repositories\RepositoryPeople;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Verifies the GitHub App installation can reach each active repository.
@@ -42,15 +44,13 @@ class RepositoriesCheck implements HealthCheck
             return HealthResult::error('GitHub App installation_id not configured');
         }
 
-        $client = app(GitHubAppService::class)->installationClient($installationId)->timeout(10);
-
         $total = $repos->count();
         $reachable = 0;
         $failures = [];
 
         foreach ($repos as $repo) {
             try {
-                $response = $client->get("https://api.github.com/repos/{$repo->github_full_name}");
+                $response = app(GitHubAppService::class)->installationClient(Repository::installationIdFor($repo->github_full_name, $installationId))->timeout(10)->get("https://api.github.com/repos/{$repo->github_full_name}");
 
                 if ($response->successful()) {
                     $reachable++;
@@ -63,11 +63,25 @@ class RepositoriesCheck implements HealthCheck
         }
 
         if ($reachable === $total) {
+            // Nobody sees a repository whose people Yak could not read, so this needs a look before the last read runs out.
+            $unread = $repos->filter(fn (Repository $repo): bool => $repo->people_read_at === null || $repo->people_read_at->lt(now()->subMinutes(RepositoryPeople::LATE_MINUTES)));
+
+            if ($unread->isNotEmpty()) {
+                Log::warning('Yak could not read lately who can open these repositories', ['repositories' => $unread->pluck('slug')->all()]);
+
+                return HealthResult::warn("Reachable, but Yak could not read lately who can open {$unread->count()} of them. The log names them.");
+            }
+
+            if (blank(config('services.github.client_id'))) {
+                return HealthResult::warn('Reachable, but nobody can connect GitHub, so nobody sees them. Set YAK_GITHUB_APP_CLIENT_ID and YAK_GITHUB_APP_CLIENT_SECRET.');
+            }
+
             return HealthResult::ok("{$reachable}/{$total} reachable via GitHub API");
         }
 
-        return HealthResult::error(
-            "{$reachable}/{$total} reachable — failed: " . implode(', ', $failures),
-        );
+        // Everybody reads the health page, and not everybody can open these repositories.
+        Log::warning('Repositories that the GitHub App cannot reach', ['repositories' => $failures]);
+
+        return HealthResult::error("{$reachable}/{$total} reachable. The log names the others.");
     }
 }

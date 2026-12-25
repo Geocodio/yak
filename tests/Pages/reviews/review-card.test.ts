@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { ThreadReviews } from '@/types/reviews';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 /* Which review is a card and which clip plays is checked in reviewCard.test.mjs. Here: that the clips play, and that the words and Merge never depend on them. */
 
@@ -49,6 +49,42 @@ test('the bar leaves Merge to the card, and keeps it when there is no card', asy
     });
     await expect(page.getByTestId('review-bar-action')).toHaveText('Merge');
     await expect(parts(page).card).toHaveCount(0);
+});
+
+test('the bar has Merge while a pinned question lies over the card', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { openQuestions } = savedPage('thread/conversation/question').props;
+    await yak.open('thread/reviews/state-ready', (props) => Object.assign(props, { openQuestions }));
+    const { card } = parts(page);
+    const barMerge = page.getByTestId('review-bar-action');
+    await expect(page.getByTestId('thread-questions')).toHaveAttribute('data-pinned', 'true');
+
+    // The saved thread is short, so space around the card lets it scroll to a place behind the question.
+    await card.evaluate((element) => {
+        for (const side of ['before', 'after'] as const) {
+            const spacer = document.createElement('div');
+            spacer.style.cssText = 'height: 100vh; flex: none';
+            element[side](spacer);
+        }
+    });
+    // Above means clear of the question also while the bar is open, which moves the question up.
+    // The thread follows its end when it grows, which can undo a scroll that comes too early.
+    const scrollCardTo = (place: 'behind' | 'above') => expect(async () => {
+        const distance = await card.evaluate(async (element, to) => {
+            const questions = document.getElementById('thread-questions')!;
+            const left = () => (to === 'behind' ? element.getBoundingClientRect().top - questions.getBoundingClientRect().top - 20 : element.getBoundingClientRect().bottom - questions.getBoundingClientRect().top + 140);
+            element.closest('.thread-scroller')!.scrollTop += left();
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+            return Math.abs(left());
+        }, place);
+        expect(distance).toBeLessThan(3);
+    }).toPass();
+
+    await scrollCardTo('above');
+    await expect(barMerge).toHaveCount(0);
+    await scrollCardTo('behind');
+    await expect(barMerge).toHaveText('Merge');
 });
 
 test('the bar has Merge again once the card is scrolled away', async ({ yak, page }) => {
@@ -258,12 +294,13 @@ test('a person who cannot act in the thread sees the open gate without Merge', a
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
-    test('Merge fits behind the gate and leads to GitHub', async ({ yak, page }) => {
+    test('Merge fits behind the gate and opens the panel of the pull request', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready');
-        const merge = page.getByRole('link', { name: 'Merge on GitHub' }).and(parts(page).merge);
+        const { merge } = parts(page);
 
         await expect(merge).toHaveText('Merge');
-        await expect(merge).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
+        await merge.click();
+        await expect(page.getByTestId('phone-pull-request-sheet')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     });
 });

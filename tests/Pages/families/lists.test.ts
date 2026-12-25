@@ -11,6 +11,34 @@ test('the header lists every pull request of the family in merge order', async (
     await expect(page.getByTestId('open-all-pull-requests')).toContainText('Open all 2 in GitHub');
 });
 
+for (const [name, viewport, button] of [['the header', { width: 1280, height: 800 }, 'thread-header-pull-requests'], ['a phone', { width: 390, height: 844 }, 'phone-pull-request']] as const) {
+    test(`${name} lists a pull request that merges in its own sub-thread below the ones it can merge, with the way there`, async ({ yak, page }) => {
+        await page.setViewportSize(viewport);
+        await yak.open('thread/families/pull-requests');
+        const menu = savedPage('thread/pull-request-menu/one-clean').answers!['/threads/thread01/pull-requests'];
+        yak.answer('GET', '/threads/thread01/pull-requests', { json: { ...menu, afterMerge: { remainingWork: null, staysOpenBecause: 'A pull request is still open.', otherOpenPullRequests: 1 }, pullRequests: [{ ...menu.pullRequests[0], number: 7, url: yak.props.familyPullRequests[0].url }] } });
+        await page.getByTestId(button).click();
+
+        await expect(page.getByTestId('pull-requests-heading')).toHaveText('2 pull requests');
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('merge-button-other')).toHaveCount(0);
+        await expect(page.getByTestId('after-merge')).toHaveText('The thread stays open: a pull request is still open.');
+        await expect(page.getByTestId('pull-requests-apart').getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
+    });
+
+    test(`${name} leads to each sub-thread when all of them merge on their own`, async ({ yak, page }) => {
+        await page.setViewportSize(viewport);
+        await yak.open('thread/families/pull-requests');
+        yak.answer('GET', '/threads/thread01/pull-requests', { json: { ...savedPage('thread/pull-request-menu/one-clean').answers!['/threads/thread01/pull-requests'], pullRequests: [] } });
+        await page.getByTestId(button).click();
+
+        const apart = page.getByTestId('pull-requests-apart');
+        await expect(apart.getByTestId('pull-request-line-7')).toHaveAttribute('href', '/threads/cd000001');
+        await expect(apart.getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
+        await expect(page.getByText('In merge order', { exact: true })).toHaveCount(0);
+    });
+}
+
 test('the header names each sub-thread without its own pull request with its state, and counts only real pull requests', async ({ yak, page }) => {
     await yak.open('thread/families/pull-requests', (props) => {
         const [first, second] = props.board!.rows;
@@ -56,11 +84,27 @@ test('a closed thread opens the Closed tab and Back to Mine returns', async ({ y
         props.listTab = 'closed';
     });
 
-    await expect(page.getByTestId('thread-filter-closed')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Closed');
     await expect(page.getByTestId('thread-list-back')).toBeVisible();
     await page.getByTestId('thread-list-back-button').click();
-    await expect(page.getByTestId('thread-filter-mine')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Mine');
     await expect(page.getByTestId('thread-list-back')).toHaveCount(0);
+});
+
+test('Back returns to the saved view that a closed thread took the list away from', async ({ yak, page }) => {
+    const view = { id: 7, name: 'Failing', filter: 'mine' as const, sources: [], starters: [], repos: [], grouping: 'state' as const, options: { pullRequests: ['failing'] }, isShared: false, isMine: true, ownerName: 'Jane Doe', isHidden: false };
+    const stored = { pullRequests: ['failing'], viewId: 7 };
+    await page.addInitScript((value) => window.localStorage.setItem('yak.threadList.filters', value), JSON.stringify(stored));
+    await yak.open('thread/working', (props) => {
+        props.listTab = 'closed';
+        props.threadList!.views = [view];
+    });
+
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Closed');
+    await page.getByTestId('thread-list-back-button').click();
+
+    await expect(page.getByTestId('thread-view-menu')).toHaveText('Failing');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Checks failing');
 });
 
 test('the shortcuts dialog lists the keys for pull requests, questions and the board', async ({ yak, page }) => {

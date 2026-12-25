@@ -10,7 +10,9 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Teleport\RepositoryWip;
+use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -35,7 +37,7 @@ class WipPreserver
     }
 
     /**
-     * Preserves the primary workspace and every Changes extra. Every repository is attempted;
+     * Preserves the primary workspace, every Changes extra and the worktrees of moved subagents. Every repository is attempted;
      * the first failure is rethrown afterwards so no push hides another.
      *
      * @return bool True when commits are held back, so this sandbox has the only copy of them.
@@ -57,6 +59,12 @@ class WipPreserver
             } catch (Throwable $exception) {
                 $failure ??= $exception;
             }
+        }
+
+        try {
+            $isHeld = app(TeleportWorktrees::class)->save($thread) || $isHeld;
+        } catch (Throwable $exception) {
+            $failure ??= $exception;
         }
 
         if ($failure !== null) {
@@ -122,7 +130,7 @@ class WipPreserver
 
         if ($isDirty) {
             $this->mustGit($thread, ['add', '-A'], 'add');
-            $this->mustGit($thread, [...$this->identityArguments($thread), 'commit', '-m', $message], 'commit');
+            $this->mustGit($thread, [...CommitAuthor::gitArguments($thread), 'commit', '-m', $message], 'commit');
         }
 
         if (! $this->push($thread)) {
@@ -151,10 +159,15 @@ class WipPreserver
         }
     }
 
-    /** Whether the checkout has commits that no branch on GitHub has. */
+    /**
+     * Whether the checkout has commits that no branch on GitHub has. The branches that only keep the work of subagent
+     * worktrees do not count: once Claude merged that work, the thread's branch needs it too.
+     */
     private function hasLocalCommits(Thread $thread, ?string $path = null): bool
     {
-        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+        $kept = array_map(fn (string $branch): string => "--exclude=origin/{$branch}", array_filter(array_column($thread->moved_worktrees ?? [], 'saved_branch')));
+
+        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', ...$kept, '--remotes=origin'])->output()) > 0;
     }
 
     private function push(Thread $thread): bool
@@ -165,7 +178,7 @@ class WipPreserver
             (string) $thread->branch,
             fn (array $arguments): ProcessResult => $this->git($thread, $arguments),
             fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $operation, $result),
-            $this->identityArguments($thread),
+            CommitAuthor::gitArguments($thread),
         );
     }
 
@@ -206,20 +219,9 @@ class WipPreserver
         return new SandboxCommandFailed("WIP {$operation} failed (exit {$result->exitCode()}): {$stderr}", (int) $result->exitCode());
     }
 
-    /**
-     * @return list<string>
-     */
-    private function identityArguments(Thread $thread): array
-    {
-        $name = $thread->git_author_name ?: config('yak.git_user_name');
-        $email = $thread->git_author_email ?: config('yak.git_user_email');
-
-        return ['-c', "user.name={$name}", '-c', "user.email={$email}"];
-    }
-
     private function message(Thread $thread): string
     {
-        return filled($thread->git_author_name)
+        return CommitAuthor::for($thread) !== null
             ? self::SUBJECT . "\n\n" . $this->trailer()
             : self::SUBJECT;
     }

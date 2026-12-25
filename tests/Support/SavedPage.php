@@ -22,7 +22,7 @@ class SavedPage
         // Page tests read model names, so a new model in the seed list of the app must not change a saved page.
         config(['claude-accounts.seed_models' => [
             ['id' => 'claude-fable-5-2', 'family' => 'fable', 'label' => 'Fable 5.2'],
-            ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5'],
+            ['id' => 'claude-opus-5-6', 'family' => 'opus', 'label' => 'Opus 5.6'],
             ['id' => 'claude-sonnet-5-5', 'family' => 'sonnet', 'label' => 'Sonnet 5.5'],
             ['id' => 'claude-haiku-5-5', 'family' => 'haiku', 'label' => 'Haiku 5.5'],
         ]]);
@@ -61,6 +61,8 @@ class SavedPage
             $actual['props'][$key] = test()->get($actual['url'], ['X-Inertia' => 'true', 'X-Inertia-Version' => $actual['version'], 'X-Inertia-Partial-Component' => $actual['component'], 'X-Inertia-Partial-Data' => $key])->assertOk()->json("props.{$key}");
         }
         unset($actual['deferredProps']);
+        // The server of a page test sends every page whole, so what a browser may keep between pages is not saved.
+        unset($actual['onceProps']);
 
         // A prop loaded on a click is part of the saved page too, so the page test can answer the partial reload.
         foreach ($optionalProps as $key => $address) {

@@ -19,6 +19,9 @@ use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
 {
+    /** The approval waits for a review of the new head, so nothing may stand in for that review. */
+    public const CHANGED_SINCE_REVIEW = 'Pull request changed since the review; Yak will review again.';
+
     public const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
     /**
@@ -103,7 +106,7 @@ class ReviewApprovalPolicy
             return [$hold];
         }
         if (($live['head']['sha'] ?? null) !== ($metadata['head_sha'] ?? '') || ($live['base']['ref'] ?? null) !== ($metadata['base_ref'] ?? '')) {
-            return ['Pull request changed since the review; Yak will review again.'];
+            return [self::CHANGED_SINCE_REVIEW];
         }
         if (($live['changed_files'] ?? null) !== count($files)) {
             return ['Changed file list is incomplete.'];
@@ -280,18 +283,12 @@ class ReviewApprovalPolicy
         }
 
         $botLogin = $github->appBotLogin();
-        $yakEmail = strtolower((string) config('yak.git_user_email'));
         $reviewFixes = YakPullRequests::isYaks($repository->github_full_name, $prNumber, $author)
             ? []
             : ReviewAddressRound::query()->where('repo', $repository->slug)->where('pr_number', $prNumber)->pluck('pushed_shas')->flatten()->filter()->all();
 
         foreach ($commits as $commit) {
-            $isYakCommit = strcasecmp((string) ($commit['author']['login'] ?? ''), $botLogin) === 0
-                || strtolower((string) ($commit['commit']['author']['email'] ?? '')) === $yakEmail
-                || strtolower((string) ($commit['commit']['committer']['email'] ?? '')) === $yakEmail
-                || str_contains(strtolower((string) ($commit['commit']['message'] ?? '')), "co-authored-by: yak <{$yakEmail}>");
-
-            if ($isYakCommit && ! in_array($commit['sha'] ?? null, $reviewFixes, true)) {
+            if (YakPullRequests::isYakCommit($commit, $botLogin) && ! in_array($commit['sha'] ?? null, $reviewFixes, true)) {
                 return 'Yak wrote commits on this pull request.';
             }
         }

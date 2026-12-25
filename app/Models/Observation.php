@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Scopes\VisibleRepoColumnScope;
 use Database\Factories\ObservationFactory;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $created_at
  * @property array<string, mixed>|null $metadata
  */
+#[ScopedBy(VisibleRepoColumnScope::class)]
 class Observation extends Model
 {
     /** @use HasFactory<ObservationFactory> */

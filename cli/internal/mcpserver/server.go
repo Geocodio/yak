@@ -22,7 +22,7 @@ const mcpPath = "/mcp"
 
 // Sentences a person sees when Yak cannot answer.
 const (
-	NotSignedInText = "Sign in to Yak first: run /yak:yak login."
+	NotSignedInText = "Sign in to Yak first: run yak login."
 	NotOfferedText  = "This Yak does not offer these tools yet. Ask your Yak admin to update it."
 	UnreachableText = "Yak is unreachable. Check your connection and try again."
 )

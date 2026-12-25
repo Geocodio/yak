@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Models\Thread;
@@ -73,6 +74,7 @@ class ThreadOrigin
         return match ((string) $request->source) {
             'linear' => $externalId !== '' ? Str::after($externalId, 'LINEAR-') : null,
             'sentry' => $this->sentryReference($request, $externalId),
+            'github' => ($issue = GitHubIssue::of($request)) === null ? null : "#{$issue->number}",
             default => null,
         };
     }

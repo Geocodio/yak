@@ -1,9 +1,9 @@
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useState } from 'react';
-import { STATE_LABELS } from '@/components/shell/threadStates';
+import { NEEDS_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
-type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
+type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
 
 const COLOR: Record<Shape, string> = {
     dot: 'text-accent',
@@ -11,6 +11,7 @@ const COLOR: Record<Shape, string> = {
     eye: 'text-accent',
     ready: 'text-ok',
     turn: 'text-accent',
+    laptop: 'text-brand',
     working: 'text-info',
     queued: 'text-idle',
     checks: 'text-warn',
@@ -53,6 +54,13 @@ function Glyph({ shape }: { shape: Shape }) {
                 <svg width="14" height="14" viewBox="0 0 14 14">
                     <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
                     <circle cx="7" cy="7" r="2.1" fill="currentColor" />
+                </svg>
+            );
+        case 'laptop':
+            return (
+                <svg {...LINE}>
+                    <rect x="4" y="4" width="16" height="12" rx="2" />
+                    <path d="M2 20h20" />
                 </svg>
             );
         case 'working':
@@ -116,6 +124,8 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
             return 'ready';
         case 'your_turn':
             return 'turn';
+        case 'teleported':
+            return 'laptop';
         case 'working':
             return isQueued ? 'queued' : 'working';
         case 'checks_running':
@@ -155,9 +165,9 @@ export function useChange(id: string | undefined, value: string): [boolean, () =
  * colour. Needs you pings, work spins, checks orbit; a change of state cross-fades the icon, and Merged pops once when
  * it arrives. A dusty row keeps the shape in grey. Every motion stops under reduced motion.
  */
-export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean }) {
+export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false, isClaimable = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean; isClaimable?: boolean }) {
     const shape = state === 'pull_request' ? 'pull_request' : shapeOf(state, isFailed, isQueued);
-    const label = state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
+    const label = isClaimable ? NEEDS_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
     const [isChanged, settle] = useChange(id === undefined ? undefined : `icon:${id}`, shape);
     const arrival = isChanged ? (shape === 'merged' ? 'pop' : 'fade') : null;
 

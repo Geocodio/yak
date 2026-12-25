@@ -33,7 +33,7 @@ it('returns the thread shape', function () {
         ->and($response->json('thread.owner_side'))->toBe('yak')
         ->and($response->json('thread.repos.0.sandbox_path'))->toBe('/workspace')
         ->and($response->json('thread.url'))->toBe(route('threads.show', $thread));
-    $response->assertHeader('X-Yak-Protocol', '1');
+    $response->assertHeader('X-Yak-Protocol', (string) config('yak.cli.protocol'));
 });
 
 it('finds a thread by session id', function () {

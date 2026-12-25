@@ -12,10 +12,12 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
+use App\Services\PullRequestDescription\WorkReport;
 use App\Services\PullRequestTitle;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Bus\Batchable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -28,10 +30,13 @@ use Illuminate\Support\Str;
  */
 class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
 {
-    use Queueable;
+    use Batchable, Queueable;
 
     /** Long enough for every attempt; a worker that dies leaves the lock behind. */
     public int $uniqueFor = 300;
+
+    /** @var list<int> Seconds before each new attempt, so a short GitHub outage does not use them all up. */
+    public array $backoff = [10, 60];
 
     public function __construct(public readonly int $threadRepositoryId, public readonly bool $isApprovedByCoOwner = false)
     {
@@ -76,11 +81,11 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
 
         if ($pull === null) {
             try {
-                // The task's summary speaks for the task's own repository only, and only when it is the "## Summary" report the prompt asks for: a turn can end on a
+                // The report of the work speaks for the task's own repository only, and only when it is the "## Summary" report the prompt asks for: a turn can end on a
                 // wrap-up line after waiting on background work. Otherwise the pull request is described by the subjects of its own commits.
-                $isTaskReport = $task !== null && $task->repo === $row->repo && preg_match('/^##\s+Summary\s*$/mi', (string) $task->result_summary) === 1;
-                $subjects = $isTaskReport ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
-                $summary = $subjects === null ? $task->result_summary : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
+                $report = $task !== null && $task->repo === $row->repo ? WorkReport::forTask($task) : null;
+                $subjects = WorkReport::isReport($report) ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
+                $summary = $subjects === null ? $report : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
                 $prData = [
                     'title' => $this->title($thread, $task, $row->repo, $subjects),
                     'head' => $branch,
@@ -144,7 +149,7 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
             return $generated;
         }
 
-        $firstLine = (string) Str::of((string) $task?->result_summary)->explode("\n")
+        $firstLine = (string) Str::of((string) ($task === null ? null : WorkReport::forTask($task)))->explode("\n")
             ->map(fn (string $line): string => trim($line))
             ->first(fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#'));
         $firstLine = Str::of($firstLine)->replaceMatches('/^[>*\-\s]+/', '')->trim()->limit(100)->toString();

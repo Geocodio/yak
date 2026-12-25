@@ -7,6 +7,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Connections\ConnectionReadyTurn;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -14,14 +15,14 @@ use Illuminate\Support\Str;
  * Who sent the messages of the thread's current turn. The turn is from a person only when it has messages and every one
  * has a Yak user as author and a source that means somebody typed or clicked in Yak. Anything else, a missing author or an
  * unknown source included, is not a person. The text of a connection card has the origin of the work it goes on with. A
- * recovery message carries no new content, so it is left out.
+ * recovery message carries no new content, and a skipped filming only Yak's fixed text, so both are left out.
  */
 final class TurnOrigin
 {
     /** The sources of text that a person typed or clicked in Yak. */
     public const array PERSON_SOURCES = ['thread', 'dashboard', 'cli', 'teleport', 'app'];
 
-    private const array REVIEW_SOURCES = ['github', 'github_review', 'repository_research', 'preview_repair'];
+    private const array REVIEW_SOURCES = ['github_review', 'repository_research', 'preview_repair'];
 
     /** @param list<int> $authorIds the Yak users who wrote the messages of the turn */
     private function __construct(private readonly bool $isPerson, private readonly bool $isSentryAlert, private readonly string $source, private readonly array $authorIds) {}
@@ -76,7 +77,7 @@ final class TurnOrigin
     /** @return Collection<int, ThreadTurnMessage> */
     private static function messagesOf(?int $runId): Collection
     {
-        return ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'send_key', 'author_user_id'])->toBase();
+        return ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhereNotIn('intent', [RunnerRecovery::INTENT, WalkthroughTurn::SKIP_INTENT]))->get(['source', 'send_key', 'author_user_id'])->toBase();
     }
 
     public function isPerson(): bool
@@ -101,6 +102,7 @@ final class TurnOrigin
         return match (true) {
             $this->source === TurnSpeaker::SENTRY_SOURCE => 'a Sentry alert',
             $this->source === 'automation' => 'an automation',
+            $this->source === 'github' => 'a request on GitHub',
             in_array($this->source, self::REVIEW_SOURCES, true) => 'a review request',
             default => 'Yak',
         };

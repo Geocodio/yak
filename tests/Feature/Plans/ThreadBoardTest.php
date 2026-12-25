@@ -1,19 +1,15 @@
 <?php
 
-use App\Enums\PublicTextCheckKind;
-use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
-use App\Enums\ThreadListFilter;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -23,7 +19,6 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ChildOverrides;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackActions;
 use App\Services\Stacks\StackListing;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
@@ -31,8 +26,8 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadList;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Inertia\Testing\AssertableInertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../Support/PlanHelpers.php';
@@ -111,7 +106,8 @@ it('a private family leaks nothing to a person who cannot open it', function () 
 
 it('the board reaches the thread page and the page keeps a fixed number of queries for any number of parts', function () {
     $countQueries = function (int $parts, bool $hasAnswers = true): int {
-        $parent = planParent();
+        // Somebody owns it, so the sidebar of the viewer does not count.
+        $parent = planParent(['owner_user_id' => User::factory()->create()->id]);
         proposePlan($parent, array_map(fn (int $number): array => planPart("part{$number}"), range(1, $parts)));
         $hasAnswers || ThreadRepository::query()->whereIn('thread_id', Thread::query()->where('parent_thread_id', $parent->id)->select('id'))->update(['pull_request_url' => "https://github.com/acme/app/pull/{$parent->id}", 'pull_request_number' => $parent->id, 'pull_request_state' => 'open', 'ci_status' => null, 'ci_finished_at' => now()]);
         $viewer = User::factory()->create();
@@ -379,105 +375,29 @@ it('a question the main thread left open asks the person, until somebody answers
     expect($row()['question'])->toBeNull();
 });
 
-it('the row of a public part shows the text that waits for a person, oldest first, and the viewer who cannot drive sees who decides', function () {
+it('marks the row of a public part and shows that it starts', function () {
     $owner = User::factory()->create(['name' => 'Jane Cooper']);
     $parent = planParent(['owner_user_id' => $owner->id]);
     Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
     proposePlan($parent, [planPart('cli', ['repo' => 'acme/open']), planPart('api')]);
-    $cli = Thread::query()->where('name', 'cli')->sole();
-    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
-    $message = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Please also retry on 503.');
-    $message->forceFill(['reason' => 'The sub-thread was busy. Send it again.'])->save();
 
     $rows = collect(ThreadBoardData::for($parent->refresh(), $owner)['rows'])->keyBy('key');
 
     expect($rows['api']['repoIsPublic'])->toBeFalse()
-        ->and($rows['api']['publicTextChecks'])->toBe([])
         ->and($rows['cli']['repoIsPublic'])->toBeTrue()
-        ->and($rows['cli']['state'])->toBe('needs_you')
-        ->and($rows['cli']['stateText'])->toBe('Waits for you')
-        ->and($rows['cli']['actions']['canStop'])->toBeFalse()
-        ->and($rows['cli']['publicTextChecks'])->toBe([
-            ['id' => $brief->public_id, 'kind' => 'brief', 'text' => $brief->text, 'repo' => 'acme/open', 'reason' => null, 'revision' => $brief->revision],
-            ['id' => $message->public_id, 'kind' => 'message', 'text' => 'Please also retry on 503.', 'repo' => 'acme/open', 'reason' => 'The sub-thread was busy. Send it again.', 'revision' => 1],
-        ])
-        ->and($rows['cli']['publicTextDecider'])->toBeNull();
-
-    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
-    $asViewer = collect(ThreadBoardData::for($parent->refresh(), $owner)['rows'])->keyBy('key');
-
-    expect($asViewer['cli']['publicTextDecider'])->toBe('Jane Cooper');
+        ->and($rows['cli']['state'])->toBe($rows['api']['state'])
+        ->and($rows['cli']['actions']['canStop'])->toBeTrue();
 });
 
-it('marks a row whose sent text has not arrived yet', function () {
+it('still sends what a tab of the previous release reads on the page of a thread', function () {
     $owner = User::factory()->create();
     $parent = planParent(['owner_user_id' => $owner->id]);
-    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
-    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
-    $cli = Thread::query()->where('name', 'cli')->sole();
-    $check = app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'Note.');
-    $check->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => 'Note.'])->save();
+    proposePlan($parent, [planPart('api')]);
 
-    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
-
-    expect(array_column($row['publicTextChecks'], 'kind'))->toBe(['brief'])
-        ->and($row['publicTextIsSentAndWaits'])->toBeTrue();
-});
-
-it('keeps the own state of a row whose message waits, and lets only a waiting brief make the row wait', function () {
-    $owner = User::factory()->create(['name' => 'Jane Cooper']);
-    $parent = planParent(['owner_user_id' => $owner->id]);
-    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
-    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
-    $cli = Thread::query()->where('name', 'cli')->sole();
-    $brief = PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole();
-
-    $waiting = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
-
-    expect($waiting['state'])->toBe('needs_you')->and($waiting['stateText'])->toBe('Waits for you');
-
-    $brief->forceFill(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()])->save();
-    TaskRun::factory()->create(['thread_id' => $cli->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinute()]);
-    app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Message, 'A note.');
-
-    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
-
-    expect($row['state'])->toBe('working')
-        ->and($row['actions']['canStop'])->toBeTrue()
-        ->and(array_column($row['publicTextChecks'], 'kind'))->toBe(['message']);
-
-    $list = ThreadList::for($owner, ThreadListFilter::Everyone);
-
-    expect($list['needsYouCount'])->toBe(1)
-        ->and($list['needsYou'][0]['needsYouReason'])->toBe('public_text');
-});
-
-it('keeps a failed row failed while a rerun text waits', function () {
-    $owner = User::factory()->create();
-    $parent = planParent(['owner_user_id' => $owner->id]);
-    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
-    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
-    $cli = Thread::query()->where('name', 'cli')->sole();
-    PublicTextCheck::query()->where('to_thread_id', $cli->id)->update(['state' => PublicTextCheckState::Sent, 'sent_text' => 'x', 'delivered_at' => now()]);
-    $cli->tasks()->update(['status' => TaskStatus::Failed]);
-    app(PublicTextChecks::class)->ask($parent, $cli, PublicTextCheckKind::Rerun, 'It failed.');
-
-    $row = ThreadBoardData::for($parent->refresh(), $owner)['rows'][0];
-
-    expect($row['state'])->toBe('failed')
-        ->and(array_column($row['publicTextChecks'], 'kind'))->toBe(['rerun']);
-});
-
-it('names who decides to a viewer who cannot drive and still lists the row', function () {
-    $owner = User::factory()->create(['name' => 'Jane Cooper']);
-    $parent = planParent(['owner_user_id' => $owner->id]);
-    Repository::factory()->public()->create(['slug' => 'acme/open', 'is_active' => true]);
-    proposePlan($parent, [planPart('cli', ['repo' => 'acme/open'])]);
-    Gate::before(fn (User $user, string $ability) => $ability === 'drive' ? false : null);
-
-    $rows = ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'];
-
-    expect($rows)->toHaveCount(1)
-        ->and($rows[0]['publicTextDecider'])->toBe('Jane Cooper')
-        ->and($rows[0]['state'])->not->toBe('needs_you');
+    $this->actingAs($owner)->get(route('threads.show', $parent))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('publicReview', null)
+        ->where('board.rows.0.publicTextChecks', [])
+        ->where('board.rows.0.publicTextIsSentAndWaits', false)
+        ->where('board.rows.0.publicTextDecider', null)
+        ->etc());
 });

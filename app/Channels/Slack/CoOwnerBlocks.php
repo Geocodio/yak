@@ -125,6 +125,11 @@ class CoOwnerBlocks
     public static function earlyWarningLead(array $warning, bool $shouldEscape = true): string
     {
         $escape = fn (string $text): string => $shouldEscape ? SlackText::escape($text) : $text;
+
+        if ($warning['areas'] === []) {
+            return "On it. Heads up: you can read {$escape($warning['repoName'])} on GitHub but not write to it, so any change will need a co-owner before I open a PR.";
+        }
+
         $areas = Arr::join(array_map(fn (array $area): string => $escape($area['name']) . ' (' . $escape($area['risk']) . ' risk)', $warning['areas']), ', ', ' and ');
 
         return 'On it. Heads up: this will likely touch ' . Str::limit($areas, 1500, '…') . ", so it'll need a co-owner before I open a PR.";
@@ -297,9 +302,9 @@ class CoOwnerBlocks
      * Empty when the status has none (an approval goes through the Result
      * notification).
      */
-    public static function resolvedNoteText(CoOwnerRequest $request, bool $shouldEscape = true): ?string
+    public static function resolvedNoteText(CoOwnerRequest $request, bool $shouldEscape = true, bool $shouldName = true): ?string
     {
-        $name = $request->decidedBy !== null ? $request->decidedBy->name : 'A co-owner';
+        $name = $shouldName && $request->decidedBy !== null ? $request->decidedBy->name : 'A co-owner';
         $name = $shouldEscape ? SlackText::escape($name) : $name;
         $branch = $shouldEscape ? SlackText::escape((string) $request->judgedBranch()) : (string) $request->judgedBranch();
 
@@ -410,6 +415,7 @@ class CoOwnerBlocks
     {
         return match (true) {
             $request->hold_reasons === ['floor'] => "It changes Yak's own config files, which always need a co-owner.",
+            $request->hold_reasons === ['no_profile'] => 'The repository has no list of risky areas, so every change from somebody with only read access on GitHub gets a second pair of eyes.',
             $request->matched_areas === [] => 'Yak could not check every changed file against the risk profile, so it holds the change to be safe.',
             default => null,
         };

@@ -150,6 +150,8 @@ export class TabManager {
     public setUrl(id: number, url: string): void {
         const tab = this.tabs.find((candidate) => candidate.id === id);
         if (tab === undefined || tab.url === url) return;
+        // A tab that never had a page is titled with its address, so the two stay the same.
+        if (tab.title === tab.url) tab.title = url;
         tab.url = url;
         this.delegate.onStateChanged(this.state);
     }

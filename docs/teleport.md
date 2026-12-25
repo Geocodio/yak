@@ -4,7 +4,7 @@ Teleport moves a Claude Code session, and the git branch it works on, between yo
 
 A thread has one owner at a time:
 
-- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak.
+- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the **Teleported** group of your thread list. Teammates see it under **Waiting on others**.
 - While a thread is on Yak, the local session is read-only. Claude Code on your computer refuses new prompts in it until you teleport the thread back or clear the marker (see [yak marker](cli.md#yak-marker)).
 
 Only committed work travels, through GitHub. The session transcript travels through Yak.
@@ -92,9 +92,35 @@ If every sandbox slot is busy, the thread is on Yak and starts when one is free.
 
 - The git branch, through GitHub.
 - The Claude session: transcript, subagent transcripts, tool results and changed memory files.
+- Subagents that are still running, and their git worktrees (see [Running subagents](#running-subagents)).
 - Your git name and email, so commits on the thread carry them.
 
 The upload resumes after an interruption. If your connection drops, the command says "Run yak teleport again to resume it". If Yak's copy of the session differs from yours, nothing is overwritten and the teleport is cancelled.
+
+### Running subagents
+
+Subagents move with the session. The command pauses them first, so their last files and transcripts are complete:
+
+1. Each running subagent stops at its next step. The command prints "✓ Paused <name>", or "✓ <name> finished" when it ended by itself.
+2. Everything moves as usual.
+3. On Yak, Claude gets a message with the list and continues each subagent where it stopped. This starts a turn, also when you gave no message. If that turn cannot start, the command says so, and Claude continues the subagents in the next turn of the thread.
+
+A subagent that has not changed anything in its worktree yet loses that worktree when it pauses, because Claude Code removes it. Claude then starts that subagent again on Yak, in a new worktree.
+
+A subagent can work in its own git worktree, normally under `.claude/worktrees/`. That worktree moves too, with its uncommitted work in a WIP commit, and Yak rebuilds it at the same path. When the sandbox still has that worktree from before, Yak joins the work of both sides. Where they conflict, the files from your computer win, the earlier work of Yak stays in the history of the worktree, and Claude is told which commit has it. The worktree of a finished subagent moves when it holds work that is not in your branch yet. Worktrees travel through refs under `refs/yak/worktrees/`, which do not show as branches on GitHub, and the command removes them afterwards, also when the teleport fails. If it cannot, or if Yak may still need them, it names the refs and how to remove them. Your own copy of the worktree stays on your computer.
+
+The branch of the thread does not hold the work in such a worktree, nor in one that a restarted subagent gets on Yak. Claude is asked to bring it into the thread's branch when the subagent is done. Until then, Yak saves it on GitHub before it removes the sandbox and when you teleport down, on a branch named after the thread's branch and the worktree's, such as `yak/fix-cache-worktree-agent-abc`. A rebuilt sandbox gets the worktree back. A teleport down moves the worktree on your computer forward to that work. When that does not fit, the command changes nothing there and names the branch.
+
+Nothing moves, and the command says why, when:
+
+- A subagent is still in the same step after 2 minutes, for example a long test run.
+- A workflow is running. It cannot continue on another computer.
+- The worktree of a paused subagent lies outside your checkout, or cannot be committed.
+- The Yak server is too old to continue subagents.
+
+If a teleport stops after the pause, the subagents stay paused. Run the command again to retry, or ask Claude to continue them on your computer.
+
+Any other git checkout inside your checkout stays on your computer. The command lists it under "Not uploaded, still on this computer".
 
 ### Uncommitted work
 
@@ -127,7 +153,7 @@ If the thread already exists and is on your computer, running `/yak:yak teleport
 
 ## Teleport to your computer
 
-1. Open the thread page, select "Teleport to computer", and copy the command, or select "Open in terminal" (see [the yak:// link](#the-yak-link)). The dialog says "Nothing changes until you run the command." Select "Done" to mark the thread as waiting for a computer.
+1. Open the thread page, select "Teleport to computer", and copy the command, or select "Open in terminal" (see [the yak:// link](#the-yak-link)). The dialog says "Nothing changes until you run the command." Leave the dialog open to follow the move: it says when the thread is on your computer, then closes. Or select "Done" to mark the thread as waiting for a computer.
 2. In a terminal, go to your checkout of the thread's repo and run `yak teleport <thread>`. The command asks "Teleport thread N "title" (repo) to this computer?" and waits for a yes. `--yes` skips the question.
 3. Yak commits any unsaved sandbox work as a WIP commit (`WIP: teleport to local machine`) and pushes the branch. Your computer fetches it and fast-forwards. It never merges or rebases.
 4. The command downloads the session, checks each file by hash, and writes the files only if all of them arrive.
@@ -201,7 +227,7 @@ On the way down:
 
 ## Events while a thread is on your computer
 
-Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page under "Held while on <computer>", and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
+Yak does not start turns on a thread your computer owns. Events that would normally start one are held instead: a CI failure, a review comment, or a Slack summon. They show on the thread page, in the card in place of the message box, below the messages that wait for Yak, and Yak tells the owner by its usual notification routes. A held event older than 24 hours is tinted (`YAK_TELEPORT_HELD_EVENT_TINT_HOURS`).
 
 Questions from a sub-thread whose stack root is on your computer are held too. The plugin also prints unseen messages from the stack when you resume or send a prompt in the local session.
 
@@ -249,6 +275,10 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `Which session should move? Pass --session <id>. Recent sessions in this folder: ...` | No session id was given. Pass one of the listed ids. |
 | `a merge is in progress, finish or abort it first` (or rebase) | Finish or abort the operation, then retry. |
 | `HEAD is detached, switch to a branch first` | Check out a branch. |
+| `1 subagent is still busy after 2 minutes, so nothing was moved` | Wait until the step it names is done, then retry. If it never pauses, the Yak plugin was updated after this session started: restart Claude Code with `claude --resume` and retry. |
+| `a workflow is still running and cannot continue on Yak` | Wait until it finishes, or stop it, then retry. |
+| `this Yak is too old to continue subagents` | Wait until the subagents finish, or ask the operator to update Yak. |
+| `Moving the subagent worktree <path> failed.` | GitHub did not have its commit, or git in the sandbox refused. Run the command again. |
 | `Could not push <branch> to <repo>. Nothing was uploaded and Yak did not take the thread` | Check that you can push to the repo on GitHub, then retry. |
 | `Yak still cannot see the pushed branch on GitHub.` | Check your access to the repo and retry. |
 | `Yak's copy of this session differs from the one on this computer, so nothing was overwritten. The teleport is cancelled.` | The thread moved on Yak since your last teleport. Teleport it down first with `yak teleport <thread>`. |
@@ -268,4 +298,4 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `This session is on Yak. Run yak teleport <N> to bring it back, or run yak marker clear <id> ...` | Shown when you prompt a read-only session. Teleport the thread down, or clear the marker to use the session locally. |
 | `Could not register the yak:// link. Use the command shown on the thread page.` | Run the command from the dialog instead of the link. |
 
-If a teleport fails after Yak accepted it, the thread page shows "Teleport failed." with the reason and a "Retry" button.
+If a teleport fails after Yak accepted it, the thread page shows "Teleport failed" with the reason and a "Try again" button, which opens the dialog with the command.

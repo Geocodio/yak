@@ -173,22 +173,23 @@ it('fails the run with a short reason when the script exits otherwise or runs to
     'the time limit, killed after ignoring TERM' => [137, ScriptStep::TIMED_OUT_MARKER . "\n", 'The script ran longer than 120 seconds.'],
 ]);
 
-it('marks the time limit only when timeout stopped the script, in real bash', function (string $body, int $exitCode, bool $hasTimedOut): void {
+it('marks the time limit only when timeout stopped the script, in real bash', function (string $body, int $exitCode, bool $hasTimedOut, int $limit): void {
     $directory = sys_get_temp_dir() . '/yak-step-' . Str::random(8);
     mkdir($directory);
     file_put_contents("{$directory}/step.sh", $body);
 
-    $result = Process::run(['bash', '-c', ScriptStep::command($directory, "{$directory}/step", limit: 1, killAfter: 1)]);
+    $result = Process::run(['bash', '-c', ScriptStep::command($directory, "{$directory}/step", limit: $limit, killAfter: 1)]);
 
     expect($result->exitCode())->toBe($exitCode)
         ->and(str_contains($result->errorOutput(), ScriptStep::TIMED_OUT_MARKER))->toBe($hasTimedOut)
         ->and($result->output())->toStartWith('started');
     File::deleteDirectory($directory);
 })->with([
-    'stopped by TERM' => ["echo started\nsleep 10\n", 124, true],
-    'ignores TERM and is killed' => ["trap '' TERM\necho started\nsleep 10\n", 137, true],
-    'exits 124 by itself' => ["echo started\nexit 124\n", 124, false],
-    'exits 137 by itself' => ["echo started\nexit 137\n", 137, false],
+    'stopped by TERM' => ["echo started\nsleep 10\n", 124, true, 1],
+    'ignores TERM and is killed' => ["trap '' TERM\necho started\nsleep 10\n", 137, true, 1],
+    // Bash counts whole seconds, so a script that ends at once can count as one second: these stay far from their limit.
+    'exits 124 by itself' => ["echo started\nexit 124\n", 124, false, 60],
+    'exits 137 by itself' => ["echo started\nexit 137\n", 137, false, 60],
 ]);
 
 it('fails as a broken step, not the time limit, when making the sandbox times out', function (): void {

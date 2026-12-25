@@ -5,6 +5,7 @@ namespace App\Mcp\Tools;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccessRequests;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -37,7 +38,8 @@ class RequestAccess extends YakTool
 
         $target = ThreadTarget::find($request->get('thread'));
 
-        if ($target !== null) {
+        // The owner cannot let anyone into a repository.
+        if ($target !== null && app(RepositoryPeople::class)->canSeeThread($person, $target)) {
             app(ThreadAccessRequests::class)->ask($person, $target);
         }
 

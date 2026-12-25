@@ -7,6 +7,7 @@ use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadWalkthroughs;
 use App\Support\Tasks\VideoRenderStatus;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -48,6 +49,9 @@ class SweepLostRendersCommand extends Command
     /** Older footage is history: it is not swept, so old tasks never get a late notification. */
     private const int LOOKBACK_HOURS = 24;
 
+    /** One role per recording that a render is made from; the last is footage that a later walkthrough set aside. */
+    private const array FOOTAGE_ROLES = ['raw', 'manifest', ThreadWalkthroughs::WAITING_ROLES['manifest']];
+
     public function handle(): int
     {
         if ($this->renderQueueBusy()) {
@@ -55,7 +59,7 @@ class SweepLostRendersCommand extends Command
         }
 
         $taskIds = Artifact::query()
-            ->whereIn('role', ['raw', 'manifest'])
+            ->whereIn('role', self::FOOTAGE_ROLES)
             ->whereBetween('created_at', [now()->subHours(self::LOOKBACK_HOURS), now()->subMinutes(self::GRACE_MINUTES)])
             ->distinct()
             ->pluck('yak_task_id');
@@ -97,7 +101,9 @@ class SweepLostRendersCommand extends Command
 
     private function sweep(YakTask $task): void
     {
-        if (VideoRenderStatus::for($task)->state !== VideoRenderStatus::Rendering) {
+        $footageAt = Artifact::query()->where('yak_task_id', $task->id)->whereIn('role', self::FOOTAGE_ROLES)->max('created_at');
+
+        if (! $this->isRenderOwed($task, (string) $footageAt)) {
             return;
         }
 
@@ -106,8 +112,6 @@ class SweepLostRendersCommand extends Command
         if ($job === null) {
             return;
         }
-
-        $footageAt = Artifact::query()->where('yak_task_id', $task->id)->whereIn('role', ['raw', 'manifest'])->max('created_at');
 
         $alreadyRequeued = VideoMetric::query()
             ->where('yak_task_id', $task->id)
@@ -135,6 +139,19 @@ class SweepLostRendersCommand extends Command
     }
 
     /**
+     * Footage set aside belongs to an earlier walkthrough, so the task's own status says nothing about it: its render
+     * is owed until one failed.
+     */
+    private function isRenderOwed(YakTask $task, string $footageAt): bool
+    {
+        if (! $task->artifacts()->role(ThreadWalkthroughs::WAITING_ROLES['manifest'])->exists()) {
+            return VideoRenderStatus::for($task)->state === VideoRenderStatus::Rendering;
+        }
+
+        return ! VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_FAILED)->where('created_at', '>=', $footageAt)->exists();
+    }
+
+    /**
      * The job that renders this task's walkthrough, or null when no render
      * is owed: legacy footage without a storyboard is attached raw on purpose.
      * Only a walkthrough has a script; a legacy storyboard has the role
@@ -142,7 +159,7 @@ class SweepLostRendersCommand extends Command
      */
     private function renderJobFor(YakTask $task): RenderWalkthroughJob|RenderVideoJob|null
     {
-        if ($task->artifacts()->role('script')->exists()) {
+        if ($task->artifacts()->whereIn('role', ['script', ThreadWalkthroughs::WAITING_ROLES['script']])->exists()) {
             return new RenderWalkthroughJob($task->id);
         }
 

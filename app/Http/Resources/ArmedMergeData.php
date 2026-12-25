@@ -11,7 +11,7 @@ use App\Services\Threads\PullRequests\ArmedMerges;
  * A merge that waits for checks, as the thread card and the PR menu show it. The array shape is the source of truth for
  * the `ArmedMerge` type in resources/js/types/thread-pull-requests.ts.
  *
- * @phpstan-type ArmedMergeShape array{id: int, rowId: int, repo: string, number: int|null, url: string|null, state: 'armed'|'paused'|'held'|'merged'|'cancelled'|'failed', reason: string|null, detail: array<string, mixed>|null, method: string|null, methodLabel: string, headSha: string|null, waitsForPush: bool, tellsOnly: bool, source: 'menu'|'thread', armedBy: array{id: int, name: string}, armedAt: string, resolvedAt: string|null, resolvedBy: string|null}
+ * @phpstan-type ArmedMergeShape array{id: int, rowId: int, repo: string, number: int|null, url: string|null, state: 'armed'|'paused'|'held'|'merged'|'cancelled'|'failed', reason: string|null, detail: array<string, mixed>|null, method: string|null, methodLabel: string, headSha: string|null, waitsForPush: bool, tellsOnly: bool, keepsOpen: bool|null, source: 'menu'|'thread', armedBy: array{id: int, name: string}, armedAt: string, resolvedAt: string|null, resolvedBy: string|null}
  *
  * `detail` depends on `reason`: `comment`/`review` carry `author`, `excerpt`, `url` and `reviewState`; `commit` carries
  * `fromSha` and `toSha`; `check_failed` carries `checks`; `changes_requested` carries `by`; `approval_needed` carries `approvals` and `required`; `blocked` carries
@@ -42,6 +42,7 @@ final class ArmedMergeData
             'headSha' => $armed->head_sha,
             'waitsForPush' => $armed->head_sha === null,
             'tellsOnly' => (bool) $armed->tells_only,
+            'keepsOpen' => $armed->keeps_open,
             'source' => $armed->source,
             'armedBy' => ['id' => $armed->user_id, 'name' => (string) $armed->user?->name],
             'armedAt' => $armed->armed_at->toIso8601String(),

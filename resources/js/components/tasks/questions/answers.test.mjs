@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerNote, emptyAnswer, isAnswered, noteAnchor, toggleOption, toggleOther } from './answers.ts';
+import { answerNote, emptyAnswer, hasPictures, isAnswered, noteAnchor, optionName, toggleOption, toggleOther } from './answers.ts';
 
 const options = [{ label: 'Include them' }, { label: 'Leave them out' }];
 
@@ -34,4 +34,16 @@ test('the note sits on the option it was opened on while that option stays picke
     assert.equal(noteAnchor(options, answer), 'Include them');
     assert.equal(noteAnchor(options, { ...answer, choices: ['Leave them out'] }), 'Leave them out');
     assert.equal(noteAnchor(options, { ...answer, noteOn: undefined }), 'Leave them out');
+});
+
+test('a label marked as recommended shows its name alone', () => {
+    assert.deepEqual(optionName('Include them (Recommended)'), { name: 'Include them', isRecommended: true });
+    assert.deepEqual(optionName('Include them'), { name: 'Include them', isRecommended: false });
+    assert.deepEqual(optionName('(Recommended)'), { name: '(Recommended)', isRecommended: false });
+});
+
+test('a question has pictures when it or an option carries a file', () => {
+    assert.equal(hasPictures([{ context: [], options: [{ attachments: [] }] }]), false);
+    assert.equal(hasPictures([{ context: [{}], options: [] }]), true);
+    assert.equal(hasPictures([{ context: [], options: [{ attachments: [{}] }] }]), true);
 });

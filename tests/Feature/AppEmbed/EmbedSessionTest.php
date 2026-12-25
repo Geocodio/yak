@@ -72,7 +72,6 @@ it('opens the thread page, events and broadcasting auth', function (string $name
     'local turns' => ['threads.local-turns', '/threads/{thread}/local-turns', false],
     'run log' => ['threads.runs.log', '/threads/{thread}/runs/1/log', false],
     'task log' => ['threads.tasks.log', '/threads/{thread}/tasks/zzzzzzzz/log', false],
-    'repositories' => ['threads.repositories.progress', '/threads/{thread}/repositories', true],
     'candidates' => ['threads.co-owner.candidates', '/threads/{thread}/co-owner/candidates', false],
     'stack' => ['threads.stack.show', '/threads/{thread}/stack', true],
 ]);
@@ -402,3 +401,10 @@ it('keeps stopping agents closed to an embed session', function (string $method,
     ['POST', '/threads/{thread}/agents/stop'],
     ['POST', '/threads/{thread}/agents/{agent}/stop'],
 ]);
+
+it('lets the phone press the buttons of the recording card', function (string $route) {
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+
+    actingAsEmbed($session);
+    $this->post(route($route, $thread, false))->assertRedirect();
+})->with(['threads.stop', 'threads.walkthrough.skip-filming']);

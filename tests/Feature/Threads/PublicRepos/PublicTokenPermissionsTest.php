@@ -39,7 +39,7 @@ function mintedPermissions(): array
         ->map(fn (array $pair): array => $pair[0]['permissions'])->values()->all();
 }
 
-it('never asks for workflows write in the git token of a limited thread', function (): void {
+it('asks for workflows write in the git token of a limited thread', function (): void {
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
     $thread = Thread::factory()->create(['repo' => 'acme/open', 'has_public_repo_limits' => true]);
@@ -50,20 +50,23 @@ it('never asks for workflows write in the git token of a limited thread', functi
 
     app(ThreadGitHubCredentials::class)->install($thread);
 
-    expect(mintedPermissions()[0])->toBe(['contents' => 'write', 'metadata' => 'read']);
-});
-
-it('gives a container of a public repo that never pushes a read token, and a private one write', function (string $slug, bool $needsWrite, string $contents): void {
-    app(IncusSandboxManager::class)->injectGitCredentials('yak-task-1', Repository::where('slug', $slug)->first(), $needsWrite);
-
-    expect(mintedPermissions()[0]['contents'])->toBe($contents)->and(mintedPermissions()[0])->not->toHaveKey('workflows');
-})->with([
-    'public, no push' => ['acme/open', false, 'read'],
-    'public, push' => ['acme/open', true, 'write'],
-]);
-
-it('keeps workflows write for a private repo container that pushes', function (): void {
-    app(IncusSandboxManager::class)->injectGitCredentials('yak-task-1', Repository::where('slug', 'acme/app')->first(), false);
-
     expect(mintedPermissions()[0])->toBe(['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']);
 });
+
+it('gives a container of a public repo workflows write only when it pushes', function (bool $needsWrite, array $permissions): void {
+    app(IncusSandboxManager::class)->injectGitCredentials('yak-task-1', Repository::where('slug', 'acme/open')->first(), $needsWrite);
+
+    expect(mintedPermissions()[0])->toBe($permissions);
+})->with([
+    'no push' => [false, ['contents' => 'read', 'metadata' => 'read']],
+    'push' => [true, ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']],
+]);
+
+it('lets the container of a private repo write only when it pushes', function (bool $needsWrite, array $permissions): void {
+    app(IncusSandboxManager::class)->injectGitCredentials('yak-task-1', Repository::where('slug', 'acme/app')->first(), $needsWrite);
+
+    expect(mintedPermissions()[0])->toBe($permissions);
+})->with([
+    'a turn that pushes' => [true, ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']],
+    'setup, a review or a preview' => [false, ['contents' => 'read', 'metadata' => 'read']],
+]);

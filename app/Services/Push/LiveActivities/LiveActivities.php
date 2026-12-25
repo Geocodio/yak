@@ -136,7 +136,7 @@ class LiveActivities
     }
 
     /**
-     * Ends the activity with the state of the latest turn, then deletes the channel at Apple.
+     * The thread is closed or about to be deleted. Ends the activity with the state of the latest turn, then deletes the channel at Apple.
      * The delete is chained behind the end, so a retried end still finds its channel.
      */
     public function threadClosed(Thread $thread): void
@@ -150,7 +150,7 @@ class LiveActivities
             default => LiveActivityState::Stopped,
         };
 
-        $endJob = $this->prepareEnd($thread, $state);
+        $endJob = $this->prepareEnd($thread, $state, $thread->live_activity_channel);
         $deleteJob = $this->channels->deleteJobFor($thread);
 
         if ($endJob !== null && $deleteJob !== null) {
@@ -236,7 +236,7 @@ class LiveActivities
         }
     }
 
-    private function prepareEnd(Thread $thread, LiveActivityState $state): ?BroadcastLiveActivityJob
+    private function prepareEnd(Thread $thread, LiveActivityState $state, ?string $channelId = null): ?BroadcastLiveActivityJob
     {
         DeviceLiveActivity::query()->where('thread_id', $thread->id)->delete();
 
@@ -252,7 +252,7 @@ class LiveActivities
             return null;
         }
 
-        return new BroadcastLiveActivityJob($thread->id, 'end', LiveActivityContent::for($this->fresh($thread), $state, ''), now()->getTimestamp(), 10);
+        return new BroadcastLiveActivityJob($thread->id, 'end', LiveActivityContent::for($this->fresh($thread), $state, ''), now()->getTimestamp(), 10, $channelId);
     }
 
     public function blocked(Thread $thread, ThreadBlockReason $reason): void

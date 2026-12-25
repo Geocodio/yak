@@ -17,3 +17,9 @@ test('users can logout', function () {
 
     $this->assertGuest();
 });
+
+test('a log out that the page sends itself answers without a redirect', function () {
+    $this->actingAs(User::factory()->create())->postJson(route('logout'))->assertNoContent();
+
+    $this->assertGuest();
+});

@@ -11,6 +11,7 @@ enum ThreadState: string
     case ReviewForYou = 'review_for_you';
     case ReadyToMerge = 'ready_to_merge';
     case YourTurn = 'your_turn';
+    case Teleported = 'teleported';
     case Working = 'working';
     case ChecksRunning = 'checks_running';
     case WaitingOnOthers = 'waiting_on_others';
@@ -24,11 +25,12 @@ enum ThreadState: string
             self::ReviewForYou => 2,
             self::ReadyToMerge => 3,
             self::YourTurn => 4,
-            self::Working => 5,
-            self::ChecksRunning => 6,
-            self::WaitingOnOthers => 7,
-            self::Merged => 8,
-            self::Closed => 9,
+            self::Teleported => 5,
+            self::Working => 6,
+            self::ChecksRunning => 7,
+            self::WaitingOnOthers => 8,
+            self::Merged => 9,
+            self::Closed => 10,
         };
     }
 
@@ -57,6 +59,7 @@ enum ThreadState: string
             self::ReviewForYou => 'Review for you',
             self::ReadyToMerge => 'Ready to merge',
             self::YourTurn => 'Your turn',
+            self::Teleported => 'Teleported',
             self::Working => 'Working',
             self::ChecksRunning => 'Checks running',
             self::WaitingOnOthers => 'Waiting on others',

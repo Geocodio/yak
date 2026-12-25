@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -35,6 +34,7 @@
             },
             "attentionCount": 0,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -132,6 +132,12 @@
             ],
             "appName": "Yak"
         },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
         "version": null,
         "yakUpdate": null,
         "docs": {
@@ -171,6 +177,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-03-02T09:30:00+00:00",
+                    "day": "today",
                     "followUpCount": 0
                 },
                 {
@@ -199,6 +206,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-03-02T08:30:00+00:00",
+                    "day": "today",
                     "followUpCount": 0
                 },
                 {
@@ -227,6 +235,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-03-02T07:30:00+00:00",
+                    "day": "today",
                     "followUpCount": 0
                 },
                 {
@@ -255,6 +264,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -283,6 +293,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -311,6 +322,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -339,6 +351,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -367,6 +380,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -395,6 +409,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -423,6 +438,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -451,6 +467,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -479,6 +496,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -507,6 +525,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -535,6 +554,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -563,6 +583,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -591,6 +612,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -619,6 +641,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -647,6 +670,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -675,6 +699,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -703,6 +728,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -731,6 +757,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -759,6 +786,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -787,6 +815,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -815,6 +844,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -843,6 +873,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -871,6 +902,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -899,6 +931,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -927,6 +960,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -955,6 +989,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -983,6 +1018,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1011,6 +1047,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1039,6 +1076,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1067,6 +1105,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1095,6 +1134,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1123,6 +1163,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1151,6 +1192,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1179,6 +1221,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1207,6 +1250,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1235,6 +1279,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1263,6 +1308,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1291,6 +1337,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1319,6 +1366,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1347,6 +1395,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1375,6 +1424,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1403,6 +1453,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1431,6 +1482,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1459,6 +1511,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1487,6 +1540,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1515,6 +1569,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 },
                 {
@@ -1543,6 +1598,7 @@
                     "pullRequest": null,
                     "costUsd": 0,
                     "lastActivityAt": "2026-02-28T09:30:00+00:00",
+                    "day": "older",
                     "followUpCount": 0
                 }
             ],
@@ -1591,8 +1647,8 @@
             "status": [],
             "sources": [],
             "starters": [],
-            "repo": "",
-            "pull_request": "",
+            "repo": [],
+            "pull_request": [],
             "needs_co_owner": false,
             "search": "",
             "sort": "last_activity",
@@ -1629,6 +1685,11 @@
                 "acme/app",
                 "acme/site"
             ]
+        },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
         }
     },
     "url": "/threads/log",
@@ -1644,6 +1705,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

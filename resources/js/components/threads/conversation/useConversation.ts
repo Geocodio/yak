@@ -5,6 +5,7 @@ import { livePropsSignature, useRefreshThreadProps } from '@/threads/realtime/us
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import type { ThreadEventState } from '@/types/thread-events';
 import type { StepHold, ThreadMessage } from '@/types/threads';
+import type { AgentFeed } from '@/threads/panels/agents/buildAgentConversation';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import { projectConversation } from './projectConversation';
 import { liveStepCount } from '@/threads/liveSteps';
@@ -20,8 +21,8 @@ function useDecisions(decisions: ThreadEventState['decisions']): ThreadDecision[
     return useMemo(() => decisions.map((decision) => decision.data), [decisions]);
 }
 
-export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0, holds: StepHold[] = NO_HOLDS): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null; transcript: ThreadEventState['entries'] } {
-    const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
+export function useConversation(threadId: string, messages: ThreadMessage[], fallbackTurnStart = 0, holds: StepHold[] = NO_HOLDS): { entries: ConversationEntry[]; liveSteps: number; lastSequence: number; connection: string; link: LinkState; agents: ThreadEventState['agents']; children: ThreadEventState['children']; notesVersion: number; apiRequestsVersion: number; decisions: ThreadDecision[]; setup: ThreadEventState['setup']; sandboxState: string | null; transcript: ThreadEventState['entries']; agentFeed: AgentFeed } {
+    const { state: events, entrySequences, entryTimes, link, retry } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
     // A thread seen earlier in this tab opens live with the feed it had, so its baseline is that feed's.
@@ -49,5 +50,7 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
 
     const liveSteps = useMemo(() => liveStepCount(events.entries, entrySequences, events.turnStartSequence ?? fallbackTurnStart), [events.entries, entrySequences, events.turnStartSequence, fallbackTurnStart]);
 
-    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null, transcript: events.entries };
+    const agentFeed = useMemo(() => ({ entries: events.agentEntries, connection: events.connection, retry }), [events.agentEntries, events.connection, retry]);
+
+    return { entries, liveSteps, lastSequence: events.lastSequence, connection: events.connection, link, agents: events.agents, children: events.children, notesVersion: events.notesVersion, apiRequestsVersion: events.apiRequestsVersion, decisions: useDecisions(events.decisions), setup: events.setup, sandboxState: events.thread?.sandboxState ?? null, transcript: events.entries, agentFeed };
 }

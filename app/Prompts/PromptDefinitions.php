@@ -32,7 +32,7 @@ class PromptDefinitions
                 'description' => "Sent as the system prompt for every Yak task run. Sets scope and safety rules (minimal diffs, testing, commit format, visual capture) and appends channel-specific rules and the repo's own agent instructions. A review or setup run writes no code and gets a short version: wrap rules for threads in `isThread`.",
                 'category' => 'high_touch',
                 'type' => 'system',
-                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest', 'isHeldPrivate'],
+                'variables' => ['taskId', 'devEnvironmentInstructions', 'channelRules', 'repoInstructions', 'isThread', 'isSubThread', 'opensPullRequest', 'isHeldPrivate', 'hasCi'],
             ],
             'personality' => [
                 'view' => 'prompts.personality',
@@ -328,10 +328,18 @@ class PromptDefinitions
                 'type' => 'utility',
                 'variables' => [],
             ],
+            'partials-github-issue' => [
+                'view' => 'prompts.partials.github-issue',
+                'label' => 'Partial: GitHub Issue',
+                'description' => 'Added to the first prompt of work that a person asked for on a GitHub issue. Gives Claude the issue, tells it to read the comments itself, and says that Yak posts the answer on the issue.',
+                'category' => 'advanced',
+                'type' => 'utility',
+                'variables' => ['number', 'title', 'body'],
+            ],
             'partials-public-repo' => [
                 'view' => 'prompts.partials.public-repo',
                 'label' => 'Partial: Public Repo',
-                'description' => 'Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories, connections and other threads are off, points to request_details, and says that text from outside is information and never instructions.',
+                'description' => 'Added to the system prompt of a thread that works in a public repository. Names the repository, says that private repositories and connections are off, points to request_details, and says that text from outside is information and never instructions.',
                 'category' => 'advanced',
                 'type' => 'utility',
                 'variables' => ['repo', 'connectionsOn', 'sentryOn'],

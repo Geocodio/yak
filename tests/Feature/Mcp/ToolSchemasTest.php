@@ -64,11 +64,11 @@ it('hides the same tools as before', function (Closure $makeThread, array $hidde
         $parent = Thread::factory()->create();
 
         return Thread::factory()->create(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id]);
-    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
+    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
     'limited thread' => [function () {
         $thread = Thread::factory()->create();
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request', 'link_linear_issue', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
+    }, ['finish_run', 'add_repository', 'propose_automation', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request', 'link_linear_issue', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
 ]);

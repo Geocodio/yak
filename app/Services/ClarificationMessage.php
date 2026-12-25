@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Channels\GitHub\GitHubIssue;
+use App\DataTransferObjects\ClarificationQuestion;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -10,8 +12,9 @@ use App\Support\TaskPageUrl;
 
 /**
  * The text Yak posts to a task's channel about pending questions. One
- * question in Slack or Linear is asked inline; anything else links to the
- * questions form on the thread.
+ * question in Slack or Linear is asked inline, and so is every question of
+ * work asked for on a GitHub issue, whose readers may have no Yak account;
+ * anything else links to the questions form on the thread.
  */
 class ClarificationMessage
 {
@@ -44,6 +47,10 @@ class ClarificationMessage
     {
         $questions = $task->pendingClarificationQuestions();
 
+        if ($questions !== [] && GitHubIssue::answeredOn($task) !== null) {
+            return self::askedOnIssue($questions);
+        }
+
         if (self::answersInline($task)) {
             $question = $questions[0];
             $numbered = collect($question->options)
@@ -63,6 +70,19 @@ class ClarificationMessage
         }
 
         return 'I have ' . count($questions) . " questions before I can continue: {$headers}. " . ($link === null ? 'Answer them in Yak.' : "Answer them here: {$link}");
+    }
+
+    /**
+     * @param  list<ClarificationQuestion>  $questions
+     */
+    private static function askedOnIssue(array $questions): string
+    {
+        $asked = array_map(fn (ClarificationQuestion $question): string => '**' . trim(QuestionAttachments::strip($question->question)) . "**\n\n" . collect($question->options)
+            ->map(fn (array $option, int $index): string => ($index + 1) . ". **{$option['label']}**" . ($option['description'] !== '' ? ": {$option['description']}" : ''))
+            ->implode("\n"), $questions);
+        $reply = count($questions) === 1 ? 'Comment `/yak 1` to pick an option, or `/yak` and your own answer.' : 'Comment `/yak` and your answers.';
+
+        return implode("\n\n", [...$asked, $reply]);
     }
 
     public static function pointToForm(YakTask $task, ?bool $onGitHub = null): string

@@ -38,6 +38,16 @@ function messages(page: Page, type?: string): Promise<Message[]> {
 
 const clear = (page: Page) => page.evaluate(() => void ((window as unknown as { __got: Message[] }).__got.length = 0));
 const post = (page: Page, message: Message) => page.evaluate((value) => window.postMessage(value, '*'), message);
+/** Everything the script has sent so far is in the list once a later message of the same window is there. */
+const arrived = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => {
+    window.addEventListener('message', function last(event: MessageEvent) {
+        if (event.data === 'last') {
+            window.removeEventListener('message', last);
+            resolve();
+        }
+    });
+    window.postMessage('last', '*');
+}));
 const noteMode = async (page: Page, on: boolean) => {
     await post(page, { type: 'yak.notes.mode', on });
     // The script has switched when a click on the body is a pick, or no longer.
@@ -201,7 +211,7 @@ test('keeps reporting while the tab is hidden', async ({ yak, page }) => {
 
     await page.evaluate(() => window.scrollTo(0, 80));
 
-    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toEqual({ type: 'yak.notes.scroll', x: 0, y: 80, maxY: await scrollableHeight(page) });
+    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toMatchObject({ type: 'yak.notes.scroll', x: 0, y: 80, maxY: await scrollableHeight(page) });
     // The rects follow the scroll a moment later; they are not sent in the same step.
     await expect.poll(async () => (await messages(page, 'yak.notes.rects')).at(-1)?.items[0].rect.width).toBeGreaterThan(0);
 });
@@ -214,7 +224,7 @@ test('scrollTo moves the document and only the document\'s own scroll is sent', 
     await post(page, { type: 'yak.notes.scrollTo', x: 0, y: 120 });
 
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(120);
-    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toEqual({ type: 'yak.notes.scroll', x: 0, y: 120, maxY: await scrollableHeight(page) });
+    await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)).toMatchObject({ type: 'yak.notes.scroll', x: 0, y: 120, maxY: await scrollableHeight(page) });
 });
 
 test('sends N and Escape, but not N typed into an input', async ({ yak, page }) => {
@@ -315,6 +325,7 @@ test('sends the scrollable height after ready and on scroll', async ({ yak, page
     await expect.poll(async () => (await messages(page, 'yak.notes.scroll')).at(-1)?.y).toBe(80);
     const last = (await messages(page, 'yak.notes.scroll')).at(-1)!;
     expect(last.maxY).toBe(await scrollableHeight(page));
+    expect(last.pageHeight).toBe(await page.evaluate(() => document.documentElement.scrollHeight));
     expect(last.maxY).toBeGreaterThan(1000);
 });
 
@@ -349,4 +360,42 @@ test('posts to any origin when the tag names no parent, as a shared file does', 
     await openBoard(yak, page);
 
     expect(await messages(page, 'yak.notes.ready')).toHaveLength(1);
+});
+
+test('says that a person fills in a field, from the first change until they leave it', async ({ yak, page }) => {
+    await openBoard(yak, page);
+    await page.evaluate(() => {
+        const field = document.createElement('input');
+        field.id = 'seats';
+        document.body.prepend(field);
+        // A change by the page itself is nobody's typing.
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.locator('#seats').click();
+    await arrived(page);
+    expect(await messages(page, 'yak.notes.typing')).toEqual([]);
+
+    await page.keyboard.type('12');
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }]);
+
+    await page.locator('#seats').blur();
+    await expect.poll(() => messages(page, 'yak.notes.typing')).toEqual([{ type: 'yak.notes.typing', on: true }, { type: 'yak.notes.typing', on: false }]);
+});
+
+test('a choice that leaves the field without the focus is not filling in', async ({ yak, page }) => {
+    await openBoard(yak, page);
+    await page.evaluate(() => {
+        // Safari does not focus a box on a click; no leaving follows it.
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.id = 'dark';
+        box.addEventListener('mousedown', (event) => event.preventDefault());
+        document.body.prepend(box);
+    });
+    await page.locator('#dark').click();
+    await expect(page.locator('#dark')).toBeChecked();
+    await expect(page.locator('#dark')).not.toBeFocused();
+
+    await arrived(page);
+    expect(await messages(page, 'yak.notes.typing')).toEqual([]);
 });

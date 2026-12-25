@@ -70,7 +70,8 @@ class PublishHeldWorkJob implements ShouldBeUnique, ShouldQueue
             }
 
             if ($thread->unpushed_commits_error === null) {
-                $repositories->publishChangedRepositories($thread);
+                // The end of each finished turn committed its files already. What is still loose is from a turn that was stopped or failed.
+                $repositories->publishChangedRepositories($thread, commitsLooseFiles: false);
 
                 if (! $thread->isChild() || $thread->opens_pull_request) {
                     $openPullRequest->openAfterTurn($thread->refresh());

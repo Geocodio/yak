@@ -195,7 +195,7 @@ class ThreadReviews
         $current = $reviews->whereNull('dismissed_at')->last();
         $round = $current === null ? 0 : $reviews->where('id', '<=', $current->id)->count();
         $reviewedSha = $current?->commit_sha_reviewed;
-        $isBehindHead = $reviewedSha !== null && $head !== null && $reviewedSha !== $head;
+        $isBehindHead = $current !== null && $head !== null && ! $current->covers($head);
 
         $liveFindings = self::liveFindings($reviews, $findings);
         $open = $liveFindings->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen());

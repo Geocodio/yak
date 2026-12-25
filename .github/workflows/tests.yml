@@ -13,24 +13,18 @@ on:
       - master
 
 jobs:
-  tests:
+  shard:
+    name: pest ${{ matrix.shard }}
     runs-on: ubuntu-latest
     environment: Testing
-    services:
-      mariadb:
-        image: public.ecr.aws/docker/library/mariadb:11
-        ports:
-          - 3306:3306
-        env:
-          MARIADB_ROOT_PASSWORD: root
-          MARIADB_DATABASE: yak
-        options: >-
-          --health-cmd "healthcheck.sh --connect --innodb_initialized"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       REDIS_HOST: 127.0.0.1
+      # Pest cuts test names at the width of the terminal, and Yak compares them with those of the default branch.
+      COLUMNS: 400
       # Production runs MariaDB; SQLite would hide column lengths and strict mode.
       # Parallel workers create yak_test_N databases, which needs the root user.
       DB_CONNECTION: mariadb
@@ -49,6 +43,39 @@ jobs:
         with:
           flux-username: ${{ secrets.FLUX_USERNAME }}
           flux-license-key: ${{ secrets.FLUX_LICENSE_KEY }}
+
+      # GitHub downloads the image of a service container in every job, and the registry limits that. So the image comes
+      # from the cache, which keeps it for one week.
+      - name: Name the week
+        id: week
+        run: echo "name=$(date +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the MariaDB image
+        id: mariadb
+        uses: actions/cache/restore@v6
+        with:
+          path: /tmp/mariadb.tar
+          key: mariadb-11-${{ steps.week.outputs.name }}
+
+      - name: Start MariaDB
+        run: |
+          image=public.ecr.aws/docker/library/mariadb:11
+          if [ -f /tmp/mariadb.tar ]; then
+            docker load --input /tmp/mariadb.tar
+          else
+            docker pull --quiet "$image" || { sleep 15; docker pull --quiet "$image"; } || { sleep 60; docker pull --quiet "$image"; }
+            docker save --output /tmp/mariadb.tar "$image"
+          fi
+          docker run --detach --name mariadb --publish 3306:3306 --env MARIADB_ROOT_PASSWORD=root --env MARIADB_DATABASE=yak "$image"
+          timeout 60 sh -c 'until docker exec mariadb healthcheck.sh --connect --innodb_initialized; do sleep 1; done' || { docker logs mariadb; exit 1; }
+
+      # Every pull request can read what the default branch saved, so only that branch saves, once.
+      - name: Save the MariaDB image
+        if: github.event_name == 'push' && matrix.shard == 1 && steps.mariadb.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: /tmp/mariadb.tar
+          key: mariadb-11-${{ steps.week.outputs.name }}
 
       # The package starts Redis on port 6379. The tests of live updates also start a Redis of their own with its program.
       # tzdata-legacy holds old zone names such as Asia/Calcutta, which browsers still send and the production image knows.
@@ -70,5 +97,16 @@ jobs:
       - name: Build assets
         run: npm run build
 
+      # Pest refuses --processes beside --shard; it starts one process for each core without it.
       - name: Run tests
-        run: ./vendor/bin/pest --parallel --processes=4 --exclude-group=contract,browser
+        run: ./vendor/bin/pest --parallel --exclude-group=contract,browser --shard=${{ matrix.shard }}/6
+
+  # One name for all of the shards, so that a change of their number never changes the check that a pull request needs.
+  tests:
+    name: tests
+    if: always()
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - name: All tests passed
+        run: test "${{ needs.shard.result }}" = success

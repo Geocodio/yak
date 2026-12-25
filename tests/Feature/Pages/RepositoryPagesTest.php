@@ -69,15 +69,19 @@ it('saves the repository list and the add repository page', function (): void {
 
 it('saves the add repositories page and the setup progress page', function (): void {
     config(['yak.channels.github.installation_id' => 42]);
-    $repo = fn (int $id, string $name, ?string $pushedAt, array $extra = []): array => ['id' => $id, 'full_name' => "acme/{$name}", 'name' => $name, 'description' => "The {$name} service", 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'pushed_at' => $pushedAt, 'private' => true, 'language' => 'PHP', 'archived' => false, ...$extra];
-    RemoteRead::put('github-installation-repos:42', [
+    $repo = fn (int $id, string $name, ?string $pushedAt, array $extra = []): array => ['id' => $id, 'full_name' => "acme/{$name}", 'name' => $name, 'description' => "The {$name} service", 'default_branch' => 'main', 'clone_url' => "https://github.com/acme/{$name}.git", 'pushed_at' => $pushedAt, 'private' => true, 'language' => 'PHP', 'archived' => false, 'permission' => 'admin', ...$extra];
+    $this->jane->forceFill(['github_id' => 101, 'github_login' => 'jane-cooper', 'github_linked_at' => now(), 'github_access_token' => 'token'])->save();
+    RemoteRead::put("github-person-accounts:42:{$this->jane->id}:101", ['readAt' => now()->toIso8601String(), 'accounts' => [
+        ['login' => 'acme', 'isPersonal' => false, 'state' => 'connected', 'url' => null],
+        ['login' => 'jane-cooper', 'isPersonal' => true, 'state' => 'none', 'url' => 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
+    ], 'repositories' => [
         $repo(11, 'widgets', '2026-02-27T10:00:00Z'),
         $repo(12, 'gadgets', '2026-02-20T10:00:00Z', ['language' => 'TypeScript', 'private' => false]),
         $repo(13, 'sprockets', '2026-01-05T10:00:00Z'),
         $repo(14, 'legacy-tools', '2024-03-05T10:00:00Z', ['language' => 'Ruby']),
         $repo(15, 'frozen-docs', '2025-12-01T10:00:00Z', ['archived' => true]),
         $repo(1, 'site', '2026-02-27T10:00:00Z'),
-    ]);
+    ]]);
     $this->repository->update(['github_full_name' => 'acme/site']);
 
     SavedPage::matches('repositories/create', primedRepositoryGet(route('repos.create')));

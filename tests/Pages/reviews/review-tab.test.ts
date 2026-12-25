@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { ThreadReviews } from '@/types/reviews';
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 /* The words of each status are checked in reviewStatus.test.mjs, the groups and buttons in reviewTab.test.mjs, what the server sends in tests/Feature/Threads/Reviews. Here: what the screens show and what a press does. */
 
@@ -296,6 +296,24 @@ test.describe('the whole review', () => {
         await expect(page.getByTestId('pull-request-popup')).toBeVisible();
     });
 
+    test('Merge opens the list of the header while other work has no pull request yet', async ({ yak, page }) => {
+        const { board } = savedPage('thread/families/pull-requests').props;
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.board = { ...board!, rows: [{ ...board!.rows[1], pullRequest: null }] };
+        });
+        await page.getByTestId('thread-dock-toggle-review').click();
+        await page.getByTestId('review-status-action').click();
+        await expect(page.getByTestId('thread-header-pull-requests-popup')).toBeVisible();
+    });
+
+    test('Merge leads to GitHub in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-ready', (props) => {
+            props.thread.status = 'closed';
+        });
+        await openTab(page);
+        await expect(page.getByTestId('review-status-action')).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
+    });
+
     test('a merged pull request has no bar', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready', (props) => {
             for (const part of [props.reviews.pullRequests[0], props.reviews.tabs?.[0]]) {
@@ -356,6 +374,24 @@ test.describe('the questions', () => {
         await expect(first).toHaveAttribute('data-sent', 'true');
         await expect(page.getByTestId('review-question-sent')).toHaveText('Sent by Jane Cooper');
         await expect(first.getByRole('radio', { name: 'Leave them out' })).toBeDisabled();
+    });
+
+    test('a picked answer is still there after a sub-thread asked a question and another item was open', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-questions');
+        yak.answer('PUT', DRAFT, { status: 500, body: 'Server error' });
+        await page.getByTestId('review-bar-action').click();
+        const answer = page.getByTestId('review-question-s1').getByRole('radio', { name: 'Leave them out' });
+        await answer.click();
+        await yak.waitForSent('PUT', DRAFT);
+
+        yak.props.openQuestions = [{ id: 'q1', kind: 'sub_thread', threadId: 'child001', from: 'scout', forName: null, questions: [{ text: 'Which size should the test use?', options: ['310 MB', '1 GB'] }], canAnswer: true }];
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'question-asked' });
+        await expect(page.getByTestId('open-question')).toBeVisible();
+
+        await page.getByTestId('review-item-finding:1').click();
+        await expect(answer).toHaveCount(0);
+        await page.getByTestId('review-bar-action').click();
+        await expect(answer).toHaveAttribute('aria-checked', 'true');
     });
 
     test('an answer that could not be sent is kept, and all recommendations go out together', async ({ yak, page }) => {

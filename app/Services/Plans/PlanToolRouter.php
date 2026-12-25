@@ -9,15 +9,16 @@ use App\Jobs\OfferChoiceJob;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSteps;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Str;
 
 /**
- * Serves the plan, steps, checklist, joint test and choice tools and passes every other tool to the router it wraps.
+ * Serves the plan, steps, checklist, remaining work, joint test and choice tools and passes every other tool to the router it wraps.
  */
 class PlanToolRouter implements YakToolRouter
 {
@@ -29,7 +30,6 @@ class PlanToolRouter implements YakToolRouter
         private readonly JointTest $jointTest,
         private readonly ChoiceOffers $choices,
         private readonly ActiveRequester $requester,
-        private readonly PublicTextChecks $checks,
     ) {}
 
     public function handle(Thread $thread, YakToolCall $call): YakToolResult
@@ -39,6 +39,7 @@ class PlanToolRouter implements YakToolRouter
                 'propose_plan' => $this->proposePlan($thread, $call->input),
                 'update_steps' => $this->updateSteps($thread, $call->input),
                 'set_checklist' => $this->setChecklist($thread, $call->input),
+                'set_remaining_work' => $this->setRemainingWork($thread, $call->input),
                 'report_joint_test' => $this->reportJointTest($thread, $call->input),
                 'offer_choice' => $this->offerChoice($thread, $call),
                 default => $this->inner->handle($thread, $call),
@@ -54,7 +55,7 @@ class PlanToolRouter implements YakToolRouter
     private function proposePlan(Thread $thread, array $input): YakToolResult
     {
         $before = ThreadPlan::query()->where('thread_id', $thread->id)->first()?->parts()->get() ?? collect();
-        $startedBefore = $before->whereNotNull('child_thread_id')->reject(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id))->pluck('key')->all();
+        $startedBefore = $before->whereNotNull('child_thread_id')->pluck('key')->all();
         $plan = $this->plans->propose($thread, ThreadTurns::activeTurn($thread), $input, $this->requester->for($thread));
         $parts = $plan->parts()->get();
         $active = $parts->whereNull('left_out_at');
@@ -68,8 +69,6 @@ class PlanToolRouter implements YakToolRouter
         $started = $active->whereNotNull('child_thread_id')->whereNotIn('key', $startedBefore);
         $unchanged = $active->whereIn('key', $startedBefore)->whereIn('key', array_column($input['parts'], 'key'));
         $failed = $active->whereNotNull('start_error');
-        $checked = $active->filter(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id));
-        $notes .= $checked->isEmpty() ? '' : " A person reads the text of {$checked->pluck('name')->implode(', ')} first, because the repository is public. Go on with other work.";
         $notes .= $unchanged->isEmpty() ? '' : " Not changed, because it has started already: {$unchanged->pluck('name')->implode(', ')}. To change such a part, write to its sub-thread with send_message.";
         $notes .= $failed->isEmpty() ? '' : ' These parts could not start: ' . $failed->map(fn (ThreadPlanPart $part): string => "{$part->name} ({$part->start_error})")->implode('; ') . '. The person can try again from the board.';
 
@@ -98,6 +97,31 @@ class PlanToolRouter implements YakToolRouter
         $stored = $this->checklist->set($thread, $input);
 
         return new YakToolResult(false, $stored === 0 ? 'The checklist is empty.' : "Checklist saved with {$stored} " . ($stored === 1 ? 'item' : 'items') . '. A person ticks them off.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function setRemainingWork(Thread $thread, array $input): YakToolResult
+    {
+        if ($thread->isChild()) {
+            return new YakToolResult(true, 'Only the main thread says what is still to do. Put what is left in your result.');
+        }
+
+        if (! is_string($input['text'] ?? null)) {
+            return new YakToolResult(true, 'set_remaining_work needs a text. Send an empty one when nothing is left.');
+        }
+
+        $text = Str::limit(Str::squish($input['text']), 200);
+        $thread->forceFill(['remaining_work' => $text === '' ? null : $text])->saveQuietly();
+
+        if ($text !== '') {
+            app(ThreadFamilyWork::class)->forgetChoicesToClose($thread);
+        }
+
+        ThreadPageRevision::bump($thread->id);
+
+        return new YakToolResult(false, $text === '' ? 'Nothing is left. The thread closes after its last merge.' : 'Saved. A merge keeps the thread open, unless the person who merges chooses to close it.');
     }
 
     /**

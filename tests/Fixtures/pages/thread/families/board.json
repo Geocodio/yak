@@ -17,7 +17,6 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "startedThreadId": null,
             "id": null
         },
         "embed": null,
@@ -29,6 +28,7 @@
                     "id": "thread01",
                     "title": "Add the export",
                     "repo": "acme/app",
+                    "workType": "change",
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
@@ -77,6 +77,7 @@
                             "id": "ape00001",
                             "title": "Build the api part",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -136,6 +137,7 @@
                             "id": "web00001",
                             "title": "Build the website part",
                             "repo": "acme/website",
+                            "workType": null,
                             "step": "Running the tests",
                             "status": "running",
                             "isQueued": false,
@@ -183,6 +185,7 @@
                             "id": "dcs00001",
                             "title": "Build the docs part",
                             "repo": "acme/app",
+                            "workType": null,
                             "step": null,
                             "status": "stopped",
                             "isQueued": false,
@@ -268,6 +271,7 @@
             },
             "attentionCount": 1,
             "grouping": "state",
+            "arrangement": [],
             "collapsedGroups": [
                 "state:merged"
             ],
@@ -364,6 +368,12 @@
                 }
             ],
             "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
         },
         "version": null,
         "yakUpdate": null,
@@ -630,6 +640,7 @@
             },
             "turn": null,
             "conflicts": null,
+            "savingSince": null,
             "draft": ""
         },
         "notice": null,
@@ -1217,6 +1228,7 @@
         "nav",
         "operationsPanel",
         "setup",
+        "repositoryAccess",
         "version",
         "yakUpdate",
         "docs",

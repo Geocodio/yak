@@ -9,9 +9,13 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationOutcomes;
+use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
+use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Removes a thread and its sub-threads from Yak: sandboxes, runs, tasks and
@@ -37,14 +41,29 @@ class ThreadDeleter
             ->sortBy(fn (Thread $child): string => ($child->kind === ThreadKind::Research ? '0' : '1') . str_pad((string) $child->id, 12, '0', STR_PAD_LEFT))
             ->push($thread);
 
-        foreach ($threads as $member) {
-            $this->sandbox->destroy($member, preserveWork: false);
+        // A sub-thread that waits for a place would start in the one a deleted sandbox frees.
+        $waitingSince = $threads->whereNotNull('queued_for_slot_at')->pluck('queued_for_slot_at', 'id');
+        Thread::query()->withoutGlobalScopes()->whereKey($waitingSince->keys())->update(['queued_for_slot_at' => null]);
 
-            if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
-                throw new ThreadSandboxNotDestroyed;
+        try {
+            foreach ($threads as $member) {
+                app(ThreadTurns::class)->endForRemoval($member);
+                $this->sandbox->destroy($member, preserveWork: false);
+
+                if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
+                    throw new ThreadSandboxNotDestroyed;
+                }
             }
+        } catch (Throwable $exception) {
+            // The thread stays, so its sub-threads wait for a place again.
+            $waitingSince->each(fn ($since, int $id) => Thread::query()->withoutGlobalScopes()->whereKey($id)->update(['queued_for_slot_at' => $since]));
+
+            throw $exception;
         }
 
+        $threads->each(fn (Thread $member) => rescue(fn () => app(LiveActivities::class)->threadClosed($member)));
+
+        app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
 
         DB::transaction(function () use ($ids): void {
@@ -54,6 +73,12 @@ class ThreadDeleter
             TaskRun::query()->whereIn('thread_id', $ids)->delete();
             YakTask::query()->whereIn('id', $taskIds)->delete();
             Thread::query()->withoutGlobalScopes()->whereIn('id', $ids)->delete();
+        });
+
+        // The rows of the session files went by cascade; their folders on disk do not.
+        $threads->each(function (Thread $member): void {
+            rescue(fn () => app(SessionStore::class)->deleteThread($member));
+            rescue(fn () => app(StepImages::class)->deleteThread($member));
         });
 
         // The mass deletes above fire no model events.

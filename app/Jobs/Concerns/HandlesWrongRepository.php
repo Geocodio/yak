@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Concerns;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\DataTransferObjects\AgentRunResult;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
@@ -10,6 +11,7 @@ use App\Models\DailyCost;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\RepoClarificationResolver;
+use App\Services\RepoDetector;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 
@@ -29,7 +31,7 @@ trait HandlesWrongRepository
     /**
      * Returns false, leaving the task untouched, when there is no other
      * active repository to offer or the task already has a pull request
-     * (which pins it to this repository).
+     * (which pins it to this repository), and for work that was asked for on a GitHub issue.
      */
     private function handleWrongRepository(Repository $repository, AgentRunResult $result, bool $countsAsNewTask = true): bool
     {
@@ -38,8 +40,13 @@ trait HandlesWrongRepository
             return false;
         }
 
+        // The question lists every repository by name, and the readers of an issue may not know them all.
+        if (GitHubIssue::answeredOn($this->task) !== null) {
+            return false;
+        }
+
         /** @var list<string> $options */
-        $options = Repository::selectable()->where('is_active', true)
+        $options = RepoDetector::activeFor($this->task->startedBy)
             ->where('slug', '!=', $repository->slug)
             ->orderBy('slug')
             ->pluck('slug')

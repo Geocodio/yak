@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\SharedFiles\MarkdownDocument;
 use App\Support\ServedFile;
 use Illuminate\Http\Request;
@@ -178,11 +179,18 @@ class SharedFileController extends Controller
         return $task?->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
     }
 
+    /** The whole team is everyone who can open the repository that the file is about. */
     private function mayOpenThroughTeamLink(Request $request, Artifact $file): bool
     {
         $thread = $this->threadOf($file);
+        $user = $request->user() ?? abort(401);
+        $people = app(RepositoryPeople::class);
 
-        return $thread === null || app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $request->user());
+        if ($thread === null) {
+            return $people->canSeeSlug($user, (string) YakTask::query()->withoutGlobalScopes()->whereKey($file->yak_task_id)->value('repo'));
+        }
+
+        return $people->canSeeThread($user, $thread) && app(ConnectionSensitivity::class)->mayOpenFilesOf($thread, $user);
     }
 
     private function canReadThread(Request $request, Artifact $file): bool
