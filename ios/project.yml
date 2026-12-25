@@ -1,9 +1,4 @@
 name: Yak
-include:
-  - path: YakWidgets/target.yml
-    relativePaths: false
-  - path: YakShare/target.yml
-    relativePaths: false
 configFiles:
   Debug: Config.xcconfig
   Release: Config.xcconfig
@@ -23,19 +18,15 @@ settings:
 packages:
   YakKit:
     path: Packages/YakKit
-  SwiftTerm:
-    url: https://github.com/migueldeicaza/SwiftTerm
-    exactVersion: 1.99.3
 targets:
   Yak:
     type: application
     platform: iOS
     sources:
       - path: Yak
-      - path: Shared
+      - path: Shared/Storage
     dependencies:
       - package: YakKit
-      - package: SwiftTerm
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(YAK_BUNDLE_ID)
@@ -45,11 +36,11 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(YAK_DISPLAY_NAME)
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSCameraUsageDescription: Yak uses the camera to scan a pairing code and to attach photos.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Yak can ask for Face ID before it opens.
+        INFOPLIST_KEY_NSCameraUsageDescription: Yak uses the camera to scan a pairing code and to attach photos and videos.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Yak uses the microphone when you record a video to attach.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Yak saves a picture to your photos when you ask for it.
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
     info:
       path: Yak/Support/Info.plist
@@ -61,6 +52,9 @@ targets:
           - CFBundleURLName: $(YAK_BUNDLE_ID)
             CFBundleURLSchemes: [yak]
         UILaunchScreen: {}
+        # One window: two web views of one Yak would sign each other out.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         YakAppGroup: $(YAK_APP_GROUP)
         YakAppBundleID: $(YAK_BUNDLE_ID)
         NSSupportsLiveActivities: true

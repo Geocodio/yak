@@ -263,6 +263,7 @@ public actor InstanceStore {
         instances[index].push = push
         instances[index].pushAvailable = (push == .available)
         instances[index].canonicalURL = InstanceAddress.normalize(me.instance.url)
+        instances[index].previewHostSuffix = me.previewHostSuffix
         try persist()
     }
 

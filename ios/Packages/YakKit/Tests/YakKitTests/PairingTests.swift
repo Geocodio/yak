@@ -437,11 +437,19 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
         #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previews == nil)
     }
 
-    @Test func meReadsThePreviewHostSuffix() throws {
+    @Test func meReadsThePreviewHostSuffix() async throws {
         let withPreviews = meOK.replacingOccurrences(
             of: #""features":{}"#, with: #""features":{},"previews":{"hostSuffix":"preview.example.test"}"#)
         let me = try JSONDecoder().decode(Me.self, from: Data(withPreviews.utf8))
         #expect(me.previewHostSuffix == "preview.example.test")
+        // The Yak keeps it over a restart, because its links need it before the server answers.
+        let defaults = MemoryDefaults()
+        let store = InstanceStore(defaults: defaults, tokens: InMemoryTokenStore(), now: { Date() })
+        let url = try #require(URL(string: "https://yak.example.test"))
+        let added = try await store.add(url: url, name: "Yak", userName: "Sam", token: "one")
+        try await store.update(added.id, from: me)
+        let reopened = InstanceStore(defaults: defaults, tokens: InMemoryTokenStore(), now: { Date() })
+        #expect(await reopened.all().first?.previewHostSuffix == "preview.example.test")
     }
 
     @Test func meWithoutPreviewsHasNoSuffix() throws {
