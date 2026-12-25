@@ -76,3 +76,33 @@ test('new thread stays a centred dialog on a desktop', async ({ yak, page }) => 
     const box = await boxOf(dialog);
     expect(box.width).toBeLessThanOrEqual(660);
 });
+
+test.describe('on an unfolded iPhone Duo on its side', () => {
+    test.use({ viewport: { width: 951, height: 669 }, isMobile: true, hasTouch: true });
+
+    test('the dialog moves above the on-screen keyboard, and back when it closes', async ({ yak, page }) => {
+        await yak.open('home/start', dialogData);
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent('yak:open-new-thread')));
+        const dialog = page.getByTestId('new-thread-dialog');
+        await expect(dialog.getByTestId('start-thread-description')).toBeFocused();
+        const middle = async () => { const { y, height } = await boxOf(dialog); return Math.round(y + height / 2); };
+        await expect.poll(middle).toBeCloseTo(334.5, -1);
+
+        // The browser of the test has no keyboard, so the visible part of the page gets shorter by hand.
+        const showKeyboard = (height: number) => page.evaluate((height) => {
+            Object.defineProperty(window.visualViewport, 'height', { configurable: true, get: () => window.innerHeight - height });
+            window.visualViewport?.dispatchEvent(new Event('resize'));
+        }, height);
+        await showKeyboard(300);
+        await expect.poll(async () => { const { y, height } = await boxOf(dialog); return y >= 0 && y + height <= 369; }).toBe(true);
+        await expect.poll(middle).toBeCloseTo(184.5, -1);
+
+        // With little room the dialog scrolls, so its last row stays in reach.
+        await showKeyboard(450);
+        await expect.poll(async () => { const { y, height } = await boxOf(dialog); return y >= 0 && y + height <= 219; }).toBe(true);
+        expect(await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight; return element.scrollTop > 0; })).toBe(true);
+
+        await showKeyboard(0);
+        await expect.poll(middle).toBeCloseTo(334.5, -1);
+    });
+});
