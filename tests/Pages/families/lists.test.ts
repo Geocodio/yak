@@ -20,7 +20,9 @@ for (const [name, viewport, button] of [['the header', { width: 1280, height: 80
         await page.getByTestId(button).click();
 
         await expect(page.getByTestId('pull-requests-heading')).toHaveText('2 pull requests');
-        await expect(page.getByTestId('merge-row-7')).toBeVisible();
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('merge-button-other')).toHaveCount(0);
+        await expect(page.getByTestId('after-merge')).toHaveText('The thread stays open: a pull request is still open.');
         await expect(page.getByTestId('pull-requests-apart').getByTestId('pull-request-line-12')).toHaveAttribute('href', '/threads/cd000002');
     });
 

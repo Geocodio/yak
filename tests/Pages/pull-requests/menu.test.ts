@@ -399,6 +399,7 @@ test.describe('several pull requests', () => {
         answerWith(yak, '/threads/thread01/pull-requests/merge-all', () => ({ id: 97, kind: 'pull-request.merge-all', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
         await page.getByTestId('thread-header-pull-requests').click();
         await expect(page.getByTestId('merge-all-button')).toContainText('Merge all 3');
+        await expect(page.getByTestId('after-merge')).toHaveText('Merging them also closes this thread.');
         await page.getByTestId('merge-all-button').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/merge-all');

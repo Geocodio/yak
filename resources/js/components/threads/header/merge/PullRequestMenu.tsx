@@ -263,7 +263,7 @@ function MergePair({ flow, rowIds, labels, onMerge, testId, ...split }: MergePai
             <ActionButton className="w-full" onClick={(event) => onMerge(other.keepsOpen, event.currentTarget)} data-testid={`${testId}-other`}>
                 {other.label}
             </ActionButton>
-            {remainingWork === null && <Caption testId="after-merge">{labels.usual} also closes this thread.</Caption>}
+            {remainingWork === null && <Caption testId="after-merge">{rowIds.length > 1 ? 'Merging them' : labels.usual} also closes this thread.</Caption>}
         </div>
     );
 }
@@ -442,8 +442,8 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
     const label = common === null ? null : (commonMethods(open).find((candidate) => candidate.method === method)?.label ?? 'Squash and merge');
     const plan = mergeAllPlan(open, label);
     const firstMergeable = open.find((row) => row.merge.isMergeable && !row.isDraft)?.rowId;
-    // The last pull request decides whether the thread closes, so it gets the choice.
-    const last = canDrive && open.length === 1 && open[0].rowId === firstMergeable && flow.data !== null && holdReason(flow.data, [firstMergeable]) === null ? open[0] : null;
+    // The last pull request decides whether the thread closes, so it gets the whole control: the choice, or why the thread stays open.
+    const last = canDrive && open.length === 1 && open[0].rowId === firstMergeable ? open[0] : null;
 
     return (
         <>
