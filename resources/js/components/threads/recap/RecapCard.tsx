@@ -14,13 +14,13 @@ export function RecapCard({ recap, myId, myFirstName, nowLine, canJump, onJump, 
     const rowClass = 'flex items-start gap-2.5 px-3.5 py-[5px] text-[13px]';
 
     return (
-        <div className="presence-enter overflow-hidden rounded-card border border-hair bg-panel shadow-overlay" data-testid="thread-recap">
+        <div className="presence-enter flex min-h-0 flex-col overflow-hidden rounded-card border border-hair bg-panel shadow-overlay" data-testid="thread-recap">
             <div className="flex items-center gap-2 bg-panel-2 px-3.5 py-2.5 text-[12.5px]">
                 <RotateCcwClock size={14} aria-hidden />
                 <span className="font-semibold">{title}</span>
                 <span className="text-muted">{subtitle}</span>
             </div>
-            <div className="py-1.5">
+            <div className="overflow-y-auto py-1.5" tabIndex={0} role="region" aria-label={title}>
                 {recap.items.map((item) => (
                     <div key={`${item.kind}-${item.sequence}`} className={rowClass} data-testid="thread-recap-item" data-kind={item.kind}>
                         <span className="mt-px shrink-0">
