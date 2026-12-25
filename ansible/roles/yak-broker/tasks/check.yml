@@ -22,7 +22,7 @@
 - name: Check that the broker writes to the main server
   ansible.builtin.assert:
     that: yak_broker_reading.stdout_lines | default([]) | last | default('') == '1'
-    fail_msg: "The broker of {{ inventory_hostname }} writes no reading to the Redis of the main server, see journalctl -u yak-broker on {{ inventory_hostname }}."
+    fail_msg: "The broker of {{ inventory_hostname }} writes no reading to the Redis of the main server, or that Redis does not answer or refuses its password, see journalctl -u yak-broker on {{ inventory_hostname }}."
     quiet: true
 
 # Active alone is not enough: a unit in a restart loop is active between two falls.

@@ -80,11 +80,35 @@
     group: "{{ yak_broker_user }}"
   # On a runner the file is its Redis password and little else.
   no_log: "{{ inventory_hostname in yak_runner_names }}"
-  diff: "{{ inventory_hostname not in yak_runner_names }}"
+  # A diff shows the password line beside a changed one, as when a runner joins or leaves.
+  diff: false
   notify: Restart yak-broker
 
-# Expiry times in Redis go by the clock, so it must not step back under a running broker. In a
-# container or beside another time service timesyncd is not active, and waiting for it never ends.
+# The broker stamps its reading with the time of the runner and starts its numbering from it, so
+# the clock must not step back under it. Redis counts expiry times on the main server's clock.
+# The wait has no limit of its own: without one a restart while no time server answers never
+# starts the broker, and a play that starts it hangs.
+- name: Create the drop-in folder of the wait for the clock
+  ansible.builtin.file:
+    path: /etc/systemd/system/systemd-time-wait-sync.service.d
+    state: directory
+    mode: "0755"
+  when: inventory_hostname in yak_runner_names
+
+- name: Limit the wait for the clock at boot
+  ansible.builtin.copy:
+    content: |
+      [Service]
+      TimeoutStartSec=120
+    dest: /etc/systemd/system/systemd-time-wait-sync.service.d/yak.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: inventory_hostname in yak_runner_names
+  notify: Reload systemd
+
+# In a container or beside another time service timesyncd is not active, and nothing would end
+# the wait but its limit.
 - name: Look whether systemd-timesyncd keeps the clock
   ansible.builtin.command: systemctl is-active systemd-timesyncd
   register: yak_broker_timesyncd

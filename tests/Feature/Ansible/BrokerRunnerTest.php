@@ -40,6 +40,7 @@ $run = function (string $host, array $tasks, array $vars, array $stubs = []): ar
         $result = Process::env([
             'ANSIBLE_CONFIG' => "{$dir}/ansible.cfg",
             'ANSIBLE_HOME' => "{$dir}/home",
+            'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),
             // For delegated tasks, which take no variables of the host.
             'ANSIBLE_REMOTE_TMP' => "{$dir}/tmp",
             'PATH' => "{$dir}/bin:" . getenv('PATH'),
@@ -93,10 +94,13 @@ it('gives the broker of a runner its own Redis user and nothing of the main serv
         ->toContain("After=network-online.target wg-quick@wg-yak.service incus.service time-sync.target\n")
         ->toContain("Wants=network-online.target wg-quick@wg-yak.service time-sync.target\n")
         ->not->toContain('Requires=')
+        // It exits without Redis, so systemd must never give up on it.
+        ->toContain("StartLimitIntervalSec=0\n")
+        ->and($main['yak-broker.service'])->not->toContain('StartLimit')
         ->and($service($files['yak-broker.service']))->toBe($service($main['yak-broker.service']));
 })->skip($withoutAnsible);
 
-it('keeps the credential folder, the proxy rules and the environment diff off a runner', function () use ($role) {
+it('keeps the credential folder and the proxy rules off a runner and shows no environment diff', function () use ($role) {
     $tasks = collect(Yaml::parseFile($role('tasks/main.yml')))->keyBy('name');
 
     foreach (['Create the credential socket directory', 'Allow sandboxes and the Yak container to reach the auth proxy', 'Allow the sandboxes of the runners to reach the auth proxy'] as $name) {
@@ -104,8 +108,9 @@ it('keeps the credential folder, the proxy rules and the environment diff off a 
     }
     expect($tasks['Write the broker environment'])->toMatchArray([
         'no_log' => '{{ inventory_hostname in yak_runner_names }}',
-        'diff' => '{{ inventory_hostname not in yak_runner_names }}',
+        'diff' => false,
     ])
+        ->and($tasks['Limit the wait for the clock at boot']['ansible.builtin.copy']['content'])->toBe("[Service]\nTimeoutStartSec=120\n")
         ->and($tasks['Let the broker of a runner wait for the clock at boot']['ansible.builtin.systemd'])->toBe(['name' => 'systemd-time-wait-sync', 'enabled' => true])
         ->and($tasks['Let the broker of a runner wait for the clock at boot']['when'])->toContain("yak_broker_timesyncd.stdout | default('') == 'active'");
 });
@@ -126,6 +131,19 @@ it('closes the auth proxy to the networks of runners that left and keeps other r
 
     expect($result['ok'])->toBeTrue($result['output'])
         ->and($result['files']['deleted'])->toBe("delete allow in on wg-yak from 10.102.0.0/24 to 10.100.0.1 port 8787 proto tcp\n");
+})->skip($withoutAnsible);
+
+it('closes the auth proxy to every runner when the last one leaves', function () use ($run) {
+    $added = "ufw allow in on wg-yak from 10.101.0.0/24 to 10.100.0.1 port 8787 proto tcp comment 'Yak auth proxy for runner sandboxes'\n"
+        . "ufw allow from 172.16.0.0/12 to any port 8787 proto tcp comment 'Yak auth proxy (account validation)'";
+    $step = collect(Yaml::parseFile(base_path('ansible/roles/yak-link/tasks/remove.yml')))->firstWhere('name', 'Close the auth proxy to the runners');
+
+    expect($step)->not->toBeNull();
+
+    $result = $run('yak', [$step], [], ['ufw' => "if [ \"\$1\" = show ]; then cat <<'END'\n{$added}\nEND\nelse echo \"\$*\" >> \"\$(dirname \"\$0\")/../deleted\"; fi"]);
+
+    expect($result['ok'])->toBeTrue($result['output'])
+        ->and($result['files']['deleted'])->toBe("delete allow in on wg-yak from 10.101.0.0/24 to 10.100.0.1 port 8787 proto tcp\n");
 })->skip($withoutAnsible);
 
 it('checks the reading and the restarts of a runner without showing the Redis password', function (string $restarts, bool $ok) use ($run, $role) {
