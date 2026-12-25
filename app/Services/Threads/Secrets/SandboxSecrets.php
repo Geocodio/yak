@@ -367,7 +367,7 @@ class SandboxSecrets
         $keyFiles = self::announced(self::NAMES_OF_KEY_FILES, $bothForms);
 
         $isOneLine = ! str_contains(trim($value), "\n");
-        $lines = $isKey && ($isOneLine || $parts === []) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
+        $lines = $isKey && ($isOneLine || ($parts === [] && $inNetrc === [])) ? array_filter(array_map(trim(...), explode("\n", trim($value))), self::isRecognisable(...)) : [];
 
         $found = [...$lines, ...$parts, ...$inAddresses, ...array_filter([...array_filter([...array_filter($long[0], $isNamed), ...$longValues[0]], $isRandom), ...$auth, ...$salts, ...self::passwordsOfFiles($bothForms), ...self::keyFilesInYaml($bothForms, $levels), ...self::inBase64([...$announced, ...$salts, ...$auth, ...$keyFiles, ...($isKey ? [trim($value)] : [])], $levels, true), ...self::inBase64(self::filesInBase64($bothForms), $levels, false)], self::isRecognisable(...))];
         // JSON and an address hold a password with signs in another form than the program that signs in with it. A line

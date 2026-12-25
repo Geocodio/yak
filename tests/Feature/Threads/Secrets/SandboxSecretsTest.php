@@ -294,6 +294,12 @@ it('leaves out the ordinary lines of a .netrc', function (string $password) {
     expect($patterns)->toContain($password)->not->toContain('machine api.heroku.com')->not->toContain('login git-user');
 })->with(['a UUID' => ['0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9'], 'a short one' => ['hunter22!']]);
 
+it('leaves out the ordinary lines of a .netrc whose password is too short to recognise', function () {
+    $patterns = ($this->file)(SandboxSecrets::script([], ["machine api.heroku.com\n  login git-user\n  password abc\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns');
+
+    expect($patterns)->toBe('');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
