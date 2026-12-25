@@ -19,6 +19,13 @@ class SavedPage
     {
         test()->travelTo('2026-03-02 09:30:00');
         fake()->seed(1);
+        // Page tests read model names, so a new model in the seed list of the app must not change a saved page.
+        config(['claude-accounts.seed_models' => [
+            ['id' => 'claude-fable-5-2', 'family' => 'fable', 'label' => 'Fable 5.2'],
+            ['id' => 'claude-opus-5-6', 'family' => 'opus', 'label' => 'Opus 5.6'],
+            ['id' => 'claude-sonnet-5-5', 'family' => 'sonnet', 'label' => 'Sonnet 5.5'],
+            ['id' => 'claude-haiku-5-5', 'family' => 'haiku', 'label' => 'Haiku 5.5'],
+        ]]);
         // A page that asks a program or a server of this computer would be another page on the next computer.
         Process::preventStrayProcesses();
         Http::preventStrayRequests();

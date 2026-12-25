@@ -46,7 +46,6 @@ class ThreadDiffCapture
 
         try {
             $diff = $this->captureWithIndex($thread, $index);
-            app(RepositoryDiffCapture::class)->capture($thread, $diff, $index);
         } catch (SandboxFrozen $exception) {
             // The turn-end pause froze the sandbox while the capture ran; like a paused sandbox, it keeps the previous diff.
             Log::info('The diff capture stopped because the sandbox was paused', ['thread' => $thread->id]);
@@ -76,8 +75,10 @@ class ThreadDiffCapture
             ? ['baseSha' => '', 'headSha' => '', 'rows' => [], 'isTruncated' => false]
             : $this->inspect($thread, $index, (string) $thread->repo, null);
         ['baseSha' => $baseSha, 'headSha' => $headSha, 'rows' => $rows, 'isTruncated' => $isTruncated] = $snapshot;
+        $repositoryDiffs = app(RepositoryDiffCapture::class);
+        $extras = $repositoryDiffs->inspect($thread, $index);
 
-        return DB::transaction(function () use ($thread, $baseSha, $headSha, $rows, $isTruncated): ThreadDiff {
+        return DB::transaction(function () use ($thread, $baseSha, $headSha, $rows, $isTruncated, $repositoryDiffs, $extras): ThreadDiff {
             ThreadDiff::query()->where('thread_id', $thread->id)->delete();
 
             $diff = ThreadDiff::query()->create([
@@ -93,6 +94,7 @@ class ThreadDiffCapture
             ]);
 
             $diff->files()->createMany($rows);
+            $repositoryDiffs->store($diff, $extras);
 
             return $diff;
         });
