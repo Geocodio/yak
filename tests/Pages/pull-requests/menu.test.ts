@@ -47,6 +47,20 @@ test.describe('one pull request', () => {
         await shot(page, 'menu-one-pr-dark');
     });
 
+    test('a mouse click opens the menu without a ring on a button, and the keyboard still starts at the first one', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        await expect(page.getByTestId('view-pull-request-menu')).toBeVisible();
+        await page.getByTestId('view-pull-request-menu').hover();
+        await openMenu(page);
+        await expect(page.getByTestId('merge-button')).toBeVisible();
+        await expect(page.getByTestId('pull-request-popup')).toBeFocused();
+
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('pull-request-popup')).toHaveCount(0);
+        await page.getByTestId('view-pull-request-menu').press('Enter');
+        await expect(page.getByTestId('merge-button')).toBeFocused();
+    });
+
     test('lists the methods and says which one the repository turns off', async ({ yak, page }) => {
         await openWith(yak, 'thread/pull-request-menu/one-clean', (data) => {
             data.pullRequests[0].merge.methods[2].isAllowed = false;});
