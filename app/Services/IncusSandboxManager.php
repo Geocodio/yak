@@ -433,6 +433,7 @@ if [ "$1" = "api" ]; then
     hasRulesPath=
     hasFileBody=
     takesInlineBody=
+    hasApproval=
     previous=
     previousArgument=
     for argument in "$@"; do
@@ -470,7 +471,9 @@ if [ "$1" = "api" ]; then
         case "$field" in
             QUERY=*MERGEPULLREQUEST* | QUERY=*ENABLEPULLREQUESTAUTOMERGE* | QUERY=*ENQUEUEPULLREQUEST* | QUERY=*MERGEBRANCH*) refuse ;;
             BODY=*) ;;
-            [A-Z_]*=APPROVE) refuse_approval ;;
+            EVENT=APPROVE) refuse_approval ;;
+            # Any variable of a query can hold the verdict.
+            [A-Z_]*=APPROVE) hasApproval=1 ;;
             QUERY=*DISMISSPULLREQUESTREVIEW* | QUERY=*EBRANCHPROTECTIONRULE\(* | QUERY=*EREPOSITORYRULESET\(*) refuse_rules ;;
             QUERY=*ADDPULLREQUESTREVIEW* | QUERY=*SUBMITPULLREQUESTREVIEW*)
                 # Only the verdict counts: the text of a review or a reply can say "approve" too.
@@ -494,6 +497,9 @@ if [ "$1" = "api" ]; then
     done
     # gh sends a POST when it gets fields and no method.
     [ -n "$method" ] || method="${hasFields:+POST}"
+    if [ -n "$takesInlineBody" ] && [ -n "$hasApproval" ]; then
+        refuse_approval
+    fi
     if [ -n "$takesInlineBody" ] && [ -n "$hasFileBody" ]; then
         refuse_unread
     fi
