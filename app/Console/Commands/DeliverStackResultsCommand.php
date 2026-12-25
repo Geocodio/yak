@@ -24,7 +24,7 @@ class DeliverStackResultsCommand extends Command
 
         $this->info("Delivered results to {$delivered} thread(s).");
 
-        // A text that a person sent and that did not arrive is delivered by a job for each sub-thread.
+        // A text that the previous release left waiting is delivered by a job for each sub-thread.
         app(PublicTextChecks::class)->queuePending();
 
         // A cleared block, a withdrawn message or a lost worker sends no event, so a test that is not done is asked again here.

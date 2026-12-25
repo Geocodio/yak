@@ -9,7 +9,6 @@ use App\Jobs\OfferChoiceJob;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
-use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadPageRevision;
@@ -31,7 +30,6 @@ class PlanToolRouter implements YakToolRouter
         private readonly JointTest $jointTest,
         private readonly ChoiceOffers $choices,
         private readonly ActiveRequester $requester,
-        private readonly PublicTextChecks $checks,
     ) {}
 
     public function handle(Thread $thread, YakToolCall $call): YakToolResult
@@ -57,7 +55,7 @@ class PlanToolRouter implements YakToolRouter
     private function proposePlan(Thread $thread, array $input): YakToolResult
     {
         $before = ThreadPlan::query()->where('thread_id', $thread->id)->first()?->parts()->get() ?? collect();
-        $startedBefore = $before->whereNotNull('child_thread_id')->reject(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id))->pluck('key')->all();
+        $startedBefore = $before->whereNotNull('child_thread_id')->pluck('key')->all();
         $plan = $this->plans->propose($thread, ThreadTurns::activeTurn($thread), $input, $this->requester->for($thread));
         $parts = $plan->parts()->get();
         $active = $parts->whereNull('left_out_at');
@@ -71,8 +69,6 @@ class PlanToolRouter implements YakToolRouter
         $started = $active->whereNotNull('child_thread_id')->whereNotIn('key', $startedBefore);
         $unchanged = $active->whereIn('key', $startedBefore)->whereIn('key', array_column($input['parts'], 'key'));
         $failed = $active->whereNotNull('start_error');
-        $checked = $active->filter(fn (ThreadPlanPart $part): bool => $this->checks->briefIsWaiting($part->child_thread_id));
-        $notes .= $checked->isEmpty() ? '' : " A person reads the text of {$checked->pluck('name')->implode(', ')} first, because the repository is public. Go on with other work.";
         $notes .= $unchanged->isEmpty() ? '' : " Not changed, because it has started already: {$unchanged->pluck('name')->implode(', ')}. To change such a part, write to its sub-thread with send_message.";
         $notes .= $failed->isEmpty() ? '' : ' These parts could not start: ' . $failed->map(fn (ThreadPlanPart $part): string => "{$part->name} ({$part->start_error})")->implode('; ') . '. The person can try again from the board.';
 

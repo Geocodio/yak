@@ -14,7 +14,6 @@ import type {
     ClosedInfo,
     ConnectionRequest,
     OpenQuestion,
-    PublicTextCheck,
     PullRequestLink,
     Step,
     ThreadBoard,
@@ -184,6 +183,10 @@ export type ThreadWalkthrough = {
     recordingStartedAt: string | null;
     /** The checks of the recording in progress, then the filming; empty while none runs. */
     recordingSteps: Step[];
+    /** A person chose screenshots without a video for the recording in progress. */
+    isFilmingSkipped: boolean;
+    /** The recording still checks the change, so the filming can be skipped. */
+    canSkipFilming: boolean;
     isRendering: boolean;
     video: { url: string; thumbnailUrl: string | null; durationSeconds: number; width: number | null; height: number | null; chapters: { title: string; startSeconds: number }[] } | null;
     screenshots: { url: string; caption: string | null }[];
@@ -219,9 +222,6 @@ export type SharedFile = {
 
 /** One answer of Yak in a thread made from an old task; mirrors `App\Services\Threads\LegacyConversation`. */
 export type LegacyAnswer = { runTaskId: string; html: string; at: string };
-
-/** The brief that waits for a person; mirrors `App\Http\Resources\Redesign\ThreadPublicReviewData`. */
-export type PublicReview = { rootId: string; canDrive: boolean; decider: string | null; waitingSince: string; checks: PublicTextCheck[] };
 
 /** Status of a whole request; mirrors `App\Services\Threads\ThreadRequestStatus::for()`. */
 export type ThreadRequestStatus = { key: 'working' | 'needs_you' | 'waiting_for_co_owner' | 'stopped' | 'done' | 'closed'; label: string; tone: 'info' | 'warn' | 'bad' | 'ok' | 'neutral' };
@@ -458,8 +458,6 @@ export type ThreadPageData = {
     checklist: ChecklistItem[];
     /** Web only: questions at the end of a reply that nobody answered yet. */
     openQuestions: OpenQuestion[];
-    /** Web only: the brief of a public sub-thread that waits for a person to send it, or null. */
-    publicReview: PublicReview | null;
     /** Web only: the place in line while the thread waits for a sandbox, or null. */
     waitingForPlace: WaitingForPlace | null;
     /** Where the preparation of the latest message has got to, while it waits for its turn to start; null otherwise. */

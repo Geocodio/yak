@@ -304,3 +304,17 @@ test('held work goes to GitHub when the job was lost or the thread was opened to
         $root->update(['visibility' => 'team']);
     }],
 ]);
+
+test('publishing held work leaves out files that a stopped turn left loose in an extra repository', function () {
+    $path = "{$this->tempDir}/extra";
+    $this->git->git(['worktree', 'add', $path, '-b', 'yak/extra', 'origin/main'], $this->git->workspace);
+    file_put_contents("{$path}/stub.txt", "test setup\n");
+    $this->root->forceFill(['publish_acknowledged_at' => now(), 'branch' => $this->git->branch, 'sandbox_container' => 'yak-thread-root', 'sandbox_state' => ThreadSandboxState::Running])->save();
+    ThreadRepository::factory()->create(['thread_id' => $this->root->id, 'repo' => 'acme/app', 'role' => RepositoryRole::Primary, 'branch' => $this->git->branch, 'sandbox_path' => $this->git->workspace]);
+    ThreadRepository::factory()->create(['thread_id' => $this->root->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'branch' => 'yak/extra', 'sandbox_path' => $path, 'setup_status' => 'ready']);
+
+    app()->call([new PublishHeldWorkJob($this->root->id), 'handle']);
+
+    expect(publishedBranches($this))->not->toContain('yak/extra')
+        ->and($this->git->git(['status', '--porcelain'], $path))->toBe('?? stub.txt');
+});

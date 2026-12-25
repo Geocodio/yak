@@ -44,7 +44,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview' | 'teleport'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'teleport'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -183,7 +183,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         asksPerson: openQuestions.find(({ forName }) => forName !== null)?.forName,
         ownRequest,
         isHeldForCoOwner,
-        isWaitingForReview: page.publicReview !== null,
         isWorking: composer.state === 'working' || isQueued,
         rows: board?.rows,
         isWaitingForStart: board?.isWaitingForStart,

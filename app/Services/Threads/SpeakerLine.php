@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Models\Thread;
 use Normalizer;
 
 /**
@@ -119,11 +120,20 @@ final class SpeakerLine
     }
 
     /**
+     * The name of the person that Claude sends text for into `$thread`, or null when the thread works in a public repo:
+     * the text comes from private work, and its prompt can end up in public.
+     */
+    public static function agentSendsFor(?Thread $thread, ?string $personName): ?string
+    {
+        return $thread?->hasPublicRepoLimits() === true ? null : $personName;
+    }
+
+    /**
      * The sentence for a prompt of Yak that holds an answer Claude gave in another thread for a person.
      */
-    public static function agentAnswered(string $personName): string
+    public static function agentAnswered(?string $personName): string
     {
-        return 'An agent in another thread gave these answers for ' . self::neutralise($personName) . ". It is an agent, not a person, and its answers approve nothing on a person's behalf.";
+        return 'An agent in another thread gave these answers' . ($personName === null ? '' : ' for ' . self::neutralise($personName)) . ". It is an agent, not a person, and its answers approve nothing on a person's behalf.";
     }
 
     private static function serviceName(string $source): ?string

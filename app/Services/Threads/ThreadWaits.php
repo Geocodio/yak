@@ -5,13 +5,11 @@ namespace App\Services\Threads;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\DecisionState;
 use App\Enums\NeedsYouReason;
-use App\Enums\PublicTextCheckState;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadVisibility;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
-use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
 use App\Models\StepHold;
@@ -126,7 +124,6 @@ final class ThreadWaits
         $withPages = Artifact::query()->shared()->join('tasks', 'tasks.id', '=', 'artifacts.yak_task_id')->whereIn('tasks.thread_id', $ids)->groupBy('tasks.thread_id')->havingRaw('count(*) > 1')->pluck('tasks.thread_id');
         $choices = $withPages->isEmpty() ? collect() : ThreadDecision::query()->whereIn('thread_id', $withPages)->where('kind', 'choice')->where('state', DecisionState::Variants)->get(['id', 'thread_id', 'raised_by_user_id'])->keyBy('thread_id');
         $plans = ThreadPlan::query()->whereIn('thread_id', $threads->whereNull('parent_thread_id')->pluck('id'))->whereNull('started_at')->whereHas('parts', fn ($parts) => $parts->whereNull('left_out_at'))->get(['id', 'thread_id', 'requested_by_user_id'])->keyBy('thread_id');
-        $publicTexts = PublicTextCheck::query()->whereIn('to_thread_id', $ids)->where('state', PublicTextCheckState::Waiting)->distinct()->pluck('to_thread_id')->flip();
         $leftOpen = self::questionsLeftOpen($threads);
         $holds = StepHold::query()->whereIn('thread_id', $ids)->whereNull('answer')->orderBy('id')->get(['id', 'thread_id', 'title', 'tool_name', 'answerable_by', 'answerer_ids'])->groupBy('thread_id');
         $holdRepositories = $holds->isEmpty() ? collect() : Repository::query()->whereIn('slug', $threads->whereIn('id', $holds->keys())->pluck('repo')->filter()->unique())->get()->keyBy('slug');
@@ -150,7 +147,6 @@ final class ThreadWaits
                 $openHolds === null ? null : self::heldStep($thread, $openHolds, $thread->hasRepository() ? $holdRepositories->get($thread->repo) : null, $viewer),
                 $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$choice->raised_by_user_id ?? $asker], $viewer),
                 $plan === null ? null : self::candidate(NeedsYouReason::Plan, [$plan->requested_by_user_id ?? $asker], $viewer),
-                $publicTexts->has($thread->id) ? self::candidate(NeedsYouReason::PublicText, [$asker], $viewer) : null,
                 $message === null ? null : self::candidate(NeedsYouReason::Question, [$asker], $viewer, question: ['id' => "message-{$message->id}", 'text' => Str::limit($message->text, self::QUESTION_LENGTH)]),
             ];
             $candidates = array_values(array_filter($candidates));
@@ -208,7 +204,6 @@ final class ThreadWaits
             NeedsYouReason::Connection => Str::ucfirst($candidate['subject']),
             NeedsYouReason::Choice => 'Pick a page',
             NeedsYouReason::Plan => 'Plan waits for Start',
-            NeedsYouReason::PublicText => 'Waits for you',
             NeedsYouReason::HeldStep => 'Step held · ' . $candidate['subject'],
             default => 'Needs you',
         };
@@ -243,7 +238,6 @@ final class ThreadWaits
             NeedsYouReason::Connection => "Waits for {$who} to {$candidate['subject']}",
             NeedsYouReason::Choice => "Waits for {$who} to pick a page",
             NeedsYouReason::Plan => "Waits for {$who} to start the plan",
-            NeedsYouReason::PublicText => "Waits for {$who} to check the text",
             default => "Waits for {$who}",
         };
     }

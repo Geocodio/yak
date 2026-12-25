@@ -156,6 +156,7 @@ class VisibilityRoutes
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
         'threads.request-review' => ['POST', '/threads/{thread}/request-review'],
         'threads.retry-render' => ['POST', '/threads/{thread}/retry-render'],
+        'threads.walkthrough.skip-filming' => ['POST', '/threads/{thread}/walkthrough/skip-filming'],
         'threads.wip-rescue.dismiss' => ['POST', '/threads/{thread}/wip-rescue/dismiss', [], 302],
         'threads.clarification-answers.store' => ['POST', '/threads/{thread}/clarification-answers', ['answers' => []]],
         'threads.open-questions.answer' => ['POST', '/threads/{thread}/open-questions', ['answers' => ['Yes']], 302],

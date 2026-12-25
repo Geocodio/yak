@@ -95,8 +95,8 @@ final class ThreadMessagesData
                 continue;
             }
 
-            // A message Yak re-sends to a restarted runner is no request.
-            if ($row->intent === RunnerRecovery::INTENT) {
+            // A message Yak re-sends to a restarted runner is no request, and the recording card shows that the filming is skipped.
+            if (in_array($row->intent, [RunnerRecovery::INTENT, WalkthroughTurn::SKIP_INTENT], true)) {
                 continue;
             }
 
