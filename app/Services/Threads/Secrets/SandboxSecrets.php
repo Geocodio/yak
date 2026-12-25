@@ -335,7 +335,7 @@ class SandboxSecrets
         preg_match_all('#[A-Za-z0-9+/=_-]{20,}#', str_contains(trim($unescaped), "\n") ? "{$value}\n{$unescaped}" : '', $long);
         // Up to the closing quote; without quotes the whole rest of the line, its first word and that word
         // up to a separator, with and without the & of a query, because a comment or another name can follow.
-        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|credentials?)["\']?[ \t]*[:=][ \t]*(?:"((?:[^"\\\\\n]|\\\\.)+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
+        preg_match_all('/(?:pass(?:w(?:or)?d|phrase)?|pwd|secret|token|key|auth|credentials?)["\']?[ \t]*[:=][ \t]*(?:"((?:[^"\\\\\n]|\\\\.)+)"|\'([^\'\n]+)\'|(?=([^\n]*))(?=(\S+))(?=([^\s"\',;{}]*))([^\s"\',;&{}]*))/i', $value, $named);
         $isRandom = fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1;
         $parts = array_filter(array_map(trim(...), [...array_filter($long[0], $isRandom), ...$named[1], ...$named[2], ...$named[3], ...$named[4], ...$named[5], ...$named[6]]), self::isRecognisable(...));
 
