@@ -170,7 +170,7 @@ class ChildSpawner
             ]);
 
             if (RepositoryMix::leavesPrivateWork($locked, $child)) {
-                app(PublicTextChecks::class)->recordSentBrief($locked, $child, $brief);
+                app(PublicTextChecks::class)->recordSentBrief($locked, $child, BriefFiles::withNames($child));
             }
 
             return $child;
@@ -282,7 +282,7 @@ class ChildSpawner
         $brief = $this->wrapBrief($child) . ($files['missing'] === [] ? '' : "\n\nThese files could not come along: " . implode(', ', $files['missing']) . '. Tell your parent which one you need.');
         $this->turns->start($task, $brief, ActiveRequester::ofSubThread($child), null, TaskRunKind::Initial, storeAttachments: $files['attachmentIds'] === [] ? null : fn (ThreadTurnMessage $message) => BriefFiles::bind($files['attachmentIds'], $message), speaker: $speaker);
         $this->cards->publish($child);
-        $this->events->recordBetween($this->parentOf($child), $child, 'brief', (string) $child->brief);
+        $this->events->recordBetween($this->parentOf($child), $child, 'brief', BriefFiles::withNames($child));
     }
 
     /**

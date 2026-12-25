@@ -35,7 +35,7 @@ use Throwable;
  * @phpstan-type Step array{title: string, state: 'pending'|'active'|'done'}
  * @phpstan-type BoardMessage array{id: int, direction: 'sent'|'received', kind: string, text: string, at: string}
  * @phpstan-type BoardSpan array{kind: 'waiting'|'working'|'checks'|'recording', from: string, to: ?string}
- * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, repoIsPublic: bool, publicTextChecks: array{}, publicTextIsSentAndWaits: false, publicTextDecider: null, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
+ * @phpstan-type BoardRow array{key: string, threadId: ?string, position: ?int, name: string, title: string, repo: ?string, model: ?string, modelLabel: ?string, effort: ?string, brief: string, files: list<string>, why: ?string, state: BoardRowState, stateText: string, steps: list<Step>, pullRequest: ?PullRequestLink, resultSummary: ?string, messages: list<BoardMessage>, spans: list<BoardSpan>, question: ?array{id: string, text: string}, takenOver: ?string, repoIsPublic: bool, publicTextChecks: array{}, publicTextIsSentAndWaits: false, publicTextDecider: null, createdAt: ?string, startedAt: ?string, finishedAt: ?string, seconds: ?int, actions: array{canRerun: bool, canEdit: bool, canLeaveOut: bool, canStop: bool, canOverride: bool}}
  * @phpstan-type ThreadBoard array{headline: ?string, isPlan: bool, isWaitingForStart: bool, canStart: bool, readyCount: int, totalCount: int, anchorSequence: ?int, rows: list<BoardRow>, jointTest: ?array{state: 'waiting'|'running'|'passed'|'failed', summary: ?string}}
  */
 final class ThreadBoardData
@@ -166,6 +166,7 @@ final class ThreadBoardData
             'modelLabel' => ($model = $child->model ?? $part?->model) === null ? null : ($context['labels'][$model] ?? $model),
             'effort' => $child->effort ?? $part?->effort,
             'brief' => (string) ($child->brief ?? $part?->brief),
+            'files' => $child->brief_files ?? $part->files ?? [],
             'why' => $part->why ?? $repository?->merge_reason,
             'state' => $state,
             'stateText' => $stateText,

@@ -53,6 +53,14 @@ final class BriefFiles
         return $names;
     }
 
+    /** The brief with the files that went with it, for the records of what a thread sent. */
+    public static function withNames(Thread $child): string
+    {
+        $names = $child->brief_files ?? [];
+
+        return $child->brief . ($names === [] ? '' : "\n\nFiles: " . implode(', ', $names));
+    }
+
     /**
      * Copies the files to the task of the sub-thread. Called by the job that starts it, because a file written in this
      * turn is still in the sandbox of the parent only.

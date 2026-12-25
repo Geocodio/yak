@@ -3,6 +3,7 @@
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
+use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
@@ -15,6 +16,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\IdeaRules;
+use App\Services\Stacks\BriefFiles;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\YakToolRouter;
@@ -68,6 +70,9 @@ it('starts two builds side by side from a plan, each with the files it names', f
     expect($children->pluck('repo')->all())->toBe(['acme/app', 'acme/website'])
         ->and($children->pluck('brief_files')->all())->toBe([['mockup.html'], null])
         ->and(ThreadPlan::query()->sole()->parts()->pluck('files')->all())->toBe([['mockup.html'], null]);
+
+    $rows = ThreadBoardData::for($this->idea->refresh(), $this->idea->owner)['rows'] ?? [];
+    expect(array_column($rows, 'files'))->toBe([['mockup.html'], []]);
 });
 
 it('starts nothing in another repository under the limits of a public repository', function (): void {
@@ -101,6 +106,7 @@ it('gives the sub-thread a copy of each named file with its first message, and s
     expect($copy->original_name)->toBe('mockup.html')
         ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
         ->and($copy->thread_turn_message_id)->toBe($message->id)
+        ->and(BriefFiles::withNames($child))->toEndWith("\n\nFiles: mockup.html, images.zip, gone.png")
         ->and(Storage::disk('artifacts')->get($copy->disk_path))->toBe('<h1>Mockup</h1>')
         ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder).')->not->toContain('private-notes');
 });
