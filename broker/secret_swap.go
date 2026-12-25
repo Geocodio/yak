@@ -105,7 +105,7 @@ func couldPublishPlaceholder(request *http.Request) bool {
 	onlyReads := inQuery == 1 && (request.Method == http.MethodGet || request.Method == http.MethodHead)
 	for name := range request.Header {
 		lowered := strings.ToLower(name)
-		for _, part := range []string{"auth", "cookie", "key", "token"} {
+		for _, part := range []string{"auth", "cookie", "key", "token", "session", "secret", "pass", "credential", "jwt", "bearer", "signature"} {
 			if strings.Contains(lowered, part) {
 				return true
 			}
