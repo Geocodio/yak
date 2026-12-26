@@ -438,12 +438,12 @@ class SandboxSecrets
         // Some services take a token as the login: long, with letters and digits.
         $tokens = self::allMatches('/\slogin\s+"?((?=\S*\d)(?=\S*[a-z])[\w.=+\/~-]{20,})(?="?(?:\s|$))/i', $value)[1];
         // Not every program knows quotes, so the first word counts too. A short password counts with the word before it.
-        [, $places, $atLineStart, $withName, $words, $quoted] = self::allMatches('/(?:((?=^)[ \t]*+(?=(password))|(?<!\S)#?(?:machine|login|account)\s+(?:"[^"\r\n]*"|\S+)\s+|^[ \t]*default\s+)|(?<=\s))(password\s+(?=(\S+))(?:(?="((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$))|)\S+)/m', $value);
+        [, $inPlace, $withName, $words, $quoted] = self::allMatches('/(?:(?:^[ \t]*|(?<!\S)#?(?:machine|login|account)\s+(?:"[^"\r\n]*"|\S+)\s+|^[ \t]*default\s+)(?=(password))|(?<=\s))(password\s+(?=(\S+))(?:(?="((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$))|)\S+)/m', $value);
         $passwords = $tokens;
 
         foreach ($words as $index => $word) {
             // `password` can also be a word in a comment: then ordinary text stands behind it, such as "authentication,".
-            if ($places[$index] !== '' || $atLineStart[$index] !== '' || preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1) {
+            if ($inPlace[$index] !== '' || preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1) {
                 array_push($passwords, $withName[$index], $word, $quoted[$index]);
             }
         }
