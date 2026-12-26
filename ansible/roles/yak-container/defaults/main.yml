@@ -39,6 +39,12 @@ yak_container_base_volumes:
 # The key mount exists only when the key file is written, so Docker never creates a directory at that path.
 yak_container_apns_volumes: "{{ ['/etc/yak/apns.p8:/etc/yak/apns.p8:ro'] if (apns_private_key | default('') | length > 0) else [] }}"
 
+# The runners with a stored certificate, and the client folder that the containers then get, see tasks/incus-client.yml.
+yak_incus_servers: []
+yak_container_incus_volumes:
+  - "{{ yak_incus_client_path }}:{{ yak_incus_client_path }}:ro"
+
+# sudo drops INCUS_CONF, so the health check asks the main server only and a runner that is down never fails it.
 yak_container_healthcheck:
   # Probe as www-data so the incus CLI writes its config under
   # /var/www/.config/incus with www-data ownership, otherwise the

@@ -187,6 +187,29 @@ test('switching back to Mine never plays the arrival for rows the refetch adds t
     expect(await arrivals()).toEqual([]);
 });
 
+test('the way back to Mine never plays the arrival either, when the refetch starts before the page draws its own list', async ({ yak, page }) => {
+    await yak.open('thread/working', (props: Json) => {
+        props.listTab = 'everyone';
+        const list = structuredClone(props.threadList);
+        list.threads.unshift({ ...list.threads[0], id: 'fetched1', title: 'Only in the refetch', children: [] });
+        answerThreadList(yak, { everyone: list });
+    });
+    await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
+    const arrivals = await recordArrivals(yak);
+    // A busy browser may run a timer of 0 ms before React draws; as a microtask it always does.
+    await page.evaluate(() => {
+        const setTimer = window.setTimeout.bind(window);
+        window.setTimeout = ((callback: () => void, delay?: number) => (delay === 0 ? (queueMicrotask(callback), 0) : setTimer(callback, delay))) as typeof window.setTimeout;
+    });
+    const before = yak.sentTo('GET', '/threads/list').length;
+    await page.getByTestId('thread-list-back-button').click();
+
+    await expect.poll(() => yak.sentTo('GET', '/threads/list').length).toBeGreaterThan(before);
+    await expect(page.getByTestId('thread-list-back')).toHaveCount(0);
+    await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
+    expect(await arrivals()).toEqual([]);
+});
+
 test('a tab whose first load fails shows its rows plainly when a later refresh brings them', async ({ yak, page, live }) => {
     const saved = await yak.open('threads/new', (props) => withStates(props));
     await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);

@@ -739,7 +739,7 @@ function reachableServer(string $server, array $reading = []): void
     if (! app()->bound('test.reachable-servers')) {
         $readings = app()->instance('test.reachable-servers', new ArrayObject);
         $connection = Mockery::mock();
-        $connection->shouldReceive('get')->andReturnUsing(fn (string $key): ?string => $readings[$key] ?? null);
+        $connection->shouldReceive('getrange')->andReturnUsing(fn (string $key, int $start, int $end): string => substr($readings[$key] ?? '', $start, $end - $start + 1));
         Redis::shouldReceive('connection')->with('threads-commands')->andReturn($connection);
     }
 

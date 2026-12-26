@@ -20,6 +20,9 @@ class SandboxServers
 
     private const int REDIS_ERROR_LOG_SECONDS = 60;
 
+    /** A runner decides what its reading holds, so a longer one is not read and not used. */
+    private const int READING_MAX_BYTES = 4096;
+
     /** @var list<string>|null */
     private ?array $names = null;
 
@@ -84,14 +87,14 @@ class SandboxServers
         }
 
         try {
-            $json = Redis::connection('threads-commands')->get("broker:host@{$server}");
+            $json = Redis::connection('threads-commands')->getrange("broker:host@{$server}", 0, self::READING_MAX_BYTES);
         } catch (Throwable $exception) {
             $this->logRedisError($server, $exception);
 
             return null;
         }
 
-        if (! is_string($json)) {
+        if (! is_string($json) || strlen($json) > self::READING_MAX_BYTES) {
             return null;
         }
 

@@ -1,6 +1,6 @@
 import type { ThreadListData, ThreadListRow } from '@/types/shell';
 
-const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads'] as const;
+const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads', 'snoozed'] as const;
 
 function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     for (const row of rows) {

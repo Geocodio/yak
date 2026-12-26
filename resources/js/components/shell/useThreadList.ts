@@ -88,6 +88,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     const [hasFailed, setHasFailed] = useState(false);
     /** Grows with each answer for a newly picked tab or filter, so the list knows those rows did not just arrive. */
     const [listGeneration, setListGeneration] = useState(0);
+    const isNewListPending = useRef(false);
     const sharedListFor = useRef({ filter, hasPicks });
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
@@ -156,7 +157,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 setHasFailed(false);
                 // Whatever answers next for this tab or filter, this fetch or a later refresh if it fails, is that
                 // list, not rows arriving on it.
-                setListGeneration((generation) => generation + 1);
+                isNewListPending.current = true;
             }
             isFetching.current = true;
             try {
@@ -167,6 +168,11 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 });
                 if (response.ok) {
                     const next = (await response.json()) as ThreadListData;
+                    // Grows with the rows it describes: a draw between the start and the answer cannot use it up.
+                    if (isNewListPending.current) {
+                        isNewListPending.current = false;
+                        setListGeneration((generation) => generation + 1);
+                    }
                     setData((current) => withoutHiddenRows(keepHeldRows(current, next, heldThreadRows()), hiddenThreadRows()));
                     setHasFailed(false);
                 } else if (showLoading) {

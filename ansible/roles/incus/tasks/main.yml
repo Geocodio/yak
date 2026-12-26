@@ -8,7 +8,7 @@
 - name: Install ZFS kernel module and utilities
   ansible.builtin.apt:
     name:
-      - "linux-headers-{{ ansible_kernel }}"
+      - "linux-headers-{{ ansible_facts['kernel'] }}"
       - zfs-dkms
       - zfsutils-linux
     state: present
@@ -38,16 +38,16 @@
     -o ashift=12
     -O compression=lz4
     -O atime=off
-    incus-pool {{ incus_zfs_device | default('/dev/sdb') }}
-  when: zpool_check.rc != 0 and incus_zfs_device is defined
+    incus-pool {{ yak_incus_zfs_device }}
+  when: zpool_check.rc != 0 and yak_incus_zfs_device | length > 0
   changed_when: true
 
 - name: Create ZFS pool using a file (fallback when no dedicated disk)
   ansible.builtin.shell: |
-    truncate -s {{ incus_zfs_pool_size | default('100G') }} /var/lib/incus/zfs-pool.img
+    truncate -s {{ yak_incus_zfs_pool_size }} /var/lib/incus/zfs-pool.img
     zpool create incus-pool /var/lib/incus/zfs-pool.img
     zfs set compression=lz4 incus-pool
-  when: zpool_check.rc != 0 and incus_zfs_device is not defined
+  when: zpool_check.rc != 0 and yak_incus_zfs_device | length == 0
   changed_when: true
 
 # Grow an existing file-backed pool when `incus_zfs_pool_size` is bumped.
@@ -59,28 +59,28 @@
   ansible.builtin.stat:
     path: /var/lib/incus/zfs-pool.img
   register: zfs_pool_image
-  when: incus_zfs_device is not defined
+  when: yak_incus_zfs_device | length == 0
 
 - name: Grow file-backed ZFS pool when configured size exceeds current size
   ansible.builtin.shell: |
     set -euo pipefail
-    truncate -s {{ incus_zfs_pool_size | default('100G') }} /var/lib/incus/zfs-pool.img
+    truncate -s {{ yak_incus_zfs_pool_size }} /var/lib/incus/zfs-pool.img
     zpool online -e incus-pool /var/lib/incus/zfs-pool.img
   when:
-    - incus_zfs_device is not defined
+    - yak_incus_zfs_device | length == 0
     - zfs_pool_image.stat.exists | default(false)
-    - zfs_pool_image.stat.size < (incus_zfs_pool_size | default('100G') | human_to_bytes)
+    - zfs_pool_image.stat.size < (yak_incus_zfs_pool_size | human_to_bytes)
   changed_when: true
 
 - name: Configure ZFS ARC max memory
   ansible.builtin.copy:
     dest: /etc/modprobe.d/zfs.conf
     content: |
-      options zfs zfs_arc_max={{ incus_zfs_arc_max | default('8589934592') }}
+      options zfs zfs_arc_max={{ yak_incus_zfs_arc_max }}
     mode: "0644"
 
 - name: Apply ZFS ARC limit immediately
-  ansible.builtin.shell: "echo {{ incus_zfs_arc_max | default('8589934592') }} > /sys/module/zfs/parameters/zfs_arc_max"
+  ansible.builtin.shell: "echo {{ yak_incus_zfs_arc_max }} > /sys/module/zfs/parameters/zfs_arc_max"
   changed_when: true
 
 - name: Add Incus (Zabbly) GPG key
@@ -91,7 +91,7 @@
 
 - name: Add Incus (Zabbly) repository
   ansible.builtin.apt_repository:
-    repo: "deb [signed-by=/etc/apt/keyrings/zabbly.gpg] https://pkgs.zabbly.com/incus/stable {{ ansible_distribution_release }} main"
+    repo: "deb [signed-by=/etc/apt/keyrings/zabbly.gpg] https://pkgs.zabbly.com/incus/stable {{ ansible_facts['distribution_release'] }} main"
     state: present
 
 - name: Pin Incus to the 7.x series
@@ -131,12 +131,23 @@
   register: incus_network_check
   changed_when: false
   failed_when: false
+  check_mode: false
+
+# A runner gets a new yak_runner_subnet only with a new network, so a changed one stops here.
+- name: Check that the sandbox network of the runner has its yak_runner_subnet
+  ansible.builtin.assert:
+    that: (incus_network_check.stdout | from_yaml).config['ipv4.address'] == yak_sandbox_address
+    fail_msg: "The network yak-sandbox of {{ inventory_hostname }} does not have the yak_runner_subnet of the inventory: set the old value again, or follow \"Change or remove a runner\" in docs/setup.md."
+    quiet: true
+  when:
+    - inventory_hostname in yak_runner_names
+    - incus_network_check.rc == 0
 
 - name: Create Incus sandbox network
   ansible.builtin.command: >
     incus network create yak-sandbox
-    ipv4.address=10.100.0.1/24
-    ipv4.nat=true
+    ipv4.address={{ yak_sandbox_address }}
+    ipv4.nat={{ yak_sandbox_nat }}
     ipv6.address=none
     --description="Yak sandbox network"
   when: incus_network_check.rc != 0
@@ -186,12 +197,19 @@
 # default action instead of a catch-all drop and egress ends in a plain allow.
 - name: Compute the sandbox ACL address sets
   ansible.builtin.set_fact:
-    yak_sandbox_bridge_host: 10.100.0.1
+    yak_sandbox_bridge_host: "{{ yak_sandbox_address.split('/')[0] }}"
     yak_host_public_cidrs: >-
-      {{ ansible_all_ipv4_addresses | reject('equalto', '10.100.0.1') | map('regex_replace', '$', '/32') | join(',') }}
+      {{ (own + (yak_sandbox_public_addresses | difference(own))) | map('regex_replace', '$', '/32') | join(',') }}
+  vars:
+    # The link address stays out of the list: a changed list restarts every running sandbox. The
+    # interface is looked for too, since cached facts can outlive the last runner.
+    skipped: >-
+      {{ [yak_link_main_address] if yak_runner_names | length > 0 or (yak_link_interface | replace('-', '_')) in ansible_facts else [] }}
+    own: >-
+      {{ ansible_facts['all_ipv4_addresses'] | reject('equalto', yak_sandbox_address.split('/')[0]) | reject('in', skipped) | list }}
 
-- name: Compute the private ranges without the bridge host address
-  ansible.builtin.script: private_ranges.py {{ yak_sandbox_bridge_host }}
+- name: Compute the private ranges without the addresses that sandboxes use
+  ansible.builtin.script: private_ranges.py {{ [yak_sandbox_bridge_host, yak_sandbox_proxy_host] | unique | join(' ') }}
   args:
     executable: python3
   register: private_ranges_result
@@ -263,7 +281,7 @@
   community.general.ufw:
     rule: deny
     direction: in
-    from_ip: 10.100.0.0/24
+    from_ip: "{{ yak_sandbox_subnet }}"
     to_port: "{{ item }}"
     proto: tcp
     comment: "Block Incus sandboxes from yak host services"
@@ -297,6 +315,7 @@
     to_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
     proto: tcp
     comment: "Yak auth proxy (sandboxes)"
+  when: inventory_hostname not in yak_runner_names
 
 - name: Allow the Yak container to reach the auth proxy
   community.general.ufw:
@@ -306,6 +325,7 @@
     to_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
     proto: tcp
     comment: "Yak auth proxy (account validation)"
+  when: inventory_hostname not in yak_runner_names
 
 - name: Increase inotify limits for container density
   ansible.posix.sysctl:
@@ -325,6 +345,7 @@
   ansible.builtin.shell: >
     incus info yak-base >/dev/null 2>&1 &&
     incus file pull yak-base/etc/yak/{{ yak_sandbox_base_marker }} - >/dev/null 2>&1
+  when: yak_sandbox_build_base
   register: base_template_check
   changed_when: false
   failed_when: false
@@ -341,7 +362,7 @@
       incus snapshot delete yak-base ready 2>/dev/null || true
       incus delete yak-base --force
     fi
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
   changed_when: true
 
 - name: Build yak-browser bundle on the controller
@@ -354,7 +375,7 @@
   become: false
   run_once: true
   changed_when: false
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage yak-browser bundle on the host for baking into yak-base
   # The bundle is gitignored, produced by the preceding task, and pushed
@@ -366,7 +387,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Package the agent runner on the controller
   # The SDK runner (runner/) runs inside every thread sandbox at /opt/yak-runner,
@@ -378,7 +399,7 @@
   become: false
   run_once: true
   changed_when: false
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage the agent runner on the host for baking into yak-base
   ansible.builtin.copy:
@@ -387,7 +408,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage the sandbox welcome splash and shell profile on the host for baking into yak-base
   ansible.builtin.copy:
@@ -399,7 +420,7 @@
   loop:
     - yak-motd.sh
     - yak-workspace.sh
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
 
 - name: Stage this installation's yak-base extras script on the host
   ansible.builtin.copy:
@@ -408,7 +429,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: base_template_check.rc != 0 and yak_sandbox_base_extras | length > 0
+  when: base_template_check.rc | default(0) != 0 and yak_sandbox_base_extras | length > 0
 
 - name: Set UFW default forward policy to ACCEPT (sandboxes need outbound NAT)
   ansible.builtin.lineinfile:
@@ -648,7 +669,7 @@
     # Stop the container and create the base snapshot
     incus stop yak-base
     incus snapshot create yak-base ready
-  when: base_template_check.rc != 0
+  when: base_template_check.rc | default(0) != 0
   changed_when: true
 
 - name: Print Incus status
@@ -698,3 +719,7 @@
     minute: "0"
     user: root
     job: "zpool trim incus-pool"
+
+- name: Set up what only a runner server needs
+  ansible.builtin.include_tasks: runner.yml
+  when: inventory_hostname in yak_runner_names

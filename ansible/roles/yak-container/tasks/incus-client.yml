@@ -1,0 +1,40 @@
+---
+# What the app reaches the runners with. roles/incus stores their certificates. A runner without one
+# is left out, and the deploy goes on.
+- name: Find the stored runner certificates
+  ansible.builtin.find:
+    paths: "{{ yak_incus_client_path }}/servercerts"
+    patterns: "*.crt"
+  register: yak_incus_certificates
+
+- name: Remove the certificates of runners that left the inventory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ yak_incus_certificates.files | default([]) | map(attribute='path') | list }}"
+  when: (item | basename | splitext | first) not in yak_runner_names
+
+- name: Choose the runners that the app reaches
+  ansible.builtin.set_fact:
+    yak_incus_servers: >-
+      {{ yak_runner_names | select('in', yak_incus_certificates.files | default([])
+         | map(attribute='path') | map('basename') | map('splitext') | map('first') | list) | list }}
+
+- name: Name the runners that the app is not told about
+  ansible.builtin.debug:
+    msg: "{{ item }} is left out of the app: the main server holds no certificate of it. Run the full playbook."
+  loop: "{{ yak_runner_names | difference(yak_incus_servers) }}"
+
+- name: Write the config of the Incus client
+  ansible.builtin.template:
+    src: incus-config.yml.j2
+    dest: "{{ yak_incus_client_path }}/config.yml"
+    owner: root
+    group: "{{ yak_container_www_data_uid }}"
+    mode: "0640"
+  when: yak_incus_servers | length > 0
+
+- name: Mount the folder of the Incus client into the containers
+  ansible.builtin.set_fact:
+    yak_container_base_volumes: "{{ yak_container_base_volumes + yak_container_incus_volumes }}"
+  when: yak_incus_servers | length > 0

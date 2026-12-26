@@ -83,10 +83,10 @@ test('shows four faces and a count for five people', async ({ yak, join, page })
 
     await expect(page.locator(faces)).toHaveCount(4);
     await expect(page.getByTestId('thread-presence').getByTestId('thread-presence-more')).toHaveText('+1');
-    // The faces never run over the title, which keeps room to read.
+    // The faces never run over the title, which keeps room to read: they are beside it, or on the row below with the buttons.
     const title = (await page.getByTestId('thread-title').boundingBox())!;
     const presence = (await page.getByTestId('thread-presence').boundingBox())!;
-    expect(title.x + title.width).toBeLessThanOrEqual(presence.x + 1);
+    expect(title.x + title.width <= presence.x + 1 || title.y + title.height <= presence.y + 1).toBe(true);
     expect(title.width).toBeGreaterThanOrEqual(100);
 });
 

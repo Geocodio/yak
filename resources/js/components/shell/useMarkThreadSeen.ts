@@ -56,7 +56,7 @@ export function useKeepThreadSeen(threadId: string | null, data: ThreadListData 
         if (threadId === null || data === null || pendingPosts > 0 || !isLooking()) {
             return;
         }
-        const rows = [...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads].flatMap((row) => [row, ...row.children]);
+        const rows = [...data.starred, ...data.needsYou, ...(data.needsOwner ?? []), ...data.threads, ...(data.snoozed ?? [])].flatMap((row) => [row, ...row.children]);
         const row = rows.find((candidate) => candidate.id === threadId && candidate.isUnread);
         if (!row) {
             return;

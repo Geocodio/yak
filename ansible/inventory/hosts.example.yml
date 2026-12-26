@@ -4,3 +4,19 @@ all:
       ansible_host: 203.0.113.10
       ansible_user: root
       ansible_python_interpreter: /usr/bin/python3
+
+# Optional runners: additional servers that only run sandboxes. Each needs its own link address, sandbox
+# network and yak_runner_redis_passwords entry in the vault. The link connects to ansible_host; when that is
+# not an IPv4 address, set yak_link_public_address, on the main server too.
+# yak_runners:
+#   hosts:
+#     runner-1:
+#       ansible_host: 203.0.113.11
+#       ansible_user: root
+#       ansible_python_interpreter: /usr/bin/python3
+#       yak_link_address: 10.90.0.2
+#       yak_runner_subnet: 10.101.0.0/24
+#       # Optional. Without a device the runner uses a file pool; size and ARC limit default to group_vars.
+#       yak_runner_zfs_device: /dev/disk/by-partlabel/incus
+#       # yak_runner_zfs_pool_size: 250G
+#       # yak_runner_zfs_arc_max: "8589934592"
