@@ -348,9 +348,9 @@ it('takes the name before a value in XML for no password', function () {
 });
 
 it('takes an ordinary address of a Secret for no password', function () {
-    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  login-url: " . base64_encode('https://login.example.com/start') . "\n  login-link: " . base64_encode('https://login.example.com/t/0a1b2c3d4e5f6a7b8c9d') . "\n  login-host: " . base64_encode('login.example.com:8443') . "\n  login-db: " . base64_encode('https://sam:second-pass-2@example.com') . "\n  password: " . base64_encode('hunter222!') . "\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["kind: Secret\ndata:\n  login-url: " . base64_encode('https://login.example.com/start') . "\n  login-link: " . base64_encode('https://login.example.com/t/0a1b2c3d4e5f6a7b8c9d') . "\n  login-tenant: " . base64_encode('https://login.example.com/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9/oauth2/v2.0/token') . "\n  login-host: " . base64_encode('login.example.com:8443') . "\n  login-db: " . base64_encode('https://sam:second-pass-2@example.com') . "\n  password: " . base64_encode('hunter222!') . "\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('hunter222!', 'second-pass-2', 'https://login.example.com/t/0a1b2c3d4e5f6a7b8c9d')->not->toContain('https://login.example.com/start')->not->toContain('login.example.com:8443');
+    expect($patterns)->toContain('hunter222!', 'second-pass-2', 'https://login.example.com/t/0a1b2c3d4e5f6a7b8c9d')->not->toContain('https://login.example.com/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9/oauth2/v2.0/token')->not->toContain('https://login.example.com/start')->not->toContain('login.example.com:8443');
 });
 
 it('tells a password from ordinary text in every place of a .netrc', function () {
