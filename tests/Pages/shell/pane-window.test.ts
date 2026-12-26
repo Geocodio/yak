@@ -78,6 +78,14 @@ test.describe('a pane in a window of its own', () => {
         expect(new URL(page.url()).pathname).toBe('/threads/thread01');
     });
 
+    test('sends a button that goes to another thread to the main window', async ({ yak, page }) => {
+        const sentToApp = await insideApp(page, 'overview');
+        await yak.open(thread, undefined, '/threads/thread01#panel=overview');
+        await page.getByTestId('pane-window-overview').getByRole('button', { name: 'Scout the API' }).click();
+        await expect.poll(sentToApp).toEqual([{ type: 'openInMain', path: expect.stringMatching(/^\/threads\/\w+$/) }]);
+        expect(new URL(page.url()).pathname).toBe('/threads/thread01');
+    });
+
     test('keeps no notification back and does not mark the thread as read', async ({ yak, page }) => {
         await insideApp(page, 'files');
         await yak.open(thread, undefined, '/threads/thread01#panel=files');
