@@ -371,8 +371,9 @@ class SandboxSecrets
                 $login = trim((string) base64_decode($text, true));
 
                 return preg_match('/[:\n]/', $login) === 1 && (SecretValue::hasLogin($login)
-                    // A link that signs in has a token behind the host. A UUID there is often the id of a team.
-                    || preg_match('~://[^/?#\s]+[/?#]\S*?(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w-]))[\w-]{16,}~i', $login) === 1
+                    // A link that signs in has a token behind the host. A UUID right behind it, with more
+                    // to follow, is the id of a team.
+                    || preg_match('~://[^/?#\s]+(?:/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?=/))?+[/?#]\S*?(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}~i', $login) === 1
                     || preg_match('~^(?:[a-z][\w+.-]*://\S*|[\w.-]+:\d{1,5})$~i', $login) !== 1);
             }),
         ];
