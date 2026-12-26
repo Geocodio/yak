@@ -100,6 +100,16 @@ test.describe('a pane in a window of its own', () => {
         await expect(page.getByTestId('pane-window-gone')).toBeVisible();
     });
 
+    test('names the view that is missing, not the pane of the window', async ({ yak, page }) => {
+        await insideApp(page, 'overview');
+        await yak.open(thread, (props) => { props.thread.status = 'closed'; }, '/threads/thread01#panel=terminal');
+        await expect(page.getByTestId('pane-window-empty')).toContainText('This thread has no terminal');
+        await expect(page.getByTestId('pane-window-overview')).toHaveCount(0);
+        await page.getByTestId('pane-window-back').click();
+        await expect(page.getByTestId('pane-window-overview')).toBeVisible();
+        await expect(page.getByTestId('pane-window-empty')).toHaveCount(0);
+    });
+
     test('says that it is offline and keeps what was loaded', async ({ yak, page }) => {
         await insideApp(page, 'files');
         await yak.open(thread, undefined, '/threads/thread01#panel=files');

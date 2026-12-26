@@ -802,7 +802,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const pageHandlers = useRef(handlers);
     pageHandlers.current = handlers;
     const parent = breadcrumbParent(thread, stackParent);
-    const paneLabel = phoneTabs(DOCK_TAB_IDS).find((tab) => tab.id === pane)?.label ?? 'View';
+    const labelOfPane = (id: string) => phoneTabs(DOCK_TAB_IDS).find((tab) => tab.id === id)?.label ?? 'View';
+    const paneLabel = labelOfPane(pane ?? '');
+    // The reviews of a thread come after the page, and its Review pane with them.
+    const missingPane = pane === null || activeDock !== null || dockId === null || dockId === 'overview' || (dockId === 'review' && reviews === undefined) ? null : dockId;
     const teleportLabel = canTeleportThread(teleport) ? teleportLabelFor(teleport) : null;
     const previewTargets = thread.preview.targets.map((target) => ({ title: target.title, url: target.url }));
     const previewTargetsKey = JSON.stringify(previewTargets);
@@ -873,7 +876,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {pane !== null && <PaneWindowHeader
                 threadId={thread.id}
                 title={thread.title}
-                label={activeDock?.label ?? paneLabel}
+                label={activeDock?.label ?? labelOfPane(missingPane ?? pane)}
                 back={dockId === null || dockId === pane ? null : { label: paneLabel, onBack: () => dock.setActiveId(pane === 'overview' ? null : pane) }}
                 isOffline={linkKind === 'offline'}
             />}
@@ -907,13 +910,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
             {/* Clipped, not hidden: a hidden row still scrolls sideways to the closed rail when something in it is brought into view. */}
             <div className="relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip">
-                {pane === 'overview' && activeDock === null && (
+                {pane === 'overview' && activeDock === null && missingPane === null && (
                     <div className="min-w-0 flex-1 overflow-y-auto bg-app" data-testid="pane-window-overview">
                         <div className="mx-auto w-full max-w-[640px]"><Overview {...panelProps} /></div>
                     </div>
                 )}
-                {/* The reviews of a thread come after the page, and its Review pane with them. */}
-                {pane !== null && dockId !== null && dockId !== 'overview' && activeDock === null && !(dockId === 'review' && reviews === undefined) && <PaneWindowEmpty threadId={thread.id} label={paneLabel} />}
+                {missingPane !== null && <PaneWindowEmpty threadId={thread.id} label={labelOfPane(missingPane)} />}
                 <div
                     className={pane !== null ? 'hidden' : cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]', isThreadHidden && 'lg:-ml-[380px]')}
                     inert={isThreadHidden}
