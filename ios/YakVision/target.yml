@@ -27,6 +27,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: $(YAK_DISPLAY_NAME)
         INFOPLIST_KEY_NSCameraUsageDescription: Yak uses the camera to attach photos and videos.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Yak uses the microphone when you record a video to attach.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Yak saves a picture to your photos when you ask for it.
       configs:
         Debug:
           YAK_PUSH_ENVIRONMENT: sandbox
