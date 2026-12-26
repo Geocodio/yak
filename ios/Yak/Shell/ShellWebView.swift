@@ -39,8 +39,10 @@ final class ShellWebPage: NSObject, ShellPage {
     private var taps = RecentTouchGate()
     /// Lets one page leave the app after a touch. It is used up only then, because a tapped link can redirect first.
     private var exits = RecentTouchGate()
-    /// A tapped link is on its way, and its server may take long to redirect.
-    private var isTapLoading = false
+    /// The next load comes from a tapped link. A tap on a link within the page starts none.
+    private var isTapNext = false
+    /// While a tapped link loads, its server may redirect to another site, but not for ever.
+    private var tapLoadsUntil: ContinuousClock.Instant?
     /// No question about leaving the app shows while one is open, or after a "no" until the next page.
     private var asksToLeave = true
 
@@ -105,13 +107,14 @@ final class ShellWebPage: NSObject, ShellPage {
         _ action: WKNavigationAction, to url: URL, in model: ShellModel, trigger: ShellLinks.Trigger
     ) -> ShellLinks.Route {
         var used = exits
-        let followsTouch = used.takesAction(at: .now) || isTapLoading
+        let followsTouch =
+            used.takesAction(at: .now) || (trigger != .newWindow && (tapLoadsUntil.map { .now < $0 } ?? false))
         let isTrusted = isTrusted(action.sourceFrame, in: model)
         let route = model.links.route(
             url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: followsTouch)
         if route == .otherApp {
             exits = used
-            isTapLoading = false
+            tapLoadsUntil = nil
         }
         if route == .ignore, action.navigationType == .linkActivated, Self.isAssisted,
             model.links.route(url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: true)
@@ -157,12 +160,14 @@ extension ShellWebPage: WKNavigationDelegate {
         guard target.isMainFrame else { return ShellLinks.allowsFrame(url) ? .allow : .cancel }
         let isTap = action.navigationType == .linkActivated && taps.takesAction(at: .now)
         let route = self.route(action, to: url, in: model, trigger: isTap ? .tap : .automatic)
+        isTapNext = false
         guard route == .stay else {
             if route != .ignore { model.onRoute(route, url) }
             return .cancel
         }
-        if isTap { isTapLoading = true }
-        return model.mayShow(url, method: action.request.httpMethod) ? .allow : .cancel
+        guard model.mayShow(url, method: action.request.httpMethod) else { return .cancel }
+        isTapNext = isTap
+        return .allow
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
@@ -178,16 +183,21 @@ extension ShellWebPage: WKNavigationDelegate {
         return response.canShowMIMEType && !disposition.hasPrefix("attachment") ? .allow : .download
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        tapLoadsUntil = isTapNext ? .now + .seconds(30) : nil
+        isTapNext = false
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         asksToLeave = true
-        isTapLoading = false
+        tapLoadsUntil = nil
         model?.pageShown(webView.url)
     }
 
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
     ) {
-        isTapLoading = false
+        tapLoadsUntil = nil
         // A load that the app or a newer load stopped is not a failure.
         let error = error as NSError
         guard error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled else { return }

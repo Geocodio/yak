@@ -108,6 +108,20 @@ final class TestYak: @unchecked Sendable {
                 <iframe width="300" height="200" sandbox="allow-top-navigation"
                   srcdoc="<a target=_top href='\(address)/slow'>Slow link</a>"></iframe>
                 """)
+        case (_, "/framed-anchor") where request.headers.contains("session=\(session)"):
+            return page(
+                "Page /framed-anchor",
+                """
+                <iframe width="300" height="200" sandbox="allow-scripts allow-top-navigation" srcdoc="
+                  <a id=anchor target=_top href='\(address)/framed-anchor#here'>Anchor</a><p id=done></p>
+                  <a id=top target=_top href='http://localhost:\(port)/outside'></a>
+                  <script>
+                    document.getElementById('anchor').onclick = () => setTimeout(() => {
+                      document.getElementById('top').click();
+                      document.getElementById('done').textContent = 'Clicked by a script';
+                    }, 2500);
+                  </script>"></iframe>
+                """)
         case (_, "/framed") where request.headers.contains("session=\(session)"):
             // A framed page whose script clicks its own link, again and again.
             return page(
@@ -137,6 +151,7 @@ final class TestYak: @unchecked Sendable {
                 <p><a href="http://localhost:\(port)/outside">Open another site</a></p>
                 <p><a href="/framed">Open the framed page</a></p>
                 <p><a href="/framed-link">Open the framed link</a></p>
+                <p><a href="/framed-anchor">Open the framed anchor</a></p>
                 <p><button onclick="webkit.messageHandlers.yakApp.postMessage({type: 'openSettings'})">App settings</button></p>
                 """)
         }

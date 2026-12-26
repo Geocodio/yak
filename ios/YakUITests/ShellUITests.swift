@@ -107,6 +107,19 @@ final class ShellUITests: XCTestCase {
             XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))
     }
 
+    func testATapWithinThePageGivesALaterScriptNothing() {
+        launch()
+        expectPage("/")
+        app.webViews.links["Open the framed anchor"].tap()
+        let anchor = app.webViews.links["Anchor"]
+        XCTAssertTrue(anchor.waitForExistence(timeout: 30))
+        anchor.tap()
+        XCTAssertTrue(app.webViews.staticTexts["Clicked by a script"].waitForExistence(timeout: 30))
+        XCTAssertFalse(
+            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 8))
+        expectPage("/framed-anchor")
+    }
+
     func testThePageOpensTheSettingsAndARemovedYakMakesRoomForTheNext() {
         launch()
         expectPage("/")
