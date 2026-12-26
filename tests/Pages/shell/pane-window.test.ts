@@ -49,6 +49,16 @@ test.describe('a pane in a window of its own', () => {
         await expect(page.getByTestId('thread-menu-pane-window')).toHaveCount(0);
     });
 
+    test('is not offered in an app that has one window', async ({ yak, page }) => {
+        await page.addInitScript(() => Object.assign(window, { webkit: { messageHandlers: { yakApp: { postMessage: () => undefined } } } }));
+        await yak.open(thread);
+        await page.getByTestId('thread-dock-toggle-files').click({ button: 'right' });
+        await expect(page.getByRole('menu')).toHaveCount(0);
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+        await expect(page.getByTestId('thread-menu-pane-window')).toHaveCount(0);
+    });
+
     test('shows the pane alone and sends everything else to the main window', async ({ yak, page }) => {
         const sentToApp = await insideApp(page, 'files');
         const { props } = await yak.open(thread, undefined, '/threads/thread01#panel=files');
