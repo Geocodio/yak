@@ -494,7 +494,8 @@ class SandboxSecrets
             $passwords,
             // ['password' => '...'], define('DB_PASSWORD', '...') and ['--password', '...']
             ...self::allMatches("/(?:{$names})['\"]\\s*=>\\s*{$text}/i", $value)[1],
-            ...self::allMatches("/\\b(?!(?:array|list|in)\\()\\w+\\([^()[\\]]{0,300}(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
+            // A field that is named after a password is none: except('password', 'password_confirmation').
+            ...array_filter(self::allMatches("/\\b(?:define\\s*|(?!(?:array|list|in|except|only)\\()\\w+)\\([^()[\\]]{0,300}(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1], fn (string $next): bool => preg_match("/^(?=.*(?:{$names}))[a-z]+(?:_[a-z]+)+$/i", $next) !== 1),
             ...self::allMatches("/['\"]-[\\w-]*(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1],
             // In any other list, words alone are the next name: ['password', 'credit_card'].
             ...array_filter(self::allMatches("/(?:{$names})['\"]\\s*,\\s*{$text}/i", $value)[1], fn (string $next): bool => preg_match('/^[a-z]+(?:[-_ ][a-z]+)*$/i', $next) !== 1),

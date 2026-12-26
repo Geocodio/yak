@@ -336,9 +336,9 @@ it('recognises a token that a .netrc holds as the login', function () {
 });
 
 it('takes the next name in a list for no password', function () {
-    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["DB_PASSWORD: short-key-1\nSENSITIVE = ['password', 'credit_card', 'api_key', 'security-code']\nif name in ('password', 'phone_number'):\n\$hidden = array('password', 'postal_code');\nconnect('password', 'correct-horse-battery')\nrun(['--password', 'wrong-horse-battery'])\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["DB_PASSWORD: short-key-1\nSENSITIVE = ['password', 'credit_card', 'api_key', 'security-code']\nif name in ('password', 'phone_number'):\n\$hidden = array('password', 'postal_code');\nconnect('password', 'correct-horse-battery')\ndefine ('DB_PASSWORD', 'other-horse-battery');\n\$request->except('password', 'password_confirmation');\n\$request->validate('password', 'new_password');\nrun(['--password', 'wrong-horse-battery'])\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('short-key-1', 'correct-horse-battery', 'wrong-horse-battery')->not->toContain('credit_card')->not->toContain('security-code')->not->toContain('phone_number')->not->toContain('postal_code');
+    expect($patterns)->toContain('short-key-1', 'correct-horse-battery', 'wrong-horse-battery', 'other-horse-battery')->not->toContain('password_confirmation')->not->toContain('new_password')->not->toContain('credit_card')->not->toContain('security-code')->not->toContain('phone_number')->not->toContain('postal_code');
 });
 
 it('takes the name before a value in XML for no password', function () {
