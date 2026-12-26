@@ -56,6 +56,8 @@ export type ThreadData = {
     /** Who took on a thread that Yak started; absent while nobody did, and on a thread that a person started. */
     ownerName?: string;
     isStarred: boolean;
+    /** Until when the person snoozed the thread; absent while it is not snoozed. */
+    snoozedUntil?: string;
     sharedWithCount: number;
     startedOnDevice: boolean;
     /** When a second person first worked in the thread; null while one person has. */

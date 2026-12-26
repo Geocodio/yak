@@ -1,0 +1,4 @@
+# Incus listens on the link address, which exists only when the link is up.
+[Unit]
+Wants=wg-quick@{{ yak_link_interface }}.service yak-runner-firewall.service
+After=wg-quick@{{ yak_link_interface }}.service yak-runner-firewall.service

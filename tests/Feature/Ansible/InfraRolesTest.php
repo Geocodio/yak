@@ -32,7 +32,7 @@ it('documents the session store key and Reverb keys in the vault example', funct
 
 it('fails the playbook early without a 32 byte session store key', function () use ($ansibleYaml) {
     $playbook = $ansibleYaml('ansible/playbook.yml');
-    $assert = collect($playbook[0]['pre_tasks'])->firstWhere('name', 'Validate required variables')['ansible.builtin.assert']['that'];
+    $assert = collect(collect($playbook)->firstWhere('name', 'Provision Yak server')['pre_tasks'])->firstWhere('name', 'Validate required variables')['ansible.builtin.assert']['that'];
     $conditions = collect($assert)->filter(fn ($condition) => str_contains($condition, 'yak_session_store_key'))->implode("\n");
 
     preg_match("/is match\\('([^']+)'\\)/", $conditions, $matches);
@@ -51,7 +51,7 @@ it('fails the playbook early without a 32 byte session store key', function () u
 });
 
 it('stops the playbook when a GitHub App is set up without the sign-in that lets people see repositories', function () use ($ansibleYaml) {
-    $check = collect($ansibleYaml('ansible/playbook.yml')[0]['pre_tasks'])->firstWhere('name', 'Validate the GitHub sign-in');
+    $check = collect(collect($ansibleYaml('ansible/playbook.yml'))->firstWhere('name', 'Provision Yak server')['pre_tasks'])->firstWhere('name', 'Validate the GitHub sign-in');
 
     expect(implode("\n", $check['ansible.builtin.assert']['that']))->toContain('github_app_client_id')->toContain('github_app_client_secret')
         ->and($check['when'])->toContain('github_app_id')

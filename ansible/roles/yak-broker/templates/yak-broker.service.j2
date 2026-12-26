@@ -1,7 +1,15 @@
 [Unit]
 Description=Yak pipe broker
+{% if inventory_hostname in yak_runner_names %}
+# Wants the link and does not require it: the broker keeps lines while the link is away.
+After=network-online.target wg-quick@{{ yak_link_interface }}.service incus.service time-sync.target
+Wants=network-online.target wg-quick@{{ yak_link_interface }}.service time-sync.target
+# It gives up at once without Redis, and must keep trying however long that takes.
+StartLimitIntervalSec=0
+{% else %}
 After=network-online.target docker.service incus.service
 Wants=network-online.target
+{% endif %}
 
 [Service]
 # An unprivileged user in incus-admin: enough for `incus exec`, and the only

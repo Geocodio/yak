@@ -1,0 +1,13 @@
+# Written by Ansible. A command without a remote goes to the socket of the main server.
+default-remote: local
+remotes:
+  local:
+    addr: unix://
+    public: false
+{% for name in yak_incus_servers %}
+  {{ name | to_json }}:
+    addr: https://{{ yak_servers[name].link }}:{{ yak_incus_port }}
+    auth_type: tls
+    protocol: incus
+    public: false
+{% endfor %}

@@ -30,6 +30,7 @@ import idea from './idea'
 import wipRescue from './wip-rescue'
 import restore from './restore'
 import views from './views'
+import snooze from './snooze'
 import draft from './draft'
 import title from './title'
 import sharedFiles from './shared-files'
@@ -1741,6 +1742,7 @@ const threads = {
     views: Object.assign(views, views),
     seen: Object.assign(seen, seen),
     star: Object.assign(star, star),
+    snooze: Object.assign(snooze, snooze),
     claim: Object.assign(claim, claim),
     draft: Object.assign(draft, draft),
     title: Object.assign(title, title),

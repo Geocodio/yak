@@ -1,7 +1,6 @@
 # Share extension rules. Sourced by check-rules.sh.
 
 targets+=(YakShare)
-rust_allowed_files+=(Shared/Share/ShareScreen.swift)
 
 grep -q 'YakShare/target.yml' project.yml || fail 'project.yml does not include YakShare/target.yml'
 grep -q 'APPLICATION_EXTENSION_API_ONLY: YES' YakShare/target.yml || fail 'YakShare/target.yml does not set APPLICATION_EXTENSION_API_ONLY to YES'
@@ -22,7 +21,7 @@ grep -q '1C8F.1' Yak/Support/PrivacyInfo.xcprivacy || fail 'the app privacy mani
 grep -q '1C8F.1' YakShare/PrivacyInfo.xcprivacy || fail 'the share privacy manifest lacks 1C8F.1'
 
 # Extensions may not use UIApplication.shared.
-ui_application_hits=$(grep -rnF 'UIApplication.shared' YakShare Shared/Share Yak/Composer/AttachmentPreparer.swift 2>/dev/null || true)
+ui_application_hits=$(grep -rnF 'UIApplication.shared' YakShare Shared/Share 2>/dev/null || true)
 if [ -n "$ui_application_hits" ]; then
     echo "$ui_application_hits"
     fail 'UIApplication.shared in code the share extension compiles'
@@ -36,11 +35,8 @@ if [ -n "$group_hits" ]; then
 fi
 
 # A link, token or address never goes into a log in public.
-log_hits=$(grep -rnE '\\\((url|link|token)[^)]*, *privacy: *\.public' --include='*.swift' Shared Yak/Uploads 2>/dev/null || true)
+log_hits=$(grep -rnE '\\\((url|link|token)[^)]*, *privacy: *\.public' --include='*.swift' Shared 2>/dev/null || true)
 if [ -n "$log_hits" ]; then
     echo "$log_hits"
     fail 'a url, link or token is logged as public'
 fi
-
-# The debug-only share test host names example.com in canned data; no request is made.
-host_allowed_files+=(Yak/Support/ShareTestHost.swift)

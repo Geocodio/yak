@@ -29,6 +29,11 @@
   failed_when: false
   check_mode: false
 
+# Before the env file and the containers, which use what it finds.
+- name: Set up the Incus client for the runners
+  ansible.builtin.import_tasks: incus-client.yml
+  when: yak_runner_names | length > 0
+
 - name: Template env file
   ansible.builtin.template:
     src: env.j2
@@ -36,6 +41,8 @@
     owner: root
     group: root
     mode: "0600"
+  # The diff shows the secrets that sit beside a changed line.
+  diff: false
 
 # The key opens every account that installed the app. 0640 with a group: only root and the gid the
 # container's www-data runs as can read it.

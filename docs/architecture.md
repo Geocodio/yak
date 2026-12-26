@@ -125,6 +125,10 @@ Real credentials never enter a sandbox.
 - **Docker inside.** `security.nesting=true` gives each sandbox its own Docker daemon. Registry credentials from `docker_registries` are pushed in as `~/.docker/config.json`.
 - **Datasets.** A repository can declare a dataset in `.yak/config.yml` (see [Repo config](repo-config.md)). `DatasetUpdates` runs its command (or the S3 form) in a data sandbox, one step per `AdvanceDatasetJob`, and snapshots each new version of one Incus volume. `DatasetClones` makes a copy-on-write `incus storage volume copy` of the current version and attaches it as device `data` to the thread sandbox (or preview). Only the primary repository's dataset is attached. If the clone fails the sandbox starts without it. A login reaches only the data sandbox. Sandboxes of public repositories get no data, and data downloaded with a login is also never given to them.
 
+## Servers
+
+The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. New sandboxes are not placed on runners yet. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+
 ## Session store
 
 Claude session files must outlive a sandbox, so Yak keeps them outside it. `SessionStore` writes them encrypted (`SegmentCipher`, libsodium secretbox, key `YAK_SESSION_STORE_KEY`) into `session_files`, `session_file_segments` and `session_entries`, with segment data under `YAK_THREADS_SESSION_STORE_PATH`. `SessionSync` copies appended bytes out of the sandbox with checksums and checkpoints (`/internal/session-store/{thread}/*` routes, host-only), and restores every file into a fresh sandbox's Claude config directory before the runner resumes. `yak:prune-session-store` deletes files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` (30).
@@ -255,6 +259,6 @@ Per-account usage limits are Claude's own and are covered in [Claude accounts](c
 - **Not a merge bot.** It opens PRs for review and never merges on its own. It merges only when a person asks, with that person's GitHub account, once the checks pass.
 - **Not a production deploy tool.** It serves previews. Your own pipeline deploys.
 - **Not a monitoring tool.** It reacts to Sentry alerts by opening PRs.
-- **Not multi-host.** One server runs the app, broker and sandboxes. The pieces talk over Redis and the Incus socket, but Yak does not scale across hosts.
+- **Not a cluster.** One server runs the app. Runners add room for sandboxes (see [Servers](#servers)), not a second copy of the app.
 - **Not unbounded.** A turn is capped by the runaway guard, an account by its slots, the server by its awake-sandbox cap.
 - **Not an editor.** Claude works in a sandbox on a branch. You steer it from the thread page, the CLI or a channel; you review its work as a PR.

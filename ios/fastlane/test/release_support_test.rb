@@ -2,37 +2,25 @@ require "minitest/autorun"
 require_relative "../lib/release_support"
 
 class ReleaseSupportTest < Minitest::Test
-  DSN = "https://public@sentry.example.invalid/1".freeze
-
   def values(overrides = {})
     {
       "YAK_TEAM_ID" => "TEAMID1234",
       "YAK_BUNDLE_ID" => "com.example.yak",
       "YAK_APP_GROUP" => "group.com.example.yak",
-      "YAK_DISPLAY_NAME" => "Example Yak",
-      "YAK_SENTRY_DSN" => DSN
+      "YAK_DISPLAY_NAME" => "Example Yak"
     }.merge(overrides)
   end
 
   def test_config_round_trips
     text = ReleaseSupport.config_text(values)
-    assert_includes text, "https:/$()/public"
-    refute_match %r{//}, text
     assert_equal values, ReleaseSupport.read_config(text)
   end
 
   def test_config_round_trips_runs_of_slashes
-    dsn = "https://a///b"
-    text = ReleaseSupport.config_text(values("YAK_SENTRY_DSN" => dsn))
+    name = "https://a///b"
+    text = ReleaseSupport.config_text(values("YAK_DISPLAY_NAME" => name))
     refute_match %r{//}, text
-    assert_equal dsn, ReleaseSupport.read_config(text)["YAK_SENTRY_DSN"]
-  end
-
-  def test_config_writes_an_empty_dsn
-    text = ReleaseSupport.config_text(values("YAK_SENTRY_DSN" => ""))
-    assert_includes text.lines.map(&:chomp), "YAK_SENTRY_DSN ="
-    assert_equal "", ReleaseSupport.read_config(text)["YAK_SENTRY_DSN"]
-    assert_equal "", ReleaseSupport.read_config(ReleaseSupport.config_text(values.reject { |key, _| key == "YAK_SENTRY_DSN" }))["YAK_SENTRY_DSN"]
+    assert_equal name, ReleaseSupport.read_config(text)["YAK_DISPLAY_NAME"]
   end
 
   def test_config_refuses_each
@@ -60,8 +48,8 @@ class ReleaseSupportTest < Minitest::Test
   def test_read_config_cuts_inline_comments_but_keeps_escaped_slashes
     assert_equal({ "YAK_DISPLAY_NAME" => "a" }, ReleaseSupport.read_config("YAK_DISPLAY_NAME = a // c\n"))
     url = "https://example.com/x"
-    written = ReleaseSupport.config_text(values("YAK_SENTRY_DSN" => url))
-    assert_equal url, ReleaseSupport.read_config(written)["YAK_SENTRY_DSN"]
+    written = ReleaseSupport.config_text(values("YAK_DISPLAY_NAME" => url))
+    assert_equal url, ReleaseSupport.read_config(written)["YAK_DISPLAY_NAME"]
   end
 
   def test_release_notes_survives_invalid_utf8

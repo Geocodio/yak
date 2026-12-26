@@ -24,11 +24,7 @@ final class ShareViewController: UIViewController {
         }
         let model = ShareExtensionModel(
             instances: instances, tokens: storage.tokens, files: files,
-            sender: ShareSender(
-                files: files, appBundleID: storage.appBundleID, appGroup: storage.appGroup, clock: SystemClock(),
-                makeClient: { instance, token in
-                    (await instances.all()).first { $0.id == instance }.map { makeClient($0, token) }
-                }),
+            sender: ShareSender(files: files, makeClient: makeClient),
             clock: SystemClock(),
             fetchOptions: { instance, token in
                 try await makeClient(instance, token).send(.newThreadOptions())

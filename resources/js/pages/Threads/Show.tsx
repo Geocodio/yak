@@ -2,15 +2,16 @@ import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
 import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
 import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
-import { threadDataActions } from '@/commandPalette/threadDataActions';
+import { BOARD_COMMAND_EVENT, threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { AnswerLine } from '@/components/threads/cards/AnswerLine';
-import { answerLineWords, type FormStatus } from '@/components/threads/cards/answerLine';
+import { answerLineWords, type FormStatus } from '@/components/threads/cards/answerLineWords';
 import { QuestionCards } from '@/components/threads/cards/QuestionCards';
 import { ThreadCards, isQuestionCard, isQuestionShown } from '@/components/threads/cards/ThreadCards';
 import { hasPictures } from '@/components/tasks/questions/answers';
@@ -295,6 +296,19 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     // What was typed in a card is dropped when the reader leaves the thread, so coming back starts with a clean card.
     useEffect(() => clearAllCardDrafts, [thread.id]);
     const [isRailOpen, setIsRailOpen] = useState(() => activeDock?.id !== 'files' && hasRailRoom(activeDock !== null));
+    // An open view can take the whole page; the next view opens beside the conversation again.
+    const [hidesThread, setHidesThread] = useState(false);
+    const isThreadHidden = isDesktop && activeDock !== null && hidesThread;
+    const isViewOpen = activeDock !== null;
+    useEffect(() => setHidesThread(false), [thread.id, isViewOpen]);
+    // A command that puts the focus in the thread needs it on the page at once: nothing hidden takes the focus.
+    const revealThread = useCallback(() => flushSync(() => setHidesThread(false)), []);
+    useEffect(() => {
+        // Capturing comes before the board's own listener.
+        window.addEventListener(BOARD_COMMAND_EVENT, revealThread, true);
+
+        return () => window.removeEventListener(BOARD_COMMAND_EVENT, revealThread, true);
+    }, [revealThread]);
     // What the rail goes back to when the view beside it closes.
     const wasRailOpen = useRef(true);
     const [phoneTab, setPhoneTab] = useState<PhoneTabId>(() => (ideaOpening.address === 'nothing' ? 'chat' : phoneTabIdFor(activeDock?.id ?? null)));
@@ -347,6 +361,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         // Following a teammate opens views itself; any other choice of view is the person's own and ends it.
         if (!isFollowOpening.current) {
             setFollowing(null);
+        }
+        if (id === null) {
+            // The picture of an idea stays open, so closing it does not show a hidden conversation by itself.
+            setHidesThread(false);
         }
         if (embed !== null) {
             // The panes are native: the app opens the one the page asks for.
@@ -747,7 +765,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         onOpenFile: openFile,
         previewRequest,
         apiRequestsVersion,
-        onAskYak: showsComposer && !(isIdea && composer.state === 'readonly') ? (text) => { setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
+        onAskYak: showsComposer && !(isIdea && composer.state === 'readonly') ? (text) => { setHidesThread(false); setRestoredDraft({ text }); if (isPhone) { setPhoneTab('chat'); } } : undefined,
         appNotes: isEmbed ? null : (appNotes ?? null),
         onOpenSharedFile: isEmbed ? undefined : openSharedFile,
         onSelectView: (id) => selectDock(id),
@@ -874,7 +892,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {/* Clipped, not hidden: a hidden row still scrolls sideways to the closed rail when something in it is brought into view. */}
             <div className="relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip">
                 <div
-                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]')}
+                    className={cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]', isThreadHidden && 'lg:-ml-[380px]')}
+                    inert={isThreadHidden}
                     data-testid="thread-conversation"
                 >
                     {brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
@@ -908,10 +927,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                         <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setIsTeleportOpen(true)} />
                     </div>
                     {hasChips && <SuggestionChips suggestions={suggestions} onPick={(text) => setRestoredDraft({ text })} />}
-                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} isThreadHidden={isThreadHidden} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} />}
 
                 {showsChrome && !isIdea && <aside
                     aria-label="Overview"
