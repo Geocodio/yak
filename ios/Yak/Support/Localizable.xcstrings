@@ -262,6 +262,16 @@
         }
       }
     },
+    "dialog.leave %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@?"
+          }
+        }
+      }
+    },
     "download.failed" : {
       "localizations" : {
         "en" : {

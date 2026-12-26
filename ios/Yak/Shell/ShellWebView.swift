@@ -39,6 +39,8 @@ final class ShellWebPage: NSObject, ShellPage {
     private var taps = RecentTouchGate()
     /// Lets one page leave the app after a touch. It is used up only then, because a tapped link can redirect first.
     private var exits = RecentTouchGate()
+    /// No question about leaving the app shows while one is open, or after a "no" until the next page.
+    private var asksToLeave = true
 
     init(model: ShellModel, dataStore: WKWebsiteDataStore) {
         self.model = model
@@ -101,15 +103,33 @@ final class ShellWebPage: NSObject, ShellPage {
         _ action: WKNavigationAction, to url: URL, in model: ShellModel, trigger: ShellLinks.Trigger
     ) -> ShellLinks.Route {
         var used = exits
-        // VoiceOver and Switch Control open a link without a touch.
-        let isAssisted =
-            action.navigationType == .linkActivated
-            && (UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning)
+        let isTrusted = isTrusted(action.sourceFrame, in: model)
         let route = model.links.route(
-            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model), trigger: trigger,
-            followsTouch: used.takesAction(at: .now) || isAssisted)
+            url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: used.takesAction(at: .now))
         if route == .otherApp { exits = used }
+        if route == .ignore, action.navigationType == .linkActivated, Self.isAssisted,
+            model.links.route(url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: true)
+                == .otherApp
+        {
+            askToLeave(for: url, title: dialogTitle(for: action.sourceFrame), in: model)
+        }
         return route
+    }
+
+    /// VoiceOver and Switch Control open a link without a touch, which looks the same as a click by a script.
+    private static var isAssisted: Bool { UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
+
+    private func askToLeave(for url: URL, title: String?, in model: ShellModel) {
+        guard asksToLeave else { return }
+        asksToLeave = false
+        Task {
+            let address = url.host() ?? url.absoluteString
+            guard await ask(String(localized: "dialog.leave \(address)"), hasCancel: true, title: title) != nil else {
+                return
+            }
+            asksToLeave = true
+            model.onRoute(.otherApp, url)
+        }
     }
 
     /// The view controller on top, for a dialog or the share sheet.
@@ -151,7 +171,10 @@ extension ShellWebPage: WKNavigationDelegate {
         return response.canShowMIMEType && !disposition.hasPrefix("attachment") ? .allow : .download
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { model?.pageShown(webView.url) }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        asksToLeave = true
+        model?.pageShown(webView.url)
+    }
 
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
