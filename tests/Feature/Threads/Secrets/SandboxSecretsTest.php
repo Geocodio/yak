@@ -330,9 +330,9 @@ it('reads a comment of a .netrc only when it holds a login', function () {
 });
 
 it('recognises a token that a .netrc holds as the login', function () {
-    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine git.example.com login 0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 password x\nmachine b.example.com login sam-the-very-second-user password x\nmachine c.example.com login build-agent-linux-01@example.com password x\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine git.example.com login 0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9 password x\nmachine b.example.com login sam-the-very-second-user password x\nmachine c.example.com login build-agent-linux-01@example.com password x\nmachine d.example.com login v1.0a1b2c3d4e5f6a7b8c9d== password x\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
-    expect($patterns)->toContain('0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9')->not->toContain('sam-the-very-second-user')->not->toContain('build-agent-linux-01');
+    expect($patterns)->toContain('0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'v1.0a1b2c3d4e5f6a7b8c9d==')->not->toContain('sam-the-very-second-user')->not->toContain('build-agent-linux-01');
 });
 
 it('takes the next name in a list for no password', function () {
