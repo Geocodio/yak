@@ -122,6 +122,26 @@ struct ShellModelTests {
         #expect(panePage.requests.last?.httpMethod == "POST")
     }
 
+    @Test func aWindowThatClosesDuringItsSignInLetsTheOtherOneSignIn() async {
+        let turns = ShellSignInTurns()
+        let panePage = FakePage()
+        var hasAsked = false
+        var main: ShellModel? = model(turns: turns) { _ in
+            hasAsked = true
+            try? await self.sleeps.sleep()
+            return .success(self.redeemCode)
+        }
+        let pane = model(on: panePage, turns: turns) { _ in .success(self.redeemCode) }
+        _ = main?.mayShow(address("/login"), method: "GET")
+        _ = pane.mayShow(address("/login"), method: "GET")
+        await settle { hasAsked }
+        #expect(panePage.requests.count == 1)
+        main = nil
+        await settle { panePage.requests.count == 2 }
+        #expect(panePage.requests.last?.httpMethod == "POST")
+        await sleeps.endAll()
+    }
+
     @Test func aLinkDuringASignInGetsACodeOfItsOwn() async {
         var asked: [String] = []
         let model = model { path in
