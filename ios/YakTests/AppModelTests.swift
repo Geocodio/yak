@@ -134,6 +134,32 @@ struct AppModelTests {
         #expect(rig.push.visibleThread() == nil)
     }
 
+    @Test func theMainWindowAndAPaneWindowOfAYakSignInOnce() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        await rig.transport.on(
+            "POST desktop-session", status: 200,
+            body: #"""
+                {"redeemUrl":"https://other.example.com/desktop/session","code":"secret",
+                 "expiresAt":"2099-12-15T10:00:00+00:00"}
+                """#)
+        let main = try #require(model.shell)
+        let pane = try #require(
+            model.makePane(try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))))
+        let login = rig.other.url.appending(path: "login")
+        #expect(!main.mayShow(login, method: "GET"))
+        #expect(!pane.shell.mayShow(login, method: "GET"))
+        var codeCount = 0
+        for _ in 0..<1_000 where codeCount == 0 {
+            try await Task.sleep(for: .milliseconds(5))
+            codeCount = await rig.transport.bodies(of: "POST desktop-session").count
+        }
+        #expect(main.isSigningIn && pane.shell.isSigningIn)
+        main.pageShown(rig.other.url)
+        try await wait { !pane.shell.isSigningIn }
+        #expect(await rig.transport.bodies(of: "POST desktop-session").count == 1)
+    }
+
     @Test func aPaneWindowHearsOfTheNetworkWithoutTheMainWindow() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)
