@@ -12,7 +12,6 @@ import ThreadConnectionRequestController from './ThreadConnectionRequestControll
 import ThreadApiRequestController from './ThreadApiRequestController'
 import ThreadApiResponseController from './ThreadApiResponseController'
 import ThreadPlanController from './ThreadPlanController'
-import Stack from './Stack'
 import ThreadChecklistController from './ThreadChecklistController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
@@ -41,6 +40,7 @@ import ThreadListController from './ThreadListController'
 import ThreadListViewController from './ThreadListViewController'
 import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
+import ThreadSnoozeController from './ThreadSnoozeController'
 import ThreadClaimController from './ThreadClaimController'
 import ThreadDraftController from './ThreadDraftController'
 import ThreadTitleController from './ThreadTitleController'
@@ -60,6 +60,7 @@ import ThreadEventController from './ThreadEventController'
 import ThreadShareController from './ThreadShareController'
 import ThreadAccessRequestController from './ThreadAccessRequestController'
 import ThreadTeleportRequestController from './ThreadTeleportRequestController'
+import Stack from './Stack'
 import Preview from './Preview'
 import ThreadFileController from './ThreadFileController'
 import ThreadStepImageController from './ThreadStepImageController'
@@ -86,7 +87,6 @@ const Threads = {
     ThreadApiRequestController: Object.assign(ThreadApiRequestController, ThreadApiRequestController),
     ThreadApiResponseController: Object.assign(ThreadApiResponseController, ThreadApiResponseController),
     ThreadPlanController: Object.assign(ThreadPlanController, ThreadPlanController),
-    Stack: Object.assign(Stack, Stack),
     ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
@@ -115,6 +115,7 @@ const Threads = {
     ThreadListViewController: Object.assign(ThreadListViewController, ThreadListViewController),
     ThreadSeenController: Object.assign(ThreadSeenController, ThreadSeenController),
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
+    ThreadSnoozeController: Object.assign(ThreadSnoozeController, ThreadSnoozeController),
     ThreadClaimController: Object.assign(ThreadClaimController, ThreadClaimController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
     ThreadTitleController: Object.assign(ThreadTitleController, ThreadTitleController),
@@ -134,6 +135,7 @@ const Threads = {
     ThreadShareController: Object.assign(ThreadShareController, ThreadShareController),
     ThreadAccessRequestController: Object.assign(ThreadAccessRequestController, ThreadAccessRequestController),
     ThreadTeleportRequestController: Object.assign(ThreadTeleportRequestController, ThreadTeleportRequestController),
+    Stack: Object.assign(Stack, Stack),
     Preview: Object.assign(Preview, Preview),
     ThreadFileController: Object.assign(ThreadFileController, ThreadFileController),
     ThreadStepImageController: Object.assign(ThreadStepImageController, ThreadStepImageController),

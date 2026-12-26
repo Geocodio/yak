@@ -19,6 +19,7 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -118,6 +119,8 @@ class ThreadMessageSender
 
         if ($input->isFromPerson()) {
             app(ThreadIdeas::class)->growAgain($thread);
+            // Somebody who writes in a thread wants to see what comes back.
+            ThreadSnooze::wake($user, $thread->rootThread()->id);
         }
 
         if ($input->isFromPerson() && $input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {

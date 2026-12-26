@@ -222,6 +222,8 @@ function desktopCoverageAllowed(): array
             'threads.stack.split',
             'threads.stack.stop',
             'threads.stack.take-over',
+            'threads.snooze.store',
+            'threads.snooze.destroy',
             'threads.star',
             'threads.claim',
             'threads.step-limit.store',
