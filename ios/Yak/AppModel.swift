@@ -51,6 +51,8 @@ final class AppModel {
     /// The web views of one Yak share their session, so they sign in one after another.
     @ObservationIgnored private var signInTurns: [UUID: ShellSignInTurns] = [:]
     @ObservationIgnored private var starting: Task<Void, Never>?
+    /// The part of the start that may wait for a server.
+    @ObservationIgnored private(set) var finishingStart: Task<Void, Never>?
 
     let instances: InstanceStore
     let network: NetworkMonitor
@@ -84,7 +86,7 @@ final class AppModel {
 
     // MARK: Yaks
 
-    /// Every window starts the app, and the first one does the work.
+    /// Every window starts the app, and the first one does the work. It returns once the app can show a Yak.
     func start() async {
         let task = starting ?? Task { await self.launch() }
         starting = task
@@ -96,6 +98,10 @@ final class AppModel {
         do { try await instances.persistMissingTints() } catch { log("Yak tints were not saved") }
         await eraseReplaced()
         await showActiveYak()
+        finishingStart = Task { await self.finishStart() }
+    }
+
+    private func finishStart() async {
         if let afterLaunch {
             self.afterLaunch = nil
             await afterLaunch()

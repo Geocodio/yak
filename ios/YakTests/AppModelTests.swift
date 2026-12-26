@@ -9,6 +9,16 @@ import YakKit
 struct AppModelTests {
     private let files = InMemoryFileStore()
 
+    private func makeModel(_ rig: PushRig) -> AppModel {
+        let transport = rig.transport
+        return AppModel(
+            instances: rig.instances, tokens: rig.tokens,
+            makeClient: {
+                APIClient(baseURL: $0, token: nil, transport: transport, appVersion: "1", systemDescription: "Test")
+            },
+            push: rig.push, files: files)
+    }
+
     /// Shows the Yak named "other", the last one that was paired.
     private func start(_ rig: PushRig) async throws -> AppModel {
         for yak in [rig.home, rig.other] {
@@ -20,14 +30,9 @@ struct AppModelTests {
             }
             try files.write(Data("x".utf8), to: "\(InstanceFolders.folder(yak.id))/note", protection: .untilFirstUnlock)
         }
-        let transport = rig.transport
-        let model = AppModel(
-            instances: rig.instances, tokens: rig.tokens,
-            makeClient: {
-                APIClient(baseURL: $0, token: nil, transport: transport, appVersion: "1", systemDescription: "Test")
-            },
-            push: rig.push, files: files)
+        let model = makeModel(rig)
         await model.start()
+        await model.finishingStart?.value
         #expect(model.route == .yak(try #require(model.yaks.first { $0.id == rig.other.id })))
         return model
     }
@@ -44,6 +49,24 @@ struct AppModelTests {
             #expect((try? files.read("\(InstanceFolders.folder(rig.home.id))/\(old)")) == nil)
         }
         #expect(holdsNote(of: rig.home))
+    }
+
+    @Test func aPaneWindowOpensBeforeTheYaksAnswer() async throws {
+        let rig = try await PushRig()
+        // The Yaks answer only once the test lets them.
+        let (answers, letAnswer) = AsyncStream.makeStream(of: Void.self)
+        await rig.transport.beforeAnswer(to: "GET me") { _ in for await _ in answers {} }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            letAnswer.finish()
+        }
+        let model = makeModel(rig)
+        let started = ContinuousClock.now
+        await model.start()
+        #expect(started.duration(to: .now) < .seconds(15))
+        #expect(model.makePane(try #require(PaneWindow(yak: rig.home.id, threadID: "abc12345", pane: "files"))) != nil)
+        letAnswer.finish()
+        await model.finishingStart?.value
     }
 
     @Test func aRemovedYakLeavesNothingAndTheNextOneShows() async throws {
