@@ -353,6 +353,12 @@ it('takes an ordinary address of a Secret for no password', function () {
     expect($patterns)->toContain('hunter222!', 'second-pass-2')->not->toContain('https://login.example.com/start')->not->toContain('login.example.com:8443');
 });
 
+it('tells a password from ordinary text in every place of a .netrc', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["# password authentication\n#machine a.example.com login sam password first-pass-1\n# login sam password correct-horse-battery\n# password third-pass-3 # old one\n# password verification-step, see below\nmachine d.example.com login sam password \"two words # fourth-pass-4\"\nmachine e.example.com\n  login sam # the old name\n  password wrong-horse-battery\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-pass-1', 'correct-horse-battery', 'third-pass-3', 'two words # fourth-pass-4', 'wrong-horse-battery')->not->toContain('authentication')->not->toContain('password authentication')->not->toContain('verification-step,')->not->toContain('password verification-step,');
+});
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
