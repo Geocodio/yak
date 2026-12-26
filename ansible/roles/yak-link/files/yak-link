@@ -1,0 +1,111 @@
+#!/bin/sh
+# Usage: yak-link up|down|reload INTERFACE [OWN_NETWORK], yak-link check INTERFACE LINK_ADDRESS [ADDRESS...],
+# yak-link free INTERFACE NETWORK, or yak-link store INTERFACE KEY NAME RUNNER...
+# wg-quick runs with Table = off, so the routes and route rules of the peers are set here. Safe to run again.
+set -eu
+
+action=$1
+dev=$2
+shift 2
+# Before the rules of Tailscale (5210 to 5270), which would otherwise take private addresses.
+priority=5000
+
+routes() {
+    wanted=$1
+    # One line, /32 written the way ip prints it.
+    listed=" $(printf '%s' "$wanted" | tr '\n' ' ' | sed 's|/32||g') "
+
+    for net in $wanted; do
+        ip route replace "$net" dev "$dev"
+        # systemd-networkd deletes rules of other programs when it restarts, but not the kernel's.
+        ip rule show priority "$priority" | grep -q "to ${net%/32} lookup main" ||
+            ip rule add priority "$priority" to "$net" lookup main protocol kernel
+    done
+
+    for net in $(ip rule show priority "$priority" | sed -n 's/.* to \([^ ]*\) lookup main.*/\1/p'); do
+        case $listed in
+            *" $net "*) ;;
+            *) ip rule del priority "$priority" to "$net" lookup main ;;
+        esac
+    done
+
+    for net in $(ip -4 route show dev "$dev" | cut -d' ' -f1); do
+        case $listed in
+            *" $net "*) ;;
+            *) ip route del "$net" dev "$dev" ;;
+        esac
+    done
+}
+
+# A runner names its sandbox network, which a foreign route table must not take either. Without a
+# name no rule is touched. Its own priority, since routes() removes what it does not know at its own.
+own_rule() {
+    [ -n "$1" ] || return 0
+    for net in $(ip rule show priority 5100 | sed -n 's/.* to \([^ ]*\) lookup main.*/\1/p'); do
+        [ "$net" = "$2" ] || ip rule del priority 5100 to "$net" lookup main
+    done
+    [ -z "$2" ] || ip rule show priority 5100 | grep -qF "to $2 lookup main" ||
+        ip rule add priority 5100 to "$2" lookup main protocol kernel
+}
+
+peer_networks() {
+    wg show "$dev" allowed-ips | cut -f2- | tr ' ' '\n' | grep / || true
+}
+
+case $action in
+    up)
+        routes "$(peer_networks)"
+        own_rule "${1:-}" "${1:-}"
+        ;;
+    down)
+        routes ""
+        own_rule "${1:-}" ""
+        ;;
+    reload)
+        # syncconf keeps the other peers up. It clears a private key that its input lacks, and the
+        # config file has none, so awk adds it from the key file without showing it to anyone.
+        # The config is complete before syncconf sees it: in one pipeline it would also get a cut one.
+        config=$(wg-quick strip "$dev")
+        config=$(printf '%s\n' "$config" |
+            awk -v file="${YAK_LINK_DIR:-/etc/wireguard}/$dev.key" '{ print } $0 == "[Interface]" { if ((getline key < file) != 1) exit 1; print "PrivateKey = " key }')
+        printf '%s\n' "$config" | wg syncconf "$dev" /dev/stdin
+        routes "$(peer_networks)"
+        own_rule "${1:-}" "${1:-}"
+        ;;
+    check)
+        for address in "$@"; do
+            case $(ip route get "$address") in
+                *"dev $dev "*) ;;
+                *) echo "The route to $address does not go over $dev." >&2; exit 1 ;;
+            esac
+        done
+        ping -c 1 -w 10 -q "$1" >/dev/null || { echo "$1 does not answer over $dev. Check that UDP gets through between the two servers, and make sure that no other runner has the same key, and run without --limit." >&2; exit 1; }
+        ;;
+    free)
+        # The route to the network would take over one that another interface has: the same network
+        # or a part of it, or a wider directly connected one.
+        taken=$({ ip -4 route show root "$1"; ip -4 route show match "$1" | grep 'scope link' | grep -v '^default'; } |
+            sed -n 's/.* dev \([^ ]*\).*/\1/p' | grep -vx "$dev" | head -n 1) || true
+        [ -z "$taken" ] || { echo "The network $1 already has a route over $taken on this server. Choose another yak_runner_subnet." >&2; exit 1; }
+        ;;
+    store)
+        key=$1
+        name=$2
+        shift 2
+        cd "${YAK_LINK_DIR:-/etc/wireguard}" # set by the tests
+        own=$(wg pubkey < "$dev.key")
+        [ "$key" != "$own" ] || other="the main server"
+        for runner in "$@"; do
+            [ "$runner" != "$name" ] && [ -f "yak-peers/$runner.pub" ] && [ "$(cat "yak-peers/$runner.pub")" = "$key" ] && other=$runner
+        done
+        if [ -n "${other:-}" ]; then
+            echo "$name has the WireGuard key of $other, as a server from a cloned image does. Delete /etc/wireguard/$dev.key on $name and run again." >&2
+            exit 1
+        fi
+        [ -f "yak-peers/$name.pub" ] && [ "$(cat "yak-peers/$name.pub")" = "$key" ] && exit 0
+        umask 077
+        printf '%s\n' "$key" > "yak-peers/$name.pub"
+        echo stored
+        ;;
+    *) echo "unknown action $action" >&2; exit 2 ;;
+esac

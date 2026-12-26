@@ -1,6 +1,106 @@
 ---
-- name: Provision Yak server
+- name: Check the inventory
   hosts: all
+  gather_facts: false
+  # One wrong server stops the run before any server changes.
+  any_errors_fatal: true
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  roles:
+    - role: yak-runner-checks
+      tags: [always]
+      when: yak_runner_names | length > 0
+
+# Ansible ends the whole run when every host of a play fails, so this play also holds the main
+# server: an offline runner or a wrong clock then drops only that runner.
+- name: Check the runners
+  hosts: all
+  gather_facts: false
+  tags: [yak-runner, yak-link, incus, yak-broker]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  tasks:
+    # Not in the inventory play: a wrong clock must not stop a deploy of the app.
+    - name: Check the clock of every server
+      ansible.builtin.import_role:
+        name: yak-runner-checks
+        tasks_from: clock
+      when: yak_runner_names | length > 0
+
+- name: Link the servers
+  hosts: all
+  gather_facts: false
+  become: true
+  # A config that was written is also applied when a later task fails.
+  force_handlers: true
+  tags: [yak-link, yak-runner]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  roles:
+    - role: yak-link
+
+# hosts is all so that an offline runner never ends the run before the main play.
+- name: Set up the runners
+  hosts: all
+  gather_facts: false
+  become: true
+  force_handlers: true
+  tags: [yak-runner, incus, sandbox]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  pre_tasks:
+    - name: Leave the main server out
+      ansible.builtin.meta: end_host
+      when: inventory_hostname not in yak_runner_names
+      tags: always
+
+    - name: Read the facts of the runner
+      ansible.builtin.setup:
+      tags: [yak-broker]
+
+  roles:
+    - role: base
+      tags: [base]
+      vars:
+        ufw_allowed_ports: ["22"]
+
+    - role: admin-users
+      tags: [admin-users]
+
+    # Role variables, since they beat group_vars/yak.yml.
+    - role: incus
+      vars:
+        yak_sandbox_subnet: "{{ yak_servers[inventory_hostname].subnet }}"
+        # The first address of the network is the gateway.
+        yak_sandbox_address: >-
+          {%- set network = yak_servers[inventory_hostname].subnet.split('/') -%}
+          {%- set octets = network[0].split('.') -%}
+          {{ octets[0] }}.{{ octets[1] }}.{{ octets[2] }}.{{ octets[3] | int + 1 }}/{{ network[1] }}
+        # The runner firewall masquerades instead, so traffic over the link keeps its address.
+        yak_sandbox_nat: "false"
+        yak_sandbox_ingress_sources: ["{{ yak_link_main_address }}"]
+        yak_sandbox_public_addresses:
+          - "{{ yak_servers[inventory_hostname].public }}"
+          - "{{ yak_servers[yak_link_main].public }}"
+        yak_sandbox_build_base: false
+        # Never the disk of the main server. Size and ARC limit fall back to the general values.
+        yak_incus_zfs_device: "{{ yak_servers[inventory_hostname].zfs_device }}"
+        yak_incus_zfs_pool_size: "{{ yak_servers[inventory_hostname].zfs_pool_size or incus_zfs_pool_size | default('100G') }}"
+        yak_incus_zfs_arc_max: "{{ yak_servers[inventory_hostname].zfs_arc_max or incus_zfs_arc_max | default('8589934592') }}"
+
+    - role: yak-broker
+      tags: [yak-broker]
+
+- name: Provision Yak server
+  hosts: all:!yak_runners
   become: true
   # A failed task must not drop handlers an earlier task notified: a Caddyfile
   # written before a failure would otherwise never be loaded.
@@ -161,3 +261,29 @@
     # instructions without the command they name.
     - role: claude-code-config
       tags: [claude-code-config, yak-app, yak-container]
+
+# After the main play, which lets the runners into Redis. A runner that fails here stops nothing else.
+- name: Check the brokers of the runners
+  hosts: all
+  gather_facts: false
+  become: true
+  tags: [yak-runner, yak-broker]
+  vars_files:
+    - vault/secrets.yml
+    - group_vars/yak.yml
+
+  tasks:
+    - name: Leave the main server out
+      ansible.builtin.meta: end_host
+      when: inventory_hostname not in yak_runner_names
+      tags: always
+
+    - name: Check the broker of the runner
+      ansible.builtin.import_role:
+        name: yak-broker
+        tasks_from: check
+
+    - name: Check that the app reaches the runner
+      ansible.builtin.import_role:
+        name: yak-container
+        tasks_from: runner-check

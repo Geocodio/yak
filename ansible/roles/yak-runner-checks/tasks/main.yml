@@ -1,0 +1,73 @@
+---
+# The ansible.cfg files of this repository turn it off; a person may run with their own.
+- name: Check that reported facts cannot replace inventory values
+  ansible.builtin.assert:
+    that: not lookup('ansible.builtin.config', 'INJECT_FACTS_AS_VARS')
+    fail_msg: "Set inject_facts_as_vars = False under [defaults] in your ansible.cfg. With runners, what a server reports must not replace inventory values."
+    quiet: true
+  run_once: true
+
+# Later plays read what the inventory says about a server from here, as it was checked.
+- name: Pin what the inventory says about every server
+  ansible.builtin.set_fact:
+    yak_link_main: "{{ groups['all'] | difference(yak_runner_names) | first | default('') }}"
+    # The public address is the set one, else the one Ansible connects to, else the name.
+    yak_servers: >-
+      {{ yak_servers | default({}) | combine({item: {
+         'public': hostvars[item].yak_link_public_address | default(hostvars[item].ansible_host | default(item), true),
+         'link': hostvars[item].yak_link_address | default(''),
+         'subnet': hostvars[item].yak_runner_subnet | default(''),
+         'zfs_device': hostvars[item].yak_runner_zfs_device | default('', true),
+         'zfs_pool_size': hostvars[item].yak_runner_zfs_pool_size | default('', true),
+         'zfs_arc_max': hostvars[item].yak_runner_zfs_arc_max | default('', true)}}) }}
+  loop: "{{ groups['all'] }}"
+  run_once: true
+
+- name: Check the runner names, addresses and networks
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/networks.py"
+    stdin: "{{ yak_runner_inventory | to_json }}"
+  vars:
+    # No temporary folder: on this machine Ansible would make it under the home of the servers' ansible_user.
+    ansible_pipelining: true
+    yak_runner_inventory:
+      main: "{{ groups['all'] | difference(yak_runner_names) }}"
+      runners: "{{ yak_runner_names }}"
+      addresses: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='link') | list }}"
+      subnets: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='subnet') | list }}"
+      main_address: "{{ yak_link_main_address }}"
+      zfs_devices: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='zfs_device') | list }}"
+      zfs_pool_sizes: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='zfs_pool_size') | list }}"
+      zfs_arc_maxes: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='zfs_arc_max') | list }}"
+      servers: "{{ groups['all'] }}"
+      public_addresses: "{{ groups['all'] | map('extract', yak_servers) | map(attribute='public') | list }}"
+      reserved:
+        main server sandbox network: "{{ yak_sandbox_subnet }}"
+        link network: "{{ yak_link_network }}"
+        Yak app network: "{{ yak_app_network_subnet }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: yak_runner_networks
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Stop on a wrong runner inventory
+  ansible.builtin.fail:
+    msg: "{{ (yak_runner_networks.stdout_lines + yak_runner_networks.stderr_lines) | join(' ') }}"
+  when: yak_runner_networks.rc != 0
+  run_once: true
+
+# assert prints the expression and the message, never the password.
+- name: Check that every runner has a Redis password
+  ansible.builtin.assert:
+    that:
+      - (yak_runner_redis_passwords | default({}, true))[item] | default('', true) is string
+      - (yak_runner_redis_passwords | default({}, true))[item] | default('', true) | trim | length > 0
+    fail_msg: "Set yak_runner_redis_passwords.{{ item }} in vault/secrets.yml."
+    quiet: true
+  loop: "{{ yak_runner_names }}"
+  run_once: true

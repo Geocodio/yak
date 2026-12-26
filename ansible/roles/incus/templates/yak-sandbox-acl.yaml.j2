@@ -5,10 +5,15 @@ ingress:
   - action: allow
     state: enabled
     source: {{ yak_sandbox_bridge_host }}/32
+{% for source in yak_sandbox_ingress_sources %}
+  - action: allow
+    state: enabled
+    source: {{ source }}/32
+{% endfor %}
 egress:
   - action: allow
     state: enabled
-    destination: {{ yak_sandbox_bridge_host }}/32
+    destination: {{ yak_sandbox_proxy_host }}/32
     protocol: tcp
     destination_port: "{{ yak_auth_proxy_address.split(':')[1] }}"
   - action: allow
@@ -25,7 +30,11 @@ egress:
     state: enabled
     destination: {{ yak_sandbox_bridge_host }}/32
     protocol: tcp
+{% if yak_sandbox_proxy_host == yak_sandbox_bridge_host %}
     destination_port: "1-52,54-{{ yak_auth_proxy_address.split(':')[1] | int - 1 }},{{ yak_auth_proxy_address.split(':')[1] | int + 1 }}-65535"
+{% else %}
+    destination_port: "1-52,54-65535"
+{% endif %}
   - action: drop
     state: enabled
     destination: {{ yak_sandbox_bridge_host }}/32
@@ -35,6 +44,21 @@ egress:
     state: enabled
     destination: {{ yak_sandbox_bridge_host }}/32
     protocol: icmp4
+{% if yak_sandbox_proxy_host != yak_sandbox_bridge_host %}
+  - action: drop
+    state: enabled
+    destination: {{ yak_sandbox_proxy_host }}/32
+    protocol: tcp
+    destination_port: "1-{{ yak_auth_proxy_address.split(':')[1] | int - 1 }},{{ yak_auth_proxy_address.split(':')[1] | int + 1 }}-65535"
+  - action: drop
+    state: enabled
+    destination: {{ yak_sandbox_proxy_host }}/32
+    protocol: udp
+  - action: drop
+    state: enabled
+    destination: {{ yak_sandbox_proxy_host }}/32
+    protocol: icmp4
+{% endif %}
   - action: drop
     state: enabled
     destination: {{ yak_host_public_cidrs }}
