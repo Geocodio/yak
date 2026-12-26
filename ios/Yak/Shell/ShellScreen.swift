@@ -37,7 +37,7 @@ struct ShellScreen: View {
                     onRemove: { Task { await app.remove(instance) } }
                 )
                 .overlay(alignment: .topTrailing) {
-                    if model.kind == .yak { settingsButton }
+                    if model.kind == .yak, model.pane == nil { settingsButton }
                 }
                 .transition(.opacity)
             }
@@ -173,6 +173,7 @@ struct OverScreen: View {
     let app: AppModel
     let model: ShellModel
     let instance: Instance
+    let onClose: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -180,7 +181,7 @@ struct OverScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("common.done") { app.over = nil }.accessibilityIdentifier("over.done")
+                        Button("common.done", action: onClose).accessibilityIdentifier("over.done")
                     }
                     ToolbarItem(placement: .principal) {
                         Text(verbatim: model.address.host() ?? "")

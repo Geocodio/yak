@@ -9,6 +9,16 @@ import YakKit
 struct AppModelTests {
     private let files = InMemoryFileStore()
 
+    private func makeModel(_ rig: PushRig) -> AppModel {
+        let transport = rig.transport
+        return AppModel(
+            instances: rig.instances, tokens: rig.tokens,
+            makeClient: {
+                APIClient(baseURL: $0, token: nil, transport: transport, appVersion: "1", systemDescription: "Test")
+            },
+            push: rig.push, files: files)
+    }
+
     /// Shows the Yak named "other", the last one that was paired.
     private func start(_ rig: PushRig) async throws -> AppModel {
         for yak in [rig.home, rig.other] {
@@ -20,14 +30,9 @@ struct AppModelTests {
             }
             try files.write(Data("x".utf8), to: "\(InstanceFolders.folder(yak.id))/note", protection: .untilFirstUnlock)
         }
-        let transport = rig.transport
-        let model = AppModel(
-            instances: rig.instances, tokens: rig.tokens,
-            makeClient: {
-                APIClient(baseURL: $0, token: nil, transport: transport, appVersion: "1", systemDescription: "Test")
-            },
-            push: rig.push, files: files)
+        let model = makeModel(rig)
         await model.start()
+        await model.finishingStart?.value
         #expect(model.route == .yak(try #require(model.yaks.first { $0.id == rig.other.id })))
         return model
     }
@@ -44,6 +49,24 @@ struct AppModelTests {
             #expect((try? files.read("\(InstanceFolders.folder(rig.home.id))/\(old)")) == nil)
         }
         #expect(holdsNote(of: rig.home))
+    }
+
+    @Test func aPaneWindowOpensBeforeTheYaksAnswer() async throws {
+        let rig = try await PushRig()
+        // The Yaks answer only once the test lets them.
+        let (answers, letAnswer) = AsyncStream.makeStream(of: Void.self)
+        await rig.transport.beforeAnswer(to: "GET me") { _ in for await _ in answers {} }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            letAnswer.finish()
+        }
+        let model = makeModel(rig)
+        let started = ContinuousClock.now
+        await model.start()
+        #expect(started.duration(to: .now) < .seconds(15))
+        #expect(model.makePane(try #require(PaneWindow(yak: rig.home.id, threadID: "abc12345", pane: "files"))) != nil)
+        letAnswer.finish()
+        await model.finishingStart?.value
     }
 
     @Test func aRemovedYakLeavesNothingAndTheNextOneShows() async throws {
@@ -68,6 +91,99 @@ struct AppModelTests {
         #expect(!holdsNote(of: rig.other))
         #expect(model.shell?.notice == .signedOut)
         #expect(model.yaks.count == 2)
+    }
+
+    @Test func aPaneWindowStaysOnItsThreadAndSendsTheRestToTheMainWindow() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        var opened: [PaneWindow] = []
+        var mainWindowCount = 0
+        model.showPane = { opened.append($0) }
+        model.showMainWindow = { mainWindowCount += 1 }
+        let main = try #require(model.shell)
+        main.onMessage(.openPane(threadID: "abc12345", pane: "preview"))
+        main.onMessage(.openPane(threadID: "../login", pane: "preview"))
+        #expect(opened.map(\.path) == ["/threads/abc12345#panel=preview"])
+
+        let window = try #require(opened.first)
+        let pane = try #require(model.makePane(window))
+        #expect(pane.shell.address.path() == "/threads/abc12345")
+        await model.show(rig.home)
+        #expect(pane.shell.address.path() == "/threads/abc12345")
+        pane.shell.onRoute(.over, rig.other.url.appending(path: "files/1"))
+        #expect(pane.over != nil && model.over == nil)
+        pane.shell.onMessage(.closeWindow)
+        #expect(pane.isClosed)
+        pane.shell.onMessage(.openInMain(path: "/threads/new"))
+        try await wait { model.shell?.address.path() == "/threads/new" }
+        #expect(model.route == .yak(try #require(model.yaks.first { $0.id == rig.other.id })))
+        #expect(mainWindowCount > 0)
+    }
+
+    @Test func aThreadHoldsItsNotificationsBackOnlyWhileTheMainWindowIsInFront() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let page = rig.other.url.appending(path: "threads/abc12345")
+        model.shell?.open(page)
+        model.shell?.pageShown(page)
+        #expect(rig.push.visibleThread() == nil)
+        let window = UUID()
+        model.mainWindow = window
+        model.activeMainWindow = window
+        #expect(rig.push.visibleThread() == VisibleThread(instance: rig.other.url, id: "abc12345"))
+        model.activeMainWindow = nil
+        #expect(rig.push.visibleThread() == nil)
+    }
+
+    @Test func theMainWindowAndAPaneWindowOfAYakSignInOnce() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        await rig.transport.on(
+            "POST desktop-session", status: 200,
+            body: #"""
+                {"redeemUrl":"https://other.example.com/desktop/session","code":"secret",
+                 "expiresAt":"2099-12-15T10:00:00+00:00"}
+                """#)
+        let main = try #require(model.shell)
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
+        let login = rig.other.url.appending(path: "login")
+        #expect(!main.mayShow(login, method: "GET"))
+        #expect(!pane.shell.mayShow(login, method: "GET"))
+        var codeCount = 0
+        for _ in 0..<1_000 where codeCount == 0 {
+            try await Task.sleep(for: .milliseconds(5))
+            codeCount = await rig.transport.bodies(of: "POST desktop-session").count
+        }
+        #expect(main.isSigningIn && pane.shell.isSigningIn)
+        main.pageShown(rig.other.url)
+        try await wait { !pane.shell.isSigningIn }
+        #expect(await rig.transport.bodies(of: "POST desktop-session").count == 1)
+    }
+
+    @Test func aPaneWindowHearsOfTheNetworkWithoutTheMainWindow() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
+        pane.shell.loadFailed()
+        model.networkChanged(isOnline: false)
+        #expect(pane.shell.notice == .offline)
+        model.networkChanged(isOnline: true)
+        pane.shell.loadFailed()
+        #expect(pane.shell.notice != .offline)
+    }
+
+    @Test func aPaneWindowOfAForgottenPhoneIsSignedOutAndOneOfARemovedYakIsGone() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
+        await rig.transport.on("GET me", status: 401, body: #"{"error":"device_revoked","message":"Removed."}"#)
+        await model.refreshYaks()
+        #expect(pane.shell.notice == .signedOut)
+        await model.remove(rig.other)
+        #expect(model.makePane(window) == nil)
     }
 
     @Test func aLateRefusalOfTheOldSignInKeepsTheNewOne() async throws {

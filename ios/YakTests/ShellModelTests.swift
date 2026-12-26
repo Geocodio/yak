@@ -35,16 +35,17 @@ struct ShellModelTests {
     private func address(_ path: String) -> URL { URL(string: path, relativeTo: yak)!.absoluteURL }
 
     private func model(
-        start: String = "/", kind: ShellLinks.Page = .yak, isOnline: Bool = true,
+        start: String = "/", kind: ShellLinks.Page = .yak, isOnline: Bool = true, on page: FakePage? = nil,
+        turns: ShellSignInTurns = ShellSignInTurns(),
         code: @escaping @MainActor (String) async -> Result<DesktopSessionCode, ShellCodeProblem> = { _ in
             .failure(.failed)
         }
     ) -> ShellModel {
         let model = ShellModel(
             links: ShellLinks(instanceURL: yak, previewHostSuffix: "preview.example.test"), kind: kind,
-            start: address(start), isOnline: isOnline, sessionCode: code, now: { [clock] in clock.now },
+            start: address(start), isOnline: isOnline, turns: turns, sessionCode: code, now: { [clock] in clock.now },
             sleep: { [sleeps] _ in try await sleeps.sleep() })
-        model.page = page
+        model.page = page ?? self.page
         return model
     }
 
@@ -82,6 +83,63 @@ struct ShellModelTests {
         model.pageShown(address("/"))
         model.addressChanged(address("/login"))
         #expect(model.notice == .couldNotSignIn)
+    }
+
+    @Test func twoWindowsOfAYakSignInOnce() async {
+        var asked: [String] = []
+        let turns = ShellSignInTurns()
+        let code: @MainActor (String) async -> Result<DesktopSessionCode, ShellCodeProblem> = { path in
+            asked.append(path)
+            return .success(self.redeemCode)
+        }
+        let panePage = FakePage()
+        let main = model(turns: turns, code: code)
+        let pane = model(start: "/threads/abc12345#panel=preview", on: panePage, turns: turns, code: code)
+        #expect(!main.mayShow(address("/login"), method: "GET"))
+        #expect(!pane.mayShow(address("/login"), method: "GET"))
+        await settle { page.requests.count == 2 }
+        #expect(asked == ["/"])
+        #expect(panePage.requests.count == 1)
+        main.pageShown(address("/"))
+        await settle { panePage.requests.count == 2 }
+        #expect(panePage.requests.last?.httpMethod == "GET")
+        #expect(panePage.requests.last?.url == address("/threads/abc12345#panel=preview"))
+        #expect(asked == ["/"])
+        pane.pageShown(address("/threads/abc12345#panel=preview"))
+        #expect(pane.notice == nil)
+    }
+
+    @Test func aWindowSignsInItselfWhenTheOtherOneCouldNot() async {
+        let turns = ShellSignInTurns()
+        let panePage = FakePage()
+        let main = model(turns: turns) { _ in .success(self.redeemCode) }
+        let pane = model(on: panePage, turns: turns) { _ in .success(self.redeemCode) }
+        _ = main.mayShow(address("/login"), method: "GET")
+        _ = pane.mayShow(address("/login"), method: "GET")
+        await settle { page.requests.count == 2 }
+        #expect(!main.mayShow(status: 403, of: address("/desktop/session")))
+        await settle { panePage.requests.count == 2 }
+        #expect(panePage.requests.last?.httpMethod == "POST")
+    }
+
+    @Test func aWindowThatClosesDuringItsSignInLetsTheOtherOneSignIn() async {
+        let turns = ShellSignInTurns()
+        let panePage = FakePage()
+        var hasAsked = false
+        var main: ShellModel? = model(turns: turns) { _ in
+            hasAsked = true
+            try? await self.sleeps.sleep()
+            return .success(self.redeemCode)
+        }
+        let pane = model(on: panePage, turns: turns) { _ in .success(self.redeemCode) }
+        _ = main?.mayShow(address("/login"), method: "GET")
+        _ = pane.mayShow(address("/login"), method: "GET")
+        await settle { hasAsked }
+        #expect(panePage.requests.count == 1)
+        main = nil
+        await settle { panePage.requests.count == 2 }
+        #expect(panePage.requests.last?.httpMethod == "POST")
+        await sleeps.endAll()
     }
 
     @Test func aLinkDuringASignInGetsACodeOfItsOwn() async {

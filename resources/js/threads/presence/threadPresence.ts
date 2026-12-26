@@ -6,6 +6,7 @@ import type { ThreadData } from '@/types/threads';
 import { getEcho } from '../realtime/echo';
 import { useEmbed } from '@/embed/useEmbed';
 import { watchViewing } from './pageAway';
+import { ownPane } from '../window/paneWindow';
 import { othersOf } from './people';
 import { createThreadPresence, type PresenceChannelLike, type PresenceSnapshot } from './presenceStore';
 
@@ -50,7 +51,8 @@ export function useJoinThreadPresence(threadId: string | null, knownPeople: Pers
     useEffect(() => {
         const echo = getEcho();
 
-        if (threadId === null || echo === null) {
+        // The window of a pane can stand open for days, so it never keeps a notification back.
+        if (threadId === null || echo === null || ownPane() !== null) {
             return undefined;
         }
 

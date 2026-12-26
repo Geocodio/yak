@@ -1,9 +1,10 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Copy, Hammer, Hand, Lightbulb, Link2, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
+import { canOpenPanes } from '@/lib/phoneApp';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { StatusPill } from '@/components/threads/StatusPill';
 import { threadStatus } from '@/threads/threadStatus';
@@ -38,6 +39,7 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
+import { PaneWindowMenu, openPaneWindow } from '@/threads/window/PaneWindowMenu';
 import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, PullRequestPill, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
@@ -278,6 +280,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
+        // For a keyboard and VoiceOver, which cannot hold a button, and for the narrow page without those buttons.
+        ...(!isIdea && canOpenPanes() ? [{ key: 'pane-window', label: 'Open in its own window', icon: <AppWindowMac size={14} />, submenu: [{ id: 'overview', label: 'Overview' }, ...dockPanels].map(({ id, label }) => ({ key: id, label, onSelect: () => openPaneWindow(thread.id, id), testId: `thread-menu-pane-window-${id}` })), testId: 'thread-menu-pane-window' }] : []),
         ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
         ...(thread.canShare && (!isDesktop || isSnug) ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
         ...((isIdea ? hasLinearTickets : !isDesktop && hasLinearTickets && !hasLinearIssues) ? [{ key: 'linear', label: isIdea && hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
@@ -442,17 +446,21 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             className={cn(HEADER_ICON_BUTTON, 'p-0 max-sm:size-10')}
                             data-testid="thread-menu"
                         />
-                        {!isIdea && <button
-                            type="button"
-                            aria-pressed={isRailOpen}
-                            aria-label="Overview"
-                            title="Overview"
-                            data-testid="thread-rail-toggle"
-                            onClick={onToggleRail}
-                            className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
-                        >
-                            <PanelRight size={14} aria-hidden />
-                        </button>}
+                        {!isIdea && (
+                            <PaneWindowMenu threadId={thread.id} pane="overview" label="Overview" onOpened={() => { if (isRailOpen) { onToggleRail(); } }}>
+                                <button
+                                    type="button"
+                                    aria-pressed={isRailOpen}
+                                    aria-label="Overview"
+                                    title="Overview"
+                                    data-testid="thread-rail-toggle"
+                                    onClick={onToggleRail}
+                                    className={cn(HEADER_ICON_BUTTON, 'aria-pressed:bg-panel-2 aria-pressed:text-body max-lg:hidden')}
+                                >
+                                    <PanelRight size={14} aria-hidden />
+                                </button>
+                            </PaneWindowMenu>
+                        )}
                     </div>
                 </div>
             </div>

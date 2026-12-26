@@ -174,7 +174,7 @@ public struct DiskFileStore: FileStore {
             try FileManager.default.createDirectory(
                 at: location.deletingLastPathComponent(), withIntermediateDirectories: true)
             var options: Data.WritingOptions = [.atomic]
-            #if os(iOS)
+            #if os(iOS) || os(visionOS)
                 options.insert(
                     protection == .complete
                         ? .completeFileProtection : .completeFileProtectionUntilFirstUserAuthentication)
