@@ -39,7 +39,9 @@ final class AppModel {
 
     /// The window that shows the app. Its web view can be in one window only, so a second main window takes its place.
     var mainWindow: UUID?
-    @ObservationIgnored var isMainWindowActive = false
+    /// The main window that is in front; nil while none is.
+    @ObservationIgnored var activeMainWindow: UUID?
+    private var isMainWindowActive: Bool { mainWindow != nil && activeMainWindow == mainWindow }
     /// Opens the main window, or brings it to the front. Nil where the app has one window.
     @ObservationIgnored var showMainWindow: (() -> Void)?
     /// Opens a pane in a window of its own.
@@ -301,8 +303,8 @@ final class AppModel {
     }
 
     private var visibleThread: VisibleThread? {
-        guard case .yak(let yak) = route, over == nil, !showsSettings, !showsConnect, shell?.notice == nil,
-            let thread = openThread(of: yak)
+        guard isMainWindowActive, case .yak(let yak) = route, over == nil, !showsSettings, !showsConnect,
+            shell?.notice == nil, let thread = openThread(of: yak)
         else { return nil }
         return VisibleThread(instance: yak.url, id: thread)
     }

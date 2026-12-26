@@ -8,6 +8,7 @@ struct MainWindow: View {
     let model: AppModel
     @State private var window = UUID()
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -19,7 +20,18 @@ struct MainWindow: View {
         }
         .onAppear { model.mainWindow = window }
         .onChange(of: model.mainWindow) { if model.mainWindow != window { dismiss() } }
+        .onChange(of: scenePhase, initial: true) { _, phase in isActive(phase == .active) }
+        .onDisappear { isActive(false) }
         .opensWindows(of: model)
+    }
+
+    /// An older window that closes says nothing about the one that took its place.
+    private func isActive(_ isActive: Bool) {
+        if isActive {
+            model.activeMainWindow = window
+        } else if model.activeMainWindow == window {
+            model.activeMainWindow = nil
+        }
     }
 }
 

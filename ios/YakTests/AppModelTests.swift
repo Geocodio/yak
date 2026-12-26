@@ -96,6 +96,21 @@ struct AppModelTests {
         #expect(mainWindowCount > 0)
     }
 
+    @Test func aThreadHoldsItsNotificationsBackOnlyWhileTheMainWindowIsInFront() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let page = rig.other.url.appending(path: "threads/abc12345")
+        model.shell?.open(page)
+        model.shell?.pageShown(page)
+        #expect(rig.push.visibleThread() == nil)
+        let window = UUID()
+        model.mainWindow = window
+        model.activeMainWindow = window
+        #expect(rig.push.visibleThread() == VisibleThread(instance: rig.other.url, id: "abc12345"))
+        model.activeMainWindow = nil
+        #expect(rig.push.visibleThread() == nil)
+    }
+
     @Test func aPaneWindowOfAForgottenPhoneIsSignedOutAndOneOfARemovedYakIsGone() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)
