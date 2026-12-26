@@ -286,15 +286,18 @@ final class AppModel {
     }
 
     /// Takes what the native versions of the app left behind off the phone: thread titles in the phone's search and in
-    /// the menu of the app icon, and saved conversations.
+    /// the menu of the app icon, saved conversations, unsent messages, and the web data of previews.
     private func eraseOldApp() async {
         UIApplication.shared.shortcutItems = []
         let index = CSSearchableIndex(name: "threads", protectionClass: .completeUntilFirstUserAuthentication)
         do { try await index.deleteAllSearchableItems() } catch { log("Old search entries were not removed") }
         for yak in await instances.all() {
-            do { try files.remove(InstanceFolders.offlineCopies(yak.id)) } catch {
-                log("Old conversations were not removed")
+            let cache = InstanceFolders.cache(yak.id)
+            let old = ["\(cache)/threads", "\(cache)/lists", InstanceFolders.offlineCopies(yak.id)]
+            for folder in old + [InstanceFolders.outbox(yak.id)] {
+                do { try files.remove(folder) } catch { log("Old conversations were not removed") }
             }
+            await WebStorage.eraseOldStores(of: yak.id)
         }
     }
 
@@ -397,8 +400,7 @@ final class AppModel {
         pairingCount += 1
         // The pairing screen closes when this returns, so nothing here waits for a server or for the person.
         Task {
-            await refresh(yak)
-            if let yak = await instances.all().first(where: { $0.id == yak.id }) { await push.paired(yak) }
+            await push.paired(yak)
             await refreshYaks()
         }
     }

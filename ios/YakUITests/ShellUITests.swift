@@ -87,6 +87,10 @@ final class ShellUITests: XCTestCase {
         app.webViews.links["Open the framed page"].tap()
         XCTAssertTrue(app.webViews.staticTexts["Clicked by a script"].waitForExistence(timeout: 30))
         XCTAssertEqual(app.state, .runningForeground)
+        expectPage("/framed")
+        app.webViews.buttons["Ask"].tap()
+        XCTAssertTrue(app.alerts["Embedded page"].waitForExistence(timeout: 30))
+        app.alerts.buttons["OK"].tap()
         app.webViews.links["Framed link"].tap()
         XCTAssertTrue(
             XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 import YakKit
 
 @testable import Yak
@@ -13,6 +14,10 @@ struct AppModelTests {
         for yak in [rig.home, rig.other] {
             try files.write(
                 Data("x".utf8), to: "\(InstanceFolders.offlineCopies(yak.id))/thread", protection: .untilFirstUnlock)
+            for old in ["cache/threads/a", "cache/lists/a", "outbox/items.json"] {
+                try files.write(
+                    Data("x".utf8), to: "\(InstanceFolders.folder(yak.id))/\(old)", protection: .untilFirstUnlock)
+            }
             try files.write(Data("x".utf8), to: "\(InstanceFolders.folder(yak.id))/note", protection: .untilFirstUnlock)
         }
         let transport = rig.transport
@@ -35,6 +40,9 @@ struct AppModelTests {
         let rig = try await PushRig()
         _ = try await start(rig)
         #expect((try? files.read("\(InstanceFolders.offlineCopies(rig.home.id))/thread")) == nil)
+        for old in ["cache/threads/a", "cache/lists/a", "outbox/items.json"] {
+            #expect((try? files.read("\(InstanceFolders.folder(rig.home.id))/\(old)")) == nil)
+        }
         #expect(holdsNote(of: rig.home))
     }
 
@@ -67,10 +75,73 @@ struct AppModelTests {
         let model = try await start(rig)
         let (tokens, yak) = (rig.tokens, rig.other.id)
         await rig.transport.on("GET me", status: 401, body: #"{"error":"device_revoked","message":"Removed."}"#)
-        await rig.transport.beforeAnswer(to: "GET me") { try? tokens.setToken("new", for: yak) }
+        await rig.transport.beforeAnswer(to: "GET me") { _ in try? tokens.setToken("new", for: yak) }
         await model.refreshYaks()
         #expect(try rig.tokens.token(for: yak) == "new")
         #expect(holdsNote(of: rig.other))
         #expect(model.shell?.notice != .signedOut)
+    }
+
+    @Test func aLateRefusalOfACodeKeepsTheNewSignIn() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let (tokens, yak) = (rig.tokens, rig.other.id)
+        await rig.transport.on(
+            "POST desktop-session", status: 401, body: #"{"error":"device_revoked","message":"Removed."}"#)
+        await rig.transport.beforeAnswer(to: "POST desktop-session") { _ in try? tokens.setToken("new", for: yak) }
+        let shell = try #require(model.shell)
+        #expect(!shell.mayShow(rig.other.url.appending(path: "login"), method: "GET"))
+        try await wait { if case .doesNotAnswer = shell.notice { true } else { false } }
+        #expect(try rig.tokens.token(for: yak) == "new")
+        #expect(holdsNote(of: rig.other))
+    }
+
+    @Test func pairingFromALinkClosesItsScreenBeforeTheOtherYaksAnswer() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        await rig.transport.on(
+            "GET instance", status: 200,
+            body: #"{"yak":true,"name":"New Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true}}"#)
+        await rig.transport.on(
+            "POST device/pair", status: 200,
+            body: """
+                {"device":{"id":1,"kind":"phone","name":"Test phone"},"token":"paired",
+                 "user":{"email":"person@example.test","id":1,"name":"Test Person"}}
+                """)
+        // The Yaks that were there already answer only once the test lets them.
+        let (answers, letAnswer) = AsyncStream.makeStream(of: Void.self)
+        await rig.transport.beforeAnswer(to: "GET me") { host in
+            if host != "new.example.com" { for await _ in answers {} }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            letAnswer.finish()
+        }
+        await model.open(try #require(URL(string: "yak://pair?url=https://new.example.com&code=ABCD1234")))
+        let started = ContinuousClock.now
+        await model.confirmLinkPairing()
+        #expect(model.linkPairing == nil)
+        #expect(started.duration(to: .now) < .seconds(15))
+        #expect(model.yaks.count == 3)
+        letAnswer.finish()
+    }
+
+    @Test func aRemovedYakTakesTheWebDataOfTheOldAppAlong() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let stores = [rig.other.id] + PreviewDataStoreID.allStores(for: rig.other.id)
+        let cookie = try #require(
+            HTTPCookie(properties: [
+                .domain: "example.com", .path: "/", .name: "session", .value: "x", .expires: Date.distantFuture,
+            ]))
+        for store in stores { await WebStorage.store(for: store).httpCookieStore.setCookie(cookie) }
+        await model.remove(rig.other)
+        for store in stores { #expect(await WebStorage.store(for: store).httpCookieStore.allCookies().isEmpty) }
+    }
+
+    private func wait(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+        while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(condition())
     }
 }

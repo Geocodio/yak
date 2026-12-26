@@ -36,14 +36,13 @@ export function pullRequestLabel(pullRequest: Pick<PullRequestLink, 'repo' | 'nu
 }
 
 /** `noopener` makes window.open return null even when the tab opened, so the opener is cut afterwards. */
-function openInNewTab(url: string): object | null {
+function openInNewTab(url: string): Window | null {
     const tab = window.open(url, '_blank');
     if (tab !== null) {
         tab.opener = null;
     }
 
-    // The iPhone app hands the address to another app, and a window outside its web view reads as null.
-    return tab ?? phoneApp();
+    return tab;
 }
 
 /**
@@ -54,7 +53,9 @@ export function openPullRequests(pullRequests: Pick<PullRequestLink, 'url' | 'st
     let opened = 0;
     let blocked = 0;
     for (const pullRequest of pullRequests.filter(isPullRequestLive)) {
-        if (open(pullRequest.url) === null) {
+        // The iPhone app hands the address to another app and reads as null. iOS takes only the first of several.
+        const isOpen = open(pullRequest.url) !== null || (opened === 0 && phoneApp() !== null);
+        if (!isOpen) {
             blocked += 1;
         } else {
             opened += 1;

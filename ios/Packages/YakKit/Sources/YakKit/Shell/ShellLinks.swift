@@ -10,12 +10,8 @@ public struct ShellLinks: Equatable, Sendable {
         case tap
         /// A redirect, a form or a script.
         case automatic
-        /// A touch on a link that asks for a new window.
-        case tapForNewWindow
-        /// A script that asks for a new window.
+        /// A link or a script that asks for a new window.
         case newWindow
-
-        fileprivate var isTouch: Bool { self == .tap || self == .tapForNewWindow }
     }
 
     public enum Route: Equatable, Sendable {
@@ -41,16 +37,17 @@ public struct ShellLinks: Equatable, Sendable {
     }
 
     /// A preview or a framed page runs code that is not the Yak's, so without a touch it opens neither the Yak nor
-    /// another app. `isTrusted` says whether the page that shows the link is the Yak's own.
-    public func route(_ url: URL, on page: Page, isTrusted: Bool, trigger: Trigger) -> Route {
+    /// another app. `isTrusted` says whether the page that shows the link is the Yak's own, and `followsTouch` whether the
+    /// person touched the page just before.
+    public func route(_ url: URL, on page: Page, isTrusted: Bool, trigger: Trigger, followsTouch: Bool) -> Route {
         switch place(of: url) {
         case .nowhere: return .ignore
-        case .otherApp: return isTrusted || trigger.isTouch ? .otherApp : .ignore
+        case .otherApp: return isTrusted || followsTouch ? .otherApp : .ignore
         case .yak:
             switch trigger {
             case .automatic: return .stay
             case .tap: return page == .over && !isTrusted ? .yak : .stay
-            case .newWindow, .tapForNewWindow: return !isTrusted ? .ignore : page == .yak ? .over : .stay
+            case .newWindow: return !isTrusted ? .ignore : page == .yak ? .over : .stay
             }
         case .preview: return page == .yak ? .over : .stay
         }

@@ -10,10 +10,11 @@ struct ShellLinksTests {
 
     private func route(
         _ address: String, on page: ShellLinks.Page = .yak, from source: URL? = nil,
-        _ trigger: ShellLinks.Trigger = .tap
+        _ trigger: ShellLinks.Trigger = .tap, followsTouch: Bool = false
     ) -> ShellLinks.Route {
         let isTrusted = links.isTrusted(source: source ?? yak, isMainFrame: source == nil || page == .over)
-        return links.route(URL(string: address)!, on: page, isTrusted: isTrusted, trigger: trigger)
+        return links.route(
+            URL(string: address)!, on: page, isTrusted: isTrusted, trigger: trigger, followsTouch: followsTouch)
     }
 
     @Test func aPageOfThisYakStays() {
@@ -43,12 +44,16 @@ struct ShellLinksTests {
 
     @Test(arguments: [ShellLinks.Page.yak, .over])
     func aScriptOfAPreviewOpensNeitherTheYakNorAnotherApp(_ page: ShellLinks.Page) {
-        #expect(route("https://yak.example.test/settings", on: page, from: preview, .newWindow) == .ignore)
+        for touch in [false, true] {
+            #expect(
+                route("https://yak.example.test/x", on: page, from: preview, .newWindow, followsTouch: touch) == .ignore
+            )
+        }
         for address in ["https://other.example.org/", "tel:+4512345678"] {
-            #expect(route(address, on: page, from: preview, .automatic) == .ignore)
-            #expect(route(address, on: page, from: preview, .newWindow) == .ignore)
-            #expect(route(address, on: page, from: preview, .tap) == .otherApp)
-            #expect(route(address, on: page, from: preview, .tapForNewWindow) == .otherApp)
+            for trigger in [ShellLinks.Trigger.tap, .automatic, .newWindow] {
+                #expect(route(address, on: page, from: preview, trigger) == .ignore)
+                #expect(route(address, on: page, from: preview, trigger, followsTouch: true) == .otherApp)
+            }
         }
     }
 
@@ -85,7 +90,7 @@ struct ShellLinksTests {
     @Test func aYakWithoutPreviewsHasNone() {
         for suffix in [nil, "", " . "] {
             let links = ShellLinks(instanceURL: yak, previewHostSuffix: suffix)
-            #expect(links.route(preview, on: .yak, isTrusted: true, trigger: .tap) == .otherApp)
+            #expect(links.route(preview, on: .yak, isTrusted: true, trigger: .tap, followsTouch: true) == .otherApp)
         }
     }
 

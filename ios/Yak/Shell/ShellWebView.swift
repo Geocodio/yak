@@ -36,7 +36,9 @@ final class ShellWebPage: NSObject, ShellPage {
     private var observations: [NSKeyValueObservation] = []
     private var downloads: [WKDownload: URL] = [:]
     /// WebKit reports a click by a script as a tap, so a tap counts only right after a touch.
-    private var touches = RecentTouchGate()
+    private var taps = RecentTouchGate()
+    /// Lets one page leave the app after a touch. It is used up only then, because a tapped link can redirect first.
+    private var exits = RecentTouchGate()
 
     init(model: ShellModel, dataStore: WKWebsiteDataStore) {
         self.model = model
@@ -59,7 +61,10 @@ final class ShellWebPage: NSObject, ShellPage {
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
         let recorder = TouchRecorder(target: nil, action: nil)
-        recorder.onTouch = { [weak self] in self?.touches.touched(at: .now) }
+        recorder.onTouch = { [weak self] in
+            self?.taps.touched(at: .now)
+            self?.exits.touched(at: .now)
+        }
         webView.addGestureRecognizer(recorder)
         // The web app keeps clear of the edges by itself.
         webView.scrollView.contentInsetAdjustmentBehavior = model.kind == .yak ? .never : .automatic
@@ -92,8 +97,19 @@ final class ShellWebPage: NSObject, ShellPage {
         model.links.isTrusted(source: frame.request.url, isMainFrame: frame.isMainFrame)
     }
 
-    private func isTouch(_ action: WKNavigationAction) -> Bool {
-        action.navigationType == .linkActivated && touches.takesAction(at: .now)
+    private func route(
+        _ action: WKNavigationAction, to url: URL, in model: ShellModel, trigger: ShellLinks.Trigger
+    ) -> ShellLinks.Route {
+        var used = exits
+        // VoiceOver and Switch Control open a link without a touch.
+        let isAssisted =
+            action.navigationType == .linkActivated
+            && (UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning)
+        let route = model.links.route(
+            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model), trigger: trigger,
+            followsTouch: used.takesAction(at: .now) || isAssisted)
+        if route == .otherApp { exits = used }
+        return route
     }
 
     /// The view controller on top, for a dialog or the share sheet.
@@ -113,9 +129,8 @@ extension ShellWebPage: WKNavigationDelegate {
         // Without a target the link asks for a new window, which `createWebViewWith` routes.
         guard let target = action.targetFrame else { return .allow }
         guard target.isMainFrame else { return ShellLinks.allowsFrame(url) ? .allow : .cancel }
-        let route = model.links.route(
-            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model),
-            trigger: isTouch(action) ? .tap : .automatic)
+        let isTap = action.navigationType == .linkActivated && taps.takesAction(at: .now)
+        let route = self.route(action, to: url, in: model, trigger: isTap ? .tap : .automatic)
         guard route == .stay else {
             if route != .ignore { model.onRoute(route, url) }
             return .cancel
@@ -166,13 +181,10 @@ extension ShellWebPage: WKUIDelegate {
         for action: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         guard let url = action.request.url, let model else { return nil }
-        let route = model.links.route(
-            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model),
-            trigger: isTouch(action) ? .tapForNewWindow : .newWindow)
-        switch route {
+        switch route(action, to: url, in: model, trigger: .newWindow) {
         case .stay: model.open(url)
         case .ignore: break
-        case .yak, .over, .otherApp: model.onRoute(route, url)
+        case let route: model.onRoute(route, url)
         }
         return nil
     }

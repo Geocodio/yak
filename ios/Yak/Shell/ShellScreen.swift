@@ -206,7 +206,15 @@ enum WebStorage {
     /// Erases what a removed Yak left behind, also in the stores that the native versions of the app made. The data goes
     /// first, because the store itself can only go once no web view uses it.
     static func erase(_ instance: UUID) async {
-        for identifier in [instance] + PreviewDataStoreID.allStores(for: instance) {
+        await erase([instance])
+        await eraseOldStores(of: instance)
+    }
+
+    /// The stores that the native versions of the app made for previews and thread pages.
+    static func eraseOldStores(of instance: UUID) async { await erase(PreviewDataStoreID.allStores(for: instance)) }
+
+    private static func erase(_ identifiers: [UUID]) async {
+        for identifier in identifiers {
             await store(for: identifier).removeData(
                 ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
             try? await WKWebsiteDataStore.remove(forIdentifier: identifier)

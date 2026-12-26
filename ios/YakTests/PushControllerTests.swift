@@ -7,12 +7,14 @@ import YakKit
 /// Answers `METHOD path` requests from a table and records them.
 actor RecordingTransport: HTTPTransport {
     private var answers: [String: (status: Int, body: String)] = [:]
-    private var hooks: [String: @Sendable () async -> Void] = [:]
+    private var hooks: [String: @Sendable (_ host: String) async -> Void] = [:]
     private(set) var recorded: [(route: String, host: String, body: String)] = []
 
     func on(_ route: String, status: Int = 204, body: String = "") { answers[route] = (status, body) }
     /// Runs `hook` after the request arrived and before its answer leaves.
-    func beforeAnswer(to route: String, _ hook: @escaping @Sendable () async -> Void) { hooks[route] = hook }
+    func beforeAnswer(to route: String, _ hook: @escaping @Sendable (_ host: String) async -> Void) {
+        hooks[route] = hook
+    }
     func bodies(of route: String) -> [String] { recorded.filter { $0.route == route }.map(\.body) }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -20,7 +22,7 @@ actor RecordingTransport: HTTPTransport {
         let route = "\(request.httpMethod ?? "GET") \(path)"
         let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
         recorded.append((route, request.url?.host() ?? "", body))
-        await hooks[route]?()
+        await hooks[route]?(request.url?.host() ?? "")
         let answer = answers[route] ?? (404, #"{"error":"not_found","message":"Not found."}"#)
         let response = HTTPURLResponse(
             url: request.url!, statusCode: answer.status, httpVersion: nil,

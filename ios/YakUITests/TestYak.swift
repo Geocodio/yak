@@ -103,13 +103,16 @@ final class TestYak: @unchecked Sendable {
             return page(
                 "Page /framed",
                 """
-                <iframe width="300" height="200" sandbox="allow-scripts allow-popups" srcdoc="
-                  <a id=link target=_blank href='http://localhost:\(port)/outside'>Framed link</a><p id=count></p>
+                <iframe width="300" height="200" sandbox="allow-scripts allow-popups allow-modals allow-top-navigation" srcdoc="
+                  <a id=link target=_blank href='http://localhost:\(port)/outside'>Framed link</a>
+                  <a id=top target=_top href='http://localhost:\(port)/outside'>Top</a>
+                  <button onclick='alert(1)'>Ask</button><p id=count></p>
                   <script>
                     let count = 0;
                     setInterval(() => {
                       link.click();
                       window.open(link.href);
+                      document.getElementById('top').click();
                       if (++count === 3) document.getElementById('count').textContent = 'Clicked by a script';
                     }, 1500);
                   </script>"></iframe>
