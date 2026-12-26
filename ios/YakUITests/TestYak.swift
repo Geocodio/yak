@@ -98,6 +98,22 @@ final class TestYak: @unchecked Sendable {
             return response(
                 "404 Not Found", type: "application/json", body: #"{"error":"not_found","message":"Not found."}"#)
         case (_, "/login"): return page("Login page", "")
+        case (_, "/framed") where request.headers.contains("session=\(session)"):
+            // A framed page whose script clicks its own link, again and again.
+            return page(
+                "Page /framed",
+                """
+                <iframe width="300" height="200" sandbox="allow-scripts allow-popups" srcdoc="
+                  <a id=link target=_blank href='http://localhost:\(port)/outside'>Framed link</a><p id=count></p>
+                  <script>
+                    let count = 0;
+                    setInterval(() => {
+                      link.click();
+                      window.open(link.href);
+                      if (++count === 3) document.getElementById('count').textContent = 'Clicked by a script';
+                    }, 1500);
+                  </script>"></iframe>
+                """)
         default:
             guard request.headers.contains("session=\(session)") else { return redirect(to: "/login") }
             return page(
@@ -106,6 +122,7 @@ final class TestYak: @unchecked Sendable {
                 <p><a href="/threads/abc12345">Open the thread</a></p>
                 <p><a href="http://branch.localhost:\(port)/preview">Open the preview</a></p>
                 <p><a href="http://localhost:\(port)/outside">Open another site</a></p>
+                <p><a href="/framed">Open the framed page</a></p>
                 <p><button onclick="webkit.messageHandlers.yakApp.postMessage({type: 'openSettings'})">App settings</button></p>
                 """)
         }

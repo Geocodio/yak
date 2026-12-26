@@ -147,7 +147,7 @@ struct NoticeView: View {
         switch notice {
         case .doesNotAnswer(let seconds):
             Button("notice.tryNow", action: onTryAgain).buttonStyle(PrimaryButtonStyle()).disabled(seconds == nil)
-        case .opening(isSlow: true), .couldNotSignIn, .stopped:
+        case .opening(isSlow: true), .couldNotSignIn, .stopped, .yakTooOld:
             Button("notice.tryAgain", action: onTryAgain).buttonStyle(PrimaryButtonStyle())
         case .signedOut:
             VStack(spacing: 12) {
@@ -155,7 +155,7 @@ struct NoticeView: View {
                 Button("notice.remove \(name)") { isConfirmingRemoval = true }.buttonStyle(SecondaryButtonStyle())
                     .removalConfirmation(name: name, isPresented: $isConfirmingRemoval, onRemove: onRemove)
             }
-        case .opening(isSlow: false), .offline, .yakTooOld, .appTooOld: EmptyView()
+        case .opening(isSlow: false), .offline, .appTooOld: EmptyView()
         }
     }
 }
@@ -203,11 +203,13 @@ struct OverScreen: View {
 enum WebStorage {
     static func store(for instance: UUID) -> WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: instance) }
 
-    /// Erases what a removed Yak left behind. The data goes first, because the store itself can only go once no web
-    /// view uses it.
+    /// Erases what a removed Yak left behind, also in the stores that the native versions of the app made. The data goes
+    /// first, because the store itself can only go once no web view uses it.
     static func erase(_ instance: UUID) async {
-        await store(for: instance).removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        try? await WKWebsiteDataStore.remove(forIdentifier: instance)
+        for identifier in [instance] + PreviewDataStoreID.allStores(for: instance) {
+            await store(for: identifier).removeData(
+                ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+            try? await WKWebsiteDataStore.remove(forIdentifier: identifier)
+        }
     }
 }

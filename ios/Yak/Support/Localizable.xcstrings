@@ -252,6 +252,16 @@
         }
       }
     },
+    "dialog.framedPage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Embedded page"
+          }
+        }
+      }
+    },
     "download.failed" : {
       "localizations" : {
         "en" : {

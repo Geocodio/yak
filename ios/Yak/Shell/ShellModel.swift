@@ -108,8 +108,11 @@ final class ShellModel: Identifiable {
         if reloadsWhenActive {
             reloadsWhenActive = false
             tryAgain()
-        } else if case .doesNotAnswer? = notice {
-            tryAgain()
+            return
+        }
+        switch notice {
+        case .doesNotAnswer, .yakTooOld: tryAgain()
+        default: break
         }
     }
 
@@ -121,6 +124,8 @@ final class ShellModel: Identifiable {
     private func load(_ url: URL) {
         address = url
         signIn.wants(url)
+        // The code on its way is dropped here, so the new page may ask for its own at once.
+        if isSigningIn { signIn.allowRedeem() }
         isSigningIn = false
         codeTask?.cancel()
         guard let page else { return }

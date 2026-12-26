@@ -1,3 +1,4 @@
+import CoreSpotlight
 import Foundation
 import Observation
 import UIKit
@@ -79,6 +80,7 @@ final class AppModel {
             await afterLaunch()
         }
         removeOldShares()
+        await eraseOldApp()
         await push.start()
         await refreshYaks()
     }
@@ -131,16 +133,17 @@ final class AppModel {
         }
     }
 
-    private func client(for yak: Instance) async throws -> APIClient? {
+    private func client(for yak: Instance) async throws -> (client: APIClient, token: String)? {
         guard let token = try tokens.token(for: yak.id), !token.isEmpty else { return nil }
-        return await makeClient(yak.url).authenticated(token: token)
+        return (await makeClient(yak.url).authenticated(token: token), token)
     }
 
     private func sessionCode(for yak: Instance, path: String) async -> Result<DesktopSessionCode, ShellCodeProblem> {
         let client: APIClient
+        let token: String
         do {
             guard let known = try await self.client(for: yak) else { return .failure(.signedOut) }
-            client = known
+            (client, token) = known
         } catch {
             // The Keychain is locked, for example before the first unlock after a restart.
             log("Reading a token failed")
@@ -149,8 +152,8 @@ final class AppModel {
         do { return .success(try await client.send(.desktopSession(path: path))) } catch {
             switch error {
             case .unauthorized(let code) where Self.isRevoked(code):
-                await revoked(yak)
-                return .failure(.signedOut)
+                // A new sign-in took the place of the refused one, so the next try works.
+                return .failure(await revoked(yak, token: token) ? .signedOut : .unreachable)
             case .network, .notYak: return .failure(.unreachable)
             case .appTooOld: return .failure(.appTooOld)
             case .serverTooOld: return .failure(.yakTooOld)
@@ -172,13 +175,14 @@ final class AppModel {
 
     /// Asks the Yak for its name, its previews and who this phone belongs to.
     private func refresh(_ yak: Instance) async {
+        guard let (client, token) = try? await client(for: yak) else { return }
         do {
-            guard let client = try await client(for: yak) else { return }
             let me = try await client.send(.me())
             try await instances.update(yak.id, from: me)
             await updateShareSheet(for: yak, limits: ShareLimits(me.attachments), client: client)
         } catch APIFailure.unauthorized(let code) where Self.isRevoked(code) {
-            return await revoked(yak)
+            _ = await revoked(yak, token: token)
+            return
         } catch { return }
         yaks = await instances.all()
         guard case .yak(let shown) = route, shown.id == yak.id, let updated = yaks.first(where: { $0.id == yak.id })
@@ -227,16 +231,20 @@ final class AppModel {
 
     private static func isRevoked(_ code: String) -> Bool { code == "device_revoked" || code == "invalid_token" }
 
-    /// Someone removed this phone in Yak. Its pages and drafts leave the phone too.
-    private func revoked(_ yak: Instance) async {
-        do { try await instances.markRevoked(yak.id) } catch { log("Marking a Yak as signed out failed") }
+    /// Someone removed this phone in Yak. Its pages and drafts leave the phone too. False when the phone was paired
+    /// again while the Yak refused `token`: the new sign-in stays.
+    private func revoked(_ yak: Instance, token: String) async -> Bool {
+        do {
+            guard try await instances.markRevoked(yak.id, ifTokenIs: token) else { return false }
+        } catch { log("Marking a Yak as signed out failed") }
         await WebStorage.erase(yak.id)
         await push.forget(yak)
         eraseFiles(of: yak.id)
         WidgetCenter.shared.reloadAllTimelines()
-        guard case .yak(let shown) = route, shown.id == yak.id else { return }
+        guard case .yak(let shown) = route, shown.id == yak.id else { return true }
         over = nil
         shell?.showSignedOut()
+        return true
     }
 
     /// Tells the Yak that this phone is gone, then erases what the phone holds of it. A Yak that does not answer does
@@ -244,7 +252,7 @@ final class AppModel {
     func remove(_ yak: Instance) async {
         guard removing.insert(yak.id).inserted else { return }
         defer { removing.remove(yak.id) }
-        if let client = try? await client(for: yak) {
+        if let client = try? await client(for: yak)?.client {
             do { _ = try await client.send(.unpair()) } catch { log("A Yak was not told that this phone is gone") }
         }
         do { try await instances.remove(yak.id) } catch { return log("Removing a Yak failed") }
@@ -274,6 +282,19 @@ final class AppModel {
             }
             eraseFiles(of: replaced.old)
             await instances.forgetReplaced(replaced.old)
+        }
+    }
+
+    /// Takes what the native versions of the app left behind off the phone: thread titles in the phone's search and in
+    /// the menu of the app icon, and saved conversations.
+    private func eraseOldApp() async {
+        UIApplication.shared.shortcutItems = []
+        let index = CSSearchableIndex(name: "threads", protectionClass: .completeUntilFirstUserAuthentication)
+        do { try await index.deleteAllSearchableItems() } catch { log("Old search entries were not removed") }
+        for yak in await instances.all() {
+            do { try files.remove(InstanceFolders.offlineCopies(yak.id)) } catch {
+                log("Old conversations were not removed")
+            }
         }
     }
 
@@ -374,8 +395,12 @@ final class AppModel {
         shell = nil
         await showActiveYak()
         pairingCount += 1
-        await refreshYaks()
-        if let yak = await instances.all().first(where: { $0.id == yak.id }) { await push.paired(yak) }
+        // The pairing screen closes when this returns, so nothing here waits for a server or for the person.
+        Task {
+            await refresh(yak)
+            if let yak = await instances.all().first(where: { $0.id == yak.id }) { await push.paired(yak) }
+            await refreshYaks()
+        }
     }
 
     func pairAgain(_ yak: Instance) {

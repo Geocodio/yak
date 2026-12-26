@@ -84,6 +84,33 @@ struct ShellModelTests {
         #expect(model.notice == .couldNotSignIn)
     }
 
+    @Test func aLinkDuringASignInGetsACodeOfItsOwn() async {
+        var asked: [String] = []
+        let model = model { path in
+            asked.append(path)
+            if asked.count == 1 { try? await self.sleeps.sleep() }
+            return .success(self.redeemCode)
+        }
+        _ = model.mayShow(address("/login"), method: "GET")
+        await settle { asked.count == 1 }
+        model.open(address("/threads/7"))
+        #expect(!model.mayShow(address("/login"), method: "GET"))
+        await settle { page.requests.last?.httpMethod == "POST" }
+        #expect(asked == ["/", "/threads/7"])
+        #expect(model.notice != .couldNotSignIn)
+        await sleeps.endAll()
+    }
+
+    @Test func aYakThatWasTooOldIsAskedAgainWhenTheAppIsBack() async {
+        let model = model { _ in .failure(.yakTooOld) }
+        _ = model.mayShow(address("/login"), method: "GET")
+        await settle { model.notice == .yakTooOld }
+        model.appResigned()
+        model.appBecameActive()
+        #expect(page.requests.count == 2)
+        #expect(model.notice == .opening(isSlow: false))
+    }
+
     @Test func aRefusedCodeSaysThatItCouldNotSignIn() async {
         let model = model { _ in .success(self.redeemCode) }
         _ = model.mayShow(address("/login"), method: "GET")

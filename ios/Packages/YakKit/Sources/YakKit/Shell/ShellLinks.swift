@@ -6,12 +6,16 @@ public struct ShellLinks: Equatable, Sendable {
     public enum Page: Equatable, Sendable { case yak, over }
 
     public enum Trigger: Equatable, Sendable {
-        /// A tap on a link.
+        /// A touch on a link.
         case tap
         /// A redirect, a form or a script.
         case automatic
-        /// A link or a script that asks for a new window.
+        /// A touch on a link that asks for a new window.
+        case tapForNewWindow
+        /// A script that asks for a new window.
         case newWindow
+
+        fileprivate var isTouch: Bool { self == .tap || self == .tapForNewWindow }
     }
 
     public enum Route: Equatable, Sendable {
@@ -36,21 +40,27 @@ public struct ShellLinks: Equatable, Sendable {
         self.previewHostSuffix = suffix.flatMap { $0.isEmpty ? nil : String($0) }
     }
 
-    /// A preview runs the code of a branch, so what its scripts open is never the Yak and never another app. `from` is
-    /// the page that shows the link.
-    public func route(_ url: URL, on page: Page, from source: URL?, trigger: Trigger) -> Route {
-        let isFromPreview = source.map(isPreview) ?? false
+    /// A preview or a framed page runs code that is not the Yak's, so without a touch it opens neither the Yak nor
+    /// another app. `isTrusted` says whether the page that shows the link is the Yak's own.
+    public func route(_ url: URL, on page: Page, isTrusted: Bool, trigger: Trigger) -> Route {
         switch place(of: url) {
         case .nowhere: return .ignore
-        case .otherApp: return isFromPreview && trigger == .automatic ? .ignore : .otherApp
+        case .otherApp: return isTrusted || trigger.isTouch ? .otherApp : .ignore
         case .yak:
             switch trigger {
             case .automatic: return .stay
-            case .newWindow: return isFromPreview ? .ignore : page == .yak ? .over : .stay
-            case .tap: return page == .yak ? .stay : isFromPreview ? .yak : .stay
+            case .tap: return page == .over && !isTrusted ? .yak : .stay
+            case .newWindow, .tapForNewWindow: return !isTrusted ? .ignore : page == .yak ? .over : .stay
             }
         case .preview: return page == .yak ? .over : .stay
         }
+    }
+
+    /// Whether what a frame asks for counts as the Yak's own wish. A frame inside a page has to come from the Yak itself.
+    /// The page as a whole can have no address yet, while the app loads its first one.
+    public func isTrusted(source: URL?, isMainFrame: Bool) -> Bool {
+        guard let source else { return isMainFrame }
+        return isMainFrame ? !isPreview(source) : Self.isSameOrigin(source, instanceURL)
     }
 
     public func isPreview(_ url: URL) -> Bool { place(of: url) == .preview }

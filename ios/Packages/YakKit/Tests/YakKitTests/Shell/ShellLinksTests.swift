@@ -12,7 +12,8 @@ struct ShellLinksTests {
         _ address: String, on page: ShellLinks.Page = .yak, from source: URL? = nil,
         _ trigger: ShellLinks.Trigger = .tap
     ) -> ShellLinks.Route {
-        links.route(URL(string: address)!, on: page, from: source ?? yak, trigger: trigger)
+        let isTrusted = links.isTrusted(source: source ?? yak, isMainFrame: source == nil || page == .over)
+        return links.route(URL(string: address)!, on: page, isTrusted: isTrusted, trigger: trigger)
     }
 
     @Test func aPageOfThisYakStays() {
@@ -40,9 +41,27 @@ struct ShellLinksTests {
         #expect(route("https://yak.example.test/threads/abc", on: .over, from: preview) == .yak)
     }
 
-    @Test func aScriptOfAPreviewOpensNeitherTheYakNorAnotherApp() {
-        #expect(route("https://yak.example.test/settings", on: .over, from: preview, .newWindow) == .ignore)
-        #expect(route("https://other.example.org/", on: .over, from: preview, .automatic) == .ignore)
+    @Test(arguments: [ShellLinks.Page.yak, .over])
+    func aScriptOfAPreviewOpensNeitherTheYakNorAnotherApp(_ page: ShellLinks.Page) {
+        #expect(route("https://yak.example.test/settings", on: page, from: preview, .newWindow) == .ignore)
+        for address in ["https://other.example.org/", "tel:+4512345678"] {
+            #expect(route(address, on: page, from: preview, .automatic) == .ignore)
+            #expect(route(address, on: page, from: preview, .newWindow) == .ignore)
+            #expect(route(address, on: page, from: preview, .tap) == .otherApp)
+            #expect(route(address, on: page, from: preview, .tapForNewWindow) == .otherApp)
+        }
+    }
+
+    @Test func onlyAFrameOfTheYakItselfIsTrusted() {
+        #expect(links.isTrusted(source: yak.appending(path: "threads"), isMainFrame: false))
+        for source in ["about:srcdoc", "about:blank", "https://other.example.org/", preview.absoluteString] {
+            #expect(!links.isTrusted(source: URL(string: source)!, isMainFrame: false))
+        }
+        #expect(!links.isTrusted(source: nil, isMainFrame: false))
+        #expect(!links.isTrusted(source: preview, isMainFrame: true))
+        // The page of a web view that loads its first address.
+        #expect(links.isTrusted(source: nil, isMainFrame: true))
+        #expect(links.isTrusted(source: URL(string: "about:blank")!, isMainFrame: true))
     }
 
     @Test(arguments: [
@@ -66,7 +85,7 @@ struct ShellLinksTests {
     @Test func aYakWithoutPreviewsHasNone() {
         for suffix in [nil, "", " . "] {
             let links = ShellLinks(instanceURL: yak, previewHostSuffix: suffix)
-            #expect(links.route(preview, on: .yak, from: yak, trigger: .tap) == .otherApp)
+            #expect(links.route(preview, on: .yak, isTrusted: true, trigger: .tap) == .otherApp)
         }
     }
 

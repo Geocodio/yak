@@ -7,9 +7,12 @@ import YakKit
 /// Answers `METHOD path` requests from a table and records them.
 actor RecordingTransport: HTTPTransport {
     private var answers: [String: (status: Int, body: String)] = [:]
+    private var hooks: [String: @Sendable () async -> Void] = [:]
     private(set) var recorded: [(route: String, host: String, body: String)] = []
 
     func on(_ route: String, status: Int = 204, body: String = "") { answers[route] = (status, body) }
+    /// Runs `hook` after the request arrived and before its answer leaves.
+    func beforeAnswer(to route: String, _ hook: @escaping @Sendable () async -> Void) { hooks[route] = hook }
     func bodies(of route: String) -> [String] { recorded.filter { $0.route == route }.map(\.body) }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -17,6 +20,7 @@ actor RecordingTransport: HTTPTransport {
         let route = "\(request.httpMethod ?? "GET") \(path)"
         let body = request.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? ""
         recorded.append((route, request.url?.host() ?? "", body))
+        await hooks[route]?()
         let answer = answers[route] ?? (404, #"{"error":"not_found","message":"Not found."}"#)
         let response = HTTPURLResponse(
             url: request.url!, statusCode: answer.status, httpVersion: nil,
@@ -84,18 +88,18 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
 
 /// Two paired Yaks that can both push to this build: two threads wait on one and three on the other.
 @MainActor
-private struct Rig {
+struct PushRig {
     let push: PushController
     let instances: InstanceStore
+    let tokens = InMemoryTokenStore()
     let transport = RecordingTransport()
-    let permission: FakePermission
-    let center = FakeCenter()
-    let activities = FakeActivityHost()
+    fileprivate let permission: FakePermission
+    fileprivate let center = FakeCenter()
+    fileprivate let activities = FakeActivityHost()
     let home: Instance
     let other: Instance
 
     init(_ authorization: NotificationAuthorization = .authorized) async throws {
-        let tokens = InMemoryTokenStore()
         instances = InstanceStore(
             defaults: MemoryDefaults(), tokens: tokens, now: { Date() },
             build: PushBuild(bundleID: "com.example.yak", environment: .production))
@@ -122,7 +126,7 @@ private struct Rig {
             permission: permission, center: center, activities: activities)
     }
 
-    private static let me = """
+    static let me = """
         {"attachments":{"maxFileBytes":10485760,"maxFiles":8},
          "device":{"id":1,"kind":"phone","name":"Test phone","pairedAt":"2026-11-12T10:00:00+00:00"},
          "features":{"liveActivities":true,"widgets":true},
@@ -145,7 +149,7 @@ private func payload(_ name: String) throws -> PushPayload {
 @MainActor
 struct PushControllerTests {
     @Test func pairingAsksForThePermissionOnce() async throws {
-        let rig = try await Rig(.notDetermined)
+        let rig = try await PushRig(.notDetermined)
         await rig.push.paired(rig.home)
         #expect(rig.permission.requests == 1)
         #expect(rig.push.authorization == .authorized)
@@ -155,14 +159,14 @@ struct PushControllerTests {
     }
 
     @Test func aStartNeverAsksForThePermission() async throws {
-        let rig = try await Rig(.notDetermined)
+        let rig = try await PushRig(.notDetermined)
         await rig.push.start()
         #expect(rig.permission.requests == 0)
         #expect(rig.permission.registrations == 0)
     }
 
     @Test func thePhoneRegistersWithEveryYak() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         await rig.transport.on("PUT push-tokens/alert")
         await rig.push.start()
         await rig.push.didRegister(deviceToken: Data([0xAB, 0xCD]))
@@ -175,16 +179,18 @@ struct PushControllerTests {
     }
 
     @Test func theBadgeCountsAllYaksAndFollowsAPush() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         await rig.push.yaksRefreshed()
         #expect(rig.center.badge == 5)
         try await rig.instances.setNeedsYouCount(rig.home.id, 0)
+        await rig.push.yaksRefreshed()
+        #expect(rig.center.badge == 3)
         _ = await rig.push.foreground(for: try payload("alert-question"))
         #expect(rig.center.badge == 5)
     }
 
     @Test func aPushAboutTheOpenThreadStaysSilent() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         let question = try payload("alert-question")
         #expect(await rig.push.foreground(for: question)?.showsBanner == true)
         rig.push.visibleThread = { VisibleThread(instance: rig.home.url, id: "d0e515ef") }
@@ -194,7 +200,7 @@ struct PushControllerTests {
     }
 
     @Test func aTapOpensTheThreadOnItsYak() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         var opened: [PushDestination] = []
         rig.push.open = { opened.append($0) }
         await rig.push.didTap(try payload("alert-question"))
@@ -207,7 +213,7 @@ struct PushControllerTests {
     }
 
     @Test func aSecondActivityOfAThreadEnds() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         rig.activities.add("old", on: "https://yak.example.com", thread: "d0e515ef", startedAt: 1)
         rig.activities.add("new", on: "https://yak.example.com", thread: "d0e515ef", startedAt: 2)
         await rig.push.yaksRefreshed()
@@ -215,7 +221,7 @@ struct PushControllerTests {
     }
 
     @Test func aRemovedYakLeavesNothingBehind() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         rig.center.deliver("home", try payload("alert-question"))
         rig.center.deliver("stranger", nil)
         rig.activities.add("home", on: "https://yak.example.com", thread: "d0e515ef", startedAt: 1)
@@ -228,7 +234,7 @@ struct PushControllerTests {
     }
 
     @Test func aYakThatIsNotPairedShowsNothingAndTheLastOneEndsPush() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         await rig.push.registerIfAllowed()
         try await rig.instances.remove(rig.home.id)
         await rig.push.forget(rig.home)
@@ -245,7 +251,7 @@ struct NotificationSettingsModelTests {
     private let saved = #"{"events":{"needs_you":true,"turn_finished":false,"pull_request":true}}"#
 
     @Test func aRefusedSaveKeepsTheOldChoiceAndSaysWhy() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         await rig.transport.on("GET notifications", status: 200, body: saved)
         let model = NotificationSettingsModel(registrar: rig.push.registrar, yak: rig.home.id)
         await model.load()
@@ -258,7 +264,7 @@ struct NotificationSettingsModelTests {
     }
 
     @Test func aFailedLoadCanBeRetried() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         await rig.transport.on("GET notifications", status: 503, body: "{}")
         let model = NotificationSettingsModel(registrar: rig.push.registrar, yak: rig.home.id)
         await model.load()
@@ -272,7 +278,7 @@ struct NotificationSettingsModelTests {
     }
 
     @Test func aTestNotificationSaysHowItWent() async throws {
-        let rig = try await Rig()
+        let rig = try await PushRig()
         let model = NotificationSettingsModel(registrar: rig.push.registrar, yak: rig.home.id, sleep: { _ in })
         await model.sendTest()
         guard case .failed = model.test else {

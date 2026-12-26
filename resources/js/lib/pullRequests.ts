@@ -1,3 +1,4 @@
+import { phoneApp } from './phoneApp.ts';
 import type { PullRequestLink } from '@/types/redesign';
 
 /** Open and draft pull requests still wait for a review or a merge. */
@@ -35,13 +36,14 @@ export function pullRequestLabel(pullRequest: Pick<PullRequestLink, 'repo' | 'nu
 }
 
 /** `noopener` makes window.open return null even when the tab opened, so the opener is cut afterwards. */
-function openInNewTab(url: string): Window | null {
+function openInNewTab(url: string): object | null {
     const tab = window.open(url, '_blank');
     if (tab !== null) {
         tab.opener = null;
     }
 
-    return tab;
+    // The iPhone app hands the address to another app, and a window outside its web view reads as null.
+    return tab ?? phoneApp();
 }
 
 /**

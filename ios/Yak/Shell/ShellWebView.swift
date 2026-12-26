@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 import YakKit
 
@@ -34,6 +35,8 @@ final class ShellWebPage: NSObject, ShellPage {
     private weak var model: ShellModel?
     private var observations: [NSKeyValueObservation] = []
     private var downloads: [WKDownload: URL] = [:]
+    /// WebKit reports a click by a script as a tap, so a tap counts only right after a touch.
+    private var touches = RecentTouchGate()
 
     init(model: ShellModel, dataStore: WKWebsiteDataStore) {
         self.model = model
@@ -55,6 +58,9 @@ final class ShellWebPage: NSObject, ShellPage {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        let recorder = TouchRecorder(target: nil, action: nil)
+        recorder.onTouch = { [weak self] in self?.touches.touched(at: .now) }
+        webView.addGestureRecognizer(recorder)
         // The web app keeps clear of the edges by itself.
         webView.scrollView.contentInsetAdjustmentBehavior = model.kind == .yak ? .never : .automatic
         let background = UIColor(Color.yakBackground)
@@ -82,6 +88,14 @@ final class ShellWebPage: NSObject, ShellPage {
 
     func reload() { webView.reload() }
 
+    private func isTrusted(_ frame: WKFrameInfo, in model: ShellModel) -> Bool {
+        model.links.isTrusted(source: frame.request.url, isMainFrame: frame.isMainFrame)
+    }
+
+    private func isTouch(_ action: WKNavigationAction) -> Bool {
+        action.navigationType == .linkActivated && touches.takesAction(at: .now)
+    }
+
     /// The view controller on top, for a dialog or the share sheet.
     private var presenter: UIViewController? {
         var top = webView.window?.rootViewController
@@ -99,8 +113,9 @@ extension ShellWebPage: WKNavigationDelegate {
         // Without a target the link asks for a new window, which `createWebViewWith` routes.
         guard let target = action.targetFrame else { return .allow }
         guard target.isMainFrame else { return ShellLinks.allowsFrame(url) ? .allow : .cancel }
-        let trigger: ShellLinks.Trigger = action.navigationType == .linkActivated ? .tap : .automatic
-        let route = model.links.route(url, on: model.kind, from: action.sourceFrame.request.url, trigger: trigger)
+        let route = model.links.route(
+            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model),
+            trigger: isTouch(action) ? .tap : .automatic)
         guard route == .stay else {
             if route != .ignore { model.onRoute(route, url) }
             return .cancel
@@ -151,11 +166,13 @@ extension ShellWebPage: WKUIDelegate {
         for action: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
         guard let url = action.request.url, let model else { return nil }
-        let source = action.sourceFrame.request.url
-        switch model.links.route(url, on: model.kind, from: source, trigger: .newWindow) {
+        let route = model.links.route(
+            url, on: model.kind, isTrusted: isTrusted(action.sourceFrame, in: model),
+            trigger: isTouch(action) ? .tapForNewWindow : .newWindow)
+        switch route {
         case .stay: model.open(url)
         case .ignore: break
-        case let route: model.onRoute(route, url)
+        case .yak, .over, .otherApp: model.onRoute(route, url)
         }
         return nil
     }
@@ -163,20 +180,20 @@ extension ShellWebPage: WKUIDelegate {
     func webView(
         _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
     ) async {
-        _ = await ask(message, hasCancel: false)
+        _ = await ask(message, hasCancel: false, title: dialogTitle(for: frame))
     }
 
     func webView(
         _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo
     ) async -> Bool {
-        await ask(message, hasCancel: true) != nil
+        await ask(message, hasCancel: true, title: dialogTitle(for: frame)) != nil
     }
 
     func webView(
         _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
         initiatedByFrame frame: WKFrameInfo
     ) async -> String? {
-        await ask(prompt, hasCancel: true, text: defaultText ?? "")
+        await ask(prompt, hasCancel: true, title: dialogTitle(for: frame), text: defaultText ?? "")
     }
 
     func webView(
@@ -184,11 +201,18 @@ extension ShellWebPage: WKUIDelegate {
         type: WKMediaCaptureType
     ) async -> WKPermissionDecision { .prompt }
 
+    /// A dialog of a page that is not the Yak's names that page, so it does not look like a question of the app.
+    private func dialogTitle(for frame: WKFrameInfo) -> String? {
+        guard let model, !isTrusted(frame, in: model) else { return nil }
+        let host = frame.request.url?.host() ?? ""
+        return host.isEmpty ? String(localized: "dialog.framedPage") : host
+    }
+
     /// Nil when the person cancelled or no dialog could show, else the typed text.
-    private func ask(_ message: String, hasCancel: Bool, text: String? = nil) async -> String? {
+    private func ask(_ message: String, hasCancel: Bool, title: String? = nil, text: String? = nil) async -> String? {
         guard let presenter else { return nil }
         return await withCheckedContinuation { continuation in
-            let dialog = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            let dialog = UIAlertController(title: title, message: message, preferredStyle: .alert)
             if let text { dialog.addTextField { $0.text = text } }
             if hasCancel {
                 dialog.addAction(
@@ -253,6 +277,32 @@ extension ShellWebPage: WKScriptMessageHandler {
         else { return }
         model.onOpenSettings()
     }
+}
+
+/// Sees every touch on the web view and takes none.
+private final class TouchRecorder: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var onTouch: () -> Void = {}
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { onTouch() }
+
+    /// A tap reaches the page when the finger goes up, which can be long after it went down.
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch()
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
 }
 
 /// The content controller keeps its handlers, so the web view would keep itself without this.

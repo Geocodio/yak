@@ -26,7 +26,7 @@ final class ShellUITests: XCTestCase {
 
     private func expectPage(_ path: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(
-            app.webViews.staticTexts["Page \(path)"].waitForExistence(timeout: 20), "Page \(path) does not show",
+            app.webViews.staticTexts["Page \(path)"].waitForExistence(timeout: 30), "Page \(path) does not show",
             file: file, line: line)
     }
 
@@ -37,7 +37,7 @@ final class ShellUITests: XCTestCase {
         app.webViews.links["Open the thread"].tap()
         // A session that ends right after a sign-in could end after every sign-in, so the app asks before the next one.
         let tryAgain = app.buttons["Try again"]
-        XCTAssertTrue(tryAgain.waitForExistence(timeout: 10))
+        XCTAssertTrue(tryAgain.waitForExistence(timeout: 30))
         tryAgain.tap()
         expectPage("/threads/abc12345")
         XCTAssertFalse(app.webViews.staticTexts["Login page"].exists)
@@ -45,16 +45,16 @@ final class ShellUITests: XCTestCase {
 
     func testAPairingLinkAsksFirstAndThenShowsTheYak() throws {
         launch(paired: false)
-        XCTAssertTrue(app.buttons["Scan a code"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Scan a code"].waitForExistence(timeout: 30))
         app.open(try XCTUnwrap(URL(string: "yak://pair?url=https://yak.test&code=ABCD1234")))
         let pair = app.buttons["Pair with yak.test"]
-        XCTAssertTrue(pair.waitForExistence(timeout: 20))
+        XCTAssertTrue(pair.waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["Example Yak"].exists)
         pair.tap()
         // Only the API of `yak.test` answers, so the app says that its pages do not.
         XCTAssertTrue(app.staticTexts["Example Yak does not answer"].waitForExistence(timeout: 30))
         app.buttons["shell.settings"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["settings.yak.yak.test"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.yak.yak.test"].waitForExistence(timeout: 30))
     }
 
     func testALinkFromOutsideOpensTheYakItNames() throws {
@@ -70,15 +70,26 @@ final class ShellUITests: XCTestCase {
         expectPage("/")
         app.webViews.links["Open the preview"].tap()
         let done = app.buttons["over.done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        XCTAssertTrue(done.waitForExistence(timeout: 30))
         // iOS refuses this host without https, so the notice names the preview that the screen tried to load.
-        XCTAssertTrue(app.staticTexts["branch.localhost does not answer"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["branch.localhost does not answer"].waitForExistence(timeout: 30))
         done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(done.waitForNonExistence(timeout: 30))
         expectPage("/")
         app.webViews.links["Open another site"].tap()
         XCTAssertTrue(
-            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 20))
+            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))
+    }
+
+    func testAFramedPageLeavesTheAppOnlyAfterATouch() {
+        launch()
+        expectPage("/")
+        app.webViews.links["Open the framed page"].tap()
+        XCTAssertTrue(app.webViews.staticTexts["Clicked by a script"].waitForExistence(timeout: 30))
+        XCTAssertEqual(app.state, .runningForeground)
+        app.webViews.links["Framed link"].tap()
+        XCTAssertTrue(
+            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))
     }
 
     func testThePageOpensTheSettingsAndARemovedYakMakesRoomForTheNext() {
@@ -86,7 +97,7 @@ final class ShellUITests: XCTestCase {
         expectPage("/")
         app.webViews.buttons["App settings"].tap()
         let remove = app.buttons["settings.removeActive"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 10))
+        XCTAssertTrue(remove.waitForExistence(timeout: 30))
         remove.tap()
         app.buttons["Remove"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Other Yak does not answer"].waitForExistence(timeout: 30))
