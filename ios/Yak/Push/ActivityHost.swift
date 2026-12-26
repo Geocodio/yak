@@ -5,13 +5,10 @@ import YakKit
 /// The part of ActivityKit the controller uses, so its rules are tested without the system.
 protocol ActivityHost: Sendable {
     func running() async -> [RunningActivity]
-    /// Starts an activity that updates through `channel`; returns its id.
-    func start(_ values: ThreadActivityStartValues, channel: String) async throws -> String
     func end(_ activityID: String) async
     /// Yields when an activity started (also by a push), ended or was dismissed.
     func changes() -> AsyncStream<Void>
     func pushToStartTokens() -> AsyncStream<Data>
-    func areActivitiesEnabled() -> Bool
 }
 
 /// The start of each running activity: the turn's start from the content, or the time the activity was first seen.
@@ -50,15 +47,6 @@ final class SystemActivityHost: ActivityHost, @unchecked Sendable {
         }
     }
 
-    func start(_ values: ThreadActivityStartValues, channel: String) async throws -> String {
-        let attributes = ThreadActivityAttributes(
-            instance: values.instance, threadId: values.threadID, title: values.title)
-        let activity = try Activity.request(
-            attributes: attributes, content: ActivityContent(state: values.content, staleDate: values.staleDate),
-            pushType: .channel(channel))
-        return activity.id
-    }
-
     func end(_ activityID: String) async {
         guard let activity = Activity<ThreadActivityAttributes>.activities.first(where: { $0.id == activityID })
         else { return }
@@ -89,8 +77,6 @@ final class SystemActivityHost: ActivityHost, @unchecked Sendable {
             continuation.onTermination = { _ in updates.cancel() }
         }
     }
-
-    func areActivitiesEnabled() -> Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
     /// Reports each activity's state changes once, however many times it is seen.
     private final class Watcher: @unchecked Sendable {

@@ -1,3 +1,4 @@
+import { phoneApp } from './phoneApp.ts';
 import type { PullRequestLink } from '@/types/redesign';
 
 /** Open and draft pull requests still wait for a review or a merge. */
@@ -52,7 +53,9 @@ export function openPullRequests(pullRequests: Pick<PullRequestLink, 'url' | 'st
     let opened = 0;
     let blocked = 0;
     for (const pullRequest of pullRequests.filter(isPullRequestLive)) {
-        if (open(pullRequest.url) === null) {
+        // The iPhone app hands the address to another app and reads as null. iOS takes only the first of several.
+        const isOpen = open(pullRequest.url) !== null || (opened === 0 && phoneApp() !== null);
+        if (!isOpen) {
             blocked += 1;
         } else {
             opened += 1;

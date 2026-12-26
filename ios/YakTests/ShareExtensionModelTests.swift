@@ -8,13 +8,14 @@ private final class RecordingSender: ShareSending, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var sent: [(draft: OutboxDraft, staging: String, instance: UUID)] = []
     private(set) var attempts: [OutboxDraft] = []
-    var failure: ShareSendProblem?
+    var failure: APIFailure?
 
-    func send(_ draft: OutboxDraft, stagingFolder: String, instance: UUID, token: String) async throws(ShareSendProblem)
+    func send(_ draft: OutboxDraft, stagingFolder: String, to instance: Instance, token: String)
+        async throws(APIFailure)
     {
         lock.withLock { attempts.append(draft) }
         if let failure { throw failure }
-        lock.withLock { sent.append((draft, stagingFolder, instance)) }
+        lock.withLock { sent.append((draft, stagingFolder, instance.id)) }
     }
 }
 
@@ -54,6 +55,7 @@ private final class LockableTokenStore: TokenStore, @unchecked Sendable {
 private struct Rig {
     let model: ShareExtensionModel
     let sender = RecordingSender()
+    let transport = RecordingTransport()
     let files: DiskFileStore
     let instances: InstanceStore
     let tokens = InMemoryTokenStore()
@@ -86,9 +88,11 @@ private struct Rig {
         let tokens = tokens
         let used: any ShareSending =
             realSender
-            ? ShareSender(
-                files: files, appBundleID: "com.example.yak", appGroup: nil, clock: SystemClock(),
-                makeClient: { _, _ in nil }) : sender
+            ? ShareSender(files: files) { [transport] instance, token in
+                APIClient(
+                    baseURL: instance.url, token: token, transport: transport, appVersion: "1",
+                    systemDescription: "test")
+            } : sender
         model = ShareExtensionModel(
             instances: instances, tokens: tokens, files: files, sender: used, clock: SystemClock(),
             fetchOptions: { _, _ in
@@ -164,40 +168,42 @@ struct ShareExtensionModelTests {
 
     @Test func aFailedSendIsReadyAgainWithTheSameKey() async throws {
         let rig = try await Rig()
-        rig.sender.failure = .notSaved
+        rig.sender.failure = .network(.timedOut)
         await rig.model.start([TextProvider()])
         rig.model.typed = "Keep me"
         #expect(await rig.model.send() == false)
         #expect(rig.model.phase == .ready)
-        #expect(rig.model.didFailToSave)
+        #expect(rig.model.failure == .network(.timedOut))
         #expect(rig.model.canSend)
         #expect(rig.model.typed == "Keep me")
         #expect(await rig.model.send() == false)
-        #expect(rig.model.saveFailureCount == 2)
+        #expect(rig.model.failureCount == 2)
         rig.sender.failure = nil
         #expect(await rig.model.send())
-        #expect(!rig.model.didFailToSave)
+        #expect(rig.model.failure == nil)
         let keys = Set(rig.sender.attempts.compactMap(\.sendKey))
         #expect(rig.sender.attempts.count == 3)
         #expect(keys.count == 1)
     }
 
-    @Test func aFailedSendWithTheRealSenderKeepsTheStagedFiles() async throws {
+    @Test func aRefusedSendKeepsThePicturesForAnotherTry() async throws {
         let rig = try await Rig(realSender: true)
-        await rig.model.start([ImageProvider(name: "a.jpg"), ImageProvider(name: "b.jpg")])
+        await rig.model.start([ImageProvider(name: "a.jpg")])
         let folder = try #require(try rig.files.list(InstanceFolders.shareStaging).first)
         let staging = "\(InstanceFolders.shareStaging)/\(folder)"
-        #expect(try rig.files.list(staging) == ["1-a.jpg", "2-b.jpg"])
-        rig.model.typed = "Look at these"
-        let second = try #require(try rig.files.read("\(staging)/2-b.jpg"))
-        try rig.files.remove("\(staging)/2-b.jpg")
+        rig.model.typed = "Look at this"
         #expect(await rig.model.send() == false)
         #expect(rig.model.phase == .ready)
-        #expect(rig.model.didFailToSave)
+        #expect(rig.model.failure != nil)
         #expect(try rig.files.list(staging) == ["1-a.jpg"])
-        try rig.files.write(second, to: "\(staging)/2-b.jpg", protection: .untilFirstUnlock)
+    }
+
+    @Test func aSentShareLeavesNoPicturesBehind() async throws {
+        let rig = try await Rig()
+        await rig.model.start([ImageProvider(name: "a.jpg")])
+        rig.model.typed = "Look at this"
         #expect(await rig.model.send())
-        #expect(try rig.files.list(staging).isEmpty)
+        #expect(try rig.files.list(InstanceFolders.shareStaging).isEmpty)
     }
 
     @Test func theTooManyFilesNoticeResolvesWithItsArguments() {

@@ -1,386 +1,441 @@
+import CoreSpotlight
 import Foundation
 import Observation
-import SwiftUI
+import UIKit
+import WidgetKit
 import YakKit
+import os
 
-#if canImport(os)
-    import os
-#endif
-
-/// Decides which screen the app shows, from the instances this phone is paired with.
+/// Which Yak the app shows, and the pairing, switching and removing of Yaks.
 @MainActor @Observable
 final class AppModel {
     enum Route: Equatable {
-        case connect
-        case signedIn(Instance)
-        case pairAgain(Instance)
+        case loading, connect
+        case yak(Instance)
     }
 
-    /// Why the last refresh of "who am I" did not work, each with its own message.
-    enum RefreshState: Equatable {
-        case idle, loading, unreachable, appTooOld, serverTooOld, tokenUnreadable, failed
-    }
+    private(set) var route: Route = .loading
+    /// The web view of the active Yak.
+    private(set) var shell: ShellModel?
+    /// A preview or another page over the Yak.
+    var over: ShellModel?
+    private(set) var yaks: [Instance] = []
+    private(set) var removing: Set<UUID> = []
+    var showsSettings = false
 
-    private(set) var route: Route = .connect
-    /// The running session of the signed-in instance; set together with the route.
-    private(set) var activeSession: InstanceSession?
-    private(set) var refreshState: RefreshState = .idle
-    private(set) var hasLoaded = false
     /// The pairing in progress for a scanned or opened link, kept while it shows a problem.
     private(set) var linkPairing: PairingModel?
     private var linkToPair: PairingLink?
-    /// Counts completed link pairings, so a view that outlives the pairing screen can play the success haptic.
-    private(set) var linkPairingSuccessCount = 0
-    /// The host of the link being paired, for the problem screen.
     var linkHost: String? { linkToPair?.instance.host() }
+    /// Set when the person asks to scan again after a pairing problem; `ConnectView` takes it and opens the scanner.
+    var wantsScanner = false
+    /// A Yak to pair whose address is known; `ConnectView` takes it and fills it in.
+    var addressToConnect: URL?
+    /// Shows the pairing screens over a Yak that is already there.
+    var showsConnect = false
+    /// How many sheets are open. The topmost one presents the pairing link screen.
+    var openSheetCount = 0
+    private(set) var pairingCount = 0
 
     let instances: InstanceStore
-    let sessions: SessionRegistry
+    let network: NetworkMonitor
+    let pairing: Pairing
+    let push: PushController
+    /// The files the widgets and the share sheet read too.
+    private let files: any FileStore
     private let tokens: any TokenStore
     private let makeClient: @Sendable (URL) -> APIClient
-    let pairing: Pairing
-    private let normalizeAddress: @Sendable (String) -> URL?
-    private let parseLink: @Sendable (URL) -> PairingLink?
-    private let normalizeLinkAddress: @Sendable (String) -> URL?
-    /// A window the app shows, held weakly.
-    private struct WeakScene { weak var scene: SceneModel? }
-    private var scenes: [WeakScene] = []
-    private weak var lastActiveScene: SceneModel?
-    /// The window links, pushes, quick actions and continued activities go to: the most recently active one that is
-    /// still connected, else the last one that connected. They never open a window of their own.
-    var routingScene: SceneModel? { lastActiveScene ?? scenes.last { $0.scene != nil }?.scene }
-
-    /// A window that is in front becomes the routing one. A window that is missing from the list (it was removed
-    /// and is back in front) is registered again.
-    func sceneBecameActive(_ scene: SceneModel) {
-        prune()
-        if !scenes.contains(where: { $0.scene === scene }) { scenes.append(WeakScene(scene: scene)) }
-        lastActiveScene = scene
-    }
-
-    /// A window leaves the list when its scene really disconnects: nothing else holds its model then, and the weak
-    /// reference empties. A screen going away, or a cover over the window, never removes it. `prune` clears what the
-    /// emptied references left behind.
-    private func prune() {
-        scenes.removeAll { $0.scene == nil }
-        let live = Set(scenes.compactMap(\.scene).map(ObjectIdentifier.init))
-        phases = phases.filter { live.contains($0.key) }
-    }
-
-    /// Removes a window at once (a scene that disconnected while something still holds its model).
-    func sceneDisconnected(_ scene: SceneModel) {
-        scenes.removeAll { $0.scene == nil || $0.scene === scene }
-        phases[ObjectIdentifier(scene)] = nil
-        if lastActiveScene === scene { lastActiveScene = nil }
-        if presentingScene === scene { presentingScene = nil }
-        if explanationPresenter === scene { explanationPresenter = nil }
-    }
-
-    @ObservationIgnored private var hasAnnouncedActive = false
-    @ObservationIgnored private var hasAnnouncedBackground = false
-
-    /// True for the first window to ask after the app became active, so work that belongs to the app (the push
-    /// registration) runs once, not once per window.
-    func claimActiveAnnouncement() -> Bool {
-        defer { hasAnnouncedActive = true }
-        return !hasAnnouncedActive
-    }
-
-    /// True for the first window to ask after the app went to the background, so the Spotlight refresh runs once.
-    func claimBackgroundAnnouncement() -> Bool {
-        defer { hasAnnouncedBackground = true }
-        return !hasAnnouncedBackground
-    }
-
-    /// What a window's phase did to the app as a whole.
-    enum AppPhaseChange: Equatable { case none, enteredBackground, enteredForeground }
-
-    @ObservationIgnored private var phases: [ObjectIdentifier: ScenePhase] = [:]
-    /// Whether every window is in the background; the live updates stop only then.
-    private(set) var isInBackground = false
-
-    /// A window's phase changed. The app goes to the background when every window is there, and live updates and the
-    /// feed pause only then; one window leaving never pauses another that is still in front.
-    @discardableResult
-    func scenePhaseChanged(_ scene: SceneModel, to phase: ScenePhase) async -> AppPhaseChange {
-        prune()
-        phases[ObjectIdentifier(scene)] = phase
-        switch phase {
-        case .active:
-            sceneBecameActive(scene)
-            hasAnnouncedBackground = false
-            let wasInBackground = isInBackground
-            isInBackground = false
-            await sessions.enterForeground()
-            return wasInBackground ? .enteredForeground : .none
-        case .background:
-            let isEveryWindowInBackground = scenes.compactMap(\.scene).allSatisfy {
-                phases[ObjectIdentifier($0)] == .background
-            }
-            guard isEveryWindowInBackground, !isInBackground else { return .none }
-            isInBackground = true
-            hasAnnouncedActive = false
-            BackgroundRefresh.schedule(identifier: BackgroundRefresh.identifier)
-            await sessions.enterBackground()
-            await widgets?.enteredBackground()
-            return .enteredBackground
-        default:
-            return .none
-        }
-    }
-
-    @ObservationIgnored private var quickActionsTask: Task<Void, Never>?
-
-    /// Turns the Home Screen quick actions into links, once for the app, each through the lock's gate. Every window calls it; only the first starts
-    /// the loop, and closing a window never ends it.
-    func followQuickActions(through appLock: AppLockController) {
-        guard quickActionsTask == nil else { return }
-        quickActionsTask = Task { [weak self] in
-            await AppParts.route(QuickActions.links(), through: appLock) { await self?.handle(url: $0) }
-        }
-    }
-
-    /// A link, widget tap or activity a window received: it opens in that window, and only once the lock is open.
-    func receive(url: URL, in scene: SceneModel?, through appLock: AppLockController) {
-        AppParts.open(url, through: appLock) { [weak self, weak scene] url in
-            if let scene { await self?.handle(url: url, in: scene) } else { await self?.handle(url: url) }
-        }
-    }
-
-    /// How many windows are registered.
-    var connectedSceneCount: Int { scenes.compactMap(\.scene).count }
-
-    /// A link that arrived before the window chose its first screen; the cold start reads it once.
-    private(set) var launchLink: DeepLink?
-    /// The task page to show in the in-app browser.
-    var browserURL: URL? { didSet { claimPresenter() } }
-    /// A task link or push waiting for the shell to open the thread the task lives on.
-    var taskToOpen: String?
-    /// An instance a link named that this phone is not paired with; the shell shows the connect flow for it.
-    var addressToConnect: URL? { didSet { claimPresenter() } }
-    /// The window that shows the browser and the connect sheet: the routing one when they opened. They are app-wide
-    /// values and show in one window only.
-    @ObservationIgnored private weak var presentingScene: SceneModel?
-
-    private func claimPresenter() {
-        if browserURL == nil, addressToConnect == nil {
-            presentingScene = nil
-        } else if presentingScene == nil {
-            presentingScene = routingScene
-        }
-    }
-
-    /// The window that shows the notification explanation, claimed when it first shows.
-    @ObservationIgnored private weak var explanationPresenter: SceneModel?
-
-    /// Whether the notification explanation shows in this window: the routing one when it started to show, and the
-    /// same one until it is dismissed, so it never moves between windows.
-    func presentsExplanation(in scene: SceneModel, isShowing: Bool) -> Bool {
-        guard isShowing else {
-            explanationPresenter = nil
-            return false
-        }
-        if explanationPresenter == nil { explanationPresenter = routingScene }
-        return explanationPresenter === scene
-    }
-
-    /// Whether the app-wide sheets (the browser and the connect sheet) show in this window.
-    func presentsSheets(in scene: SceneModel) -> Bool { (presentingScene ?? routingScene) === scene }
-
-    /// The task id a link or push waits to open, taken by the routing window only.
-    func takeTaskToOpen(for scene: SceneModel) -> String? {
-        guard routingScene === scene, let id = taskToOpen else { return nil }
-        taskToOpen = nil
-        return id
-    }
-
-    /// What a push tap asks a screen to show, taken by the routing window only.
-    func takePendingPush(for scene: SceneModel) -> PushPending? {
-        guard routingScene === scene, let pending = push?.pending else { return nil }
-        push?.clearPending()
-        return pending
-    }
-    /// Set by the shell from the window's size class, for links that open a thread.
-    var isCompactWidth = true
-    /// The instance whose session is running, so leaving it stops the session.
-    private var runningInstance: UUID?
-    /// Runs once before the first route is chosen; UI tests seed their instance here.
-    private var prepare: (@Sendable (InstanceStore) async -> Void)?
-    let network: NetworkMonitor
-    private let observers: InstanceObservers
-    /// Push: the badge and the foreground rule. Nil in unit tests that do not need it.
-    let push: PushController?
-    /// The widgets' reloads. Nil in unit tests that do not need it.
-    let widgets: WidgetReloadScheduler?
-    /// How many sheets are open. The pairing link screen is presented by the topmost one, because a screen
-    /// cannot present over a sheet that its own parent presented.
-    var openSheetCount = 0
-    /// Debug test mode only: show the waiting screen without opening the system web sign-in sheet.
-    var skipsWebSession = false
+    /// Runs before the first Yak is read.
+    private let prepare: () async -> Void
+    /// A link or a tap that arrived before the first Yak was read.
+    @ObservationIgnored private var afterLaunch: (() async -> Void)?
 
     init(
         instances: InstanceStore, tokens: any TokenStore, makeClient: @escaping @Sendable (URL) -> APIClient,
-        normalizeAddress: @escaping @Sendable (String) -> URL? = InstanceAddress.normalize,
-        parseLink: @escaping @Sendable (URL) -> PairingLink? = { PairingLink(url: $0) },
-        normalizeLinkAddress: @escaping @Sendable (String) -> URL? = DeepLink.normalizeHTTPS,
-        makeEnvironment: @escaping @Sendable () -> SessionEnvironment = {
-            .app(version: "0.0.0", system: "Unit test", files: InMemoryFileStore(), allowsInsecureRealtime: false)
-        },
-        prepare: (@Sendable (InstanceStore) async -> Void)? = nil,
-        network: NetworkMonitor = NetworkMonitor(),
-        observers: [any InstanceLifecycleObserver] = [],
-        observerTimeout: Duration = .seconds(5),
-        push: PushController? = nil,
-        widgets: WidgetReloadScheduler? = nil
+        push: PushController, files: any FileStore, network: NetworkMonitor = NetworkMonitor(),
+        prepare: @escaping () async -> Void = {}
     ) {
-        self.push = push
-        self.widgets = widgets
-        self.observers = InstanceObservers(observers: observers, timeout: observerTimeout)
-        self.network = network
-        self.normalizeAddress = normalizeAddress
-        self.parseLink = parseLink
-        self.normalizeLinkAddress = normalizeLinkAddress
-        self.sessions = SessionRegistry(instances: instances, tokens: tokens, makeEnvironment: makeEnvironment)
-        self.prepare = prepare
         self.instances = instances
         self.tokens = tokens
         self.makeClient = makeClient
-        self.pairing = Pairing(
-            makeClient: makeClient, instances: instances, sleep: { try await Task.sleep(for: $0) })
-        push?.activate = { [weak self] instance in await self?.activate(instance) }
-        push?.openLink = { [weak self] link in await self?.handle(url: link) }
+        self.network = network
+        self.prepare = prepare
+        self.push = push
+        self.files = files
+        pairing = Pairing(makeClient: makeClient, instances: instances, sleep: { try await Task.sleep(for: $0) })
+        push.open = { [weak self] in await self?.open($0) }
+        push.visibleThread = { [weak self] in self?.visibleThread }
     }
 
-    /// A push tap names another instance: it becomes the active one and the route follows.
-    func activate(_ instance: Instance) async {
-        guard await instances.active()?.id != instance.id else { return }
-        do { try await instances.setActive(instance.id) } catch {
-            logFailure("Switching instance failed")
+    // MARK: Yaks
+
+    func start() async {
+        guard route == .loading else { return }
+        await prepare()
+        do { try await instances.persistMissingTints() } catch { log("Yak tints were not saved") }
+        await eraseReplaced()
+        await showActiveYak()
+        if let afterLaunch {
+            self.afterLaunch = nil
+            await afterLaunch()
+        }
+        removeOldShares()
+        await eraseOldApp()
+        await push.start()
+        await refreshYaks()
+    }
+
+    private func showActiveYak(at path: String? = nil) async {
+        yaks = await instances.all()
+        guard let active = await instances.active() else {
+            shell = nil
+            over = nil
+            route = .connect
             return
         }
-        await reloadRoute()
+        if case .yak(let shown) = route, shown.id == active.id, let shell {
+            route = .yak(active)
+            if let path { shell.open(ShellSignIn.url(path: path, on: active.url)) }
+            return
+        }
+        over = nil
+        shell = makeShell(for: active, kind: .yak, start: ShellSignIn.url(path: path ?? "/", on: active.url))
+        route = .yak(active)
+        if await instances.state(of: active.id) == .needsPairing { shell?.showSignedOut() }
     }
 
-    /// The model for a pairing screen; it refreshes the route once pairing succeeds.
+    /// True when the app now shows `yak`.
+    func show(_ yak: Instance, at path: String? = nil) async {
+        do { try await instances.setActive(yak.id) } catch { return log("Switching to another Yak failed") }
+        await showActiveYak(at: path)
+    }
+
+    private func makeShell(for yak: Instance, kind: ShellLinks.Page, start: URL) -> ShellModel {
+        let links = ShellLinks(instanceURL: yak.url, previewHostSuffix: yak.previewHostSuffix)
+        let shell = ShellModel(
+            links: links, kind: kind, start: start, isOnline: network.isOnline,
+            sessionCode: { [weak self] path in await self?.sessionCode(for: yak, path: path) ?? .failure(.failed) })
+        shell.onOpenSettings = { [weak self] in self?.showsSettings = true }
+        shell.onRoute = { [weak self] route, url in self?.follow(route, to: url, from: yak) }
+        return shell
+    }
+
+    private func follow(_ route: ShellLinks.Route, to url: URL, from yak: Instance) {
+        switch route {
+        case .stay, .ignore: break
+        case .otherApp: UIApplication.shared.open(url)
+        case .yak:
+            over = nil
+            shell?.open(url)
+        case .over:
+            // The web view can be older than what the server said about its previews.
+            over = makeShell(for: yaks.first { $0.id == yak.id } ?? yak, kind: .over, start: url)
+        }
+    }
+
+    private func client(for yak: Instance) async throws -> (client: APIClient, token: String)? {
+        guard let token = try tokens.token(for: yak.id), !token.isEmpty else { return nil }
+        return (await makeClient(yak.url).authenticated(token: token), token)
+    }
+
+    private func sessionCode(for yak: Instance, path: String) async -> Result<DesktopSessionCode, ShellCodeProblem> {
+        let client: APIClient
+        let token: String
+        do {
+            guard let known = try await self.client(for: yak) else { return .failure(.signedOut) }
+            (client, token) = known
+        } catch {
+            // The Keychain is locked, for example before the first unlock after a restart.
+            log("Reading a token failed")
+            return .failure(.failed)
+        }
+        do { return .success(try await client.send(.desktopSession(path: path))) } catch {
+            switch error {
+            case .unauthorized(let code) where Self.isRevoked(code):
+                // A new sign-in took the place of the refused one, so the next try works.
+                return .failure(await revoked(yak, token: token) ? .signedOut : .unreachable)
+            case .network, .notYak: return .failure(.unreachable)
+            case .appTooOld: return .failure(.appTooOld)
+            case .serverTooOld: return .failure(.yakTooOld)
+            case .server(let problem) where problem.status == 404: return .failure(.yakTooOld)
+            case .server(let problem) where problem.status >= 500: return .failure(.unreachable)
+            case .unauthorized, .server, .encodingFailed: return .failure(.failed)
+            }
+        }
+    }
+
+    /// Asks every Yak for its state, for the badge, the widgets, push and the share sheet.
+    func refreshYaks() async {
+        await withDiscardingTaskGroup { group in
+            for yak in await instances.all() { group.addTask { await self.refresh(yak) } }
+        }
+        await push.yaksRefreshed()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Asks the Yak for its name, its previews and who this phone belongs to.
+    private func refresh(_ yak: Instance) async {
+        guard let (client, token) = try? await client(for: yak) else { return }
+        do {
+            let me = try await client.send(.me())
+            try await instances.update(yak.id, from: me)
+            await updateShareSheet(for: yak, limits: ShareLimits(me.attachments), client: client)
+        } catch APIFailure.unauthorized(let code) where Self.isRevoked(code) {
+            _ = await revoked(yak, token: token)
+            return
+        } catch { return }
+        yaks = await instances.all()
+        guard case .yak(let shown) = route, shown.id == yak.id, let updated = yaks.first(where: { $0.id == yak.id })
+        else { return }
+        route = .yak(updated)
+        shell?.links = ShellLinks(instanceURL: updated.url, previewHostSuffix: updated.previewHostSuffix)
+    }
+
+    /// The share sheet offers the thread that the person last had open.
+    private func updateShareSheet(for yak: Instance, limits: ShareLimits, client: APIClient) async {
+        let saved = ShareContextStore.read(instance: yak.id, files: files)
+        var context = ShareContext(
+            instanceName: yak.name, limits: limits, lastThread: saved?.lastThread, options: saved?.options,
+            lastRepo: saved?.lastRepo, updatedAt: Date())
+        if let thread = openThread(of: yak), let show = try? await client.send(.thread(thread)) {
+            context.lastThread = ShareContextStore.lastThread(from: show)
+        }
+        // A Yak that left the phone while its server answered must not get its files back.
+        guard await instances.state(of: yak.id) == .ready else { return }
+        do { try ShareContextStore.write(context, instance: yak.id, files: files) } catch {
+            log("The share sheet's data was not saved")
+        }
+    }
+
+    /// Pictures of a share that iOS ended before it was sent.
+    private func removeOldShares() {
+        let names = (try? files.list(InstanceFolders.shareStaging)) ?? []
+        for name in ShareStaging.expired(names, now: Date()) {
+            try? files.remove("\(InstanceFolders.shareStaging)/\(name)")
+        }
+    }
+
+    private func openThread(of yak: Instance) -> String? {
+        guard case .yak(let shown) = route, shown.id == yak.id, let shell else { return nil }
+        let parts = shell.address.pathComponents
+        guard parts.count == 3, parts[1] == "threads", ThreadIdentifier.isValid(parts[2]) else { return nil }
+        return parts[2]
+    }
+
+    private var visibleThread: VisibleThread? {
+        guard case .yak(let yak) = route, over == nil, !showsSettings, !showsConnect, shell?.notice == nil,
+            let thread = openThread(of: yak)
+        else { return nil }
+        return VisibleThread(instance: yak.url, id: thread)
+    }
+
+    private static func isRevoked(_ code: String) -> Bool { code == "device_revoked" || code == "invalid_token" }
+
+    /// Someone removed this phone in Yak. Its pages and drafts leave the phone too. False when the phone was paired
+    /// again while the Yak refused `token`: the new sign-in stays.
+    private func revoked(_ yak: Instance, token: String) async -> Bool {
+        do {
+            guard try await instances.markRevoked(yak.id, ifTokenIs: token) else { return false }
+        } catch { log("Marking a Yak as signed out failed") }
+        await WebStorage.erase(yak.id)
+        await push.forget(yak)
+        eraseFiles(of: yak.id)
+        WidgetCenter.shared.reloadAllTimelines()
+        guard case .yak(let shown) = route, shown.id == yak.id else { return true }
+        over = nil
+        shell?.showSignedOut()
+        return true
+    }
+
+    /// Tells the Yak that this phone is gone, then erases what the phone holds of it. A Yak that does not answer does
+    /// not keep the phone from forgetting it.
+    func remove(_ yak: Instance) async {
+        guard removing.insert(yak.id).inserted else { return }
+        defer { removing.remove(yak.id) }
+        if let client = try? await client(for: yak)?.client {
+            do { _ = try await client.send(.unpair()) } catch { log("A Yak was not told that this phone is gone") }
+        }
+        do { try await instances.remove(yak.id) } catch { return log("Removing a Yak failed") }
+        if case .yak(let shown) = route, shown.id == yak.id {
+            shell = nil
+            over = nil
+            showsSettings = false
+            route = .loading
+        }
+        await showActiveYak()
+        await WebStorage.erase(yak.id)
+        await push.forget(yak)
+        eraseFiles(of: yak.id)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func eraseFiles(of yak: UUID) {
+        do { try files.remove(InstanceFolders.folder(yak)) } catch { log("The files of a Yak were not removed") }
+    }
+
+    /// Another person signed in to the same Yak: nothing of the person before stays.
+    private func eraseReplaced() async {
+        for replaced in await instances.replacedInstances() {
+            await WebStorage.erase(replaced.old)
+            if let yak = await instances.all().first(where: { $0.id == replaced.new }) {
+                await push.forget(yak, id: replaced.old)
+            }
+            eraseFiles(of: replaced.old)
+            await instances.forgetReplaced(replaced.old)
+        }
+    }
+
+    /// Takes what the native versions of the app left behind off the phone: thread titles in the phone's search and in
+    /// the menu of the app icon, saved conversations, unsent messages, and the web data of previews.
+    private func eraseOldApp() async {
+        UIApplication.shared.shortcutItems = []
+        let index = CSSearchableIndex(name: "threads", protectionClass: .completeUntilFirstUserAuthentication)
+        do { try await index.deleteAllSearchableItems() } catch { log("Old search entries were not removed") }
+        for yak in await instances.all() {
+            let names = [
+                "file-drafts", "index.json", "lists", "new-thread.json", "offline-copies", "task-lists",
+                "thread-filters.json", "threads",
+            ]
+            for path in names.map({ "\(InstanceFolders.cache(yak.id))/\($0)" }) + [InstanceFolders.outbox(yak.id)] {
+                do { try files.remove(path) } catch { log("Old conversations were not removed") }
+            }
+            await WebStorage.eraseOldStores(of: yak.id)
+        }
+    }
+
+    // MARK: The app and the network
+
+    func networkChanged(isOnline: Bool) {
+        Task { await push.registrar.networkChanged(isOnline: isOnline) }
+        shell?.networkChanged(isOnline: isOnline)
+        over?.networkChanged(isOnline: isOnline)
+    }
+
+    func becameActive() {
+        shell?.appBecameActive()
+        over?.appBecameActive()
+        guard route != .loading else { return }
+        Task {
+            await push.registerIfAllowed()
+            await refreshYaks()
+        }
+    }
+
+    func resigned() {
+        shell?.appResigned()
+        over?.appResigned()
+        BackgroundRefresh.schedule()
+        // What the person did in the app changes the badge and the widgets.
+        let task = Task { await refreshYaks() }
+        let assertion = UIApplication.shared.beginBackgroundTask { task.cancel() }
+        Task {
+            await task.value
+            UIApplication.shared.endBackgroundTask(assertion)
+        }
+    }
+
+    // MARK: Links
+
+    /// A `yak://` link: a pairing code, a thread, a task or a new thread.
+    func open(_ url: URL) async {
+        guard route != .loading else {
+            afterLaunch = { [weak self] in await self?.open(url) }
+            return
+        }
+        guard let link = DeepLink(url: InstanceMatch.pairedLink(url, instances: yaks)) else { return }
+        switch link {
+        case .pair(let link): await pair(link: link)
+        case .thread(let address, let id, let fragment):
+            await open(path: "/threads/\(id)" + (fragment.map { "#\($0)" } ?? ""), on: address)
+        case .task(let address, let id): await open(path: "/tasks/\(id)", on: address)
+        case .newThread(let address, _, _): await open(path: "/threads/new", on: address)
+        }
+    }
+
+    /// What a push points at.
+    private func open(_ destination: PushDestination) async {
+        guard route != .loading else {
+            afterLaunch = { [weak self] in await self?.open(destination) }
+            return
+        }
+        switch destination {
+        case .thread(let yak, let id, let fragment):
+            await open(path: "/threads/\(id)" + (fragment.map { "#\($0)" } ?? ""), on: yak.url)
+        case .task(let yak, let id): await open(path: "/tasks/\(id)", on: yak.url)
+        case .webPage(let yak, let url):
+            await open(path: url.path() + (url.query().map { "?\($0)" } ?? ""), on: yak.url)
+        case .instance(let yak): await open(path: nil, on: yak.url)
+        case .unknownInstance(let address): await open(path: nil, on: address)
+        }
+    }
+
+    private func open(path: String?, on address: URL) async {
+        guard let yak = yaks.first(where: { $0.url == address }) else {
+            addressToConnect = address
+            if route != .connect { showsConnect = true }
+            return
+        }
+        showsSettings = false
+        showsConnect = false
+        over = nil
+        await show(yak, at: path)
+    }
+
+    // MARK: Pairing
+
+    /// The model for a pairing screen; the app shows the Yak once pairing succeeds.
     func makePairingModel() -> PairingModel {
         PairingModel(
             pairing: pairing, device: { DeviceDescription.current() },
-            onPaired: { [weak self] instance in
-                self?.routingScene?.justPairedUserName = instance.userName
-                await self?.reloadRoute()
-                await self?.observers.paired(instance)
-            },
-            pairedInstances: { [weak self] in await self?.instances.all() ?? [] },
-            normalizeAddress: normalizeAddress)
+            onPaired: { [weak self] in await self?.paired($0) },
+            pairedInstances: { [weak self] in await self?.instances.all() ?? [] })
     }
 
-    /// The model of a window; `restored` is what the window saved last time.
-    func makeSceneModel(restored: Data?, request: WindowRequest? = nil) -> SceneModel {
-        let state = SceneModel.restoredState(from: restored)
-        let model: SceneModel
-        if case .signedIn(let active) = route {
-            model = SceneModel(state: state, request: request, activeInstance: active.id)
-        } else {
-            model = SceneModel(state: state)
-        }
-        scenes.removeAll { $0.scene == nil }
-        scenes.append(WeakScene(scene: model))
-        return model
-    }
-
-    /// A link a window received: that window takes it, because it is the one the event reached.
-    func handle(url: URL, in scene: SceneModel) async {
-        sceneBecameActive(scene)
-        await handle(url: url)
-    }
-
-    /// A `yak://pair` link starts pairing up to the confirmation; the other links go to the window.
-    func handle(url: URL) async {
-        let url = InstanceMatch.pairedLink(url, instances: await instances.all(), normalize: normalizeLinkAddress)
-        if let link = parseLink(url) {
-            await pair(link: link)
-        } else if let link = DeepLink(url: url, normalize: normalizeLinkAddress, parsePair: parseLink) {
-            await handle(link: link)
+    private func paired(_ yak: Instance) async {
+        await eraseReplaced()
+        showsConnect = false
+        showsSettings = false
+        // The same Yak again starts a new page, because the old one shows that the phone was signed out.
+        route = .loading
+        shell = nil
+        await showActiveYak()
+        pairingCount += 1
+        // The pairing screen closes when this returns, so nothing here waits for a server or for the person.
+        Task {
+            await push.paired(yak)
+            await refreshYaks()
         }
     }
 
-    /// Hands the cold start the link that launched the app, once.
-    func takeLaunchLink() -> DeepLink? {
-        defer { launchLink = nil }
-        return launchLink
-    }
-
-    func handle(link: DeepLink) async {
-        guard let scene = routingScene, scene.hasAppliedColdStart, case .signedIn(let active) = route else {
-            if case .pair = link { return }
-            if hasLoaded, case .connect = route {
-                switch link {
-                case .thread(let address, _, _), .task(let address, _), .newThread(let address, _, _):
-                    addressToConnect = address
-                    return
-                case .pair: break
-                }
-            }
-            launchLink = link
-            return
-        }
-        let paired = await instances.all()
-        switch scene.handle(link, active: active, instances: paired, isCompactWidth: isCompactWidth) {
-        case .handled: break
-        case .switchInstance(let target):
-            do { try await instances.setActive(target.id) } catch { logFailure("Switching instance failed") }
-            await reloadRoute()
-        case .unknownInstance(let address): addressToConnect = address
-        case .openTaskPage(let page): openTask(page: page)
-        case .switchInstanceThenOpenTaskPage(let target, let page):
-            do { try await instances.setActive(target.id) } catch { logFailure("Switching instance failed") }
-            await reloadRoute()
-            openTask(page: page)
-        }
-    }
-
-    /// A task page of a paired instance: the thread it lives on, or the browser when the id is not a native one.
-    /// The address always comes from a paired instance, and the browser takes only a safe https address.
-    private func openTask(page: URL) {
-        if let id = TaskLink.id(from: page) {
-            taskToOpen = id
-        } else {
-            browserURL = WebLinkRule.safeURL(page.absoluteString)
-        }
+    func pairAgain(_ yak: Instance) {
+        addressToConnect = yak.url
+        showsConnect = true
     }
 
     func pair(link: PairingLink) async {
         linkPairing?.cancel()
         wantsScanner = false
         linkToPair = link
-        let pairingModel = makePairingModel()
-        linkPairing = pairingModel
-        await pairingModel.pair(link: link)
+        let model = makePairingModel()
+        linkPairing = model
+        await model.pair(link: link)
     }
 
-    /// Redeems the code once the person confirmed the instance on the confirmation screen.
+    /// Redeems the code once the person confirmed the Yak on the confirmation screen.
     func confirmLinkPairing() async {
-        guard let pairingModel = linkPairing else { return }
-        await pairingModel.confirm()
-        if case .paired = pairingModel.state, linkPairing === pairingModel {
-            linkPairing = nil
-            linkPairingSuccessCount += 1
-        }
+        guard let model = linkPairing else { return }
+        await model.confirm()
+        if case .paired = model.state, linkPairing === model { linkPairing = nil }
     }
 
-    /// Set when the person asks to scan again after a pairing problem; `ConnectView` takes it and opens the scanner.
-    var wantsScanner = false
-
-    /// Ends the link pairing and asks for the scanner.
     func scanAgain() {
         dismissLinkPairing()
         wantsScanner = true
+        if route != .connect { showsConnect = true }
     }
 
-    /// Gives up on a redeem that takes too long without asking the instance anything else.
-    func abandonLinkRedeem() {
-        linkPairing?.abandonRedeem()
-    }
+    /// Gives up on a redeem that takes too long without asking the Yak anything else.
+    func abandonLinkRedeem() { linkPairing?.abandonRedeem() }
 
     func retryLinkPairing() async {
         guard let link = linkToPair else { return }
@@ -393,122 +448,7 @@ final class AppModel {
         linkToPair = nil
     }
 
-    func reloadRoute() async {
-        if let prepare {
-            self.prepare = nil
-            await prepare(instances)
-        }
-        let active = await instances.active()
-        if let running = runningInstance, running != active?.id {
-            runningInstance = nil
-            activeSession = nil
-            await sessions.stop(running)
-        }
-        if let active {
-            // An unreadable token still shows the signed-in screen, which says so and offers a retry.
-            // Only a missing token means "Pair again".
-            if await instances.state(of: active.id) == .needsPairing {
-                await sessions.stop(active.id)
-                activeSession = nil
-                route = .pairAgain(active)
-            } else {
-                runningInstance = active.id
-                // A window that belongs to another instance starts over; a link switch already claimed it.
-                for scene in scenes.compactMap(\.scene) {
-                    if scene.state.instanceID != active.id {
-                        scene.reset(instanceID: active.id)
-                    } else {
-                        scene.instanceChanged(to: active.id)
-                    }
-                }
-                activeSession = sessions.session(for: active)
-                route = .signedIn(active)
-            }
-        } else {
-            activeSession = nil
-            route = .connect
-        }
-        hasLoaded = true
-    }
-
-    /// Asks the instance who this phone is. A revoked or unknown token sends the person to
-    /// "Pair again"; any other failure keeps the saved copy and offers a retry.
-    func refreshMe(for instance: Instance) async {
-        // Refreshing an instance other than the signed-in one only updates its stored count; the screen
-        // keeps showing the signed-in instance.
-        let isBackground: Bool = {
-            if case .signedIn(let current) = route { return current.id != instance.id }
-            return false
-        }()
-        func show(_ next: RefreshState) { if !isBackground { refreshState = next } }
-        show(.loading)
-        let token: String
-        do {
-            // Only a missing token means "pair again". A read error (Keychain locked before the
-            // first unlock, for example) is temporary, so the token stays.
-            guard let stored = try tokens.token(for: instance.id) else {
-                await markRevoked(instance)
-                return
-            }
-            token = stored
-        } catch {
-            logFailure("Reading the token failed: \(type(of: error))")
-            show(.tokenUnreadable)
-            return
-        }
-        do {
-            let me = try await makeClient(instance.url).authenticated(token: token).send(.me())
-            try await instances.update(instance.id, from: me)
-            show(.idle)
-            if let updated = await instances.all().first(where: { $0.id == instance.id }) {
-                if !isBackground { route = .signedIn(updated) }
-                await observers.refreshed(updated)
-            }
-        } catch let failure as APIFailure {
-            switch failure {
-            case .unauthorized(let code) where code == "device_revoked" || code == "invalid_token":
-                await markRevoked(instance)
-            case .unauthorized, .server, .notYak, .encodingFailed: show(.failed)
-            case .network: show(.unreachable)
-            case .appTooOld: show(.appTooOld)
-            case .serverTooOld: show(.serverTooOld)
-            }
-        } catch {
-            show(.failed)
-        }
-    }
-
-    /// The person removes an instance: the parts that registered something tell the server first, then the session
-    /// tells the server this device is gone and erases every local copy.
-    func remove(_ instance: Instance) async {
-        await observers.willRemove(instance, removalTimeout: Self.removalTimeout)
-        await sessions.existingSession(for: instance.id)?.eraseOfflineCopies()
-        await sessions.session(for: instance).unpair()
-        if await instances.all().contains(where: { $0.id == instance.id }) {
-            do { try await instances.remove(instance.id) } catch { logFailure("Removing an instance failed") }
-        }
-        refreshState = .idle
-        wantsScanner = false
-        await reloadRoute()
-        await observers.removed(instance, reason: .unpaired)
-    }
-
-    func markRevoked(_ instance: Instance) async {
-        do { try await instances.markRevoked(instance.id) } catch { logFailure("Marking revoked failed") }
-        // Before the route changes, which stops the session: its copy store must refuse every later write. The whole
-        // cache goes, as when the session itself sees the revoke.
-        await sessions.eraseAfterRevoke(instance)
-        refreshState = .idle
-        await reloadRoute()
-        await observers.removed(instance, reason: .revoked)
-    }
-
-    /// Five seconds for the token deletions and a second of margin.
-    static let removalTimeout: Duration = .seconds(6)
-
-    private func logFailure(_ message: String) {
-        #if canImport(os)
-            Logger(subsystem: "Yak", category: "AppModel").error("\(message, privacy: .public)")
-        #endif
+    private func log(_ message: String) {
+        Logger(subsystem: "Yak", category: "AppModel").error("\(message, privacy: .public)")
     }
 }

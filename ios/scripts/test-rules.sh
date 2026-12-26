@@ -125,23 +125,6 @@ for planted in 'logFailure("a \(error as NSError)")' 'logFailure("\(String(refle
     expect_fail "logging: $planted" "release: logging"
 done
 
-# focused pane
-fresh
-plant Yak/Planted.swift <<'EOF'
-func planted() { switch scene.state.focusedPane { default: break } }
-EOF
-expect_fail "focus: a switch on the raw focused pane" "focusedPane read outside" "Yak/Planted.swift:1"
-fresh
-plant Yak/Planted.swift <<'EOF'
-func planted() { PaneMenuItems(slots: slots, focused: scene.state.focusedPane) }
-EOF
-expect_fail "focus: the raw focused pane as an argument" "focusedPane read outside" "Yak/Planted.swift:1"
-fresh
-plant Yak/Planted.swift <<'EOF'
-func planted() { scene.shownPane(among: panes); scene.isShown(.chat) }
-EOF
-expect_pass "focus: the accessors pass"
-
 # trap messages
 fresh
 plant Yak/Planted.swift <<'EOF'
@@ -212,7 +195,7 @@ expect_fail "catalog: a key that is not in the catalog" "release: catalog" "miss
 fresh
 plant Yak/Planted.swift <<'EOF'
 let view = Text("connect.title")
-let other = Text("pairAgain.title \(name)")
+let other = Text("notice.opening \(name)")
 let verbatim = Text(verbatim: "not a key")
 let dynamic = Text(LocalizedStringKey(someKey))
 EOF
@@ -247,17 +230,6 @@ expect_fail "version: a version key under a target" "release: version" "MARKETIN
 fresh
 perl -0pi -e 's/(<key>CFBundleVersion<\/key>\s*<string>)[^<]*/${1}7/' "$work/ios/Yak/Support/Info.plist"
 expect_fail "version: a literal build number in Info.plist" "release: version" "CFBundleVersion"
-
-# sentry
-fresh
-printf 'import Sentry\n' | append Yak/Home/SignedInView.swift
-expect_fail "sentry: an import outside Yak/CrashReporting" "release: sentry"
-fresh
-plant Yak/CrashReporting/CrashReporting.swift <<'EOF'
-import Sentry
-func start() { SentrySDK.start { _ in } }
-EOF
-expect_pass "sentry: the import inside Yak/CrashReporting passes"
 
 # the release workflow
 valid_workflow() {
@@ -486,74 +458,13 @@ if grep -q "extension targets: .*cannot" <<<"$output"; then
     failures=$((failures + 1))
 fi
 
-# nightly workflow, Dependabot and the pins package
+# Dependabot
 fresh
 rm "$work/.github/dependabot.yml"
 expect_fail "dependabot: the file is missing" "release: dependabot" "is missing"
 fresh
 sed -i.bak 's/package-ecosystem: bundler/package-ecosystem: npm/' "$work/.github/dependabot.yml"
 expect_fail "dependabot: bundler is not covered" "release: dependabot" "bundler"
-fresh
-sed -i.bak 's#/ios/Packages/Pins#/ios/Packages/YakKit#' "$work/.github/dependabot.yml"
-expect_fail "dependabot: swift points away from Pins" "release: dependabot" "/ios/Packages/Pins"
-fresh
-sed -i.bak "s/^  workflow_dispatch:/  pull_request:\\
-  workflow_dispatch:/" "$work/.github/workflows/ios-nightly.yml"
-expect_fail "nightly: a pull_request trigger" "release: nightly" "pull_request"
-fresh
-printf '\n# uses secrets.KEY\n' >> "$work/.github/workflows/ios-nightly.yml"
-expect_fail "nightly: a secrets reference" "release: nightly" "secrets"
-fresh
-sed -i.bak 's/timeout-minutes: 40/timeout-minutes: 90/' "$work/.github/workflows/ios-nightly.yml"
-expect_fail "nightly: a job without the 40 minute bound" "release: nightly" "timeout-minutes"
-fresh
-plant project-planted.yml <<'EOF'
-packages:
-  Widget:
-    url: https://github.com/example/widget.git
-    exactVersion: 1.0.0
-EOF
-sed -i.bak 's#dependencies: \[#dependencies: [\
-        .package(url: "https://github.com/example/widget.git", exact: "1.0.0"),#' "$work/ios/Packages/Pins/Package.swift"
-rm -f "$work/ios/Packages/Pins/Package.resolved"
-expect_fail "pins: Package.resolved is missing" "release: pins" "Package.resolved"
-fresh
-sed -i.bak 's#dependencies: \[#dependencies: [\
-        .package(url: "https://github.com/example/unused.git", exact: "1.0.0"),#' "$work/ios/Packages/Pins/Package.swift"
-expect_fail "pins: a package no project file uses" "release: pins" "example/unused"
-fresh
-plant project-planted.yml <<'EOF'
-packages:
-  Widget:
-    url: https://github.com/example/widget.git
-    exactVersion: 2.0.0
-EOF
-expect_fail "pins: a project package that Pins does not pin" "release: pins" "example/widget"
-fresh
-plant project-planted.yml <<'EOF'
-packages:
-  Widget:
-    url: https://github.com/example/widget.git
-    exactVersion: 1.0.0
-EOF
-sed -i.bak 's#dependencies: \[#dependencies: [\
-        .package(url: "https://github.com/example/widget.git", exact: "1.0.1"),#' "$work/ios/Packages/Pins/Package.swift"
-expect_fail "pins: a version one patch above the project pin" "release: pins" "change both in the same pull request"
-fresh
-sed -i.bak 's#dependencies: \[#dependencies: [\
-        .package(url: "https://github.com/example/widget.git", from: "1.0.0"),#' "$work/ios/Packages/Pins/Package.swift"
-expect_fail "pins: a range instead of exact" "release: pins" "exact:"
-fresh
-plant project-planted.yml <<'EOF'
-packages:
-  Widget:
-    url: https://github.com/example/widget.git
-    exactVersion: 1.0.0
-EOF
-sed -i.bak 's#dependencies: \[#dependencies: [\
-        .package(url: "https://github.com/example/widget.git", exact: "1.0.0"),#' "$work/ios/Packages/Pins/Package.swift"
-echo '{"pins":[],"version":3}' > "$work/ios/Packages/Pins/Package.resolved"
-expect_pass "pins: matching versions pass"
 
 # the release tag check: an annotated tag on the trusted branch passes, anything else is refused
 tag_check() {
