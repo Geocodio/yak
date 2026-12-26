@@ -370,7 +370,10 @@ class SandboxSecrets
             ...array_filter(self::announced('login(?:-[\w-]+)?', $bothForms), function (string $text): bool {
                 $login = trim((string) base64_decode($text, true));
 
-                return preg_match('/[:\n]/', $login) === 1 && (SecretValue::hasLogin($login) || preg_match('~^(?:[a-z][\w+.-]*://\S*|[\w.-]+:\d{1,5})$~i', $login) !== 1);
+                return preg_match('/[:\n]/', $login) === 1 && (SecretValue::hasLogin($login)
+                    // A link that signs in has a token behind the host.
+                    || preg_match('~://[^/?#\s]+[/?#]\S*?(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16,}~i', $login) === 1
+                    || preg_match('~^(?:[a-z][\w+.-]*://\S*|[\w.-]+:\d{1,5})$~i', $login) !== 1);
             }),
         ];
 
