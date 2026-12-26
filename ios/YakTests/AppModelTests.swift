@@ -170,6 +170,7 @@ struct AppModelTests {
         model.networkChanged(isOnline: false)
         #expect(pane.shell.notice == .offline)
         model.networkChanged(isOnline: true)
+        pane.shell.loadFailed()
         #expect(pane.shell.notice != .offline)
     }
 

@@ -106,10 +106,11 @@ final class AppModel {
             self.afterLaunch = nil
             await afterLaunch()
         }
+        await push.start()
+        // Before the cleanup, which takes seconds: until a Yak answers, its previews open in Safari.
+        await refreshYaks()
         removeOldShares()
         await eraseOldApp()
-        await push.start()
-        await refreshYaks()
     }
 
     private func showActiveYak(at path: String? = nil) async {
