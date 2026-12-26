@@ -22,6 +22,7 @@ use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -281,6 +282,8 @@ class ThreadSandbox
 
         if ($wake->ready) {
             app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+            // A preview or a shell also needs the way to the approved websites, which a stopped sandbox lost.
+            app(SandboxSecrets::class)->ensure($thread);
         }
 
         return $wake;
@@ -811,6 +814,9 @@ class ThreadSandbox
      */
     private function preserveWork(Thread $thread): ?bool
     {
+        // The push goes the way of the keys when its website is one of theirs, and it is checked for the visible ones.
+        app(SandboxSecrets::class)->ensure($thread);
+
         try {
             return $this->wip->preserveAll($thread);
         } catch (Throwable $exception) {

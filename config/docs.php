@@ -81,6 +81,9 @@ return [
         // SSH and terminal
         'ssh' => 'ssh/',
 
+        // Keys
+        'keys' => 'keys/',
+
         // Claude accounts
         'accounts' => 'claude-accounts/',
 

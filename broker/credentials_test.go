@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -147,5 +148,41 @@ func TestSocketLookupHonoursContext(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Lookup ignored the context deadline")
+	}
+}
+
+func TestLookupsWaitWhileTheSocketIsBusy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sock")
+	descriptor, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(descriptor)
+	// A queue as short as this one is full after two requests; the app's holds 16.
+	if err := errors.Join(syscall.Bind(descriptor, &syscall.SockaddrUnix{Name: path}), syscall.Listen(descriptor, 1)); err != nil {
+		t.Fatal(err)
+	}
+	const lookups = 12
+	results := make(chan error, lookups)
+	for range lookups {
+		go func() {
+			_, err := SocketCredentialSource{Path: path}.Secrets(context.Background(), "api.example.com", "10.0.0.2")
+			results <- err
+		}()
+	}
+	time.Sleep(100 * time.Millisecond)
+	for range lookups {
+		connection, _, err := syscall.Accept(descriptor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = syscall.Read(connection, make([]byte, 256))
+		_, _ = syscall.Write(connection, []byte("{\"secrets\":[]}\n"))
+		_ = syscall.Close(connection)
+	}
+	for range lookups {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
 	}
 }

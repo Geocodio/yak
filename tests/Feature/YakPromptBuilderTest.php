@@ -1137,3 +1137,10 @@ test('the resume, task and retry prompts say when an agent answered for the pers
 
     expect(YakPromptBuilder::taskPrompt($done))->toContain("Sam answered these.\n\nQ: Which width?");
 });
+
+it('names the tool for a key only where Claude has it', function () {
+    $task = YakTask::factory()->create();
+
+    expect(YakPromptBuilder::systemPrompt($task))->toContain('NO SECRETS')->not->toContain('request_secret')
+        ->and(YakPromptBuilder::systemPrompt($task, thread: Thread::factory()->create()))->toContain('call `request_secret`');
+});

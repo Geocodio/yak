@@ -8,6 +8,7 @@ import openQuestions from './open-questions'
 import decisions from './decisions'
 import stepLimit from './step-limit'
 import connections from './connections'
+import secretRequests from './secret-requests'
 import connectionRequests from './connection-requests'
 import apiRequests from './api-requests'
 import plan from './plan'
@@ -20,6 +21,7 @@ import usageLimit from './usage-limit'
 import walkthrough from './walkthrough'
 import clarificationAnswers from './clarification-answers'
 import holds from './holds'
+import secrets from './secrets'
 import allowances from './allowances'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
@@ -1702,6 +1704,7 @@ const threads = {
     decisions: Object.assign(decisions, decisions),
     stepLimit: Object.assign(stepLimit, stepLimit),
     connections: Object.assign(connections, connections),
+    secretRequests: Object.assign(secretRequests, secretRequests),
     connectionRequests: Object.assign(connectionRequests, connectionRequests),
     apiRequests: Object.assign(apiRequests, apiRequests),
     plan: Object.assign(plan, plan),
@@ -1722,6 +1725,7 @@ const threads = {
     retryRender: Object.assign(retryRender, retryRender),
     clarificationAnswers: Object.assign(clarificationAnswers, clarificationAnswers),
     holds: Object.assign(holds, holds),
+    secrets: Object.assign(secrets, secrets),
     allowances: Object.assign(allowances, allowances),
     coOwner: Object.assign(coOwner, coOwner),
     queuedMessages: Object.assign(queuedMessages, queuedMessages),

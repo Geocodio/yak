@@ -188,6 +188,7 @@ Settings has three groups: Account, Agent and Workspace.
 - **Devices**: the computers you paired with `yak login`, with a **Revoke computer** action for each, and an install command to add another one. See [Teleport](teleport.md).
 - **Notifications**: push on and off, the four toggles and your devices. See [Notifications](notifications.md).
 - **SSH keys**: the keys that can open a shell in the sandboxes of threads you drive. Yak trusts the public keys of your linked GitHub account and you can add extra keys. See [SSH](ssh.md).
+- **1Password**: the vault Yak may ask you for keys from. See [Keys and logins](keys.md).
 
 ### Look
 

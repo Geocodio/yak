@@ -500,6 +500,8 @@
             "replyUntil": null
         },
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "listTab": "closed",
         "lastReadSequence": null,

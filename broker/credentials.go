@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"syscall"
 	"time"
 )
 
@@ -36,8 +37,11 @@ type CredentialSource interface {
 // not bound to the address it was presented from.
 var ErrUnknownPlaceholder = errors.New("unknown placeholder")
 
+// busySocketPatience is how long a lookup waits for a place in the socket's queue.
+const busySocketPatience = 5 * time.Second
+
 // maxReplyBytes caps the reply line read from the socket.
-const maxReplyBytes = 64 << 10
+const maxReplyBytes = 512 << 10
 
 // SocketCredentialSource asks the Yak app over its Unix credential socket.
 // One request line goes out and one reply line comes back. Error text never
@@ -47,36 +51,12 @@ type SocketCredentialSource struct {
 }
 
 func (s SocketCredentialSource) Lookup(ctx context.Context, placeholder, containerIP string) (Credential, error) {
-	dialer := net.Dialer{Timeout: 5 * time.Second}
-	connection, err := dialer.DialContext(ctx, "unix", s.Path)
-	if err != nil {
-		return Credential{}, errors.New("connect to credential socket failed")
-	}
-	defer connection.Close()
-
-	deadline := time.Now().Add(10 * time.Second)
-	if contextDeadline, ok := ctx.Deadline(); ok && contextDeadline.Before(deadline) {
-		deadline = contextDeadline
-	}
-	_ = connection.SetDeadline(deadline)
-	// Closing the connection unblocks a read when the context is cancelled.
-	stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
-	defer stop()
-
-	request, err := json.Marshal(struct {
+	reply, err := s.exchange(ctx, struct {
 		Placeholder string `json:"placeholder"`
 		ContainerIP string `json:"container_ip"`
 	}{placeholder, containerIP})
 	if err != nil {
-		return Credential{}, errors.New("encode credential request failed")
-	}
-	if _, err := connection.Write(append(request, '\n')); err != nil {
-		return Credential{}, errors.New("send credential request failed")
-	}
-
-	reply, err := bufio.NewReader(io.LimitReader(connection, maxReplyBytes)).ReadBytes('\n')
-	if err != nil {
-		return Credential{}, errors.New("read credential reply failed")
+		return Credential{}, err
 	}
 
 	var response struct {
@@ -101,4 +81,43 @@ func (s SocketCredentialSource) Lookup(ctx context.Context, placeholder, contain
 		return Credential{}, fmt.Errorf("credential reply has an unsupported kind")
 	}
 	return Credential{Kind: response.Kind, Secret: response.Secret, AccountID: response.AccountID}, nil
+}
+
+// exchange sends one request line and returns the reply line.
+func (s SocketCredentialSource) exchange(ctx context.Context, request any) ([]byte, error) {
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	connection, err := dialer.DialContext(ctx, "unix", s.Path)
+	// The kernel refuses at once while the queue of the socket is full. The app empties
+	// it one request after the other, so a burst only has to wait its turn.
+	for giveUp := time.Now().Add(busySocketPatience); errors.Is(err, syscall.EAGAIN) && time.Now().Before(giveUp); {
+		time.Sleep(10 * time.Millisecond)
+		connection, err = dialer.DialContext(ctx, "unix", s.Path)
+	}
+	if err != nil {
+		return nil, errors.New("connect to credential socket failed")
+	}
+	defer connection.Close()
+
+	deadline := time.Now().Add(10 * time.Second)
+	if contextDeadline, ok := ctx.Deadline(); ok && contextDeadline.Before(deadline) {
+		deadline = contextDeadline
+	}
+	_ = connection.SetDeadline(deadline)
+	// Closing the connection unblocks a read when the context is cancelled.
+	stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
+	defer stop()
+
+	line, err := json.Marshal(request)
+	if err != nil {
+		return nil, errors.New("encode credential request failed")
+	}
+	if _, err := connection.Write(append(line, '\n')); err != nil {
+		return nil, errors.New("send credential request failed")
+	}
+
+	reply, err := bufio.NewReader(io.LimitReader(connection, maxReplyBytes)).ReadBytes('\n')
+	if err != nil {
+		return nil, errors.New("read credential reply failed")
+	}
+	return reply, nil
 }

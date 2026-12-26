@@ -29,6 +29,7 @@ use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Http\Resources\ThreadRunLogData;
+use App\Http\Resources\ThreadSecretsData;
 use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
 use App\Jobs\Threads\ResolveExistingWorkJob;
@@ -118,6 +119,8 @@ class ThreadController extends Controller
             'closedInfo' => ThreadClosedData::for($thread, $viewer),
             'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
+            'secretRequests' => ThreadSecretsData::requests($thread, $viewer),
+            'secrets' => ThreadSecretsData::shared($thread, $viewer),
             'automationCard' => ThreadAutomationData::for($thread, $viewer),
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,

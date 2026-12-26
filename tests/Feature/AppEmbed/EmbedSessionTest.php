@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\ThreadShareMode;
+use App\Jobs\Threads\GrantThreadSecretJob;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
@@ -10,6 +11,8 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadAllowance;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -174,6 +177,22 @@ it('lets a phone answer a held step, take an allowance back and settle a setting
     $this->deleteJson("/threads/{$thread->public_id}/allowances/{$allowance->getRouteKey()}")->assertNoContent();
     $this->postJson("/threads/{$thread->public_id}/settings/accept", ['hash' => hash('sha256', $content)])->assertSuccessful();
     $this->postJson("/threads/{$thread->public_id}/settings/reset")->assertRedirect();
+});
+
+it('lets the phone app answer the card for a key and take a key back', function () {
+    Queue::fake();
+    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
+    $cards = ThreadSecretRequest::factory()->count(2)->create(['thread_id' => $thread->id, 'user_id' => $user->id]);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $thread->id, 'user_id' => $user->id]);
+    actingAsEmbed($session);
+
+    $this->postJson("/threads/{$thread->public_id}/secret-requests/{$cards[0]->id}/item", ['item_id' => 'item1'])->assertRedirect();
+    $this->postJson("/threads/{$thread->public_id}/secret-requests/{$cards[0]->id}/approval", ['source' => 'paste', 'value' => 'real-key-123456', 'hosts' => ['api.postmarkapp.com'], 'audience' => 'person'])->assertRedirect();
+    $this->deleteJson("/threads/{$thread->public_id}/secret-requests/{$cards[1]->id}")->assertRedirect();
+    $this->deleteJson("/threads/{$thread->public_id}/secrets/{$secret->id}")->assertRedirect();
+
+    Queue::assertPushed(GrantThreadSecretJob::class);
+    expect($cards[1]->refresh()->state)->toBe('declined')->and($secret->refresh()->ended_at)->not->toBeNull();
 });
 
 it('serves the walkthrough videos, screenshots and thumbnails of a thread to an embed session', function () {

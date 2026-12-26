@@ -105,6 +105,11 @@ final class AppEmbedRoutes
         'threads.checklist.update',
         'automations.toggle',
         'threads.connection-requests.decide',
+        // The card that asks a person for a key, and taking a shared key back: each checks who may.
+        'threads.secret-requests.approve',
+        'threads.secret-requests.look',
+        'threads.secret-requests.decline',
+        'threads.secrets.destroy',
         // The cards of a held step, of a settings change and of what Claude may do: each checks who may answer.
         'threads.holds.answer',
         'threads.settings.accept',

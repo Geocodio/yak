@@ -5,7 +5,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
-import { createRedactor } from './redaction.mjs';
+import { createRedactor, createSharedSecretsReader } from './redaction.mjs';
 import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, settingsFiles } from './options.mjs';
 import { writeOutputStyle } from './output-style.mjs';
 import { createYakTools } from './yak-tools.mjs';
@@ -28,12 +28,12 @@ const START_TIME_TOLERANCE_MS = 1_000;
 export function createRunner({ query, tool, createSdkMcpServer, input, output, exit, environment = process.env,
   listProcesses = listSystemProcesses, kill = process.kill.bind(process), setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now,
   agentUid = process.getuid?.(), readMemory = readCgroupMemory, listMemoryProcesses = listMemoryUsers,
-  setPoller = (callback, delay) => setInterval(callback, delay).unref(), clearPoller = clearInterval, newUuid = randomUUID }) {
+  readSharedSecrets = createSharedSecretsReader(), setPoller = (callback, delay) => setInterval(callback, delay).unref(), clearPoller = clearInterval, newUuid = randomUUID }) {
   const queue = [];
   let wake = null;
   let ended = false;
   let activeQuery = null;
-  let redactor = createRedactor([]);
+  const redactor = createRedactor([]);
   let hasSecrets = false;
   let turnStartedAtMs = null;
   let sweepTimer = null;
@@ -49,8 +49,18 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   let sweepOwed = false;
 
   const wakeUp = () => { const resolve = wake; wake = null; resolve?.(); };
-  const write = (object) => output.write(redactor.redactText(JSON.stringify(object)) + '\n');
+  // A person can share a key while the runner works, so each line asks for the values that must stay out of the output.
+  let ownSecrets = [];
+  const renewRedactor = () => {
+    const shared = readSharedSecrets();
+    if (shared === null) return;
+    const secrets = [...ownSecrets, ...shared];
+    redactor.setSecrets(secrets);
+    hasSecrets = secrets.length > 0;
+  };
+  const write = (object) => { renewRedactor(); output.write(redactor.redactText(JSON.stringify(object)) + '\n'); };
   const emit = (object) => {
+    renewRedactor();
     if (hasSecrets && object.type === 'stream_event') {
       const eventType = object.event?.type;
       if (eventType === 'content_block_delta') { write(redactor.withholdDelta(object)); return; }
@@ -213,9 +223,9 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   }
 
   async function run(start) {
-    const secrets = sensitiveValues(environment, start);
-    redactor = createRedactor(secrets);
-    hasSecrets = secrets.length > 0;
+    ownSecrets = sensitiveValues(environment, start);
+    redactor.setSecrets(ownSecrets);
+    hasSecrets = ownSecrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
     try {
       writeOutputStyle(start);

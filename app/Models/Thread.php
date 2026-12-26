@@ -961,6 +961,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<ThreadSecretRequest, $this>
+     */
+    public function secretRequests(): HasMany
+    {
+        return $this->hasMany(ThreadSecretRequest::class);
+    }
+
+    /**
      * @return HasMany<ThreadConnectionRequest, $this>
      */
     public function connectionRequests(): HasMany

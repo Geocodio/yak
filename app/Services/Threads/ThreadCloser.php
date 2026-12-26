@@ -14,6 +14,7 @@ use App\Services\Stacks\StackProgress;
 use App\Services\Stacks\StackThreadCloser;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Secrets\ThreadSecrets;
 
 /**
  * Closes a thread: its sandbox is destroyed and its channel is forgotten.
@@ -60,6 +61,8 @@ class ThreadCloser
             'closed_at' => now(),
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
+        // Only now: the sandbox pushed its last work above, and that push is checked for the keys.
+        app(ThreadSecrets::class)->threadClosed($thread);
         // Only now: a closed thread sends no notice that its review cannot go on.
         ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('review_fix_run_id')->distinct()->pluck('review_fix_run_id')
             ->each(fn (int $runId) => rescue(fn () => FinishFixTurnJob::dispatch($runId)));

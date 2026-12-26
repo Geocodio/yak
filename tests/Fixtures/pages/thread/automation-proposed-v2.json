@@ -517,6 +517,8 @@
         "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": {
             "id": "n32qmfjg",
             "revision": "314d5ac230b682e2e657da4f4a78b334fde1baad",

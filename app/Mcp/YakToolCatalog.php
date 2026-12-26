@@ -38,6 +38,7 @@ use App\Mcp\Tools\RequestGitHubLink;
 use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
+use App\Mcp\Tools\RequestSecret;
 use App\Mcp\Tools\RequestWalkthrough;
 use App\Mcp\Tools\ReviewItems;
 use App\Mcp\Tools\RunAutomation;
@@ -78,7 +79,7 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
+        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, RequestSecret::class, MergePullRequest::class,
         StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
     ];
 

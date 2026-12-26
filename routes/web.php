@@ -169,6 +169,7 @@ use App\Http\Controllers\Threads\ThreadReviewAddressController;
 use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
 use App\Http\Controllers\Threads\ThreadRunNextController;
+use App\Http\Controllers\Threads\ThreadSecretController;
 use App\Http\Controllers\Threads\ThreadSeenController;
 use App\Http\Controllers\Threads\ThreadSettingsAcceptController;
 use App\Http\Controllers\Threads\ThreadSettingsResetController;
@@ -498,6 +499,9 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('threads/{thread}/connections', [ThreadConnectionSwitchController::class, 'destroy'])->name('threads.connections.destroy');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
+            Route::post('threads/{thread}/secret-requests/{secretRequest}/approval', [ThreadSecretController::class, 'approve'])->name('threads.secret-requests.approve');
+            Route::post('threads/{thread}/secret-requests/{secretRequest}/item', [ThreadSecretController::class, 'look'])->middleware('throttle:30,1')->name('threads.secret-requests.look');
+            Route::delete('threads/{thread}/secret-requests/{secretRequest}', [ThreadSecretController::class, 'decline'])->name('threads.secret-requests.decline');
             Route::post('threads/{thread}/connection-requests/{connectionRequest}', [ThreadConnectionRequestController::class, 'decide'])->name('threads.connection-requests.decide');
             Route::post('threads/{thread}/decisions/{decision}/choice', [ThreadDecisionController::class, 'choose'])->name('threads.decisions.choose');
             Route::put('threads/{thread}/decisions/{decision}/preference', [ThreadDecisionController::class, 'prefer'])->name('threads.decisions.prefer');
@@ -543,6 +547,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/retry-render', [ThreadTaskActionController::class, 'retryRender'])->name('threads.retry-render');
         Route::post('threads/{thread}/clarification-answers', [ThreadTaskActionController::class, 'answerClarification'])->name('threads.clarification-answers.store');
         Route::post('threads/{thread}/holds/{hold:public_id}/answer', StepHoldAnswerController::class)->name('threads.holds.answer');
+        Route::delete('threads/{thread}/secrets/{secret}', [ThreadSecretController::class, 'destroy'])->withoutScopedBindings()->name('threads.secrets.destroy');
         Route::delete('threads/{thread}/allowances/{allowance}', [ThreadAllowanceController::class, 'destroy'])->name('threads.allowances.destroy');
         Route::post('threads/{thread}/co-owner/approve', [ThreadCoOwnerController::class, 'approve'])->name('threads.co-owner.approve');
         Route::post('threads/{thread}/co-owner/request-changes', [ThreadCoOwnerController::class, 'requestChanges'])->name('threads.co-owner.request-changes');

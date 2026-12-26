@@ -40,6 +40,7 @@ const PAGES = [
   { file: "previews.md", title: "Previews", description: "Thread previews of live work, branch deployments for pull requests, and preview repair.", group: "work", order: 5 },
   { file: "teleport.md", title: "Teleport", description: "Move a Claude Code session between your computer and a Yak thread.", group: "work", order: 6 },
   { file: "ssh.md", title: "SSH and terminal", description: "Open a shell in a thread sandbox from the browser or with yak ssh.", group: "work", order: 7 },
+  { file: "keys.md", title: "Keys and logins", description: "Share an API key or a login with one thread, from 1Password or by pasting it.", group: "work", order: 7.5 },
   { file: "cli.md", title: "yak CLI", description: "Command and flag reference for the yak command and the Claude Code plugin.", group: "work", order: 8 },
   { file: "claude-accounts.md", title: "Claude accounts", description: "Add Claude accounts, choose which one a thread uses, and handle usage limits.", group: "work", order: 9 },
   { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 10 },

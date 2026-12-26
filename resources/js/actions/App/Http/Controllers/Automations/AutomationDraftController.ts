@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::start
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:21
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:22
 * @route '/automations/{automation}/drafts/{draft}/start'
 */
 export const start = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ start.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::start
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:21
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:22
 * @route '/automations/{automation}/drafts/{draft}/start'
 */
 start.url = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ start.url = (args: { automation: string | { public_id: string }, draft: string |
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::start
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:21
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:22
 * @route '/automations/{automation}/drafts/{draft}/start'
 */
 start.post = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -56,7 +56,7 @@ start.post = (args: { automation: string | { public_id: string }, draft: string 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::skip
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:32
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:33
 * @route '/automations/{automation}/drafts/{draft}/skip'
 */
 export const skip = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -71,7 +71,7 @@ skip.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::skip
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:32
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:33
 * @route '/automations/{automation}/drafts/{draft}/skip'
 */
 skip.url = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -101,7 +101,7 @@ skip.url = (args: { automation: string | { public_id: string }, draft: string | 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDraftController::skip
-* @see app/Http/Controllers/Automations/AutomationDraftController.php:32
+* @see app/Http/Controllers/Automations/AutomationDraftController.php:33
 * @route '/automations/{automation}/drafts/{draft}/skip'
 */
 skip.post = (args: { automation: string | { public_id: string }, draft: string | { public_id: string } } | [automation: string | { public_id: string }, draft: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

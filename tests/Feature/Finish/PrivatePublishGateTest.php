@@ -16,6 +16,7 @@ use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -69,7 +70,7 @@ function gitPushPlaces(): array
         $count = preg_match_all("/git push\b|'push'\s*,\s*'origin'/", $code);
 
         if ($count > 0) {
-            $places[str_replace('\\', '/', $file->getRelativePathname())] = ['pushes' => $count, 'gates' => substr_count($code, 'ThreadPublishGuard::publish(')];
+            $places[str_replace('\\', '/', $file->getRelativePathname())] = ['pushes' => $count, 'gates' => substr_count($code, 'ThreadPublishGuard::publish('), 'keyChecks' => substr_count($code, 'SecretPushGuard::class)->refusal')];
         }
     }
 
@@ -78,15 +79,15 @@ function gitPushPlaces(): array
     return $places;
 }
 
-it('every git push of Yak goes through the private publish gate', function () {
-    // A new push belongs inside ThreadPublishGuard::publish(), and then in this list.
+it('every git push of Yak goes through the private publish gate and the check for shared keys', function () {
+    // A new push belongs inside ThreadPublishGuard::publish(), after SecretPushGuard, and then in this list.
     expect(gitPushPlaces())->toBe([
-        'Jobs/Concerns/FinishesAgentRuns.php' => ['pushes' => 1, 'gates' => 1],
-        'Jobs/Concerns/ResumesAgentOnExistingBranch.php' => ['pushes' => 2, 'gates' => 2],
-        'Services/Teleport/EnsurePushedBranch.php' => ['pushes' => 1, 'gates' => 1],
-        'Services/Teleport/TeleportWorktrees.php' => ['pushes' => 2, 'gates' => 1],
-        'Services/Threads/PullRequests/ThreadRepositoryPullRequests.php' => ['pushes' => 1, 'gates' => 1],
-        'Services/Threads/WipPush.php' => ['pushes' => 3, 'gates' => 1],
+        'Jobs/Concerns/FinishesAgentRuns.php' => ['pushes' => 1, 'gates' => 1, 'keyChecks' => 1],
+        'Jobs/Concerns/ResumesAgentOnExistingBranch.php' => ['pushes' => 2, 'gates' => 2, 'keyChecks' => 2],
+        'Services/Teleport/EnsurePushedBranch.php' => ['pushes' => 1, 'gates' => 1, 'keyChecks' => 1],
+        'Services/Teleport/TeleportWorktrees.php' => ['pushes' => 2, 'gates' => 1, 'keyChecks' => 1],
+        'Services/Threads/PullRequests/ThreadRepositoryPullRequests.php' => ['pushes' => 1, 'gates' => 1, 'keyChecks' => 1],
+        'Services/Threads/WipPush.php' => ['pushes' => 3, 'gates' => 1, 'keyChecks' => 1],
     ]);
 });
 
@@ -170,7 +171,9 @@ it('no path that works on files in the sandbox pushes for a held family', functi
         ->and($this->git->git(['cat-file', '-t', $commit], $this->git->workspace))->toBe('commit')
         ->and(array_column($this->git->calls, 'operation'))->not->toContain('destroy')
         ->and($thread->fresh()->unpushed_commits_error)->not->toBeNull();
-})->with(['root', 'child'])->with([
+})->with(['root', 'child'])->with('paths that push files of the sandbox');
+
+dataset('paths that push files of the sandbox', [
     'work in progress' => [fn (Thread $thread) => app(WipPreserver::class)->preserveAll($thread)],
     'stop' => [fn (Thread $thread) => app(ThreadSandbox::class)->stop($thread, true)],
     'removal' => [fn (Thread $thread) => app(ThreadSandbox::class)->destroy($thread)],
@@ -185,6 +188,46 @@ it('no path that works on files in the sandbox pushes for a held family', functi
         $row = ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'role' => RepositoryRole::Changes, 'branch' => 'yak/joined', 'sandbox_path' => $git->workspace, 'setup_status' => 'ready']);
         app(RepositoryWip::class)->preserve($thread, $row);
     }],
+]);
+
+it('no path that works on files in the sandbox pushes a key that Claude could see', function (Closure $path) {
+    $thread = heldFamily($this->git)['child'];
+    ThreadPublishGuard::acknowledge($thread->rootThread());
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->root_thread_id]);
+    commitInSandbox($this->git);
+
+    // The test machine has no key files, and a check that cannot run stops the push like a key that it finds.
+    rescue(fn () => $path($thread->refresh(), $this->git), report: false);
+    expect(branchesOnGitHub($this->git))->toBe(['main']);
+})->with('paths that push files of the sandbox');
+
+it('the same paths push when Claude has seen no key', function (Closure $path) {
+    $thread = heldFamily($this->git)['child'];
+    ThreadPublishGuard::acknowledge($thread->rootThread());
+    ThreadSecret::factory()->create(['root_thread_id' => $thread->root_thread_id]);
+    commitInSandbox($this->git);
+
+    rescue(fn () => $path($thread->refresh(), $this->git), report: false);
+    expect(branchesOnGitHub($this->git))->not->toBe(['main']);
+})->with('paths that push files of the sandbox');
+
+it('a turn does not push a key that Claude could see', function (string $job, TaskRunKind $kind) {
+    $shell = fakeAfterTurnCollaborators()['shell'];
+    [$task, $run, $thread] = endedTurn(repositoryAttributes: ['ci_system' => 'none'], kind: $kind);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
+    $shell->failCommand('yak-check-commits', 'A commit holds a key that a person shared with this thread', 3);
+
+    rescue(fn () => runFinisher($run, $job), report: false);
+
+    // It names the branch that is pushed: Claude can have left another one checked out.
+    expect($shell->commandsMatching("'yak-check-commits' '{$task->branch_name}'"))->not->toBe([])
+        ->and($shell->commandsMatching('git push'))->toBe([])
+        ->and($task->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($task->fresh()->error_log)->toContain('A commit holds a key');
+})->with([
+    'first turn' => [FinishRunYakTurnJob::class, TaskRunKind::Initial],
+    'retry' => [FinishRetryTurnJob::class, TaskRunKind::Retry],
+    'follow-up' => [FinishFollowUpTurnJob::class, TaskRunKind::FollowUp],
 ]);
 
 it('a turn of a held thread ends without a push, without CI and without a pull request', function (string $job, TaskRunKind $kind, bool $isChild) {

@@ -9,6 +9,7 @@ use App\GitOperations;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Log;
 
@@ -117,7 +118,8 @@ trait ResumesAgentOnExistingBranch
         $this->configureGitAccess($sandbox, $containerName, $repository);
 
         ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
-            $pushResult = $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 300);
+            $pushResult = app(SecretPushGuard::class)->refusalInShell($this->task->thread, $sandbox, $containerName, $workspacePath, $branchName)
+                ?? $sandbox->run($containerName, "cd {$workspacePath} && git push --force-with-lease origin {$branchName}", timeout: 300);
 
             if ($pushResult->exitCode() !== 0) {
                 throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
@@ -198,6 +200,11 @@ trait ResumesAgentOnExistingBranch
         }
 
         $isPublished = ThreadPublishGuard::publish($this->task->thread, function () use ($sandbox, $containerName, $workspacePath, $branchName): void {
+            // The message goes to the pull request, so it leaves out what the check printed.
+            if (app(SecretPushGuard::class)->refusalInShell($this->task->thread, $sandbox, $containerName, $workspacePath) !== null) {
+                throw new ExternalBranchPushException('I did not push my commits, because one of them may hold a key that a person shared with this thread.');
+            }
+
             $push = $sandbox->run($containerName, "cd {$workspacePath} && git push origin " . escapeshellarg("HEAD:{$branchName}"), timeout: 300);
 
             if ($push->exitCode() !== 0) {

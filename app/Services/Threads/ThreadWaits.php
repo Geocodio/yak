@@ -18,6 +18,7 @@ use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadDecision;
 use App\Models\ThreadPlan;
+use App\Models\ThreadSecretRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
@@ -118,6 +119,7 @@ final class ThreadWaits
             ->get(['id', 'status', 'thread_id', 'parent_task_id', 'started_by_user_id', 'slack_user_id', 'early_warning', 'tagged_co_owner_user_id', 'repo', 'session_id', 'clarification_options', 'clarification_rounds'])
             ->groupBy('thread_id');
         $connections = ThreadConnectionRequest::query()->with('connection:id,name')->whereIn('thread_id', $ids)->where('state', 'open')->orderBy('id')->get()->groupBy('thread_id');
+        $secrets = ThreadSecretRequest::query()->whereIn('thread_id', $ids)->where('state', 'open')->orderBy('id')->get(['id', 'thread_id', 'user_id', 'label'])->groupBy('thread_id');
         // A choice is between two shared pages, so a thread without any has none to make.
         $withPages = Artifact::query()->shared()->join('tasks', 'tasks.id', '=', 'artifacts.yak_task_id')->whereIn('tasks.thread_id', $ids)->groupBy('tasks.thread_id')->havingRaw('count(*) > 1')->pluck('tasks.thread_id');
         $choices = $withPages->isEmpty() ? collect() : ThreadDecision::query()->whereIn('thread_id', $withPages)->where('kind', 'choice')->where('state', DecisionState::Variants)->get(['id', 'thread_id', 'raised_by_user_id'])->keyBy('thread_id');
@@ -141,6 +143,7 @@ final class ThreadWaits
                 $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer) : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
+                ...array_values($secrets->get($thread->id, collect())->map(fn (ThreadSecretRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, 'share a key: ' . $request->label))->all()),
                 $openHolds === null ? null : self::heldStep($thread, $openHolds, $thread->hasRepository() ? $holdRepositories->get($thread->repo) : null, $viewer),
                 $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$choice->raised_by_user_id ?? $asker], $viewer),
                 $plan === null ? null : self::candidate(NeedsYouReason::Plan, [$plan->requested_by_user_id ?? $asker], $viewer),

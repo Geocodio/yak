@@ -1,4 +1,5 @@
 import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
+import { SecretRequestCards, useSecretRequests } from '@/components/threads/cards/SecretRequestCards';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
 import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
@@ -53,6 +54,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     const reviewCard = reviewBar;
+    const secretRequests = useSecretRequests();
     let content = null;
     let anchor = '';
 
@@ -99,7 +101,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         content = null;
     }
 
-    if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
+    if (content === null && reviewCard === null && failedStartBar === null && proposal === null && linearCheck === null && connectionRequests.length === 0 && secretRequests.length === 0) {
         return null;
     }
 
@@ -107,6 +109,7 @@ export function ThreadCards({ page, reviewBar = null, failedStartBar = null, con
         <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] min-h-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
+                <SecretRequestCards threadId={thread.id} requests={secretRequests} />
                 {proposal}
                 {linearCheck}
                 {failedStartBar}

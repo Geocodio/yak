@@ -804,6 +804,8 @@
         "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "listTab": "everyone",
         "lastReadSequence": 40,

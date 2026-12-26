@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Services\Threads\Secrets\SecretLookup;
 use Closure;
 use RuntimeException;
 use Socket;
@@ -12,7 +13,9 @@ use Socket;
  * group and is never chowned or chmodded by path. Every connection is also checked against the broker's uid with
  * the kernel's peer credentials (SCM_CREDENTIALS), which the peer cannot forge. One request line
  * `{"placeholder": "...", "container_ip": "..."}` gets one reply line:
- * `{"kind", "secret", "account_id"}`, `{"error": "unknown"}` or `{"error": "forbidden"}`. Never logs.
+ * `{"kind", "secret", "account_id"}`, `{"error": "unknown"}` or `{"error": "forbidden"}`. The line
+ * `{"secret_host": "...", "container_ip": "..."}` asks for the hidden keys of the sandbox's thread for one website and gets
+ * `{"secrets": [{"placeholder", "value"}]}` or `{"error": "unknown"}`. Never logs.
  */
 class CredentialSocketServer
 {
@@ -134,7 +137,11 @@ class CredentialSocketServer
 
     private function respond(Socket $connection): void
     {
+        // PHP can hand over a connection that does not wait, like its listener. A peer that writes a moment after it
+        // connected would then be sent away before its question arrives.
+        socket_set_block($connection);
         socket_set_option($connection, SOL_SOCKET, SO_RCVTIMEO, ['sec' => 2, 'usec' => 0]);
+        socket_set_option($connection, SOL_SOCKET, SO_SNDTIMEO, ['sec' => 2, 'usec' => 0]);
 
         if (defined('SO_PASSCRED')) {
             socket_set_option($connection, SOL_SOCKET, SO_PASSCRED, 1);
@@ -152,6 +159,15 @@ class CredentialSocketServer
         $decoded = json_decode(trim($request), true);
         $placeholder = is_array($decoded) ? ($decoded['placeholder'] ?? null) : null;
         $containerIp = is_array($decoded) ? ($decoded['container_ip'] ?? null) : null;
+        $secretHost = is_array($decoded) ? ($decoded['secret_host'] ?? null) : null;
+
+        if (is_string($secretHost)) {
+            $secrets = is_string($containerIp) ? app(SecretLookup::class)->for($secretHost, $containerIp) : null;
+            $this->reply($connection, $secrets === null ? ['error' => 'unknown'] : ['secrets' => $secrets]);
+
+            return;
+        }
+
         $account = is_string($placeholder) && is_string($containerIp) ? $this->placeholders->resolve($placeholder, $containerIp) : null;
 
         $this->reply($connection, $account === null ? ['error' => 'unknown'] : [
@@ -194,6 +210,9 @@ class CredentialSocketServer
     private function reply(Socket $connection, array $payload): void
     {
         $line = json_encode($payload, JSON_THROW_ON_ERROR) . "\n";
-        @socket_write($connection, $line, strlen($line));
+
+        while ($line !== '' && ($written = @socket_write($connection, $line)) !== false && $written > 0) {
+            $line = substr($line, $written);
+        }
     }
 }

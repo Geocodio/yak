@@ -637,6 +637,8 @@
                 "signInUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01"
             }
         ],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,

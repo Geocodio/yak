@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecret;
 use App\Services\Teleport\DownManifestBuilder;
 use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -81,6 +82,15 @@ it('joins the work of both sides in a repository whose commit hooks fail', funct
     expect(file_exists("{$this->folder}/yak.txt"))->toBeTrue()
         ->and(isset($this->thread->moved_worktrees[0]['replaced_commit']))->toBe($isConflict);
 })->with(['without a conflict' => [false], 'with a conflict' => [true]]);
+
+it('does not push the work of a worktree that may hold a key Claude could see', function () {
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+    $before = $this->git->git(['branch', '--format=%(refname)']);
+    file_put_contents("{$this->folder}/yak.txt", 'real-key-123456');
+
+    expect(fn () => app(TeleportWorktrees::class)->save($this->thread))->toThrow(SandboxCommandFailed::class)
+        ->and($this->git->git(['branch', '--format=%(refname)']))->toBe($before);
+});
 
 it('pushes the thread branch once Claude merged the saved work into it', function () {
     $this->git->git(['push', 'origin', $this->git->branch], $this->git->workspace);

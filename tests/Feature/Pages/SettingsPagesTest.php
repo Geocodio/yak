@@ -12,6 +12,7 @@ use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
 use App\Models\Device;
+use App\Models\OnePasswordVault;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -285,6 +286,13 @@ it('saves the profile of a person without GitHub', function (): void {
 
 it('saves the SSH keys page', function (): void {
     SavedPage::matches('settings/ssh-keys', $this->get(route('settings.ssh-keys')));
+});
+
+it('saves the 1Password page without and with a vault', function (): void {
+    SavedPage::matches('settings/one-password-new', $this->get(route('settings.one-password')));
+
+    OnePasswordVault::factory()->create(['user_id' => $this->jane->id]);
+    SavedPage::matches('settings/one-password', $this->get(route('settings.one-password')));
 });
 
 it('saves the AGENTS.md page', function (): void {

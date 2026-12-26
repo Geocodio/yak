@@ -8,6 +8,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
+use App\Models\ThreadSecretRequest;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Stacks\StackText;
@@ -31,6 +32,8 @@ class ConnectionReadyTurn
     private const string SEND_KEY = 'connection-ready-';
 
     private const string GITHUB_LINK_SEND_KEY = 'github-link-';
+
+    private const string SECRET_SEND_KEY = 'secret-answered-';
 
     public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access) {}
 
@@ -62,6 +65,23 @@ class ConnectionReadyTurn
         }
 
         $this->continueFor($thread, $person, StackText::gitHubLinked(), self::GITHUB_LINK_SEND_KEY . $card->id);
+    }
+
+    /**
+     * Goes on after a person shared a key or declined, in their name only while the last word in the thread is theirs.
+     *
+     * @param  list<string>  $missing  variables that the person had no value for
+     */
+    public function startAfterSecret(ThreadSecretRequest $card, array $missing = []): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($card->thread_id);
+
+        if ($thread === null || ! in_array($card->state, ['done', 'declined'], true)) {
+            return;
+        }
+
+        $text = $card->state === 'done' ? StackText::secretReady($card->variable, $missing) : StackText::secretDeclined($card->variable);
+        $this->continueFor($thread, $this->personOfSecret($card, $thread), $text, self::SECRET_SEND_KEY . $card->id);
     }
 
     /**
@@ -103,7 +123,7 @@ class ConnectionReadyTurn
     /** Whether the message is the text of a connection card. Its turn goes on with the work that asked for the connection. */
     public static function isFor(PendingSteeringMessage|ThreadTurnMessage $request): bool
     {
-        return $request->source === PendingSteeringMessage::STACK_SOURCE && (str_starts_with((string) $request->send_key, self::SEND_KEY) || str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
+        return $request->source === PendingSteeringMessage::STACK_SOURCE && (str_starts_with((string) $request->send_key, self::SEND_KEY) || str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY) || str_starts_with((string) $request->send_key, self::SECRET_SEND_KEY));
     }
 
     /**
@@ -112,9 +132,11 @@ class ConnectionReadyTurn
     public static function askedByRunId(ThreadTurnMessage $message, Thread $thread): ?int
     {
         $key = (string) $message->send_key;
-        $card = str_starts_with($key, self::GITHUB_LINK_SEND_KEY)
-            ? ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::GITHUB_LINK_SEND_KEY))
-            : ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SEND_KEY));
+        $card = match (true) {
+            str_starts_with($key, self::GITHUB_LINK_SEND_KEY) => ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::GITHUB_LINK_SEND_KEY)),
+            str_starts_with($key, self::SECRET_SEND_KEY) => ThreadSecretRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SECRET_SEND_KEY)),
+            default => ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SEND_KEY)),
+        };
 
         return $card?->task_run_id === null ? null : $thread->runs()->whereKey($card->task_run_id)->value('id');
     }
@@ -133,6 +155,12 @@ class ConnectionReadyTurn
             $linkCard = ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
 
             return $linkCard !== null && $this->personOfGitHubLink($linkCard, $thread)?->id === $request->author_user_id;
+        }
+
+        if (str_starts_with((string) $request->send_key, self::SECRET_SEND_KEY)) {
+            $secretCard = ThreadSecretRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SECRET_SEND_KEY));
+
+            return $secretCard !== null && $this->personOfSecret($secretCard, $thread)?->id === $request->author_user_id;
         }
 
         $card = ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SEND_KEY));
@@ -155,6 +183,17 @@ class ConnectionReadyTurn
         }
 
         return $card->decided_by_user_id === $person->id || $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
+    }
+
+    /**
+     * The person who answered the card for a key, while they may still write in the thread and asked for its last turn:
+     * a key that counts for their messages only never works for what somebody else wrote meanwhile.
+     */
+    private function personOfSecret(ThreadSecretRequest $card, Thread $thread): ?User
+    {
+        $person = User::query()->find($card->user_id);
+
+        return $person !== null && $this->threadAccess->canDrive($person, $thread) && $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
     }
 
     /**

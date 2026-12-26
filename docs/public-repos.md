@@ -27,6 +27,8 @@ Reviews, setup and previews of a public repo get the same limited sandbox, with 
 
 Yak can still find and read other threads, as in a private repo: only threads that the person who asked can open, and that everybody who sees the current thread can open too. A turn that no person asked for reads only team threads of the same repo that ran under these limits and never used a connection or looked up another thread, because those can hold private text. A sub-thread works for the person who wrote its brief, also in a turn that Yak starts by itself, such as a new try after a failed check, so it can read what that person may open. When nobody wrote the brief, it follows the rule for a turn without a person. A follow-up thread is told which thread it follows, so it can read what was done there.
 
+A person can share a key with a thread in a public repo, after a stronger warning when Claude can see the key. See [Keys and logins](keys.md).
+
 Yak can also read the repo, push branches, change files in `.github/workflows` when the GitHub App has the Workflows permission, open pull requests and reach the internet for docs and public packages.
 
 ## What you see

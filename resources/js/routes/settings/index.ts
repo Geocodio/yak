@@ -15,6 +15,7 @@ import devices95ecd0 from './devices'
 import limits826b1a from './limits'
 import prReview3ef9f1 from './pr-review'
 import people9bdfa7 from './people'
+import onePassword52554d from './one-password'
 import sshKeysBc2a90 from './ssh-keys'
 /**
 * @see \App\Http\Controllers\Settings\LinearConnectionController::linear
@@ -457,6 +458,50 @@ people.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\Settings\OnePasswordController::onePassword
+* @see app/Http/Controllers/Settings/OnePasswordController.php:21
+* @route '/settings/1password'
+*/
+export const onePassword = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: onePassword.url(options),
+    method: 'get',
+})
+
+onePassword.definition = {
+    methods: ["get","head"],
+    url: '/settings/1password',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\OnePasswordController::onePassword
+* @see app/Http/Controllers/Settings/OnePasswordController.php:21
+* @route '/settings/1password'
+*/
+onePassword.url = (options?: RouteQueryOptions) => {
+    return onePassword.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\OnePasswordController::onePassword
+* @see app/Http/Controllers/Settings/OnePasswordController.php:21
+* @route '/settings/1password'
+*/
+onePassword.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: onePassword.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\OnePasswordController::onePassword
+* @see app/Http/Controllers/Settings/OnePasswordController.php:21
+* @route '/settings/1password'
+*/
+onePassword.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: onePassword.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Settings\SshKeyController::sshKeys
 * @see app/Http/Controllers/Settings/SshKeyController.php:24
 * @route '/settings/ssh-keys'
@@ -517,6 +562,7 @@ const settings = {
     limits: Object.assign(limits, limits826b1a),
     prReview: Object.assign(prReview, prReview3ef9f1),
     people: Object.assign(people, people9bdfa7),
+    onePassword: Object.assign(onePassword, onePassword52554d),
     sshKeys: Object.assign(sshKeys, sshKeysBc2a90),
 }
 

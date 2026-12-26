@@ -13,6 +13,7 @@ use App\Http\Controllers\Settings\LinearConnectionController;
 use App\Http\Controllers\Settings\ListArrangementController;
 use App\Http\Controllers\Settings\LookController;
 use App\Http\Controllers\Settings\NotificationController;
+use App\Http\Controllers\Settings\OnePasswordController;
 use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\PrReviewSettingsController;
@@ -95,6 +96,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/pr-review/reset', [PrReviewSettingsController::class, 'reset'])->name('settings.pr-review.reset');
     Route::get('settings/people', [PeopleController::class, 'index'])->name('settings.people');
     Route::patch('settings/people/{user}', [PeopleController::class, 'update'])->name('settings.people.update');
+    Route::get('settings/1password', [OnePasswordController::class, 'index'])->name('settings.one-password');
+    Route::post('settings/1password', [OnePasswordController::class, 'store'])->middleware('throttle:10,1')->name('settings.one-password.store');
+    Route::post('settings/1password/check', [OnePasswordController::class, 'check'])->middleware('throttle:10,1')->name('settings.one-password.check');
+    Route::delete('settings/1password', [OnePasswordController::class, 'destroy'])->name('settings.one-password.destroy');
     Route::get('settings/ssh-keys', [SshKeyController::class, 'index'])->name('settings.ssh-keys');
     Route::post('settings/ssh-keys', [SshKeyController::class, 'store'])->middleware('not.desktop')->name('settings.ssh-keys.store');
     Route::post('settings/ssh-keys/refresh', [SshKeyController::class, 'refresh'])->name('settings.ssh-keys.refresh');

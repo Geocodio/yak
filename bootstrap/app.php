@@ -93,7 +93,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: DesktopSession::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['secret', 'code']);
+        $exceptions->dontFlash(['secret', 'code', 'value', 'token']);
         Integration::handles($exceptions);
 
         // While Reverb restarts, every live event fails to broadcast; browsers catch up over HTTP, so one report a minute is enough.

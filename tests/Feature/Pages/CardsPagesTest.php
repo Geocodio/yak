@@ -18,6 +18,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\Device;
 use App\Models\GitHubInstallationToken;
 use App\Models\HeldThreadEvent;
+use App\Models\OnePasswordVault;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Teleport;
@@ -27,9 +28,12 @@ use App\Models\ThreadDiff;
 use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadRepository;
 use App\Models\ThreadRestoreStep;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\OnePassword\VaultReads;
 use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
@@ -198,6 +202,23 @@ it('saves connection requests that wait on a person', function (): void {
     ThreadGitHubLinkRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'reason' => 're-run the failed lint job on #412']);
 
     SavedPage::thread('thread/cards/connections', $thread);
+});
+
+it('saves the cards that ask for a key, and the keys a thread has', function (): void {
+    cardsRepository();
+    [$thread] = savedCardsThread();
+    $vault = OnePasswordVault::factory()->create(['user_id' => test()->jane->id]);
+    $key = VaultReads::itemsKey($vault->refresh());
+    RemoteRead::put($key, ['data' => [['id' => 'item1', 'title' => 'Postmark, test server', 'category' => 'API_CREDENTIAL', 'hosts' => []], ['id' => 'item2', 'title' => 'Reports database', 'category' => 'DATABASE', 'hosts' => []]], 'error' => null]);
+    RemoteRead::put("{$key}:item1", ['data' => [['id' => 'credential', 'label' => 'credential', 'isSecret' => true], ['id' => 'x2', 'label' => 'account id', 'isSecret' => false]], 'error' => null]);
+    RemoteRead::put("{$key}:item2", ['data' => [['id' => 'password', 'label' => 'password', 'isSecret' => true], ['id' => 'x1', 'label' => 'read-only password', 'isSecret' => true], ['id' => 'hostname', 'label' => 'server', 'isSecret' => false], ['id' => 'username', 'label' => 'username', 'isSecret' => false]], 'error' => null]);
+    ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id]);
+    ThreadSecretRequest::factory()->visible()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'variable' => 'MYSQL_PWD', 'also' => ['MYSQL_HOST', 'MYSQL_USER'], 'label' => 'the reports database', 'reason' => 'check the new query on real tables']);
+    ThreadSecretRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Stripe', 'variable' => 'STRIPE_KEY', 'hosts' => ['api.stripe.com'], 'reason' => 'pay with a test card']);
+    ThreadSecret::factory()->create(['root_thread_id' => $thread->id, 'user_id' => test()->jane->id, 'label' => 'Sendgrid test key', 'variable' => 'SENDGRID_KEY', 'hosts' => ['api.sendgrid.com']]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id, 'user_id' => test()->priya->id, 'label' => 'Deploy key of the demo server', 'variable' => 'DEMO_KEY']);
+
+    SavedPage::thread('thread/cards/secrets', $thread);
 });
 
 /** The GitHub checks of the branch, as the CI card reads them. */

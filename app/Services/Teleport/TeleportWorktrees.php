@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Arr;
@@ -253,6 +254,11 @@ class TeleportWorktrees
     private function push(Thread $thread, string $path, array $worktree): string
     {
         $branch = "{$thread->branch}-{$worktree['branch']}";
+        $refusal = app(SecretPushGuard::class)->refusal($thread, fn (array $arguments) => $this->git($thread, $path, $arguments));
+
+        if ($refusal !== null) {
+            throw new SandboxCommandFailed(trim($refusal->errorOutput()), (int) $refusal->exitCode());
+        }
 
         if ($this->git($thread, $path, ['push', 'origin', "HEAD:refs/heads/{$branch}"])->failed()) {
             $branch .= '-' . substr($worktree['head_sha'], 0, 7);
