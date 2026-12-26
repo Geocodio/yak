@@ -18,7 +18,7 @@ struct RootView: View {
         }
         .fullScreenCover(item: $model.over) { over in
             if case .yak(let yak) = model.route {
-                OverScreen(app: model, model: over, instance: yak).yakRootFont()
+                OverScreen(app: model, model: over, instance: yak, onClose: { model.over = nil }).yakRootFont()
             }
         }
         .sheet(isPresented: $model.showsSettings) {
@@ -33,6 +33,8 @@ struct RootView: View {
         .task { await model.start() }
         .onOpenURL { url in Task { await model.open(url) } }
         .onChange(of: model.network.isOnline) { _, isOnline in model.networkChanged(isOnline: isOnline) }
+        .onChange(of: scenePhase, initial: true) { _, phase in model.isMainWindowActive = phase == .active }
+        .onDisappear { model.isMainWindowActive = false }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active: model.becameActive()

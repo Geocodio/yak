@@ -70,6 +70,44 @@ struct AppModelTests {
         #expect(model.yaks.count == 2)
     }
 
+    @Test func aPaneWindowStaysOnItsThreadAndSendsTheRestToTheMainWindow() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        var opened: [PaneWindow] = []
+        var mainWindowCount = 0
+        model.showPane = { opened.append($0) }
+        model.showMainWindow = { mainWindowCount += 1 }
+        let main = try #require(model.shell)
+        main.onMessage(.openPane(threadID: "abc12345", pane: "preview"))
+        main.onMessage(.openPane(threadID: "../login", pane: "preview"))
+        #expect(opened.map(\.path) == ["/threads/abc12345#panel=preview"])
+
+        let pane = try #require(model.makePane(try #require(opened.first)))
+        #expect(pane.shell.address.path() == "/threads/abc12345")
+        await model.show(rig.home)
+        #expect(pane.shell.address.path() == "/threads/abc12345")
+        pane.shell.onRoute(.over, rig.other.url.appending(path: "files/1"))
+        #expect(pane.over != nil && model.over == nil)
+        pane.shell.onMessage(.closeWindow)
+        #expect(pane.isClosed)
+        pane.shell.onMessage(.openInMain(path: "/threads/new"))
+        try await wait { model.shell?.address.path() == "/threads/new" }
+        #expect(model.route == .yak(try #require(model.yaks.first { $0.id == rig.other.id })))
+        #expect(mainWindowCount > 0)
+    }
+
+    @Test func aPaneWindowOfAForgottenPhoneIsSignedOutAndOneOfARemovedYakIsGone() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
+        await rig.transport.on("GET me", status: 401, body: #"{"error":"device_revoked","message":"Removed."}"#)
+        await model.refreshYaks()
+        #expect(pane.shell.notice == .signedOut)
+        await model.remove(rig.other)
+        #expect(model.makePane(window) == nil)
+    }
+
     @Test func aLateRefusalOfTheOldSignInKeepsTheNewOne() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)

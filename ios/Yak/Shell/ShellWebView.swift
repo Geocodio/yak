@@ -31,6 +31,15 @@ final class ShellWebPage: NSObject, ShellPage {
         if (viewport && !viewport.content.includes('maximum-scale')) { viewport.content += ', maximum-scale=1'; }
         """
 
+    /// Tells the web app what this app can do and, in a pane's window, which pane to show. It runs before the page's own
+    /// scripts on every load. `PaneWindow` lets only small letters into the name.
+    private static func introduction(of model: ShellModel) -> String {
+        var lines: [String] = []
+        if UIApplication.shared.supportsMultipleScenes { lines.append("window.yakAppOpensPanes = true;") }
+        if let pane = model.pane { lines.append("window.name = '\(pane.windowName)';") }
+        return lines.joined(separator: "\n")
+    }
+
     let webView: WKWebView
     private weak var model: ShellModel?
     private var observations: [NSKeyValueObservation] = []
@@ -60,6 +69,9 @@ final class ShellWebPage: NSObject, ShellPage {
         super.init()
         if model.kind == .yak {
             configuration.userContentController.add(WeakMessageHandler(self), name: Self.handlerName)
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: Self.introduction(of: model), injectionTime: .atDocumentStart, forMainFrameOnly: true))
             configuration.userContentController.addUserScript(
                 WKUserScript(source: Self.keepsScale, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         }
@@ -95,7 +107,16 @@ final class ShellWebPage: NSObject, ShellPage {
         ]
     }
 
-    func load(_ request: URLRequest) { webView.load(request) }
+    func load(_ request: URLRequest) {
+        // WebKit only scrolls when the address on screen, with its fragment, is asked again.
+        if request.httpMethod == "GET", request.url?.fragment() != nil,
+            webView.backForwardList.currentItem?.url == request.url
+        {
+            webView.reload()
+        } else {
+            webView.load(request)
+        }
+    }
 
     func reload() { webView.reload() }
 
@@ -326,10 +347,9 @@ extension ShellWebPage: WKDownloadDelegate {
 extension ShellWebPage: WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let model, let source = message.frameInfo.request.url,
-            ShellLinks.isSameOrigin(source, model.links.instanceURL),
-            (message.body as? [String: Any])?["type"] as? String == "openSettings"
+            ShellLinks.isSameOrigin(source, model.links.instanceURL), let message = ShellMessage(message.body)
         else { return }
-        model.onOpenSettings()
+        model.onMessage(message)
     }
 }
 

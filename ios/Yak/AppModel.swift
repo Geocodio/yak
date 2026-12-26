@@ -37,6 +37,19 @@ final class AppModel {
     var openSheetCount = 0
     private(set) var pairingCount = 0
 
+    /// The window that shows the app. Its web view can be in one window only, so a second main window takes its place.
+    var mainWindow: UUID?
+    @ObservationIgnored var isMainWindowActive = false
+    /// Opens the main window, or brings it to the front. Nil where the app has one window.
+    @ObservationIgnored var showMainWindow: (() -> Void)?
+    /// Opens a pane in a window of its own.
+    @ObservationIgnored var showPane: ((PaneWindow) -> Void)?
+    /// The models of the pane windows that are open.
+    @ObservationIgnored private let panes = NSHashTable<PaneModel>.weakObjects()
+    /// The web views of one Yak share their session, so they sign in one after another.
+    @ObservationIgnored private var signInTurns: [UUID: ShellSignInTurns] = [:]
+    @ObservationIgnored private var starting: Task<Void, Never>?
+
     let instances: InstanceStore
     let network: NetworkMonitor
     let pairing: Pairing
@@ -69,8 +82,14 @@ final class AppModel {
 
     // MARK: Yaks
 
+    /// Every window starts the app, and the first one does the work.
     func start() async {
-        guard route == .loading else { return }
+        let task = starting ?? Task { await self.launch() }
+        starting = task
+        await task.value
+    }
+
+    private func launch() async {
         await prepare()
         do { try await instances.persistMissingTints() } catch { log("Yak tints were not saved") }
         await eraseReplaced()
@@ -99,9 +118,11 @@ final class AppModel {
             return
         }
         over = nil
-        shell = makeShell(for: active, kind: .yak, start: ShellSignIn.url(path: path ?? "/", on: active.url))
+        let shell = makeShell(for: active, kind: .yak, start: ShellSignIn.url(path: path ?? "/", on: active.url))
+        shell.onRoute = { [weak self] route, url in self?.follow(route, to: url, from: active) }
+        self.shell = shell
         route = .yak(active)
-        if await instances.state(of: active.id) == .needsPairing { shell?.showSignedOut() }
+        if await instances.state(of: active.id) == .needsPairing { shell.showSignedOut() }
     }
 
     /// True when the app now shows `yak`.
@@ -110,14 +131,67 @@ final class AppModel {
         await showActiveYak(at: path)
     }
 
-    private func makeShell(for yak: Instance, kind: ShellLinks.Page, start: URL) -> ShellModel {
+    private func makeShell(for yak: Instance, kind: ShellLinks.Page, start: URL, pane: PaneWindow? = nil)
+        -> ShellModel
+    {
+        let turns = signInTurns[yak.id] ?? ShellSignInTurns()
+        signInTurns[yak.id] = turns
         let links = ShellLinks(instanceURL: yak.url, previewHostSuffix: yak.previewHostSuffix)
         let shell = ShellModel(
-            links: links, kind: kind, start: start, isOnline: network.isOnline,
+            links: links, kind: kind, start: start, pane: pane, isOnline: network.isOnline, turns: turns,
             sessionCode: { [weak self] path in await self?.sessionCode(for: yak, path: path) ?? .failure(.failed) })
-        shell.onOpenSettings = { [weak self] in self?.showsSettings = true }
-        shell.onRoute = { [weak self] route, url in self?.follow(route, to: url, from: yak) }
+        shell.onMessage = { [weak self] in self?.follow($0, from: yak) }
         return shell
+    }
+
+    private func follow(_ message: ShellMessage, from yak: Instance) {
+        switch message {
+        case .openSettings: showsSettings = true
+        case .openPane(let thread, let pane):
+            guard let window = PaneWindow(yak: yak.id, threadID: thread, pane: pane) else { return }
+            showPane?(window)
+        case .openInMain(let path):
+            showMainWindow?()
+            Task { await open(path: path, on: yak.url) }
+        case .closeWindow: break
+        }
+    }
+
+    /// The model of a pane window; nil when its Yak is not on this device any more.
+    func makePane(_ window: PaneWindow) -> PaneModel? {
+        guard let yak = yaks.first(where: { $0.id == window.yak }) else { return nil }
+        let shell = makeShell(
+            for: yak, kind: .yak, start: ShellSignIn.url(path: window.path, on: yak.url), pane: window)
+        let pane = PaneModel(shell: shell)
+        shell.onRoute = { [weak self, weak pane] route, url in
+            guard let self, let pane else { return }
+            if route == .over {
+                pane.over = makeOver(url, on: yak, pane: pane)
+            } else {
+                follow(route, to: url, from: yak)
+            }
+        }
+        shell.onMessage = { [weak self, weak pane] message in
+            if message == .closeWindow { pane?.isClosed = true } else { self?.follow(message, from: yak) }
+        }
+        panes.add(pane)
+        Task { if await instances.state(of: yak.id) == .needsPairing { shell.showSignedOut() } }
+        return pane
+    }
+
+    /// What opens over a page. In a pane's window it stays there.
+    private func makeOver(_ url: URL, on yak: Instance, pane: PaneModel? = nil) -> ShellModel {
+        // The web view can be older than what the server said about its previews.
+        let current = yaks.first { $0.id == yak.id } ?? yak
+        let over = makeShell(for: current, kind: .over, start: url)
+        over.onRoute = { [weak self, weak pane] route, url in
+            if route == .yak, let pane {
+                pane.over = nil
+                self?.showMainWindow?()
+            }
+            self?.follow(route, to: url, from: yak)
+        }
+        return over
     }
 
     private func follow(_ route: ShellLinks.Route, to url: URL, from yak: Instance) {
@@ -125,11 +199,13 @@ final class AppModel {
         case .stay, .ignore: break
         case .otherApp: UIApplication.shared.open(url)
         case .yak:
+            guard case .yak(let shown) = self.route, shown.id == yak.id else {
+                Task { await open(url: url, on: yak) }
+                return
+            }
             over = nil
             shell?.open(url)
-        case .over:
-            // The web view can be older than what the server said about its previews.
-            over = makeShell(for: yaks.first { $0.id == yak.id } ?? yak, kind: .over, start: url)
+        case .over: over = makeOver(url, on: yak)
         }
     }
 
@@ -185,10 +261,12 @@ final class AppModel {
             return
         } catch { return }
         yaks = await instances.all()
-        guard case .yak(let shown) = route, shown.id == yak.id, let updated = yaks.first(where: { $0.id == yak.id })
-        else { return }
+        guard let updated = yaks.first(where: { $0.id == yak.id }) else { return }
+        let links = ShellLinks(instanceURL: updated.url, previewHostSuffix: updated.previewHostSuffix)
+        for pane in openPanes(of: yak) { pane.shell.links = links }
+        guard case .yak(let shown) = route, shown.id == yak.id else { return }
         route = .yak(updated)
-        shell?.links = ShellLinks(instanceURL: updated.url, previewHostSuffix: updated.previewHostSuffix)
+        shell?.links = links
     }
 
     /// The share sheet offers the thread that the person last had open.
@@ -241,6 +319,10 @@ final class AppModel {
         await push.forget(yak)
         eraseFiles(of: yak.id)
         WidgetCenter.shared.reloadAllTimelines()
+        for pane in openPanes(of: yak) {
+            pane.over = nil
+            pane.shell.showSignedOut()
+        }
         guard case .yak(let shown) = route, shown.id == yak.id else { return true }
         over = nil
         shell?.showSignedOut()
@@ -267,6 +349,10 @@ final class AppModel {
         await push.forget(yak)
         eraseFiles(of: yak.id)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func openPanes(of yak: Instance) -> [PaneModel] {
+        panes.allObjects.filter { $0.shell.pane?.yak == yak.id }
     }
 
     private func eraseFiles(of yak: UUID) {
@@ -363,13 +449,18 @@ final class AppModel {
             await open(path: "/threads/\(id)" + (fragment.map { "#\($0)" } ?? ""), on: yak.url)
         case .task(let yak, let id): await open(path: "/tasks/\(id)", on: yak.url)
         case .webPage(let yak, let url):
-            await open(path: url.path() + (url.query().map { "?\($0)" } ?? ""), on: yak.url)
+            await open(url: url, on: yak)
         case .instance(let yak): await open(path: nil, on: yak.url)
         case .unknownInstance(let address): await open(path: nil, on: address)
         }
     }
 
+    private func open(url: URL, on yak: Instance) async {
+        await open(path: url.path() + (url.query().map { "?\($0)" } ?? ""), on: yak.url)
+    }
+
     private func open(path: String?, on address: URL) async {
+        if !isMainWindowActive { showMainWindow?() }
         guard let yak = yaks.first(where: { $0.url == address }) else {
             addressToConnect = address
             if route != .connect { showsConnect = true }
@@ -399,6 +490,7 @@ final class AppModel {
         route = .loading
         shell = nil
         await showActiveYak()
+        for pane in openPanes(of: yak) { pane.shell.tryAgain() }
         pairingCount += 1
         // The pairing screen closes when this returns, so nothing here waits for a server or for the person.
         Task {
@@ -410,6 +502,7 @@ final class AppModel {
     func pairAgain(_ yak: Instance) {
         addressToConnect = yak.url
         showsConnect = true
+        if !isMainWindowActive { showMainWindow?() }
     }
 
     func pair(link: PairingLink) async {

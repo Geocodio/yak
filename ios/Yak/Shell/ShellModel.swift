@@ -30,6 +30,8 @@ final class ShellModel: Identifiable {
 
     nonisolated let id = UUID()
     let kind: ShellLinks.Page
+    /// The pane that the window of this web view shows; nil in the main window.
+    let pane: PaneWindow?
     var links: ShellLinks
     /// Nil while the page shows.
     private(set) var notice: Notice? = .opening(isSlow: false)
@@ -42,29 +44,33 @@ final class ShellModel: Identifiable {
     @ObservationIgnored var page: (any ShellPage)? { didSet { load(address) } }
     /// Opens an address outside this web view.
     @ObservationIgnored var onRoute: (ShellLinks.Route, URL) -> Void = { _, _ in }
-    @ObservationIgnored var onOpenSettings: () -> Void = {}
+    @ObservationIgnored var onMessage: (ShellMessage) -> Void = { _ in }
 
     @ObservationIgnored private var signIn: ShellSignIn
     @ObservationIgnored private var retry = ShellRetry()
     @ObservationIgnored private var isOnline: Bool
     @ObservationIgnored private var isAppActive = true
     @ObservationIgnored private var reloadsWhenActive = false
-    /// A code is on its way or its redeem is loading.
+    /// A code is on its way, its redeem is loading, or another web view of this Yak signs in first.
     @ObservationIgnored private(set) var isSigningIn = false
     @ObservationIgnored private var codeTask: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
+    private let turns: ShellSignInTurns
     private let sessionCode: @MainActor (String) async -> Result<DesktopSessionCode, ShellCodeProblem>
     private let now: () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
 
     init(
-        links: ShellLinks, kind: ShellLinks.Page, start: URL, isOnline: Bool = true,
+        links: ShellLinks, kind: ShellLinks.Page, start: URL, pane: PaneWindow? = nil, isOnline: Bool = true,
+        turns: ShellSignInTurns = ShellSignInTurns(),
         sessionCode: @escaping @MainActor (String) async -> Result<DesktopSessionCode, ShellCodeProblem>,
         now: @escaping () -> Date = { Date() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.links = links
         self.kind = kind
+        self.pane = pane
+        self.turns = turns
         self.isOnline = isOnline
         self.sessionCode = sessionCode
         self.now = now
@@ -72,12 +78,14 @@ final class ShellModel: Identifiable {
         address = start
         signIn = ShellSignIn(instanceURL: links.instanceURL)
         signIn.wants(start)
+        turns.join(id)
         startSlowTimer()
     }
 
     isolated deinit {
         codeTask?.cancel()
         timer?.cancel()
+        turns.leave(id)
     }
 
     // MARK: What the app asks
@@ -126,7 +134,7 @@ final class ShellModel: Identifiable {
         signIn.wants(url)
         // The code on its way is dropped here, so the new page may ask for its own at once.
         if isSigningIn { signIn.allowRedeem() }
-        isSigningIn = false
+        endSignIn()
         codeTask?.cancel()
         guard let page else { return }
         switch notice {
@@ -178,7 +186,7 @@ final class ShellModel: Identifiable {
     /// Whether the answer of the server may show. A proxy's error page during a release is a Yak that does not answer.
     func mayShow(status: Int, of url: URL) -> Bool {
         if signIn.landing(url) == .refusedRedeem, status >= 400 {
-            isSigningIn = false
+            endSignIn()
             wait(with: .couldNotSignIn)
             return false
         }
@@ -194,7 +202,7 @@ final class ShellModel: Identifiable {
     func loadingChanged(_ isLoading: Bool) { self.isLoading = isLoading }
 
     func pageShown(_ url: URL?) {
-        isSigningIn = false
+        endSignIn(signedIn: isSigningIn)
         retry.succeeded()
         timer?.cancel()
         notice = nil
@@ -203,7 +211,7 @@ final class ShellModel: Identifiable {
 
     /// `url` is the address that did not load, which the next try loads.
     func loadFailed(_ url: URL? = nil) {
-        isSigningIn = false
+        endSignIn()
         if let url, signIn.landing(url) == .page || links.isPreview(url) {
             address = url
             signIn.wants(url)
@@ -238,7 +246,28 @@ final class ShellModel: Identifiable {
 
     private func landedOnLogin() {
         guard !isSigningIn else { return }
-        guard case .redeem(let path) = signIn.landedOnLogin(at: now()) else { return wait(with: .couldNotSignIn) }
+        let turn = turns.landedOnLogin(id) { [weak self] in
+            self?.isSigningIn = false
+            self?.landedOnLogin()
+        }
+        switch turn {
+        case .signIn: break
+        case .wait:
+            isSigningIn = true
+            return
+        case .load:
+            isSigningIn = true
+            // The web view may still be deciding about the login page, so the new load waits until it has.
+            codeTask = Task { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                load(signIn.wantedURL)
+            }
+            return
+        }
+        guard case .redeem(let path) = signIn.landedOnLogin(at: now()) else {
+            endSignIn()
+            return wait(with: .couldNotSignIn)
+        }
         isSigningIn = true
         codeTask = Task { [weak self, sessionCode] in
             let result = await sessionCode(path)
@@ -248,15 +277,21 @@ final class ShellModel: Identifiable {
                 if let request = signIn.redeemRequest(for: code) {
                     page?.load(request)
                 } else {
-                    isSigningIn = false
+                    endSignIn()
                     wait(with: .couldNotSignIn)
                 }
             case .failure(.unreachable): loadFailed(signIn.wantedURL)
             case .failure(let problem):
-                isSigningIn = false
+                endSignIn()
                 wait(with: Self.notice(for: problem))
             }
         }
+    }
+
+    /// Lets the next web view of this Yak sign in.
+    private func endSignIn(signedIn: Bool = false) {
+        isSigningIn = false
+        turns.end(id, signedIn: signedIn)
     }
 
     private static func notice(for problem: ShellCodeProblem) -> Notice {
