@@ -70,6 +70,23 @@ struct AppModelTests {
         #expect(model.yaks.count == 2)
     }
 
+    @Test func aPreviewTappedBeforeTheYakNamedItsPreviewsOpensOverTheYak() async throws {
+        let rig = try await PushRig()
+        await rig.transport.on("GET me", status: 503, body: "{}")
+        let model = try await start(rig)
+        let shell = try #require(model.shell)
+        #expect(shell.links.previewHostSuffix == nil)
+        await rig.transport.on(
+            "GET me", status: 200,
+            body: PushRig.me.replacingOccurrences(
+                of: #""needsYouCount":0,"#, with: #""needsYouCount":0,"previews":{"hostSuffix":"preview.example.com"},"#
+            ))
+        let preview = try #require(URL(string: "https://branch.preview.example.com/"))
+        shell.onRoute(.otherApp, preview)
+        try await wait { model.over != nil }
+        #expect(model.over?.address == preview)
+    }
+
     @Test func aLateRefusalOfTheOldSignInKeepsTheNewOne() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)
