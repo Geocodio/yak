@@ -21,6 +21,8 @@ final class AppModel {
     var over: ShellModel?
     private(set) var yaks: [Instance] = []
     private(set) var removing: Set<UUID> = []
+    /// The Yaks that said since the app started whether they have previews.
+    @ObservationIgnored private var answered: Set<UUID> = []
     var showsSettings = false
 
     /// The pairing in progress for a scanned or opened link, kept while it shows a problem.
@@ -123,13 +125,29 @@ final class AppModel {
     private func follow(_ route: ShellLinks.Route, to url: URL, from yak: Instance) {
         switch route {
         case .stay, .ignore: break
-        case .otherApp: UIApplication.shared.open(url)
+        case .otherApp:
+            guard !answered.contains(yak.id), shell?.links.previewHostSuffix == nil else {
+                UIApplication.shared.open(url)
+                return
+            }
+            Task { await askAndOpen(url, from: yak) }
         case .yak:
             over = nil
             shell?.open(url)
         case .over:
             // The web view can be older than what the server said about its previews.
             over = makeShell(for: yaks.first { $0.id == yak.id } ?? yak, kind: .over, start: url)
+        }
+    }
+
+    /// The page can show before the Yak said where its previews are, and until then a preview looks like another site.
+    private func askAndOpen(_ url: URL, from yak: Instance) async {
+        await refresh(yak)
+        guard case .yak(let shown) = route, shown.id == yak.id else { return }
+        if shell?.links.isPreview(url) == true {
+            follow(.over, to: url, from: yak)
+        } else {
+            await UIApplication.shared.open(url)
         }
     }
 
@@ -179,6 +197,7 @@ final class AppModel {
         do {
             let me = try await client.send(.me())
             try await instances.update(yak.id, from: me)
+            answered.insert(yak.id)
             await updateShareSheet(for: yak, limits: ShareLimits(me.attachments), client: client)
         } catch APIFailure.unauthorized(let code) where Self.isRevoked(code) {
             _ = await revoked(yak, token: token)
