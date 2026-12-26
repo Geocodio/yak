@@ -39,6 +39,8 @@ final class ShellWebPage: NSObject, ShellPage {
     private var taps = RecentTouchGate()
     /// Lets one page leave the app after a touch. It is used up only then, because a tapped link can redirect first.
     private var exits = RecentTouchGate()
+    /// A tapped link is on its way, and its server may take long to redirect.
+    private var isTapLoading = false
     /// No question about leaving the app shows while one is open, or after a "no" until the next page.
     private var asksToLeave = true
 
@@ -103,10 +105,14 @@ final class ShellWebPage: NSObject, ShellPage {
         _ action: WKNavigationAction, to url: URL, in model: ShellModel, trigger: ShellLinks.Trigger
     ) -> ShellLinks.Route {
         var used = exits
+        let followsTouch = used.takesAction(at: .now) || isTapLoading
         let isTrusted = isTrusted(action.sourceFrame, in: model)
         let route = model.links.route(
-            url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: used.takesAction(at: .now))
-        if route == .otherApp { exits = used }
+            url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: followsTouch)
+        if route == .otherApp {
+            exits = used
+            isTapLoading = false
+        }
         if route == .ignore, action.navigationType == .linkActivated, Self.isAssisted,
             model.links.route(url, on: model.kind, isTrusted: isTrusted, trigger: trigger, followsTouch: true)
                 == .otherApp
@@ -155,6 +161,7 @@ extension ShellWebPage: WKNavigationDelegate {
             if route != .ignore { model.onRoute(route, url) }
             return .cancel
         }
+        if isTap { isTapLoading = true }
         return model.mayShow(url, method: action.request.httpMethod) ? .allow : .cancel
     }
 
@@ -173,12 +180,14 @@ extension ShellWebPage: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         asksToLeave = true
+        isTapLoading = false
         model?.pageShown(webView.url)
     }
 
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
     ) {
+        isTapLoading = false
         // A load that the app or a newer load stopped is not a failure.
         let error = error as NSError
         guard error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled else { return }

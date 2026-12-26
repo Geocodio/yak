@@ -37,8 +37,10 @@ final class TestYak: @unchecked Sendable {
             guard let self else { return }
             let buffer = buffer + (data ?? Data())
             if let request = Request(buffer) {
-                connection.send(
-                    content: answer(request), completion: .contentProcessed { _ in connection.cancel() })
+                queue.asyncAfter(deadline: .now() + (request.path == "/slow" ? 3 : 0)) { [self] in
+                    connection.send(
+                        content: answer(request), completion: .contentProcessed { _ in connection.cancel() })
+                }
             } else if isComplete || error != nil {
                 connection.cancel()
             } else {
@@ -98,6 +100,14 @@ final class TestYak: @unchecked Sendable {
             return response(
                 "404 Not Found", type: "application/json", body: #"{"error":"not_found","message":"Not found."}"#)
         case (_, "/login"): return page("Login page", "")
+        case (_, "/slow"): return redirect(to: "http://localhost:\(port)/outside")
+        case (_, "/framed-link") where request.headers.contains("session=\(session)"):
+            return page(
+                "Page /framed-link",
+                """
+                <iframe width="300" height="200" sandbox="allow-top-navigation"
+                  srcdoc="<a target=_top href='\(address)/slow'>Slow link</a>"></iframe>
+                """)
         case (_, "/framed") where request.headers.contains("session=\(session)"):
             // A framed page whose script clicks its own link, again and again.
             return page(
@@ -126,6 +136,7 @@ final class TestYak: @unchecked Sendable {
                 <p><a href="http://branch.localhost:\(port)/preview">Open the preview</a></p>
                 <p><a href="http://localhost:\(port)/outside">Open another site</a></p>
                 <p><a href="/framed">Open the framed page</a></p>
+                <p><a href="/framed-link">Open the framed link</a></p>
                 <p><button onclick="webkit.messageHandlers.yakApp.postMessage({type: 'openSettings'})">App settings</button></p>
                 """)
         }

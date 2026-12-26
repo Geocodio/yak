@@ -14,7 +14,7 @@ struct AppModelTests {
         for yak in [rig.home, rig.other] {
             try files.write(
                 Data("x".utf8), to: "\(InstanceFolders.offlineCopies(yak.id))/thread", protection: .untilFirstUnlock)
-            for old in ["cache/threads/a", "cache/lists/a", "outbox/items.json"] {
+            for old in ["cache/threads/a", "cache/lists/a", "cache/new-thread.json", "outbox/items.json"] {
                 try files.write(
                     Data("x".utf8), to: "\(InstanceFolders.folder(yak.id))/\(old)", protection: .untilFirstUnlock)
             }
@@ -40,7 +40,7 @@ struct AppModelTests {
         let rig = try await PushRig()
         _ = try await start(rig)
         #expect((try? files.read("\(InstanceFolders.offlineCopies(rig.home.id))/thread")) == nil)
-        for old in ["cache/threads/a", "cache/lists/a", "outbox/items.json"] {
+        for old in ["cache/threads/a", "cache/lists/a", "cache/new-thread.json", "outbox/items.json"] {
             #expect((try? files.read("\(InstanceFolders.folder(rig.home.id))/\(old)")) == nil)
         }
         #expect(holdsNote(of: rig.home))

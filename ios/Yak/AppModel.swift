@@ -292,10 +292,12 @@ final class AppModel {
         let index = CSSearchableIndex(name: "threads", protectionClass: .completeUntilFirstUserAuthentication)
         do { try await index.deleteAllSearchableItems() } catch { log("Old search entries were not removed") }
         for yak in await instances.all() {
-            let cache = InstanceFolders.cache(yak.id)
-            let old = ["\(cache)/threads", "\(cache)/lists", InstanceFolders.offlineCopies(yak.id)]
-            for folder in old + [InstanceFolders.outbox(yak.id)] {
-                do { try files.remove(folder) } catch { log("Old conversations were not removed") }
+            let names = [
+                "file-drafts", "index.json", "lists", "new-thread.json", "offline-copies", "task-lists",
+                "thread-filters.json", "threads",
+            ]
+            for path in names.map({ "\(InstanceFolders.cache(yak.id))/\($0)" }) + [InstanceFolders.outbox(yak.id)] {
+                do { try files.remove(path) } catch { log("Old conversations were not removed") }
             }
             await WebStorage.eraseOldStores(of: yak.id)
         }

@@ -96,6 +96,17 @@ final class ShellUITests: XCTestCase {
             XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))
     }
 
+    func testATappedLinkLeavesTheAppAlsoAfterASlowRedirect() {
+        launch()
+        expectPage("/")
+        app.webViews.links["Open the framed link"].tap()
+        let link = app.webViews.links["Slow link"]
+        XCTAssertTrue(link.waitForExistence(timeout: 30))
+        link.tap()
+        XCTAssertTrue(
+            XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").wait(for: .runningForeground, timeout: 30))
+    }
+
     func testThePageOpensTheSettingsAndARemovedYakMakesRoomForTheNext() {
         launch()
         expectPage("/")
