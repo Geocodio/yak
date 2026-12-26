@@ -437,16 +437,41 @@ class SandboxSecrets
 
         // Some services take a token as the login: long, with letters and digits.
         $tokens = self::allMatches('/\slogin\s+"?((?=\S*\d)(?=\S*[a-z])[\w.=+\/~-]{20,})(?="?(?:\s|$))/i', $value)[1];
-        // Not every program knows quotes, so the first word counts too. A short password counts with the word before it.
-        [, $inPlace, $withName, $words, $quoted] = self::allMatches('/(?:(?:^[ \t]*|(?<!\S)#?(?:machine|login|account)\s+(?:"[^"\r\n]*"|\S+)\s+|^[ \t]*default\s+)(?=(password))|(?<=\s))(password\s+(?=(\S+))(?:(?="((?:[^"\\\\\r\n]++|\\\\.)++)"(?=\s|$))|)\S+)/m', $value);
-        $passwords = $tokens;
+        $passwords = [];
+        $active = [];
+        $isAfterLogin = false;
 
-        foreach ($words as $index => $word) {
-            // `password` can also be a word in a comment: then ordinary text stands behind it, such as "authentication,".
-            if ($inPlace[$index] !== '' || preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1) {
-                array_push($passwords, $withName[$index], $word, $quoted[$index]);
+        foreach (explode("\n", $value) as $line) {
+            $words = self::allMatches('/"(?:[^"\\\\]++|\\\\.)++"(?=\s|$)|\S+/', $line)[0];
+            $start = array_find_key($words, fn (string $word, int $index): bool => str_starts_with($word, '#') && ! in_array($words[$index - 1] ?? '', ['login', 'account', 'password'], true));
+            array_push($active, ...array_slice($words, 0, $start));
+
+            if ($start !== 0) {
+                $isAfterLogin = false;
+            }
+
+            if ($start !== null) {
+                $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
+                // A login that somebody switched off, on one line or on several, reads like an active one.
+                $isLogin = $start === 0 && preg_match('/^(?:(?:default|(?:machine|login|account|password|port|protocol) (?:"[^"]*"|\S+))(?: (?=[^#])|(?= #|$)))+(?:#.*| #.*)?$/', $comment) === 1;
+                $isAfterLogin = $isLogin && ($isAfterLogin || preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1);
+                $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|\S+)/', $comment)[1];
+                // In any other comment `password` can be a word of a sentence.
+                array_push($passwords, ...($isAfterLogin ? $inComment : array_filter($inComment, fn (string $word): bool => preg_match('/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i', $word) !== 1)));
             }
         }
+
+        foreach ($active as $index => $word) {
+            if ($word === 'password' && ($active[$index + 1] ?? 'password') !== 'password') {
+                $password = $active[$index + 1];
+                // A short password counts with the word before it.
+                array_push($passwords, $password, ...self::allMatches('/(?<!\S)password[ \t]+' . preg_quote($password, '/') . '(?!\S)/', $value)[0]);
+            }
+        }
+
+        // Not every program knows quotes, so the first word counts too.
+        $quoted = array_filter($passwords, fn (string $password): bool => str_starts_with($password, '"'));
+        array_push($passwords, ...$tokens, ...array_map(fn (string $password): string => explode(' ', $password)[0], $quoted), ...array_map(fn (string $password): string => (string) preg_replace('/^"|"$/', '', $password), $quoted));
 
         return array_map(trim(...), [...$passwords, ...array_map(stripslashes(...), $passwords)]);
     }

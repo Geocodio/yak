@@ -359,6 +359,18 @@ it('tells a password from ordinary text in every place of a .netrc', function ()
     expect($patterns)->toContain('first-pass-1', 'correct-horse-battery', 'third-pass-3', 'two words # fourth-pass-4', 'wrong-horse-battery')->not->toContain('authentication')->not->toContain('password authentication')->not->toContain('verification-step,')->not->toContain('password verification-step,');
 });
 
+it('reads the comments of a .netrc apart from its logins', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["# Set your login and password here\nmachine a.example.com\n  login sam # app password\n  password first-pass-1\n# machine b.example.com\n#   login sam\n#   password correct-horse-battery\n# ask for a login\n# password verification-step\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-pass-1', 'correct-horse-battery')->not->toContain('password here')->not->toContain('verification-step');
+});
+
+it('recognises a passphrase of words in every place of a .netrc', function (string $login) {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine a.example.com login sam password short-key-1\n{$login} password correct-horse-battery\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('correct-horse-battery');
+})->with(['machine b.example.com', 'machine b.example.com login sam', 'machine b.example.com account team', 'default', 'machine b.example.com login sam port 993', 'machine b.example.com login sam protocol https', 'machine b.example.com login password']);
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');
