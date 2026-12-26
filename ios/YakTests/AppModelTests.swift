@@ -134,6 +134,18 @@ struct AppModelTests {
         #expect(rig.push.visibleThread() == nil)
     }
 
+    @Test func aPaneWindowHearsOfTheNetworkWithoutTheMainWindow() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        let pane = try #require(
+            model.makePane(try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))))
+        pane.shell.loadFailed()
+        model.networkChanged(isOnline: false)
+        #expect(pane.shell.notice == .offline)
+        model.networkChanged(isOnline: true)
+        #expect(pane.shell.notice != .offline)
+    }
+
     @Test func aPaneWindowOfAForgottenPhoneIsSignedOutAndOneOfARemovedYakIsGone() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)

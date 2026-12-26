@@ -32,11 +32,10 @@ struct RootView: View {
         .sensoryFeedback(.success, trigger: model.pairingCount)
         .task { await model.start() }
         .onOpenURL { url in Task { await model.open(url) } }
-        .onChange(of: model.network.isOnline) { _, isOnline in model.networkChanged(isOnline: isOnline) }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: model.becameActive()
-            case .background: model.resigned()
+            case .active: model.mainWindowBecameActive()
+            case .background: model.mainWindowResigned()
             default: break
             }
         }

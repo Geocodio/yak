@@ -403,11 +403,24 @@ final class AppModel {
         Task { await push.registrar.networkChanged(isOnline: isOnline) }
         shell?.networkChanged(isOnline: isOnline)
         over?.networkChanged(isOnline: isOnline)
+        for pane in panes.allObjects {
+            pane.shell.networkChanged(isOnline: isOnline)
+            pane.over?.networkChanged(isOnline: isOnline)
+        }
     }
 
-    func becameActive() {
+    func mainWindowBecameActive() {
         shell?.appBecameActive()
         over?.appBecameActive()
+    }
+
+    func mainWindowResigned() {
+        shell?.appResigned()
+        over?.appResigned()
+    }
+
+    /// Any window of the app came to the front.
+    func becameActive() {
         guard route != .loading else { return }
         Task {
             await push.registerIfAllowed()
@@ -415,9 +428,8 @@ final class AppModel {
         }
     }
 
+    /// The last window of the app left the screen.
     func resigned() {
-        shell?.appResigned()
-        over?.appResigned()
         BackgroundRefresh.schedule()
         // What the person did in the app changes the badge and the widgets.
         let task = Task { await refreshYaks() }

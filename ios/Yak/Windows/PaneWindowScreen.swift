@@ -21,10 +21,6 @@ struct PaneWindowScreen: View {
             if let yak, let pane {
                 PanePage(app: app, pane: pane, yak: yak)
                     .onChange(of: pane.isClosed) { if pane.isClosed { dismiss() } }
-                    .onChange(of: app.network.isOnline) { _, isOnline in
-                        pane.shell.networkChanged(isOnline: isOnline)
-                        pane.over?.networkChanged(isOnline: isOnline)
-                    }
                     .onChange(of: scenePhase) { _, phase in phaseChanged(phase, of: pane) }
             } else if hasStarted, yak == nil {
                 gone

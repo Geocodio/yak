@@ -6,6 +6,8 @@ import YakKit
 struct YakApp: App {
     @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var delegate
     @State private var model: AppModel
+    /// Of all windows together, because the main one may be closed while a pane's window is open.
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let version = DeviceDescription.appVersion()
@@ -55,6 +57,14 @@ struct YakApp: App {
         .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
             BackgroundRefresh.schedule()
             await model.refreshYaks()
+        }
+        .onChange(of: model.network.isOnline) { _, isOnline in model.networkChanged(isOnline: isOnline) }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active: model.becameActive()
+            case .background: model.resigned()
+            default: break
+            }
         }
         WindowGroup(id: PaneWindowScreen.id, for: PaneWindow.self) { window in
             PaneWindowScreen(app: model, window: window.wrappedValue)
