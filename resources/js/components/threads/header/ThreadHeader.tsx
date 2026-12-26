@@ -307,9 +307,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem. */}
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 14rem where the clock takes some of it. */}
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
-                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40">
+                <div className={cn('min-w-0 flex-1 lg:grow-[999]', canSnooze ? 'lg:basis-56' : 'lg:basis-40')}>
                     <div className="flex min-w-0 items-center gap-2">
                         {isIdea && (
                             <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
