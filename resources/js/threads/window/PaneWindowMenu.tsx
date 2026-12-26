@@ -30,7 +30,7 @@ export function PaneWindowMenu({ threadId, pane, label, onOpened, children }: { 
             />
             <ContextMenu.Portal>
                 <ContextMenu.Positioner className="z-50 outline-none">
-                    <ContextMenu.Popup className="ui-floating min-w-[180px] rounded-card border border-hair bg-panel p-1 shadow-overlay">
+                    <ContextMenu.Popup className="ui-floating min-w-[180px] rounded-card border border-hair bg-panel p-1 shadow-overlay outline-none">
                         <ContextMenu.Item
                             onClick={() => {
                                 openPaneWindow(threadId, pane);
