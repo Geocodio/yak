@@ -105,7 +105,8 @@ struct AppModelTests {
         main.onMessage(.openPane(threadID: "../login", pane: "preview"))
         #expect(opened.map(\.path) == ["/threads/abc12345#panel=preview"])
 
-        let pane = try #require(model.makePane(try #require(opened.first)))
+        let window = try #require(opened.first)
+        let pane = try #require(model.makePane(window))
         #expect(pane.shell.address.path() == "/threads/abc12345")
         await model.show(rig.home)
         #expect(pane.shell.address.path() == "/threads/abc12345")
@@ -144,8 +145,8 @@ struct AppModelTests {
                  "expiresAt":"2099-12-15T10:00:00+00:00"}
                 """#)
         let main = try #require(model.shell)
-        let pane = try #require(
-            model.makePane(try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))))
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
         let login = rig.other.url.appending(path: "login")
         #expect(!main.mayShow(login, method: "GET"))
         #expect(!pane.shell.mayShow(login, method: "GET"))
@@ -163,8 +164,8 @@ struct AppModelTests {
     @Test func aPaneWindowHearsOfTheNetworkWithoutTheMainWindow() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)
-        let pane = try #require(
-            model.makePane(try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))))
+        let window = try #require(PaneWindow(yak: rig.other.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
         pane.shell.loadFailed()
         model.networkChanged(isOnline: false)
         #expect(pane.shell.notice == .offline)
