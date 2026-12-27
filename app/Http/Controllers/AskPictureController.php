@@ -18,7 +18,8 @@ class AskPictureController extends Controller
             'Content-Type' => $found->is_drawing ? 'image/svg+xml; charset=utf-8' : 'image/webp',
             'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, max-age=600',
+            // Another person can log in to the same browser, so each view asks here again.
+            'Cache-Control' => 'no-store, private',
         ]);
     }
 }

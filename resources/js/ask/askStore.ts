@@ -498,6 +498,8 @@ export const toggleConversation = (): void => (snapshot.isOpen ? closeConversati
 /** Connects the page of this person to the conversation: the first read, live events, the poll and the connection. */
 export function connectAsk(userId: number): () => void {
     if (personId !== null && personId !== userId) {
+        closedDrafts.clear();
+        forgetDrawings();
         set({ load: 'loading', messages: [], setup: null, unsent: [], drafts: {}, isOpen: false, reveal: null, peek: null });
     }
     personId = userId;

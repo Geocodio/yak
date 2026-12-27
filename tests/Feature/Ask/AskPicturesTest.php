@@ -74,6 +74,7 @@ test('a drawing goes into the answer, encrypted, and only its person can open it
 
     $this->actingAs($this->person)->get("/ask/pictures/{$picture->id}")->assertOk()
         ->assertHeader('Content-Type', 'image/svg+xml; charset=utf-8')
+        ->assertHeader('Cache-Control', 'no-store, private')
         ->assertHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
         ->assertSee('Invoice');
     $this->getJson('/ask/messages')->assertJsonPath('messages.0.pictures', [['id' => $picture->id, 'title' => 'How invoices go out', 'isDrawing' => true, 'width' => 640, 'height' => 260]]);
