@@ -8,7 +8,7 @@ import { claudeAccounts } from '@/routes/settings';
 import { renderStreamingMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { AskMessage, AskPicture, AskSetup, StartedThread } from '@/types/ask';
 import { Trail } from './AskLandscape';
-import { askAgain, closeDraft, dropUnsent, editWork, openDraft, sendAgain, startThread, stopQuestion, type ThreadDraft, type Unsent } from './askStore';
+import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, type ThreadDraft, type Unsent } from './askStore';
 import { answerParts } from './askText';
 import { isCalm, SOFT_SPRING } from './motion';
 import { Picture } from './Picture';
@@ -164,7 +164,14 @@ export function UnsentExchange({ entry, draft, setup }: { entry: Unsent; draft: 
                     {isThread && 'The thread did not start. '}{entry.error}
                 </Trouble>
             )}
-            {entry.status === 'draft' && draft !== undefined && <ThreadDraftForm id={entry.key} draft={draft} setup={setup} onStart={() => void startThread(entry.key)} onCancel={() => dropUnsent(entry.key)} />}
+            {entry.status === 'draft' && (draft === undefined || entry.isPutAway) && (
+                <p className="mt-1 flex items-baseline gap-3 text-[13px] text-muted" data-testid="ask-put-away">
+                    Not a thread yet
+                    <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Go on</button>
+                    <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Remove</button>
+                </p>
+            )}
+            {entry.status === 'draft' && !entry.isPutAway && draft !== undefined && <ThreadDraftForm id={entry.key} draft={draft} setup={setup} onStart={() => void startThread(entry.key)} onCancel={() => putWorkAway(entry.key)} />}
         </article>
     );
 }

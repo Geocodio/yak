@@ -15,7 +15,7 @@ import { isOpen, withGrowth, withProgress, withRead } from './progress';
 export type AskPage = { path: string; title: string };
 
 /** A question or a piece of work that the server does not have yet. */
-export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number };
+export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The question that failed, whose place this one takes. */ insteadOf?: number; /** The person put the form of this work away. */ isPutAway?: boolean };
 
 /** A thread that the person can still change before anybody else reads it. */
 export type ThreadDraft = { sendKey: string; title: string; /** Whether the person saw the title in the form, so that it stays. */ hasSeenTitle?: boolean; repo: string | null; mode: ThreadKind; /** Null until the person picks one: the server then uses what they prefer. */ visibility: 'team' | 'private' | null; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
@@ -383,13 +383,16 @@ export function draftWork(text: string, page: AskPage | null): string {
     return key;
 }
 
+/** Closes the form of work that is not a thread yet. The work stays, with what the person changed. */
+export const putWorkAway = (key: string): void => changeUnsent(key, { isPutAway: true });
+
 export function editWork(key: string): void {
     const entry = snapshot.unsent.find((other) => other.key === key);
 
     if (entry !== undefined) {
         // The key of the text is the key of its thread, also after a reload.
         setDraft(key, { ...draftOfWork(entry.text), ...snapshot.drafts[key], sendKey: key });
-        changeUnsent(key, { status: 'draft', error: null });
+        changeUnsent(key, { status: 'draft', error: null, isPutAway: false });
     }
 }
 

@@ -168,6 +168,24 @@ test('a reload keeps the form of work that is not a thread yet, and what the per
     await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
 });
 
+test('Escape puts the form of new work away and keeps its words, also over a reload', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-field').fill('fix the login redirect in billing for everybody');
+    await page.getByTestId('ask-start-thread').click();
+    await page.getByTestId('ask-draft-added').fill('With a long wish');
+    await page.getByTestId('ask-draft-added').press('Escape');
+    await expect(page.getByTestId('ask-draft')).toHaveCount(0);
+    await expect(page.getByTestId('ask-unsent')).toContainText('fix the login redirect in billing for everybody');
+    await page.reload();
+    await page.getByTestId('ask-yak').click();
+    await page.getByTestId('ask-put-away').getByRole('button', { name: 'Go on' }).click();
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue('With a long wish');
+    await page.getByTestId('ask-draft-close').click();
+    await page.getByTestId('ask-put-away').getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
+});
+
 test('trying again without a repository to start in brings the form back', async ({ yak, page }) => {
     await page.addInitScript(() => sessionStorage.setItem('yak:ask-unsent', JSON.stringify({ personId: 1, unsent: [{ key: 'b0c9a7a4-6a1e-4d0b-9f0e-2f4f5b1c7d10', kind: 'thread', text: 'fix the login redirect', page: null, status: 'failed', error: 'Try again.' }], drafts: {} })));
     await yak.open('ask/home', undefined, undefined, (saved) => { saved.answers!['/ask/messages'].setup.defaultRepository = null; });
