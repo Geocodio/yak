@@ -242,3 +242,24 @@ it('makes a caller without a retry page wait for the renewed health check', func
     expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('waking');
     Queue::assertPushed(WakeThreadPreviewJob::class, 1);
 });
+
+it('stops serving a preview when the renewed health check could not run', function () {
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinute()]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Queue::fake();
+    $this->travel(31)->seconds();
+
+    (new WakeThreadPreviewJob($thread->id))->failed(new RuntimeException('the sandbox did not answer'));
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread, acceptsExpiredCheck: true)->state)->toBe('waking');
+});
+
+it('keeps a failed start failed when a later wake breaks', function () {
+    $thread = previewSandboxThread();
+    Cache::put("thread-preview:state:{$thread->id}", 'failing');
+
+    (new WakeThreadPreviewJob($thread->id))->failed(null);
+
+    expect(app(ThreadPreviewDevServer::class)->state($thread))->toBe('failing');
+});
