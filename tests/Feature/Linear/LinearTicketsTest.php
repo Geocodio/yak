@@ -93,6 +93,8 @@ it('lists own, finished and unassigned tickets with the cycle of each team', fun
         ->toBe([['ENG-1', 'active', true], ['ENG-2', 'next', true], ['ENG-3', 'active', true], ['ENG-4', 'active', false], ['ENG-5', null, false]])
         ->and($data['teams'][0])->toMatchArray(['key' => 'ENG', 'hasCycles' => true, 'active' => ['label' => 'Cycle 7', 'endsAt' => '2026-03-08T00:00:00Z'], 'next' => null])
         ->and($data['person'])->toBe('Jane Cooper');
+    // Unassigned tickets of a past or a later cycle come with the ones that have no cycle.
+    Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]'));
 });
 
 it('keeps the last list when Linear fails, and asks again at once after a retry', function (): void {

@@ -198,7 +198,7 @@ class LinearIssueClient
             return $list;
         }
 
-        // shortcut: the first 100 of each kind and 50 without a cycle, as the list says when there are more; follow the cursor when teams reach that.
+        // shortcut: the first 100 of each kind and 50 unassigned outside these two cycles, as the list says when there are more; follow the cursor when teams reach that.
         $fields = 'pageInfo { hasNextPage } nodes { id identifier title url priority estimate team { key } state { name type } project { name } cycle { isActive isNext } }';
         $isOpen = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
         $found = $this->post(
@@ -206,7 +206,7 @@ class LinearIssueClient
             . " mine: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, {$isOpen} }) { {$fields} }"
             . " done: issues(first: 100, orderBy: updatedAt, filter: { assignee: { id: { eq: \$user } }, team: { id: { in: \$teams } }, cycle: { isActive: { eq: true } }, state: { type: { eq: \"completed\" } } }) { {$fields} }"
             . " free: issues(first: 100, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { isActive: { eq: true } } }, { cycle: { isNext: { eq: true } } }] }) { {$fields} }"
-            . " rest: issues(first: 50, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, cycle: { null: true } }) { {$fields} } }",
+            . " rest: issues(first: 50, orderBy: updatedAt, filter: { assignee: { null: true }, team: { id: { in: \$teams } }, {$isOpen}, or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }] }) { {$fields} } }",
             ['user' => $person['id'], 'teams' => array_column($teams, 'id')],
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
