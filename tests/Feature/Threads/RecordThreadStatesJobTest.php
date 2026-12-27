@@ -187,6 +187,17 @@ it('pushes Merged for a thread that stays open, and not again when its owner is 
         ->and($this->endpoint->requests())->toHaveCount(1);
 });
 
+it('stays quiet about a merge of last week that it reads as merged for the first time', function () {
+    pullRequestFor($this->thread, ['ci_status' => 'passing', 'pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subWeek()]);
+    ThreadViewerState::query()->create(['thread_id' => $this->thread->id, 'user_id' => $this->owner->id, 'state' => ThreadState::YourTurn, 'is_dusty' => false, 'state_since' => now()->subWeeks(2)]);
+    $this->endpoint->respondWith();
+
+    recordStates($this->thread);
+
+    expect(ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state)->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toBeEmpty();
+});
+
 it('pushes Collecting dust once', function () {
     recordStates($this->thread);
     $this->thread->update(['last_activity_at' => now()->subDays(10)]);

@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadStateRule;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -107,7 +108,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
-            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ! ($state === ThreadState::Merged && $this->wasMergedBefore($root, $record));
+            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ! ($state === ThreadState::Merged && $this->isOldMerge($root, $record));
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
             $this->pushFor($push, $user, $root, $state, $isNews, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
             $this->broadcast($user, $root, $state);
@@ -130,15 +131,15 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
-     * Whether an open thread was merged before the recorded state began: it is only back in Merged, for example after
-     * the person read a later reply, and they already heard about the merge.
+     * Whether the merge of an open thread is no news: it happened before the recorded state began, so the thread is only
+     * back in Merged, for example after the person read a later reply, or longer ago than a merged thread stays listed.
      */
-    private function wasMergedBefore(Thread $root, ThreadViewerState $record): bool
+    private function isOldMerge(Thread $root, ThreadViewerState $record): bool
     {
         return $root->isOpen() && ! ThreadRepository::query()
             ->whereIn('thread_id', $this->familyIds($root))
             ->where('pull_request_state', 'merged')
-            ->where('pull_request_closed_at', '>=', $record->state_since)
+            ->where('pull_request_closed_at', '>=', $record->state_since->max(now()->subHours(ThreadStateRule::MERGED_HOURS)))
             ->exists();
     }
 
