@@ -188,3 +188,46 @@ it('resolves the ip of a sandbox on a runner server with its joined name', funct
 
     expect(app(ThreadPreviewWaker::class)->wake($thread)->host)->toBe('10.0.0.9');
 });
+
+it('keeps serving a ready preview while the expired health check is renewed in the background', function () {
+    $this->travelTo(now()->startOfSecond());
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinute()]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Queue::fake();
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('ready');
+    Queue::assertNothingPushed();
+
+    $this->travel(31)->seconds();
+
+    $outcome = app(ThreadPreviewWaker::class)->requestWake($thread);
+
+    expect($outcome->state)->toBe('ready')->and($outcome->port)->toBe(3000);
+    Queue::assertPushed(WakeThreadPreviewJob::class, 1);
+});
+
+it('stops serving a preview once the renewed health check failed', function () {
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinutes(2)]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Queue::fake();
+    $this->travel(31)->seconds();
+    queueSandboxOutput("port: 3000\nhealth_probe_path: /up\ncold_start: bin/serve\n");
+    queueSandboxOutput('refused', 7);
+
+    app(ThreadPreviewWaker::class)->wake($thread);
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('waking');
+});
+
+it('shows the waking page after the sandbox was paused and resumed since the last health check', function () {
+    $thread = previewSandboxThread(['sandbox_ip' => '10.0.0.7', 'sandbox_state_changed_at' => now()->subMinute()]);
+    queueHealthyPreview();
+    app(ThreadPreviewWaker::class)->wake($thread);
+    Queue::fake();
+    $this->travel(31)->seconds();
+    $thread->forceFill(['sandbox_state_changed_at' => now()])->save();
+
+    expect(app(ThreadPreviewWaker::class)->requestWake($thread)->state)->toBe('waking');
+});

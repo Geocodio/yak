@@ -30,8 +30,9 @@ class ThreadPreviewWaker
     ) {}
 
     /**
-     * Answers a preview visit at once. A preview that is ready is served; anything else queues the wake and
-     * reports where it stands from Yak's own state, so the waking page can show its steps and poll.
+     * Answers a preview visit at once. A preview that is ready is served, also while the queued wake renews its
+     * expired health check; anything else queues the wake and reports where it stands from Yak's own state, so the
+     * waking page can show its steps and poll.
      *
      * @param  bool  $retryFailure  true when a person asked to try a failed preview again
      */
@@ -50,11 +51,16 @@ class ThreadPreviewWaker
         }
 
         $state = $this->status->state($thread);
+        $lastReadyPort = $state === 'ready' && $thread->sandbox_ip !== null ? $this->devServer->lastReadyPort($thread) : null;
 
         // A failed start stays failed until a person retries it, so a visit does not queue the same failure again.
         if ($state !== 'failing' || $retryFailure) {
             $this->sandbox->markSessionOpen($thread);
             WakeThreadPreviewJob::dispatch($thread->id, $retryFailure);
+        }
+
+        if ($lastReadyPort !== null) {
+            return PreviewWakeOutcome::ready((string) $thread->sandbox_ip, $lastReadyPort);
         }
 
         return match ($state) {

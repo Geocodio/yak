@@ -126,3 +126,14 @@ it('lets only the dashboard read preview responses, with its preview cookie', fu
         ->and($block)->toContain('Access-Control-Allow-Origin https://{{ yak_domain }}', 'Access-Control-Allow-Credentials true', 'defer')
         ->and($this->snippet)->not->toContain('Access-Control-Allow-Origin *');
 });
+
+it('answers a page load with a page that retries when the app does not answer', function () {
+    $errors = substr($this->snippet, strpos($this->snippet, 'handle_errors 502 503 504 {'));
+
+    expect($errors)
+        ->toContain('handle @threadPreview {')
+        ->toContain('header X-Yak-Preview unreachable')
+        ->toContain('@page header_regexp Sec-Fetch-Dest ^(document|iframe)$')
+        ->toContain('frame-ancestors https://{{ yak_domain }}')
+        ->toContain("parent.postMessage({ type: 'yak.preview.unreachable' }, 'https://{{ yak_domain }}');");
+});
