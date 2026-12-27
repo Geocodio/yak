@@ -45,13 +45,16 @@ final class AccountPickerData
             ])
             ->all());
 
-        $resolver = app(ClaudeAccountResolver::class);
         $configuredDefaults = $user === null ? collect() : UserRepositorySetting::query()->where('user_id', $user->id)->whereNotNull('claude_account_id')->pluck('claude_account_id', 'repo');
 
-        $defaultsByRepo = Repository::selectable()->where('is_active', true)->orderBy('slug')->get()
-            ->mapWithKeys(function (Repository $repository) use ($resolver, $user, $configuredDefaults): array {
+        $configuredAccounts = ClaudeAccount::query()->whereKey($configuredDefaults->unique()->values())->get()->keyBy('id');
+        $repositories = Repository::selectable()->where('is_active', true)->orderBy('slug')->get();
+        $resolver = app(ClaudeAccountResolver::class)->preloaded(collect($user === null ? [] : [$user->id]), $repositories->pluck('slug'));
+
+        $defaultsByRepo = $repositories
+            ->mapWithKeys(function (Repository $repository) use ($resolver, $user, $configuredDefaults, $configuredAccounts): array {
                 $resolved = $resolver->forNewThread($user, $repository->slug, null, null);
-                $configured = $configuredDefaults->has($repository->slug) ? ClaudeAccount::query()->whereKey((int) $configuredDefaults[$repository->slug])->first() : null;
+                $configured = $configuredAccounts->get((int) $configuredDefaults->get($repository->slug));
                 $isBroken = $configured !== null && ! $configured->isUsable() && ($configured->isSystem() || $configured->owner_user_id === $user?->id);
 
                 return [$repository->slug => ['accountId' => $resolved->account?->id, 'brokenDefaultAccountId' => $isBroken ? $configured->id : null, 'model' => $resolved->model, 'effort' => $resolved->effort]];
