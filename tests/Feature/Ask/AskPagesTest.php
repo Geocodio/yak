@@ -330,14 +330,14 @@ test('a thread that starts while the next question waits is told once', function
     askYak($this->person, 'First?');
     $session = askSessionOf($this->person);
     app(AskConversation::class)->ask($this->person, 'Second?');
-    $start('Started while it waits');
+    $thread = $start('Started while it waits');
     askClaudeSays($session, askClaudeAnswers('One.'));
     askNext($this->person);
     askClaudeSays($session, askClaudeAnswers('Two.'));
     askYak($this->person, 'Third?');
     $texts = array_column(askCommandsTo($session, 'turn'), 'text');
 
-    expect(substr_count(implode($texts), 'Started while it waits'))->toBe(1)->and($texts[1])->toContain('Started while it waits');
+    expect(substr_count(implode($texts), "/threads/{$thread->public_id}"))->toBe(1)->and($texts[1])->toContain("/threads/{$thread->public_id}");
 });
 
 test('Claude does not hear of a thread that the person can no longer open', function (): void {
