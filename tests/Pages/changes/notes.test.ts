@@ -236,6 +236,9 @@ test.describe('notes that Claude has answered', () => {
         await page.locator('[data-testid="note-pin"][data-note-number="1"]').click();
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Done by Yak');
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Used the helper.');
+        // The open bubble covers the pin a few lines below it.
+        await page.locator('[data-testid="note-pin"][data-note-number="1"]').click();
+        await expect(page.getByTestId('note-pin-bubble')).toHaveCount(0);
         await page.locator('[data-testid="note-pin"][data-note-number="2"]').click();
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Not done by Yak');
         await expect(page.getByTestId('note-pin-bubble')).toContainText('The name is public API.');
