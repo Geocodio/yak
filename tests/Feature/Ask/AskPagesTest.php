@@ -231,6 +231,16 @@ describe('a thread from the conversation', function (): void {
         expect(Thread::query()->latest('id')->first()->visibility)->toBe(ThreadVisibility::Private);
     })->with(['read_thread', 'find_threads']);
 
+    test('is not held private by a thread that the person was refused', function (): void {
+        $hidden = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'created_by_user_id' => User::factory(), 'owner_user_id' => User::factory()]);
+        ThreadConnectionUse::factory()->create(['root_thread_id' => $hidden->id, 'connection_id' => Connection::factory()->sensitive()->create(['name' => 'Payroll'])->id]);
+        $asked = askYak($this->person, 'What did they do?');
+        askClaudeSays(askSessionOf($this->person), ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $hidden->public_id]]);
+
+        expect($asked->refresh()->sensitive_connection_ids)->toBeNull();
+        $this->getJson('/ask/messages')->assertOk()->assertDontSee('Payroll');
+    });
+
     test('cannot start from a question of somebody else', function (): void {
         $this->actingAs(User::factory()->create())->postJson('/ask/threads', $this->body)->assertNotFound();
         expect(Thread::query()->count())->toBe(0);
