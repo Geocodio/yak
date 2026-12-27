@@ -26,7 +26,7 @@ function fakeReadings(array $numbers, bool $isError = false): void
     {
         public function __construct(public ArrayIterator $answers, public bool $isError) {}
 
-        public function call(Connection $connection, ?User $user, string $tool, array $arguments, ?int $threadId = null, ?string $callId = null): ConnectionAnswer
+        public function call(Connection $connection, ?User $user, string $tool, array $arguments, ?int $threadId = null, ?string $callId = null, bool $isPrivate = false): ConnectionAnswer
         {
             $number = $this->answers->current();
             $this->answers->next();
