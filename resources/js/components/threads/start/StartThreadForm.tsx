@@ -191,6 +191,8 @@ export function StartThreadForm({
     // An idea starts from nothing but a thought, so the ticket waits until the person picks another mode.
     const ticket = isIdea ? null : pickedTicket;
     const { answer: ticketAnswer, retry: retryTicket } = useLinearAnswer<LinearTicketText>(pickedTicket === null ? null : showTicket.url(pickedTicket.ticket.identifier));
+    // Text that is read again can hold a newer edit or comment, so the start waits for it.
+    const hasTicketText = ticketAnswer?.data != null && ticketAnswer.state !== 'refreshing';
     const existingThread = work !== null && !isStartingAnyway ? work.thread : null;
     const isPublicByRepo = new Map(repos.map((repo) => [repo.slug, repo.isPublic]));
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
@@ -200,7 +202,7 @@ export function StartThreadForm({
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
     const isTooLong = characters > MAX_DESCRIPTION;
-    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? form.data.description.trim().length >= 3 : ticketAnswer?.data != null) && (isIdea || hasUsableRepository);
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? form.data.description.trim().length >= 3 : hasTicketText) && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -468,7 +470,7 @@ export function StartThreadForm({
                 {...draft.dropzoneProps}
             >
                 <AttachmentDropOverlay draft={draft} />
-                {ticket !== null && <ComposerTicket picked={ticket} answer={ticketAnswer} onRetry={retryTicket} onDrop={dropTicket} onStartAnyway={submit} />}
+                {ticket !== null && <ComposerTicket picked={ticket} answer={ticketAnswer} onRetry={retryTicket} onDrop={dropTicket} canStart={!isStartDisabled} onStartAnyway={submit} />}
                 <div className="flex items-start gap-3 px-4 pb-1 pt-4">
                     <YakMarkFace className="-mt-px size-[30px] shrink-0" />
                     <AttachmentTextarea

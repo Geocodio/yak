@@ -96,6 +96,29 @@ test('says that somebody else took the ticket, and that Linear sent no text', as
     expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ linear_issue: 'WEB-91', repo: 'acme/site' });
 });
 
+test('waits for the newest text of the ticket before the start', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => fetched.data !== null && (fetched.data.repositoryByTeam.WEB = 'acme/site'));
+    yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered(text, 'refreshing'));
+    await page.getByTestId('linear-tab-free').click();
+    await page.getByRole('button', { name: 'Start a thread for WEB-91' }).click();
+
+    await expect(page.getByTestId('composer-ticket')).toContainText('Reading');
+    await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+
+    yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered(text, 'unreachable'));
+    await expect(page.getByTestId('composer-ticket-old')).toContainText('Could not reach Linear.');
+    await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+});
+
+test('a taken ticket still needs a repository', async ({ yak, page }) => {
+    await open(yak, page);
+    yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered({ ...text, takenBy: 'Priya Shah' }));
+    await page.getByTestId('linear-tab-free').click();
+    await page.getByRole('button', { name: 'Start a thread for WEB-91' }).click();
+
+    await expect(page.getByTestId('composer-ticket-taken').getByRole('button', { name: 'Start anyway' })).toBeDisabled();
+});
+
 test('an idea leaves the ticket out', async ({ yak, page }) => {
     await open(yak, page);
     await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
