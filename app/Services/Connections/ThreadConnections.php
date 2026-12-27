@@ -7,9 +7,11 @@ use App\Enums\ConnectionsOffReason;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Automations\ConnectionToolKind;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -100,9 +102,30 @@ class ThreadConnections
 
         $peopleIds = app(ThreadAccess::class)->peopleWhoCanSee($thread)->pluck('id');
 
+        return $this->entries($peopleIds, $keptOn, isReadOnly: $keptOn !== null);
+    }
+
+    /**
+     * What a person's private conversation with Yak gets: the connections they may use, with only the tools that read,
+     * because nobody approves a step there.
+     *
+     * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
+     */
+    public function forPerson(User $person): array
+    {
+        return $this->entries(collect([$person->id]), null, isReadOnly: true);
+    }
+
+    /**
+     * @param  Collection<int, int>  $peopleIds
+     * @param  array<array-key, int|string>|null  $only  the ids of the connections to look at; null for all
+     * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
+     */
+    private function entries(Collection $peopleIds, ?array $only, bool $isReadOnly): array
+    {
         $entries = Connection::query()
             ->where('is_active', true)
-            ->when($keptOn !== null, fn ($query) => $query->whereKey($keptOn))
+            ->when($only !== null, fn ($query) => $query->whereKey($only))
             ->where(fn ($query) => $query->where('access', Access::Everyone->value)
                 ->orWhereHas('users', fn ($users) => $users->whereIn('users.id', $peopleIds)))
             ->orderBy('id')
@@ -110,7 +133,7 @@ class ThreadConnections
             ->map(fn (Connection $connection): array => [
                 'slug' => $connection->slug,
                 'name' => $connection->name,
-                'tools' => $this->toolsOf($connection, isReadOnly: $keptOn !== null),
+                'tools' => $this->toolsOf($connection, isReadOnly: $isReadOnly),
             ])
             ->filter(fn (array $entry): bool => $entry['tools'] !== [])
             ->all();

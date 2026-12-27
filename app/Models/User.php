@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -32,6 +33,7 @@ use Throwable;
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
  * @property array<string, mixed>|null $look
+ * @property int|null $ask_claude_account_id
  * @property int $dust_after_days
  * @property string $thread_list_grouping
  * @property list<string>|null $thread_list_collapsed
@@ -112,6 +114,26 @@ class User extends Authenticatable
             'list_arrangements' => 'array',
             'look' => 'array',
         ];
+    }
+
+    /**
+     * The person's private conversation with Yak, without what is older than Yak keeps, also when it is not deleted yet.
+     *
+     * @return HasMany<AskMessage, $this>
+     */
+    public function askMessages(): HasMany
+    {
+        return $this->hasMany(AskMessage::class)->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+    }
+
+    /**
+     * The account this person picked for their conversation with Yak; null for the shared one.
+     *
+     * @return BelongsTo<ClaudeAccount, $this>
+     */
+    public function askClaudeAccount(): BelongsTo
+    {
+        return $this->belongsTo(ClaudeAccount::class, 'ask_claude_account_id');
     }
 
     /**

@@ -5,6 +5,7 @@ $webProcesses = ['nginx', 'php-fpm', 'reverb', 'scheduler', 'yak-credential-sock
 $workerProcesses = [
     'default-worker',
     'yak-api-requests-worker',
+    'yak-ask-worker',
     'yak-claude-worker',
     'yak-deployments-worker',
     'yak-interactive-worker',
