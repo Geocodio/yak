@@ -54,4 +54,15 @@ class ThreadReadAccess
                 ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
                 ->exists();
     }
+
+    /**
+     * Whether a thread that goes on from this one takes private text along: its title and requests move on, and a thread
+     * that worked without the limits of a public repo wrote them for the people of a private one. A request that still
+     * waits for its repository comes from no private repository.
+     */
+    public static function passesOnPrivateText(Thread $earlier): bool
+    {
+        return self::mayHoldPrivateText($earlier)
+            || ($earlier->hasRepository() && ! ($earlier->hasPublicRepoLimits() && $earlier->rootThread()->hasPublicRepoLimits()));
+    }
 }
