@@ -131,7 +131,7 @@ test('a pull request without a thread shows its repository and number, and Conti
     const row = page.getByTestId('pull-request-row-acme/app#402');
 
     await expect(row).toContainText('Bump guzzle to 7.9');
-    await expect(row).toContainText('app #402 · draft');
+    await expect(row).toContainText('app #402, draft');
     await expect(row.getByRole('link', { name: 'Bump guzzle to 7.9' })).toHaveAttribute('href', 'https://github.com/acme/app/pull/402');
     await row.hover();
     await row.getByRole('button', { name: 'Continue #402 in a new thread' }).click();

@@ -59,14 +59,14 @@ export const STATE_LINE_TONE: Partial<Record<ViewerState, string>> = { needs_you
 /** Groups that start folded until the person opens them. */
 export const DEFAULT_COLLAPSED = ['state:merged'];
 
-/** How the list is laid out: one or two levels of groups, the order inside them, and what a row shows. */
+/** How the list is laid out: one or two levels of groups, the order inside them, and what a row shows besides its title. */
 export type ThreadArrangement = { grouping: ThreadListGrouping; subgroup: Exclude<ThreadListGrouping, 'none'> | null; order: ThreadListOrder; details: ThreadRowDetail[] };
 
 export const GROUPING_LABELS: Record<Exclude<ThreadListGrouping, 'none'>, string> = { state: 'State', date: 'Last activity', repo: 'Repository', source: 'Source', starter: 'Started by' };
 export const ORDER_LABELS: Record<ThreadListOrder, string> = { newest: 'Newest first', activity: 'Latest activity', title: 'A to Z' };
 export const DETAIL_LABELS: Record<ThreadRowDetail, string> = { source: 'Source', status: 'What happens', repo: 'Repository', pull_request: 'Pull request', starter: 'Started by', time: 'Time' };
 
-export const DEFAULT_ARRANGEMENT: ThreadArrangement = { grouping: 'state', subgroup: null, order: 'newest', details: ['source', 'status', 'repo', 'pull_request', 'starter', 'time'] };
+export const DEFAULT_ARRANGEMENT: ThreadArrangement = { grouping: 'state', subgroup: null, order: 'newest', details: ['status', 'pull_request', 'starter'] };
 
 /** An arrangement out of what was stored; a part that is missing or unknown comes from `fallback`. */
 export function readArrangement(stored: Record<string, unknown>, fallback: ThreadArrangement = DEFAULT_ARRANGEMENT): ThreadArrangement {

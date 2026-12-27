@@ -47,6 +47,7 @@ use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
+use App\Support\Markdown;
 use App\Support\ThreadListOptions;
 use Carbon\CarbonInterface;
 use Closure;
@@ -98,6 +99,8 @@ class ThreadList
 
     /** The label of a thread whose latest task failed; a new task in the thread clears it. */
     private const FAILED_LABEL = 'Failed';
+
+    private const BLOCKED_LABEL = 'Blocked';
 
     /** shortcut: the group looks at the newest threads only, so an older question can be missing; ask for the asking ones first once a team has this many. */
     private const NEEDS_OWNER_LIMIT = 100;
@@ -648,6 +651,7 @@ class ThreadList
                     $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),
                 };
+                $row['needsYouDetail'] = $count === 1 ? $needyChildren[0]['needsYouDetail'] : null;
             }
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
@@ -864,7 +868,7 @@ class ThreadList
      */
     private static function withoutListKeys(array $row): array
     {
-        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt']);
+        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt'], $row['lastTurnState']);
 
         if (isset($row['children']) && is_array($row['children'])) {
             $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
@@ -1217,14 +1221,14 @@ class ThreadList
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
             'workType' => self::workType($thread),
-            'step' => $thread->current_step,
+            'step' => $thread->current_step ?? ($status === ThreadListStatus::Running->value ? collect($thread->steps)->firstWhere('state', 'active')['title'] ?? null : null),
             'status' => $status,
             'repoWork' => self::repoWork($thread, $status, $children),
             'hasNoOwner' => $thread->owner_user_id === null && $thread->created_by_user_id === null,
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
-            'needsYouDetail' => $label === self::FAILED_LABEL ? (WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200)) : null,
+            'needsYouDetail' => self::needsYouDetail($thread, $label, $wait, $run),
             'isFailed' => $thread->isOpen() && self::hasFailed($thread, $run),
             'isPausedForUpdate' => $status === ThreadListStatus::Running->value && DeployDrain::holdsEverything(),
             'failureCount' => 1,
@@ -1237,6 +1241,7 @@ class ThreadList
             'canDelete' => $canDelete,
             'isUnread' => $isUnread,
             'newReplyAt' => $isUnread && $run !== null ? ($run->finished_at ?? $run->updated_at) : null,
+            'lastTurnState' => $run?->turn_state,
             'ownerInitials' => $thread->created_by_user_id !== null && $thread->created_by_user_id !== $viewer->id
                 ? $thread->creator?->initials()
                 : null,
@@ -1309,10 +1314,16 @@ class ThreadList
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
-            'hasUnfinishedWork' => $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
+            'hasUnfinishedWork' => $row['lastTurnState'] === TurnState::StoppedByGuard || $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
             // Who merged knew every reply before the merge.
             'hasNewReply' => $row['newReplyAt'] !== null && ($lastMergedAt === null || $row['newReplyAt']->greaterThan($lastMergedAt)),
             'remainingWork' => $thread->remaining_work,
+            'unfinishedLine' => match (true) {
+                $row['lastTurnState'] === TurnState::Interrupted => 'Stopped',
+                $row['lastTurnState'] === TurnState::StoppedByGuard => 'Paused after a long run',
+                $thread->unpushed_commits_error !== null => 'Not on GitHub yet',
+                default => null,
+            },
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             // Only its owner reads the name of a computer.
@@ -1461,11 +1472,32 @@ class ThreadList
             return [NeedsYouReason::Blocked, match (true) {
                 $isTokenProblem => self::TOKEN_LABEL,
                 $couldNotStart => SubThreadState::COULD_NOT_START,
-                default => 'Blocked',
+                default => self::BLOCKED_LABEL,
             }];
         }
 
         return $ownWait;
+    }
+
+    /**
+     * What the label leaves out, in one line of plain text: the error, the words of the question, or what blocks the thread.
+     *
+     * @param  ?Wait  $wait
+     */
+    private static function needsYouDetail(Thread $thread, ?string $label, ?array $wait, ?TaskRun $run): ?string
+    {
+        return match (true) {
+            $label === self::FAILED_LABEL => WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200),
+            $label === self::BLOCKED_LABEL => match ($thread->blocked_reason) {
+                ThreadBlockReason::UsageLimit => 'Usage limit reached',
+                ThreadBlockReason::CredentialExposure => 'A credential was exposed',
+                ThreadBlockReason::RestoreFailed => 'Rebuilding the sandbox stopped',
+                ThreadBlockReason::RepositoryBecamePublic => 'The repository is public now',
+                default => null,
+            },
+            $label !== null && $label === ($wait['label'] ?? null) => Markdown::toPlainText($wait['questionText'], 200) ?: null,
+            default => null,
+        };
     }
 
     /** Whether the thread waits for a free sandbox or for its turn on an account. */

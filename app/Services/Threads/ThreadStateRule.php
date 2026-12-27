@@ -35,6 +35,7 @@ use Carbon\CarbonInterface;
  *     hasUnfinishedWork: bool,
  *     hasNewReply: bool,
  *     remainingWork: string|null,
+ *     unfinishedLine: string|null,
  *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
  *     computerLine: string|null,
@@ -215,7 +216,7 @@ class ThreadStateRule
         }
 
         if ($live === []) {
-            return [ThreadState::YourTurn, $facts['remainingWork'] === null ? null : "Still to do: {$facts['remainingWork']}"];
+            return [ThreadState::YourTurn, $facts['remainingWork'] === null ? $facts['unfinishedLine'] : "Still to do: {$facts['remainingWork']}"];
         }
 
         $hasChangesRequested = array_filter($live, fn (array $pr): bool => $pr['hasChangesRequested']) !== [];

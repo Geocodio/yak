@@ -6,7 +6,7 @@ A thread is where you work with Claude on a change or a piece of research. Start
 
 ## Start a thread
 
-Select **New thread** at the top of the thread list, or press `Cmd+Shift+O` (`Ctrl+Shift+O` outside a Mac). A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
+Select **New** at the top of the thread list, or press `Cmd+Shift+O` (`Ctrl+Shift+O` outside a Mac). A dialog opens over the page you are on. Fill in the form and select **Start change** (or **Start research**). `Cmd+Enter` also starts it. The same form is also a page at `/threads/new`. On a new install with nothing set up, the home page (see [Dashboard pages](dashboard.md#home)) shows the form below a short checklist.
 
 ![The new thread form with the mode switch, the Runs on strip and the repository picker](screenshot-new-thread.png)
 
@@ -41,7 +41,7 @@ A `/yak` comment on a pull request is different: it asks for one thing, and the 
 
 ## Threads without a repository
 
-Choose **None, added when needed** under Repositories to start a thread that has no repository. Yak gives it a sandbox with an empty `/workspace` folder. The header and the thread list say "No repository" until a repository joins.
+Choose **None, added when needed** under Repositories to start a thread that has no repository. Yak gives it a sandbox with an empty `/workspace` folder. The header of the thread and the tooltip of its row in the list say "No repository" until a repository joins.
 
 - Yak writes files in the workspace and hands results over as shared files, which stay after the sandbox is gone.
 - The workspace has no branch, push, pull request, preview or dataset. Its files never count in the change totals, and they do not keep a thread open.
@@ -77,7 +77,7 @@ When the day comes, in the time zone you were in when you picked it, the idea is
 
 ## The thread list
 
-The sidebar lists open threads (hide it with the panel button at the top of the list or the `[` key, and bring it back with **Show threads** on the icon rail). Until you choose other groups, a group says who does the next step, and what needs you comes first:
+The sidebar lists open threads (hide it with the `[` key, or with the panel button that shows when you point at the top of the list, and bring it back with **Show threads** on the icon rail). Until you choose other groups, a group says who does the next step, and what needs you comes first:
 
 | Group | What is in it |
 | --- | --- |
@@ -96,7 +96,7 @@ The groups below the line ask nothing of you. **Done today**, **Snoozed** and **
 
 A thread stays out of **Your turn** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed checks, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its checks fail. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a reply you did not read yet, or a change without a pull request.
 
-In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New thread** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list shows only "Your threads show up here" and hides the filters. A filter with no result says "No threads here".
+In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list says "No threads yet" and has no menu. Filters without a result say "No threads match these filters".
 
 The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
@@ -108,18 +108,18 @@ The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
 Below the views, the menu changes what the list shows:
 
-- **Filter**: state, pull request, repository, source, who started the thread, last activity, unread and no owner. Pick as many values as you like. The filters that are on stand beside the title; click them to remove them all.
+- **Filter**: state, pull request, repository, source, who started the thread, last activity, unread and no owner. Pick as many values as you like. The filters that are on stand in a line under the title; click them to remove them all.
 - **Group**: by state, last activity, repository, source or who started the thread, and then by a second one of these inside each group.
 - **Sort**: newest first, latest activity or A to Z, inside each group.
-- **Row details**: which parts of a thread's row show.
+- **Row details**: what a row shows besides its title. At first that is what happens now, the pull request, and who started the thread when it was not you. See [The thread list](dashboard.md#the-thread-list) for how to read a row.
 
 Your groups, order and row details follow your account to every device. The filters stay on the device you are on.
 
 **Save as new view…** keeps the filters, groups, order and row details under a name, for you or for the team. When you change something while a saved view shows, the title says **edited** and the menu offers to update the view. The entry with the view's name lets you rename, share, hide or delete it.
 
-An **Unattended** badge means Yak started the thread, not a person (for example from a channel). Threads you may not see are never listed (see [Private threads](#sharing-and-private-threads)).
+Yak's face at the end of a row means that Yak started the thread, not a person (for example from a channel). Threads you may not see are never listed (see [Private threads](#sharing-and-private-threads)).
 
-A thread moves to **Needs you** when something waits on you:
+A thread moves to **Needs you** when something waits on you. The row shows the question or the error itself, and its tooltip has one of these labels:
 
 | Label | Meaning | What to do |
 | --- | --- | --- |

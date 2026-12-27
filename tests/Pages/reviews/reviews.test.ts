@@ -11,7 +11,7 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
         await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Reviewing');
-        await expect(page.getByTestId('thread-review-glyph-thread01')).toHaveAttribute('data-activity', 'running');
+        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();

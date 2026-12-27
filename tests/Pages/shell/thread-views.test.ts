@@ -86,16 +86,19 @@ test('two levels of groups show at once, and the choice is saved on the account'
     expect(yak.sentTo('PATCH', '/settings/thread-list').map(({ body }) => body)).toEqual([{ grouping: 'repo', subgroup: null }, { grouping: 'repo', subgroup: 'state' }]);
 });
 
-test('a row leaves out the details the person hides', async ({ yak, page }) => {
+test('a row shows the details that the person picks, and leaves out the ones they hide', async ({ yak, page }) => {
     await openWithViews(yak, page, []);
-    await expect(page.getByTestId('thread-source-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-state-line-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-source-slack001')).toHaveCount(0);
 
     await title(page).click();
     await page.getByTestId('view-details').click();
     await page.getByTestId('view-detail-source').click();
+    await expect(page.getByTestId('thread-source-slack001')).toBeVisible();
+    await page.getByTestId('view-detail-status').click();
+    await expect(page.getByTestId('thread-state-line-slack001')).toHaveCount(0);
 
-    await expect(page.getByTestId('thread-source-slack001')).toHaveCount(0);
-    expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body).toEqual({ details: ['status', 'repo', 'pull_request', 'starter', 'time'] });
+    expect(yak.sentTo('PATCH', '/settings/thread-list').map(({ body }) => body)).toEqual([{ details: ['status', 'pull_request', 'starter', 'source'] }, { details: ['pull_request', 'starter', 'source'] }]);
 });
 
 test('a saved view takes the title and its filters, and Mine leaves it', async ({ yak, page }) => {

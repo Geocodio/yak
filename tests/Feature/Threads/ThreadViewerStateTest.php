@@ -368,7 +368,11 @@ it('keeps an open thread out of Merged while something is left in it', function 
 })->with([
     'work that Yak named' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the settings page']), 'Still to do: the settings page'],
     'a push without a pull request' => [fn (Thread $thread) => ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456']), null],
-    'commits that are not pushed' => [fn (Thread $thread) => $thread->update(['unpushed_commits_error' => 'GitHub refused the push.']), null],
+    'commits that are not pushed' => [fn (Thread $thread) => $thread->update(['unpushed_commits_error' => 'GitHub refused the push.']), 'Not on GitHub yet'],
+    'a turn that Yak paused, also once it was read' => [function (Thread $thread): void {
+        finishedTurn($thread, now()->subHour())->update(['turn_state' => TurnState::StoppedByGuard]);
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $thread->created_by_user_id, 'last_seen_at' => now()]);
+    }, 'Paused after a long run'],
     'a reply after the merge that nobody read' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour()), null],
     'a sub-thread with a push without a pull request' => [function (Thread $thread): void {
         $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'created_by_user_id' => $thread->created_by_user_id]);
@@ -401,6 +405,17 @@ it('builds the merged list and unthreaded pull requests only for the sidebar', f
     expect(ThreadList::for($owner))->not->toHaveKeys(['merged', 'unthreadedPullRequests'])
         ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
 });
+
+it('says how the last turn ended when it did not finish', function (TurnState $turnState, string $line) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    finishedTurn($thread, now()->subHour())->update(['turn_state' => $turnState]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => $line]);
+})->with([
+    'a person stopped it' => [TurnState::Interrupted, 'Stopped'],
+    'it ran too long' => [TurnState::StoppedByGuard, 'Paused after a long run'],
+]);
 
 it('shows a recording whose checks still failed as failed, and a recording that hit an error as quiet', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);

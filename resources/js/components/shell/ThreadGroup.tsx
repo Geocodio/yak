@@ -12,7 +12,7 @@ export function ThreadGroup({ group, isCollapsed, onToggle, hasLine = false, act
     const isOpen = (row: ThreadListRow) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId);
 
     return (
-        <section className="flex flex-col gap-px" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>
+        <section className="flex flex-col gap-0.5" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>
             <h3 data-list-part={`title:${group.key}`} className={cn(hasLine && 'mt-3 border-t border-hair pt-1.5')}>
                 <button
                     type="button"
@@ -33,14 +33,14 @@ export function ThreadGroup({ group, isCollapsed, onToggle, hasLine = false, act
                 <>
                     {group.parts
                         ? group.parts.map((part) => (
-                              <div key={part.key} role="group" aria-label={part.title} className="flex flex-col gap-px" data-testid={`thread-part-${part.key}`}>
+                              <div key={part.key} role="group" aria-label={part.title} className="flex flex-col gap-0.5" data-testid={`thread-part-${part.key}`}>
                                   <h4 data-list-part={`title:${group.key}/${part.key}`} className={cn('truncate px-2.5 pt-1.5 pb-0.5 text-[12px] text-muted', part.isMono && 'font-mono text-[11px]')}>{part.title}</h4>
                                   {part.rows.map(drawRow)}
                               </div>
                           ))
                         : group.rows.map(drawRow)}
                     {group.pullRequests.map((pullRequest) => (
-                        <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} repoName={repoName} />
+                        <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} showsTime={details.includes('time')} repoName={repoName} />
                     ))}
                 </>
             )}

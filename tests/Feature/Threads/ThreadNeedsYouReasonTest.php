@@ -234,6 +234,27 @@ it('asks the person who wrote the brief of a sub-thread anew, and tells that per
         ->and(NeedsYouCount::for($this->requester))->toBe(0);
 });
 
+it('puts the words of the question on the row of the person who answers it', function () {
+    $options = [['label' => 'Small', 'description' => ''], ['label' => 'Large', 'description' => '']];
+    $task = YakTask::factory()->withClarificationQuestions([['id' => 'scope', 'header' => 'Scope', 'question' => "Which **scope** fits?\n\n![Both](both.png)", 'options' => $options]])->create(['started_by_user_id' => $this->requester->id]);
+    $thread = Thread::query()->findOrFail($task->thread_id);
+
+    expect(listRowOf($thread, $this->requester))->toMatchArray(['needsYouLabel' => 'Asked you a question', 'needsYouDetail' => 'Which scope fits?'])
+        ->and(listRowOf($thread, $this->other)['needsYouDetail'])->toBeNull();
+});
+
+it('puts the question of the one sub-thread that asks on the row of its main thread', function () {
+    $parent = needsYouThread($this->requester);
+    $ask = fn (string $title, string $question) => Thread::factory()->child($parent)->create(['title' => $title, 'open_questions' => [['id' => $title, 'userId' => $this->requester->id, 'runId' => null, 'questions' => [['text' => $question]]]]]);
+    $ask('Website', 'Which form?');
+
+    expect(listRowOf($parent, $this->requester))->toMatchArray(['needsYouLabel' => 'Website asks you', 'needsYouDetail' => 'Which form?']);
+
+    $ask('Docs', 'Which page?');
+
+    expect(listRowOf($parent, $this->requester))->toMatchArray(['needsYouLabel' => '2 sub-threads need you', 'needsYouDetail' => null]);
+});
+
 it('shows the question that a later turn of a finished sub-thread holds open, until it is answered', function () {
     [$child, , $task] = threadWithRunningTurn();
     $parent = needsYouThread($this->requester);

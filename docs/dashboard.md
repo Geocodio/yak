@@ -19,7 +19,7 @@ The command palette runs actions, jumps to pages and finds threads, repositories
 ### Open it
 
 - Press `Cmd+K` on a Mac or `Ctrl+K` elsewhere. Press it again to close the palette.
-- Select the search icon button beside **New thread** at the top of the thread list in the sidebar.
+- Select the search icon button beside **New** at the top of the thread list in the sidebar.
 - On a phone, tap the search icon at the top of **Threads**. In a thread, open the drawer first.
 
 ### The empty palette
@@ -82,9 +82,11 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
-The second line of a row starts with two icons: what the thread is for (a change, research or an idea) and where it came from. The repository follows, without its owner unless the list also holds a repository of the same name from another owner, then the state in one or two words. Hover a row, or move the keyboard focus to it, to see each icon with its name, the full state and who can read the thread.
+Each row starts with the icon of its state. Under the title, one line says what happens now: the step Yak is at, the question it asked you, or what your pull request waits for, for example "#854, ready for your review". A thread whose pull requests are merged is one line, with the number at its end. A bold title means that there is something new for you. A row with a color over its whole surface waits for you, and it is red when the thread failed.
 
-Rows show the pull request numbers of the thread and its sub-threads, in merge order. **Needs you** counts only what waits for you: a question to you, a repository question, a co-owner ask, an early warning, an access request, a blocked thread you own, and a failure that stayed after two tries in a thread you drive. Other failures show as a state on the row. Threads that failed with the same title become one row with a count. **Review** lists every open pull request, also those of closed threads.
+Hover a row, or move the keyboard focus to it, to see everything else: the full title and state, what the thread is for (a change, research or an idea), where it came from, its repository, its pull requests in merge order, and who can read it. To have some of that in the row itself, open the menu of the list and pick it under **Row details**. A repository there leaves out its owner, unless the list also holds a repository of the same name from another owner.
+
+**Needs you** counts only what waits for you: a question to you, a repository question, a co-owner ask, an early warning, an access request, a blocked thread you own, and a failure that stayed after two tries in a thread you drive. Other failures show as a state on the row. Threads that failed with the same title become one row with a count. **Review** lists every open pull request, also those of closed threads.
 
 ### Keyboard shortcuts
 

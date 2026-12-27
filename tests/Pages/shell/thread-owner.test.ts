@@ -11,9 +11,9 @@ function withoutOwner(props: { threadList: Json }): void {
         list.needsYou = list.needsYou.filter((candidate: Json) => candidate !== row);
         list.threads = list.threads.filter((candidate: Json) => candidate !== row);
 
-        return { ...row, viewerState: 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
+        return { ...row, viewerState: stateLine === 'Finished' ? 'your_turn' : 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
     };
-    list.needsOwner = [take('slack001', 'Asks a question'), take('linear01', 'Finished')];
+    list.needsOwner = [{ ...take('slack001', 'Asks a question'), needsYouDetail: 'Which page is slow?' }, take('linear01', 'Finished')];
     // The group starts folded; this person opened it.
     list.collapsedGroups = ['state:merged', 'open:no_owner'];
 }
@@ -31,7 +31,8 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     const group = page.getByTestId('thread-group-no-owner');
 
     await expect(group.getByTestId('thread-group-count')).toHaveText('2');
-    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Question');
+    await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Which page is slow?');
+    await expect(group.getByTestId('thread-state-line-linear01')).toHaveText(/^Finished \d+ hours ago$/);
     await expect(group.getByRole('img', { name: 'Without an owner' })).toHaveCount(2);
     await group.getByTestId('thread-title-slack001').hover();
     await expect(page.getByTestId('thread-tip-state')).toHaveText('Without an owner · Asks a question');
@@ -39,7 +40,7 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
     await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
     answer();
 
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Question');
+    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-state-line-slack001')).toHaveText('Which page is slow?');
     await expect(group.getByTestId('thread-group-count')).toHaveText('1');
     await expect(page.getByTestId('thread-claim-slack001')).toHaveCount(0);
 });

@@ -143,7 +143,7 @@ test('a row goes to the folded Snoozed group at the bottom, and wakes from there
     await expect(page.locator('[data-testid^="thread-group-"][aria-label]').last()).toHaveAttribute('aria-label', 'Snoozed');
 
     await page.getByTestId('thread-group-toggle-snoozed').click();
-    await expect(page.getByTestId('thread-snoozed-until-unread01')).toContainText('Until ');
+    await expect(page.getByTestId('thread-state-line-unread01')).toContainText('Until ');
     expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body.collapsed).toContain('open:snoozed');
 
     await page.getByTestId('thread-row-unread01').hover();
