@@ -20,6 +20,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
@@ -161,7 +162,7 @@ class CreateThread extends YakTool
                 pendingExistingWork: $continues,
                 // Claude wrote the request here, so the owner still confirms that a private thread may publish.
                 isPublishConfirmed: $from === null && $visibility === ThreadVisibility::Private,
-                context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id],
+                context: $from === null ? null : [YakTask::STARTED_FROM_THREAD => $from->id, YakTask::STARTED_FROM_OUTSIDE_TEXT => app(OutsideText::class)->started($from)],
                 claim: $from === null ? null : function (YakTask $task) use ($caller, $continues): void {
                     ThreadTarget::carryFromCaller($caller, Thread::query()->withoutGlobalScopes()->findOrFail($task->thread_id));
 

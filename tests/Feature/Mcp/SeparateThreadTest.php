@@ -27,6 +27,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
@@ -257,6 +258,25 @@ it('refuses a team thread from a private thread', function () {
 
     expect(startSeparate($from, ['visibility' => 'team'])->content)->toContain('is private too')
         ->and(separateFrom($from))->toBeNull();
+});
+
+it('keeps the outside text that started the first thread, also over a second separate thread', function () {
+    $from = threadAsking($this->person);
+    $outsideText = app(OutsideText::class);
+    startSeparate($from);
+    $plain = separateFrom($from);
+    YakTask::query()->where('thread_id', $from->id)->update(['source' => 'sentry']);
+    startSeparate($from, callId: 'call-2');
+    $second = Thread::query()->latest('id')->firstOrFail();
+    $run = TaskRun::factory()->create(['yak_task_id' => $second->tasks()->sole()->id, 'thread_id' => $second->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'thread', 'author_user_id' => $this->person->id]);
+    startSeparate($second, callId: 'call-3');
+    $third = Thread::query()->latest('id')->firstOrFail();
+
+    expect($outsideText->started($plain))->toBeFalse()
+        ->and($outsideText->started($second))->toBeTrue()
+        ->and($third->is($second))->toBeFalse()
+        ->and($outsideText->started($third))->toBeTrue();
 });
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {

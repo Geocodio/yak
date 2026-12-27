@@ -115,6 +115,9 @@ class YakTask extends Model
     /** The key in `context` that holds the internal id of the thread that started this one. */
     public const string STARTED_FROM_THREAD = 'started_from_thread_id';
 
+    /** The key in `context` that is true when an outside text had set off the work of that thread. */
+    public const string STARTED_FROM_OUTSIDE_TEXT = 'started_from_outside_text';
+
     protected $table = 'tasks';
 
     protected $guarded = [];
