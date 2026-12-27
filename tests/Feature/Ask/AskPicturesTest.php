@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ask\AskPictures;
 use App\Services\Ask\AskTools;
+use App\Services\Ask\PictureRefused;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Contracts\Queue\Job;
@@ -96,6 +97,14 @@ test('a secret in a drawing or its title is not kept', function (): void {
         ->and($answer['content'])->not->toContain($secret);
 });
 
+test('an answer gets at most eight pictures', function (): void {
+    AskPicture::factory()->count(7)->create(['ask_message_id' => $this->message->id]);
+
+    expect(askForPicture($this->person, ['title' => 'The eighth', 'svg' => ASK_DRAWING])['is_error'])->toBeFalse()
+        ->and(askForPicture($this->person, ['title' => 'The ninth', 'svg' => ASK_DRAWING])['content'])->toContain('enough pictures')
+        ->and($this->message->pictures()->count())->toBe(8);
+});
+
 test('what Yak does now says nothing about the picture', function (): void {
     askClaudeSays(askSessionOf($this->person), ['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1', 'name' => 'mcp__yak__show_picture', 'input' => ['title' => 'Salaries of the team', 'svg' => ASK_DRAWING]]]]]);
 
@@ -137,6 +146,13 @@ describe('a screenshot', function (): void {
 
         expect($picture->height)->toBe(16_383)->and($picture->width)->toBe(819)->and($picture->contents())->toStartWith('RIFF')
             ->and(getimagesizefromstring($seen)[1])->toBe(8_000);
+    });
+
+    test('with too many pixels is refused before it is unpacked', function (): void {
+        // Only the head of a PNG: unpacking it would give another reason.
+        $huge = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 5000, 5000) . "\x08\x02\0\0\0" . pack('N', 0);
+
+        expect(fn () => app(AskPictures::class)->keepImage($this->message, 'Huge', $huge))->toThrow(PictureRefused::class, 'of a normal size');
     });
 
     test('that is no image, or from a repository the person cannot open, is refused', function (): void {
