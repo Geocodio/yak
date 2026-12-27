@@ -16,7 +16,7 @@ A turn travels through these parts: a queue worker in the container starts it, t
 |---|---|---|---|---|
 | Yak app | Dashboard, webhooks, API for the `yak` CLI. | Container `yak` (nginx and php-fpm, loopback port 8080 on the host). | Programs `nginx`, `php-fpm` | `docker logs yak` |
 | Queue workers | Run jobs: turn starts, finishers, PRs, renders, previews. | Container `yak` | Programs below, see [Queues and workers](#queues-and-workers) | `/home/yak/logs/<program>.log` on the host |
-| Scheduler | Runs `schedule:run` once a minute. | Container `yak` | Program `scheduler` | `/home/yak/logs/scheduler.log` |
+| Scheduler | Runs `schedule:work`, which starts `schedule:run` every minute. | Container `yak` | Program `scheduler` | `/home/yak/logs/scheduler.log` |
 | Thread drivers | Read runner output from Redis, update turns and threads, publish events, enforce timeouts and the runaway guard. | Container `yak` | Program `yak-thread-drivers` (`yak:thread-drivers`) | `/home/yak/logs/yak-thread-drivers.log`, `yak-thread-drivers-error.log` |
 | `yak-broker` | Starts one runner per thread in its sandbox (`incus exec`), copies runner lines to and from Redis, and refuses to start a runner when it finds a Claude login in the shared credentials file. Allows at most 5 starts of one thread in 5 minutes. Protocol: `broker/PROTOCOL.md`. | Host | `systemd` unit `yak-broker`, user `yak-broker` (in `incus-admin`), environment in `/etc/yak/broker.env` | `journalctl -u yak-broker` |
 | Auth proxy | Part of `yak-broker`. Accepts requests from sandboxes to Claude's API, swaps the `yakph-` placeholder for the real credential and forwards them. | Host, `10.100.0.1:8787` (`yak_auth_proxy_address`) | Same unit | `journalctl -u yak-broker` |
@@ -72,7 +72,7 @@ Queue depth, throughput and worker state show on the System page.
 
 ## Scheduled Commands
 
-`schedule:run` runs every minute as `www-data`. The commands are defined in `routes/console.php`.
+`schedule:work` starts `schedule:run` every minute as `www-data`, also while the previous run is still busy. The commands are defined in `routes/console.php`.
 
 | Command | Cadence | Purpose |
 |---|---|---|
