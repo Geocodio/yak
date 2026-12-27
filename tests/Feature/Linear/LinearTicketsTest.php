@@ -468,6 +468,21 @@ it('downloads an image of a listed ticket in a job, and no other image', functio
     $this->get(route('threads.linear-tickets.image', ['SEC-1', basename($match[1])]))->assertNotFound();
 });
 
+it('keeps an image that one person loaded from a person whose list does not have the ticket', function (): void {
+    pickTicket('![shot](https://uploads.linear.app/a/b)');
+    $url = route('threads.linear-tickets.image', ['ENG-1', substr(sha1('https://uploads.linear.app/a/b'), 0, 20)]);
+    Http::fake(['uploads.linear.app/*' => Http::response((string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='))]);
+    $this->get($url)->assertStatus(202);
+    $this->get($url)->assertOk();
+
+    Http::swap(new Factory);
+    fakeLinearTickets([], people: [['name' => 'Priya Shah', 'email' => 'priya@example.com']]);
+    $this->actingAs(User::factory()->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']));
+    expect(linearTickets()['fetched']['data']['tickets'])->toBe([]);
+
+    $this->get($url)->assertNotFound();
+});
+
 it('counts the images of a ticket apart from the other requests of the start screen', function (): void {
     pickTicket();
     $remaining = fn (): int => (int) $this->getJson(route('threads.linear-tickets'))->headers->get('X-RateLimit-Remaining');
