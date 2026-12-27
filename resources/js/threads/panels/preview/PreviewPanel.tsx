@@ -4,7 +4,7 @@ import { FirstPicture } from '@/components/ideas/screen/FirstPicture';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
-import { outputTargets, pickerTargets, targetFor } from '@/threads/output/outputTargets';
+import { isOpenable, outputTargets, pickerTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import { FileText } from 'lucide-react';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
@@ -83,7 +83,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
-    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository), [thread.id, preview.targets, sharedFiles, hasRepository]);
+    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository, isIdea), [thread.id, preview.targets, sharedFiles, hasRepository, isIdea]);
     const [chosenId, setSelectedId] = useState<string | null>(() => previewRequest?.target ?? rememberedTarget(thread.id));
     // Two pages that wait for a pick come first, until the person looks at something else.
     const openChoice = decisions?.find((decision) => decision.kind === 'choice' && decision.state === 'variants');
@@ -209,8 +209,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         setPath(pathsByApp.current[`${target.threadId}:${name}`] ?? next.path);
     };
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
-    // Without a repository there is no app to run: the panel is for the pages that Yak shares.
-    const isEmpty = selected.kind === 'app' && (!hasRepository || (isIdea && preview.targets.every(({ state }) => state === 'no_manifest')));
+    // Without a repository there is no app to run: the panel is for the pages that Yak shares. An idea can have an app of its own.
+    const isEmpty = selected.kind === 'app' && (isIdea ? !isOpenable(target.state) : !hasRepository);
     // The API view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
     // An app without an API has no API view: the browser shows instead, and the choice returns with an app that has one.
     const isRequestsShown = view === 'requests' && app?.hasApi === true && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
@@ -386,7 +386,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             )}
                 </>
             )}
-            {isIdea && (sharedFiles ?? []).length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={targets} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
+            {isIdea && (sharedFiles ?? []).length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={isEmpty ? [] : targets.map((entry) => (entry.id === selected.id && entry.state !== null ? { ...entry, state: status.state } : entry))} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
         </div>
     );
 }

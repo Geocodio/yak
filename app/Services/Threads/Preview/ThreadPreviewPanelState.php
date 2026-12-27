@@ -33,11 +33,11 @@ class ThreadPreviewPanelState
      */
     public function build(Thread $thread, ?User $viewer): array
     {
-        $state = $this->stateFor($thread);
+        $state = $this->stateOn($thread, $thread);
         $url = $this->urlFor($thread, $state);
 
         $hint = $this->devServer->manifestHint($thread);
-        $targets = [$this->target($thread, $viewer)];
+        $targets = [$this->target($thread, $viewer, $state)];
         $children = $thread->children()
             ->whereIn('kind', [ThreadKind::Implement, ThreadKind::Mockup])
             ->where('sandbox_state', '!=', ThreadSandboxState::None)
@@ -45,7 +45,7 @@ class ThreadPreviewPanelState
             ->get();
 
         foreach ($children as $child) {
-            $targets[] = $this->target($child, $viewer);
+            $targets[] = $this->target($child, $viewer, $this->stateOn($thread, $child));
         }
 
         return [
@@ -133,12 +133,25 @@ class ThreadPreviewPanelState
     }
 
     /**
+     * The state of a target as the page of `$page` shows it. An idea works in the hidden workspace, and the repositories
+     * it adds are only read, so its page names no app that no checkout has. Any other page keeps the plain state.
+     *
+     * @return 'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'
+     */
+    private function stateOn(Thread $page, Thread $target): string
+    {
+        $state = $this->stateFor($target);
+
+        return $page->is_idea && ! $this->devServer->hasApp($target) ? 'no_manifest' : $state;
+    }
+
+    /**
      * The preview address of a thread whose columns are already loaded, for list surfaces: it runs no query
      * and never assigns a hostname. `$devServerState` is the thread's batch-read dev server state, if any.
      */
     public function loadedUrlFor(Thread $thread, ?string $devServerState = null): ?string
     {
-        if ($thread->preview_hostname === null) {
+        if ($thread->preview_hostname === null || ($thread->is_idea && $thread->has_preview_app !== true)) {
             return null;
         }
 
@@ -170,11 +183,11 @@ class ThreadPreviewPanelState
     }
 
     /**
+     * @param  'ready'|'sandbox_asleep'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
      * @return array{threadId: string, title: string, kind: string, url: ?string, state: string, canRestore: bool, apps: list<array{name: string, url: ?string, path: string, isDefault: bool}>}
      */
-    private function target(Thread $thread, ?User $viewer): array
+    private function target(Thread $thread, ?User $viewer, string $state): array
     {
-        $state = $this->stateFor($thread);
         $url = $this->urlFor($thread, $state);
 
         return [

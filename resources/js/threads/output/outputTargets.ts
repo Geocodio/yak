@@ -7,6 +7,8 @@ export type OutputTarget = {
     title: string;
     host: string | null;
     threadId: string | null;
+    /** The preview state of an app; null for a file. */
+    state: string | null;
     file: SharedFile | null;
     version: number;
 };
@@ -33,25 +35,47 @@ function hostOf(url: string | null): string | null {
     }
 }
 
-/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. */
-export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[], hasRepository = true): OutputTarget[] {
+/** The states of a preview that a person can open; opening one that sleeps wakes it, and one that failed offers another try. */
+const OPENABLE_STATES = ['ready', 'sandbox_asleep', 'waking_sandbox', 'waiting_for_slot', 'starting_dev_server', 'failing'];
+
+export function isOpenable(state: string): boolean {
+    return OPENABLE_STATES.includes(state);
+}
+
+/** What the row of an idea calls an app in this state. */
+export function appWords(state: string | null): string {
+    switch (state) {
+        case 'ready':
+            return 'Running app';
+        case 'sandbox_asleep':
+            return 'Sleeping app';
+        case 'failing':
+            return 'App did not start';
+        default:
+            return 'App';
+    }
+}
+
+/** The thread's own app first (when the repository has a preview manifest, and the thread has a repository at all), then each sub-thread's preview, then each shared HTML file, oldest first. An idea lists only the apps that open. */
+export function outputTargets(threadId: string, previewTargets: ThreadPreviewTarget[], sharedFiles: SharedFile[], hasRepository = true, isIdea = false): OutputTarget[] {
     const own = previewTargets.find((target) => target.threadId === threadId) ?? previewTargets[0];
-    const others = previewTargets.filter((target) => target !== own);
+    const others = previewTargets.filter((target) => target !== own && (!isIdea || isOpenable(target.state)));
     const reports = sharedFiles.filter((candidate) => candidate.kind === 'report');
     const targets: OutputTarget[] = [];
     // Without a preview manifest or a repository there is no app to run: the own app only stands in while there is nothing else to show.
-    const hasNoApp = (own?.state === 'no_manifest' && reports.length > 0) || (!hasRepository && reports.length + others.length > 0);
+    const lacksApp = isIdea ? own !== undefined && !isOpenable(own.state) : !hasRepository;
+    const hasNoApp = (own?.state === 'no_manifest' && reports.length > 0) || (lacksApp && reports.length + others.length > 0);
 
     if (own !== undefined && !hasNoApp) {
-        targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, file: null, version: 1 });
+        targets.push({ id: 'app', kind: 'app', title: own.title, host: hostOf(own.url), threadId: own.threadId, state: own.state, file: null, version: 1 });
     }
 
     for (const target of others) {
-        targets.push({ id: `thread:${target.threadId}`, kind: 'thread', title: target.title, host: hostOf(target.url), threadId: target.threadId, file: null, version: 1 });
+        targets.push({ id: `thread:${target.threadId}`, kind: 'thread', title: target.title, host: hostOf(target.url), threadId: target.threadId, state: target.state, file: null, version: 1 });
     }
 
     for (const file of reports) {
-        targets.push({ id: `file:${file.id}`, kind: 'file', title: file.name, host: null, threadId: null, file, version: currentVersion(file) });
+        targets.push({ id: `file:${file.id}`, kind: 'file', title: file.name, host: null, threadId: null, state: null, file, version: currentVersion(file) });
     }
 
     return targets;

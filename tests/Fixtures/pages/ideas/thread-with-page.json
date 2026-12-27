@@ -230,11 +230,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "no_manifest",
                 "url": null,
                 "host": null,
                 "repoLabel": "workspace",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -242,8 +242,8 @@
                         "title": "Dark invoices",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "no_manifest",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",

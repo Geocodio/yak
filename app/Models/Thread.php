@@ -132,6 +132,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $standing_instructions_delivered_at
  * @property string|null $preview_hostname
  * @property CarbonImmutable|null $preview_last_request_at
+ * @property bool|null $has_preview_app Whether the last read of the checkout found a usable preview manifest; null before the first read. The sandbox can sleep longer than the cached manifest lives.
  * @property string|null $pull_request_opening_state
  * @property string|null $pull_request_opening_error
  * @property CarbonImmutable|null $pull_request_opening_at
@@ -263,6 +264,7 @@ class Thread extends Model
             'start_requested_at' => 'immutable_datetime',
             'standing_instructions_delivered_at' => 'immutable_datetime',
             'preview_last_request_at' => 'immutable_datetime',
+            'has_preview_app' => 'boolean',
             'pull_request_opening_at' => 'immutable_datetime',
             'unpushed_commits_at' => 'immutable_datetime',
             'publish_acknowledged_at' => 'immutable_datetime',

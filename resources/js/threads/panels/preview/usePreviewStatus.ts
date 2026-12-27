@@ -33,6 +33,14 @@ export function usePreviewStatus(threadId: string, initial: Initial, isShown: bo
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- initial is new every render
     }, [threadId]);
 
+    // While nobody looks at the app nothing polls, so a new state of the page is the newest one there is.
+    useEffect(() => {
+        if (!isShown) {
+            setStatus({ ...initial, log: [], error: null });
+        }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- hiding the app keeps the state it had last
+    }, [initial]);
+
     const shouldPoll = isShown && (restoring || isTransitional(status.state));
 
     useEffect(() => {

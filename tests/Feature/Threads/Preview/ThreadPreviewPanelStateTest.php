@@ -1,11 +1,13 @@
 <?php
 
 use App\DataTransferObjects\PreviewManifest;
+use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\TurnState;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -235,4 +237,58 @@ it('keeps the apps and the waking hint after a turn forgets the dev server state
     expect(array_column($state['apps'], 'name'))->toBe(['web', 'api'])
         ->and($state['port'])->toBe(3000)
         ->and($state['coldStartCommand'])->toBe('bin/serve');
+});
+
+it('shows no app on an idea that only reads a repository, whatever its sandbox does', function (Closure $make) {
+    $idea = $make();
+    ThreadRepository::factory()->create(['thread_id' => $idea->id, 'repo' => 'acme/app', 'role' => RepositoryRole::Context]);
+    Repository::factory()->create(['slug' => 'acme/app', 'preview_manifest' => ['port' => 3000]]);
+
+    $state = panelState($idea);
+
+    expect($state['state'])->toBe('no_manifest')->and($state['url'])->toBeNull()
+        ->and($state['targets'][0]['state'])->toBe('no_manifest')->and($state['targets'][0]['url'])->toBeNull();
+})->with([
+    'running' => [fn () => Thread::factory()->idea()->create(['sandbox_state' => 'running'])],
+    'asleep' => [fn () => Thread::factory()->idea()->paused()->create()],
+    'stopped' => [fn () => Thread::factory()->idea()->stopped()->create()],
+    'closed' => [fn () => Thread::factory()->idea()->paused()->closed()->create()],
+    'destroyed' => [fn () => Thread::factory()->idea()->destroyed()->create()],
+]);
+
+it('keeps the app of an idea while its sandbox sleeps, also after the cached manifest is gone', function () {
+    $idea = Thread::factory()->idea()->create(['sandbox_state' => 'running']);
+    app(ThreadPreviewDevServer::class)->cacheManifest($idea, PreviewManifest::fromArray(['port' => 3000]));
+    Cache::put("thread-preview:state:{$idea->id}", 'ready');
+
+    expect(panelState($idea)['targets'][0]['state'])->toBe('ready');
+
+    Cache::flush();
+    $idea->update(['sandbox_state' => 'paused']);
+    $target = panelState($idea->fresh())['targets'][0];
+
+    expect($target['state'])->toBe('sandbox_asleep')->and($target['url'])->not->toBeNull();
+});
+
+it('shows a build of an idea as an app only when that build has one', function () {
+    $idea = Thread::factory()->idea()->paused()->create();
+    Repository::factory()->create(['slug' => 'acme/site', 'preview_manifest' => ['port' => 3000]]);
+    $build = fn (array $attributes): Thread => Thread::factory()->child($idea)->paused()->create($attributes);
+    $build(['repo' => 'acme/library', 'has_preview_app' => false]);
+    $build(['repo' => 'acme/unread']);
+    $build(['repo' => 'acme/app', 'has_preview_app' => true]);
+    $build(['repo' => 'acme/site']);
+
+    expect(array_column(panelState($idea)['targets'], 'state'))->toBe(['no_manifest', 'no_manifest', 'no_manifest', 'sandbox_asleep', 'sandbox_asleep']);
+});
+
+it('gives search no preview address for an idea without an app', function () {
+    $idea = Thread::factory()->idea()->paused()->create(['preview_hostname' => 't-abc.yak.example.com']);
+    $panel = app(ThreadPreviewPanelState::class);
+
+    expect($panel->loadedUrlFor($idea))->toBeNull();
+
+    $idea->update(['has_preview_app' => true]);
+
+    expect($panel->loadedUrlFor($idea))->toBe('https://t-abc.yak.example.com/');
 });
