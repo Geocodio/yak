@@ -6,9 +6,11 @@ use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskPicture;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ask\AskPictures;
@@ -141,6 +143,7 @@ describe('a screenshot', function (): void {
 
     test('of a thread is listed with the thread and shown, but not of a thread the person cannot read', function (ThreadVisibility $visibility, bool $mayRead): void {
         $thread = Thread::factory()->create(['visibility' => $visibility, 'created_by_user_id' => User::factory()]);
+        $use = ThreadConnectionUse::factory()->create(['root_thread_id' => $thread->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
         $task = YakTask::factory()->create(['thread_id' => $thread->id]);
         Storage::disk('artifacts')->put('shot.png', askPng());
         $shot = Artifact::factory()->create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'caption' => 'The new invoices page', 'filename' => 'shot.png', 'disk_path' => 'shot.png']);
@@ -150,7 +153,10 @@ describe('a screenshot', function (): void {
         $read = askCommandsTo(askSessionOf($this->person), 'tool_result')[0]['content'];
         expect(str_contains($read, "{$shot->id} | The new invoices page"))->toBe($mayRead)->and($read)->not->toContain('A frame of the video');
 
+        // Only the picture itself counts here, not the read before it.
+        $this->message->update(['sensitive_connection_ids' => null]);
         $answer = askForPicture($this->person, ['title' => 'The invoices page', 'screenshot' => $shot->id]);
+        expect($this->message->refresh()->sensitive_connection_ids)->toBe($mayRead ? [$use->connection_id] : null);
         expect($answer['is_error'])->toBe(! $mayRead)->and(AskPicture::query()->count())->toBe($mayRead ? 1 : 0);
     })->with(['a team thread' => [ThreadVisibility::Team, true], 'a private thread of somebody else' => [ThreadVisibility::Private, false]]);
 });
