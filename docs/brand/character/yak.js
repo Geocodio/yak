@@ -110,7 +110,7 @@ const Yak = (() => {
     }
 
     /* ---- the machine ---- */
-    isAwake() { const m = this.flags; return !this.quiet && m.near || m.fresh || m.bad || m.up || m.catching; }
+    isAwake() { const m = this.flags; return !this.quiet && (m.near || m.fresh || m.bad || m.up || m.catching); }
     aim() {
       const m = this.flags, t = this.time, s = this.springs, isStill = calm.matches, wave = (speed, phase = 0) => isStill ? 0 : Math.sin(t * speed + phase);
       const to = {lean: 0, squash: 1, capY: 0, capR: 0, hornL: 0, hornR: 0, armL: 0, armR: 0, eye: t < this.blinkUntil ? .06 : 1, smile: 0, lookX: this.gaze[0], lookY: this.gaze[1], muzzle: 0, foot: 0, dots: 0, zs: 0};
