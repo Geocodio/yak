@@ -375,7 +375,13 @@ it('recognises a link that signs in with a UUID', function (string $link) {
     $value = "kind: Secret\ndata:\n  login-link: " . base64_encode($link) . "\n  password: " . base64_encode('hunter222!') . "\n";
 
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain($link);
-})->with(['https://example.com/magic/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'https://example.com/login?code=0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'https://example.com/magic/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9/confirm']);
+})->with(['https://example.com/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'https://example.com/magic/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'https://example.com/login?code=0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9', 'https://example.com/magic/0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9/confirm']);
+
+it('recognises a password of a .netrc that starts with a #', function () {
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], ["machine a.example.com login sam password #hunter222!\n"], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('#hunter222!');
+});
 
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
