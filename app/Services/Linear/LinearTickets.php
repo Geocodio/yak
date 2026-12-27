@@ -14,6 +14,7 @@ use App\Services\Threads\ThreadList;
 use App\Support\Markdown;
 use Closure;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -38,6 +39,9 @@ class LinearTickets
     private const TEXT_FRESH_SECONDS = 60;
 
     private const PEOPLE_FRESH_SECONDS = 600;
+
+    /** How long a person can still start from a ticket that left their list after they picked it. */
+    private const LISTED_SECONDS = 3600;
 
     private const SHOWN_COMMENTS = 5;
 
@@ -76,7 +80,7 @@ class LinearTickets
     }
 
     /**
-     * One ticket with its text, for a person whose list has it; null for any other ticket.
+     * One ticket with its text, for a person whose list has it or just had it; null for any other ticket.
      *
      * @return FetchedData|null
      */
@@ -194,11 +198,22 @@ class LinearTickets
         );
     }
 
+    /**
+     * Whether the list of this person has the ticket, or had it a moment ago: a ticket that somebody else takes leaves
+     * the list while the person still writes their note.
+     */
     private function isListed(User $viewer, LinearOauthConnection $connection, string $identifier): bool
     {
         $list = $this->readList($viewer, $connection)['data'];
+        $listedKey = "linear-ticket-listed:{$viewer->id}:{$connection->workspace_id}:{$identifier}";
 
-        return $list !== null && in_array($identifier, array_column($list['tickets'], 'identifier'), true);
+        if ($list !== null && in_array($identifier, array_column($list['tickets'], 'identifier'), true)) {
+            Cache::put($listedKey, true, self::LISTED_SECONDS);
+
+            return true;
+        }
+
+        return Cache::has($listedKey);
     }
 
     /**

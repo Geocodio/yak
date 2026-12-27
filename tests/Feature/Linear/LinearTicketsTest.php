@@ -232,6 +232,22 @@ it('cuts a very long ticket so that it fits the first message', function (): voi
     expect(strlen($text))->toBeLessThan(20_500)->and(mb_check_encoding($text, 'UTF-8'))->toBeTrue()->and($text)->toEndWith('The ticket is longer. Read the rest in Linear.');
 });
 
+it('still starts from a ticket that somebody else took after the person picked it', function (): void {
+    pickTicket();
+    $this->travel(3)->minutes();
+    Http::swap(new Factory);
+    fakeLinearTickets([], ['identifier' => 'ENG-1', 'title' => 'Fix the totals', 'url' => 'https://linear.app/acme/issue/ENG-1', 'description' => 'Totals are wrong.', 'assignee' => ['name' => 'Priya Shah', 'email' => 'priya@example.com'], 'labels' => ['nodes' => []], 'comments' => ['nodes' => []]]);
+    $this->getJson(route('threads.linear-tickets'));
+    $this->getJson(route('threads.linear-tickets'))->assertJsonPath('fetched.data.tickets', []);
+
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertOk();
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('data.takenBy', 'Priya Shah');
+    Queue::fake();
+    $this->post(route('threads.store'), ['repo' => 'acme/app', 'mode' => 'fix', 'description' => '', 'linear_issue' => 'ENG-1'])->assertSessionHasNoErrors();
+
+    expect(Thread::query()->count())->toBe(1);
+});
+
 it('does not start a thread for a ticket whose text is not there or that is not on the list', function (string $identifier): void {
     linearConnection();
     fakeLinearTickets(['free' => [ticketNode('ENG-1')]]);
