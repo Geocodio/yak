@@ -9,7 +9,7 @@ it('leads the old system pages to the servers page', function (string $path) {
     $this->actingAs(User::factory()->create())
         ->get($path)
         ->assertRedirect(route('servers.index'));
-})->with(['/system', '/system/p/system', '/system/p/hosts']);
+})->with(['/system', '/system/p/system', '/system/p/hosts', '/system/p/servers']);
 
 it('serves the package pages under the system section', function (string $path) {
     $this->actingAs(User::factory()->create())

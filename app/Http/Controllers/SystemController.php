@@ -17,7 +17,7 @@ use Inertia\Response;
 class SystemController extends Controller
 {
     /** Package paths that lead to the servers page, as `/system` itself does. */
-    private const SERVERS_PATHS = ['p/system', 'p/hosts'];
+    private const SERVERS_PATHS = ['p/system', 'p/hosts', 'p/servers'];
 
     /**
      * A section the package serves, then exactly one id. The page hands the

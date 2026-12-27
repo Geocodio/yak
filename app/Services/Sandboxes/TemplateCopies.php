@@ -91,15 +91,16 @@ class TemplateCopies
      * Creates the missing rows of a server, retires the rows it no longer needs and returns the
      * rows that need a copy job now.
      *
+     * @param  array<int|string, Template>|null  $templates  from {@see self::templates()}, to load them once for many servers
      * @return list<SandboxTemplateCopy>
      */
-    public function sync(string $server): array
+    public function sync(string $server, ?array $templates = null): array
     {
         if ($server === SandboxReference::LOCAL) {
             return [];
         }
 
-        $templates = $this->templates();
+        $templates ??= $this->templates();
         $rows = SandboxTemplateCopy::query()->where('server', $server)->get()->keyBy('container');
 
         foreach ($rows as $row) {

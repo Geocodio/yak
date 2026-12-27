@@ -36,17 +36,12 @@ class SandboxServers
     private int $redisErrorLoggedAt = 0;
 
     /**
-     * The main server first, then the configured runners, then runners that only have a row.
-     * The thread driver asks every second, so the answer is kept for the reading's lifetime.
+     * The runners that YAK_SANDBOX_SERVERS names now.
      *
      * @return list<string>
      */
-    public function names(): array
+    public function configured(): array
     {
-        if ($this->names !== null && now()->getTimestamp() < $this->namesExpireAt) {
-            return $this->names;
-        }
-
         $configured = [];
 
         foreach (explode(',', (string) config('yak.sandbox.servers', '')) as $candidate) {
@@ -64,6 +59,23 @@ class SandboxServers
 
             $configured[] = $name;
         }
+
+        return $configured;
+    }
+
+    /**
+     * The main server first, then the configured runners, then runners that only have a row.
+     * The thread driver asks every second, so the answer is kept for the reading's lifetime.
+     *
+     * @return list<string>
+     */
+    public function names(): array
+    {
+        if ($this->names !== null && now()->getTimestamp() < $this->namesExpireAt) {
+            return $this->names;
+        }
+
+        $configured = $this->configured();
 
         $this->namesExpireAt = now()->getTimestamp() + $this->readingSeconds();
 

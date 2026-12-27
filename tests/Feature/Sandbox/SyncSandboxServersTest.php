@@ -10,18 +10,24 @@ use App\Jobs\SetupYakJob;
 use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
+use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\HealthCheck\Registry;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\SandboxPoolUsage;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakeAgentRunner;
 use Tests\Support\FakeSandboxManager;
 
@@ -514,4 +520,108 @@ test('copies stay revoked when the local delete throws, and the next run queues 
     runSandboxServersSync();
 
     Queue::assertPushed(DeleteTemplateCopyJob::class, fn (DeleteTemplateCopyJob $job): bool => $job->copyId === $copy->id);
+});
+
+function removedRunner(): void
+{
+    Queue::fake();
+    fakeSyncIncus();
+    reachableServer('runner-1');
+    runSandboxServersSync();
+    config(['yak.sandbox.servers' => '']);
+    runnerGoesDown();
+    // The names are kept for the lifetime of a reading.
+    test()->travel(1)->minutes();
+    runSandboxServersSync();
+    test()->travel(1)->minutes();
+}
+
+test('a removed runner that gives no answer leaves the list, the health check and the page', function (): void {
+    removedRunner();
+
+    expect(app(SandboxServers::class)->names())->toBe(['local'])
+        ->and(SandboxServer::query()->pluck('name')->all())->toBe(['local'])
+        ->and(app(Registry::class)->ids())->not->toContain('sandbox-servers')
+        ->and(SandboxTemplateCopy::query()->where('server', 'runner-1')->count())->toBe(1);
+    $this->actingAs(User::factory()->create())->get(route('servers.index'))
+        ->assertInertia(fn (Assert $page) => $page->has('servers', 1));
+});
+
+test('a removed runner with a thread on it keeps its row', function (): void {
+    Thread::factory()->create(['sandbox_host' => 'runner-1']);
+
+    removedRunner();
+
+    expect(app(SandboxServers::class)->names())->toBe(['local', 'runner-1'])
+        ->and(SandboxServer::query()->where('name', 'runner-1')->exists())->toBeTrue();
+});
+
+test('a ready copy that its server does not list is copied again', function (): void {
+    Queue::fake();
+    $copy = readyRepositoryCopy(syncRepository());
+    $copy->update(['ready_at' => now()->subMinute(), 'last_attempt_at' => now()->subMinute()]);
+    $version = (string) config('yak.sandbox.base_version');
+    $justReady = SandboxTemplateCopy::factory()->ready()->create([
+        'source' => 'yak-base/ready',
+        'version' => $version,
+        'container' => TemplateCopies::containerName('yak-base', $version),
+    ]);
+    $names = [];
+    fakeListing($names);
+    reachableServer('runner-1');
+
+    runSandboxServersSync();
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Pending)
+        ->and($copy->ready_at)->toBeNull()
+        ->and($copy->last_attempt_at)->toBeNull()
+        // Ready since the listing started, so it may be missing from it.
+        ->and($justReady->refresh()->status)->toBe(TemplateCopyStatus::Ready);
+});
+
+test('a failed listing leaves ready copies ready', function (): void {
+    Queue::fake();
+    Exceptions::fake();
+    $copy = readyRepositoryCopy(syncRepository());
+    $copy->update(['ready_at' => now()->subMinute()]);
+    $names = [];
+    fakeListing($names, exitCode: 1);
+    reachableServer('runner-1');
+
+    runSandboxServersSync();
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
+});
+
+test('a server that is back or added again is scanned at once', function (bool $isRemoved): void {
+    Queue::fake();
+    $ran = fakeSyncIncus();
+    $listings = fn (): int => count(array_filter($ran->getArrayCopy(), fn (string $command): bool => str_starts_with($command, 'incus list ')));
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    config(['yak.sandbox.servers' => $isRemoved ? '' : 'runner-1']);
+    runnerGoesDown();
+    $this->travel(1)->minutes();
+    runSandboxServersSync();
+    config(['yak.sandbox.servers' => 'runner-1']);
+    $this->travel(1)->minutes();
+    reachableServer('runner-1');
+    runSandboxServersSync();
+
+    expect($listings())->toBe(2);
+})->with(['back' => false, 'added again' => true]);
+
+test('the templates are loaded once for all runners', function (): void {
+    config(['yak.sandbox.servers' => 'runner-1,runner-2']);
+    Queue::fake();
+    reachableServer('runner-1');
+    reachableServer('runner-2');
+    syncRepository();
+    app(TemplateCopyQueue::class)->copiesEverywhere();
+    DB::enableQueryLog();
+
+    app(TemplateCopyQueue::class)->copiesEverywhere();
+
+    expect(collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], '"sandbox_snapshot" is not null')))->toHaveCount(1);
 });

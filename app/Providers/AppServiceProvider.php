@@ -187,8 +187,9 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Every signed-in user may read the System section's telemetry: sign-in
-     * is already limited to the allowed Google Workspace domains. The app
-     * disk and sandbox pool charts join the package's own System page.
+     * is already limited to the allowed Google Workspace domains. The panels
+     * of the servers page are registered on a hidden page of the package,
+     * whose own System and Hosts pages are removed.
      */
     private function configureTelemetryUi(): void
     {

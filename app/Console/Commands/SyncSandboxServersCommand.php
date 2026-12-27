@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\TemplateCopyStatus;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
+use App\Models\Thread;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
@@ -56,7 +57,7 @@ class SyncSandboxServersCommand extends Command
         // Last: it waits on the runners, and nothing above needs it.
         foreach ($reachable as $server) {
             try {
-                $this->scanForLeftovers($server, $copies);
+                $this->scan($server, $copies);
             } catch (Throwable $exception) {
                 report($exception);
             }
@@ -68,9 +69,22 @@ class SyncSandboxServersCommand extends Command
     /** Writes down whether the server answers, and says whether it does. */
     private function keep(string $server, SandboxServers $servers): bool
     {
+        $reading = $servers->reading($server);
+
+        if ($reading === null && $this->isRemoved($server, $servers)) {
+            // Its copy rows stay, for a server that comes back under this name.
+            SandboxServer::query()->where('name', $server)->delete();
+
+            return false;
+        }
+
         $row = SandboxServer::query()->firstOrCreate(['name' => $server]);
         $answeredKey = SandboxServers::answeredKey($server);
-        $reading = $servers->reading($server);
+
+        // A server that is new or back may have lost its containers, so it is scanned now.
+        if ($row->wasRecentlyCreated || ($reading !== null && $row->unreachable_since !== null)) {
+            Cache::forget($this->scanKey($server));
+        }
 
         if ($reading === null) {
             if ($row->unreachable_since === null) {
@@ -90,16 +104,28 @@ class SyncSandboxServersCommand extends Command
         return true;
     }
 
-    private function scanForLeftovers(string $server, TemplateCopies $copies): void
+    /** A thread with a sandbox there keeps the server listed. */
+    private function isRemoved(string $server, SandboxServers $servers): bool
     {
-        $key = "sandbox-server-leftovers:{$server}";
+        return ! in_array($server, $servers->configured(), true)
+            && Thread::query()->withoutGlobalScopes()->where('sandbox_host', $server)->doesntExist();
+    }
+
+    private function scanKey(string $server): string
+    {
+        return "sandbox-server-scan:{$server}";
+    }
+
+    private function scan(string $server, TemplateCopies $copies): void
+    {
+        $key = $this->scanKey($server);
 
         if (! Cache::add($key, true, self::LEFTOVER_EVERY_SECONDS)) {
             return;
         }
 
         try {
-            $this->retireLeftovers($server, $copies);
+            $this->compareWithServer($server, $copies);
         } catch (Throwable $failure) {
             Cache::put($key, true, self::LIST_RETRY_SECONDS);
 
@@ -107,11 +133,24 @@ class SyncSandboxServersCommand extends Command
         }
     }
 
-    /** A container without a row gets one, so the delete job removes it under the copy lock. */
-    private function retireLeftovers(string $server, TemplateCopies $copies): void
+    /**
+     * A ready row without a container is copied again. A container without a row gets one, so the
+     * delete job removes it under the copy lock.
+     */
+    private function compareWithServer(string $server, TemplateCopies $copies): void
     {
-        $names = array_unique(array_filter(explode("\n", $this->listContainers($server)), TemplateCopies::isCopyName(...)));
-        $rows = SandboxTemplateCopy::query()->where('server', $server)->get(['container', 'source', 'status']);
+        // Whole seconds, as the database keeps them. A copy that ends during the listing may be missing from it.
+        $listedAt = now()->startOfSecond();
+        $listed = explode("\n", $this->listContainers($server));
+        $names = array_unique(array_filter($listed, TemplateCopies::isCopyName(...)));
+        $rows = SandboxTemplateCopy::query()->where('server', $server)->get(['id', 'container', 'source', 'status', 'ready_at']);
+
+        foreach ($rows->where('status', TemplateCopyStatus::Ready)->whereNotIn('container', $listed) as $copy) {
+            if ($copy->ready_at < $listedAt) {
+                $copy->updateIfStatus(TemplateCopyStatus::Ready, ['status' => TemplateCopyStatus::Pending, 'last_attempt_at' => null, 'ready_at' => null]);
+            }
+        }
+
         $unknown = array_diff($names, $rows->pluck('container')->all());
 
         // A leftover's row has no source.

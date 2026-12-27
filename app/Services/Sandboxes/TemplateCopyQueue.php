@@ -42,9 +42,11 @@ class TemplateCopyQueue
 
         $reachable = $this->reachableRunners();
 
+        $templates = $reachable === [] ? [] : $this->copies->templates();
+
         foreach ($reachable as $server) {
-            rescue(function () use ($server, &$due): void {
-                $due = [...$due, ...$this->copies->sync($server)];
+            rescue(function () use ($server, $templates, &$due): void {
+                $due = [...$due, ...$this->copies->sync($server, $templates)];
             });
         }
 
