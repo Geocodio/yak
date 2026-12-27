@@ -265,9 +265,13 @@ test('usage counts questions as their own work and lists only your own', functio
     expect($detail->getContent())->not->toContain('Priya');
 
     $this->get('/costs')->assertInertia(fn (Assert $page) => $page
-        ->where('summary.claudeCode.amount', 2.75)->where('summary.claudeCode.questions', 3)->where('summary.claudeCode.tasks', 0));
+        ->where('summary.claudeCode.amount', 2.75)->where('summary.claudeCode.questions', 3)->where('summary.claudeCode.tasks', 0)
+        ->has('chart.buckets', 1)->where('chart.buckets.0.claudeCode', 2.75)
+        ->has('breakdown', 1)->where('breakdown.0.sources.ask', 2.75)->where('breakdown.0.total', 2.75)->where('breakdown.0.tasks', 0)
+        ->where('sources', fn ($sources): bool => $sources->contains('ask')));
     $this->get('/costs?source=ask')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 2.75));
-    $this->get('/costs?repo=acme/app')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0));
+    $this->get('/costs?repo=acme/app')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0)->has('breakdown', 0));
+    $this->get('/costs?source=slack')->assertInertia(fn (Assert $page) => $page->where('summary.claudeCode.amount', 0)->has('breakdown', 0));
 });
 
 test('a session that goes on hears once about a thread that started meanwhile', function (): void {
