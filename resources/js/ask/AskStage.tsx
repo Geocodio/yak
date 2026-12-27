@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AskConversation } from './AskConversation';
-import { closeOnOtherPage, connectAsk, toggleConversation, useAsk } from './askStore';
+import { closeOnOtherPage, connectAsk, openConversation, toggleConversation, useAsk } from './askStore';
 import { isCalm, SOFT_SPRING } from './motion';
 
 const CLOSE_MS = 420;
@@ -15,13 +15,16 @@ export function AskStage({ userId, children }: { userId: number; children: React
     useEffect(() => connectAsk(userId), [userId]);
 
     useEffect(() => {
+        const open = () => openConversation();
         window.addEventListener('yak:toggle-conversation', toggleConversation);
+        window.addEventListener('yak:open-conversation', open);
         // A visit to another page brings that page up, also when the new page draws the shell anew.
         closeOnOtherPage();
         const off = router.on('navigate', closeOnOtherPage);
 
         return () => {
             window.removeEventListener('yak:toggle-conversation', toggleConversation);
+            window.removeEventListener('yak:open-conversation', open);
             off();
         };
     }, []);

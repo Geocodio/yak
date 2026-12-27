@@ -34,7 +34,11 @@ export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
                 if (modified === 'openPalette') {
                     window.dispatchEvent(new CustomEvent('yak:toggle-palette'));
                 } else if (modified === 'askYak') {
-                    if (!isPageBlocked() || document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null) {
+                    if (document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null) {
+                        // The palette would lie over the conversation, so it goes first.
+                        window.dispatchEvent(new CustomEvent('yak:toggle-palette'));
+                        window.dispatchEvent(new CustomEvent('yak:open-conversation'));
+                    } else if (!isPageBlocked()) {
                         window.dispatchEvent(new CustomEvent('yak:toggle-conversation'));
                     }
                 } else if (!isPageBlocked()) {

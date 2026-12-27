@@ -18,6 +18,21 @@ test('words that find something still pick the match, also when Enter is faster 
     expect(yak.sentTo('POST', '/ask/messages')).toEqual([]);
 });
 
+test('Cmd+J in the open palette closes it and opens the conversation, ready to type', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('app-palette').press('Control+j');
+    await expect(page.getByTestId('app-palette')).toHaveCount(0);
+    await expect(page.getByTestId('ask-field')).toBeFocused();
+    await page.keyboard.type('Ready');
+    await expect(page.getByTestId('ask-field')).toHaveValue('Ready');
+    // Also over the conversation itself, which stays open.
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('app-palette').press('Control+j');
+    await expect(page.getByTestId('app-palette')).toHaveCount(0);
+    await expect(page.locator('.ask-page')).toHaveAttribute('inert', '');
+});
+
 test('an earlier question shows up and opens the conversation at its answer', async ({ yak, page }) => {
     await yak.open('ask/home');
     await page.keyboard.press('Control+k');
