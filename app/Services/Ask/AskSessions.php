@@ -335,8 +335,11 @@ class AskSessions
                 $this->fail($message, AskFailure::TookTooLong);
             }
 
-            // Stopped, and Claude did not confirm it within a minute: the next question does not wait for it.
-            if ($isSilent || $message === null || $message->finished_at?->isBefore(now()->subMinute()) === true) {
+            // Stopped, and Claude did not confirm it within a minute: the next question does not wait for it. A question
+            // that was asked again right after Stop is gone, and its last line still brings what it used.
+            $hasNoAsker = $message === null && ($session->user_id === null || $session->last_used_at->isBefore(now()->subMinute()));
+
+            if ($isSilent || $hasNoAsker || $message?->finished_at?->isBefore(now()->subMinute()) === true) {
                 $this->lose($session);
             }
         }

@@ -458,6 +458,27 @@ test('a deleted person leaves no question, and the sweep ends what still runs', 
     Queue::assertPushed(CloseAskSessionJob::class, fn (CloseAskSessionJob $job): bool => $job->sessionId === $session->id);
 });
 
+test('a question that is asked again right after Stop still counts what it used', function (): void {
+    $message = askYak($this->person);
+    $session = askSessionOf($this->person);
+    app(AskConversation::class)->stop($message);
+    app(AskConversation::class)->ask($this->person, $message->question, insteadOf: $message->id);
+    $this->travel(20)->seconds();
+    $this->artisan('yak:ask-sweep')->assertSuccessful();
+
+    askClaudeSays($session, askClaudeAnswers('Half', 0.03));
+    expect(TaskRun::query()->where('kind', TaskRunKind::Ask)->sole()->recorded_cost_usd)->toEqual(0.03);
+
+    // Without its last line the next question does not wait for longer than a minute.
+    askNext($this->person);
+    $again = $this->person->askMessages()->sole();
+    app(AskConversation::class)->stop($again);
+    app(AskConversation::class)->ask($this->person, 'Again?', insteadOf: $again->id);
+    $this->travel(61)->seconds();
+    $this->artisan('yak:ask-sweep')->assertSuccessful();
+    expect($session->refresh()->ended_at)->not->toBeNull();
+});
+
 test('an ended session leaves no text in Redis and no process in the room', function (): void {
     askYak($this->person);
     $session = askSessionOf($this->person);
