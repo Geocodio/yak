@@ -115,7 +115,7 @@ it('needs a description also when the request names a Linear ticket', function (
     $payload = newThreadPayload(['linear_issue' => 'ENG-1']);
     unset($payload['description']);
 
-    $this->postJson('/api/app/v1/threads', $payload)->assertUnprocessable()->assertJsonValidationErrors('description');
+    $this->postJson('/api/app/v1/threads', $payload, $this->headers)->assertUnprocessable()->assertJsonValidationErrors('description');
 });
 
 it('answers 201 with an id when extra repositories are added', function () {
