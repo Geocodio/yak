@@ -158,6 +158,17 @@ test.describe('when newer data arrives in the open form', () => {
         await expect(repo(page)).toContainText('site');
     });
 
+    test('a pull request is picked once its repository is there', async ({ yak, page }) => {
+        const { repos } = savedPage('new-thread/ready').props;
+        yak.answer('GET', '/threads/new/existing-work', { json: { state: 'ready', data: null, pullRequests: [{ repo: 'acme/site', number: 12, title: 'Add a footer', branch: 'footer', isFork: false, thread: null }], branches: [] } });
+        const arrive = await openOnEarlierData(yak, page, {}, { pullRequest: { repo: 'acme/site', number: 12 } }, { repos: repos.filter(({ slug }: { slug: string }) => slug !== 'acme/site') });
+        await expect(page.getByTestId('work-link-problem')).toContainText('acme/site is not a repository in Yak.');
+
+        await arrive();
+        await expect(page.getByTestId('work-chip')).toContainText('#12 Add a footer');
+        await expect(page.getByTestId('work-link-problem')).toHaveCount(0);
+    });
+
     test('a pick of the person stays, and so does the default it is measured against', async ({ yak, page }) => {
         const arrive = await openOnEarlierData(yak, page, { defaultRepo: 'acme/site' });
         await repo(page).click();

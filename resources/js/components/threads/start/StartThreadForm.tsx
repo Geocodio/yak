@@ -322,13 +322,19 @@ export function StartThreadForm({
     };
 
     const initialPullRequestKey = initialPullRequest === undefined ? null : `${initialPullRequest.repo}#${initialPullRequest.number}`;
+    const isInitialRepositoryKnown = initialPullRequest !== undefined && repos.some(({ slug }) => slug.toLowerCase() === initialPullRequest.repo.toLowerCase());
+    const triedPullRequestKey = useRef<string | null>(null);
     useEffect(() => {
-        if (initialPullRequest !== undefined) {
+        // The repository can come with data that arrives later; the pick then runs again, unless the person chose other work or another repository.
+        const isAgain = triedPullRequestKey.current === initialPullRequestKey;
+        triedPullRequestKey.current = initialPullRequestKey;
+        if (initialPullRequest !== undefined && (!isAgain || (isInitialRepositoryKnown && pickedWork === null && form.data.repo.toLowerCase() === initialPullRequest.repo.toLowerCase()))) {
+            setLinkProblem(null);
             void pickLink(initialPullRequest).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
         }
-        // Only another pull request is a new pick.
+        // Only another pull request, or its repository arriving, is a new pick.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [initialPullRequestKey]);
+    }, [initialPullRequestKey, isInitialRepositoryKnown]);
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
     const [activeIndex, setActiveIndex] = useState(0);
