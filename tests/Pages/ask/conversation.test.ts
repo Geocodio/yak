@@ -206,6 +206,31 @@ test('a question asked offline waits and goes out when the connection is back', 
     expect(yak.sentTo('POST', MESSAGES)).toHaveLength(1);
 });
 
+test('a question that waits is not sent for somebody else who logs in beside this page', async ({ yak, page }) => {
+    await open(yak);
+    let isAway = true;
+    let loggedIn = '1';
+    const taken: string[] = [];
+    await page.route('**/ask/messages', (route) => (isAway ? route.abort('internetdisconnected') : route.fallback()));
+    yak.answer('GET', MESSAGES, (_sent, headers) => (headers['x-ask-person'] === loggedIn ? { json: yak.answers[MESSAGES] } : { status: 409, json: {} }));
+    yak.answer('POST', MESSAGES, (sent, headers) => {
+        if (headers['x-ask-person'] !== loggedIn) {
+            return { status: 409, json: {} };
+        }
+        taken.push(sent.body.question);
+
+        return { status: 201, json: { message: question(sent.body.question) } };
+    });
+    await askFromPalette(yak, 'What is my private question?', 'Control+Enter');
+    await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
+    loggedIn = '2';
+    isAway = false;
+    await page.clock.runFor(31_000);
+    await askFromPalette(yak, 'And this one?', 'Control+Enter');
+    await expect(page.getByTestId('ask-unsent').last()).toContainText('Somebody else is logged in here now.');
+    expect(taken).toEqual([]);
+});
+
 test('a failed question that is tried again offline is still replaced when it goes out', async ({ yak, page }) => {
     await open(yak, (messages) => messages.push(question('Who broke it?', { state: 'failed', failure: 'Something went wrong.' })));
     let isAway = true;

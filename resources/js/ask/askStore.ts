@@ -83,6 +83,11 @@ function peek(text: string): void {
 
 /* ---------- what the server has ---------- */
 
+type Read = { messages: AskMessage[]; setup: AskSetup };
+
+/** Says whose page this is. The server refuses it when somebody else is logged in by now. */
+const ofPerson = (): Record<string, string> => (personId === null ? {} : { 'X-Ask-Person': String(personId) });
+
 /** Reads the conversation. A call during a read makes one more read after it, so the last change is always seen. */
 export function readConversation(): Promise<void> {
     if (reading !== null) {
@@ -91,7 +96,7 @@ export function readConversation(): Promise<void> {
         return reading;
     }
 
-    reading = fetchJsonWithRetry<{ messages: AskMessage[]; setup: AskSetup }>(index.url())
+    reading = fetchJsonWithRetry<Read>(index.url(), { headers: ofPerson() })
         .then((read) => tell(read.messages, read.setup))
         .catch(() => {
             // What the page shows already stays; the next event or poll reads again.
@@ -153,7 +158,7 @@ class Refused extends Error {
 async function send<T>(url: string, body: Record<string, unknown> | FormData): Promise<T | null> {
     const response = await fetch(url, {
         method: 'POST',
-        headers: { Accept: 'application/json', ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { Accept: 'application/json', ...ofPerson(), ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
         body: body instanceof FormData ? body : JSON.stringify(body),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
@@ -165,6 +170,10 @@ async function send<T>(url: string, body: Record<string, unknown> | FormData): P
 
     if (response.status === 401 || response.status === 419) {
         throw new Refused('You are logged out. Reload the page and log in again.');
+    }
+
+    if (response.status === 409) {
+        throw new Refused('Somebody else is logged in here now. Reload the page.');
     }
 
     if (response.status === 429) {
@@ -266,12 +275,16 @@ async function flushOffline(): Promise<void> {
         return;
     }
     isFlushing = true;
+    const sender = personId;
 
     try {
-        const { messages, setup } = await fetchJsonWithRetry<{ messages: AskMessage[]; setup: AskSetup }>(index.url(), { retryDelaysMs: [] });
+        const { messages, setup } = await fetchJsonWithRetry<Read>(index.url(), { retryDelaysMs: [], headers: ofPerson() });
         tell(messages, setup);
 
         for (const entry of snapshot.unsent.filter((other) => other.status === 'offline')) {
+            if (personId !== sender) {
+                return;
+            }
             changeUnsent(entry.key, { status: 'sending' });
             await (entry.kind === 'thread' ? startThread(entry.key) : sendQuestion(entry));
         }
