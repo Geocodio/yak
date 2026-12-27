@@ -292,6 +292,23 @@ it('is not started by the reaper while it waits for its repository', function (a
     Queue::assertNotPushed(RunYakJob::class);
 })->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
 
+it('is started by the reaper when its start was lost', function (array $arguments) {
+    $from = threadAsking($this->person);
+    // The queued start vanishes: the transaction commits, and nothing after it runs.
+    DB::transaction(function () use ($from, $arguments): void {
+        startSeparate($from, $arguments);
+        DB::afterCommit(fn () => Queue::fake());
+    });
+
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+    Queue::assertNotPushed(RunYakJob::class);
+
+    $this->travel(11)->minutes();
+    $this->artisan('yak:reap-lost-pending')->assertSuccessful();
+
+    Queue::assertPushed(RunYakJob::class, 1);
+})->with(['no files' => [[]], 'files' => [['files' => ['plan.md']]]]);
+
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
 
