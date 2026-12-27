@@ -58,6 +58,12 @@ describe('the account of the conversation', function (): void {
 
         $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => $other->id])->assertSessionHasErrors('account_id');
         $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => 999])->assertSessionHasErrors('account_id');
+
+        foreach (['invalid', 'expired'] as $state) {
+            $own = ClaudeAccount::factory()->{$state}()->create(['name' => 'Jane', 'owner_user_id' => $this->person->id, 'validated_at' => now()]);
+            $this->put(route('settings.claude-accounts.conversation.update'), ['account_id' => $own->id])->assertSessionHasErrors(['account_id' => 'Jane needs a new secret. Replace the secret, then pick it again.']);
+        }
+
         expect($this->person->refresh()->ask_claude_account_id)->toBeNull();
     });
 });
