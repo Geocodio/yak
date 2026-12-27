@@ -837,7 +837,7 @@ class Thread extends Model
     public function isSandboxBeingBuilt(): bool
     {
         return $this->sandbox_state === ThreadSandboxState::Running
-            && $this->blocked_reason !== ThreadBlockReason::RestoreFailed
+            && $this->restoreSteps()->where('status', RestoreStepStatus::Failed)->doesntExist()
             && $this->hasUnfinishedRestore()
             && $this->restoreSteps()->where('started_at', '>=', now()->subSeconds(ThreadPreviewRestore::RUNNING_STEP_SECONDS))->exists();
     }

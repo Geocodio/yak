@@ -3,6 +3,7 @@
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Jobs\Threads\WakeThreadPreviewJob;
@@ -109,6 +110,17 @@ it('starts no dev server while the sandbox is still being built, and does once t
     $setup->update(['status' => RestoreStepStatus::Succeeded, 'started_at' => now()]);
     $wakes();
     Queue::assertPushed(StartThreadPreviewJob::class, 2);
+});
+
+it('starts no dev server while a new try builds the sandbox, although the block of the failed one still stands', function () {
+    Queue::fake();
+    $thread = previewSandboxThread();
+    $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
+    ThreadRestoreStep::factory()->create(['thread_id' => $thread->id, 'step' => RestoreStepName::RunSetupScript, 'status' => RestoreStepStatus::Running, 'started_at' => now()]);
+
+    expect(app(ThreadPreviewWaker::class)->wake($thread)->state)->toBe('waking')
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
+    Queue::assertNotPushed(StartThreadPreviewJob::class);
 });
 
 it('returns waiting_for_slot at the cap with nothing to evict', function () {
