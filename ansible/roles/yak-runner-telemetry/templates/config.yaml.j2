@@ -78,13 +78,14 @@ receivers:
         on_error: drop_quiet
       - type: filter
         expr: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service") and (type(body.broker?.msg) != "string" or body.broker.msg == "runner stderr")'
+      # The error of a kill holds what a command in the sandbox printed.
       - type: add
         if: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service")'
         field: body.MESSAGE
         value: >-
           EXPR(body.broker.msg
           + (type(body.broker?.reason) == "string" ? ": " + body.broker.reason : "")
-          + (type(body.broker?.error) == "string" ? ": " + body.broker.error : ""))
+          + (type(body.broker?.error) == "string" and not (body.broker.msg contains "kill") ? ": " + body.broker.error : ""))
         on_error: drop_quiet
       - type: severity_parser
         if: 'body._PID != "1" and (body._SYSTEMD_UNIT == "yak-broker.service" or body.COREDUMP_UNIT == "yak-broker.service") and type(body.broker?.level) == "string"'

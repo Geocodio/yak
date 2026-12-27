@@ -282,6 +282,8 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         $broker(['level' => 'WARN', 'msg' => 'start refused', 'channel' => 'secret-channel', 'reason' => 'credential_exposure']),
         $broker(['level' => 'ERROR', 'msg' => 'start runner failed', 'channel' => 'secret-channel', 'error' => 'exit status 1']),
         $broker(['level' => 'INFO', 'msg' => 'nested', 'error' => ['text' => 'secret-nested'], 'reason' => ['secret-list'], 'line' => 'secret-line']),
+        // The error of a kill carries what the command in the sandbox printed.
+        $broker(['level' => 'WARN', 'msg' => 'kill failed', 'channel' => 'secret-channel', 'error' => 'kill runners in thread-1: exit status 1: secret-output']),
         $broker(['level' => 'WARN', 'msg' => 'runner stderr', 'channel' => 'secret-channel', 'line' => 'secret-stderr']),
         $broker(['level' => 'WARN', 'msg' => ['secret-msg']]),
         $record('{"level":"WARN","msg":"secret-broken'),
@@ -334,6 +336,7 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         ->and($lines)->toBe([
             ['Daemon started', 'INFO', $unit('incus.service')],
             ['EXT4-fs error', 'WARN', $unit('kernel')],
+            ['kill failed', 'WARN', $unit('yak-broker.service')],
             ['nested', 'INFO', $unit('yak-broker.service')],
             ['start refused: credential_exposure', 'WARN', $unit('yak-broker.service')],
             ['start runner failed: exit status 1', 'ERROR', $unit('yak-broker.service')],
