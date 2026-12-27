@@ -187,12 +187,10 @@ class LinearTickets
     private function readList(User $viewer, LinearOauthConnection $connection, bool $isRetry = false): array
     {
         $email = $viewer->linearEmail();
-        // Anybody can say they are anybody in Linear, or type another sign-in address on their profile. Only an address
-        // that is proven to be theirs opens a team that is not public.
-        $isPublicOnly = $viewer->email_verified_at === null || strcasecmp($email, (string) $viewer->email) !== 0;
+        $isPublicOnly = self::seesPublicTeamsOnly($viewer);
 
         return $this->remote(
-            "linear-tickets:{$viewer->id}:{$connection->workspace_id}:" . sha1(mb_strtolower($email)) . ($isPublicOnly ? ':public' : ''),
+            'linear-tickets:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
             RemoteAudience::forUser($viewer, ['linearTickets']),
@@ -201,21 +199,42 @@ class LinearTickets
     }
 
     /**
+     * Anybody can say they are anybody in Linear, or type another sign-in address on their profile. Only an address that
+     * is proven to be theirs opens a team that is not public.
+     */
+    private static function seesPublicTeamsOnly(User $viewer): bool
+    {
+        return $viewer->email_verified_at === null || strcasecmp($viewer->linearEmail(), (string) $viewer->email) !== 0;
+    }
+
+    /**
+     * Whose list it is and what it may hold: nothing remembered for one Linear person or one level of access counts for another.
+     */
+    private static function listScope(User $viewer, LinearOauthConnection $connection): string
+    {
+        return "{$viewer->id}:{$connection->workspace_id}:" . sha1(mb_strtolower($viewer->linearEmail())) . (self::seesPublicTeamsOnly($viewer) ? ':public' : '');
+    }
+
+    /**
      * Whether the list of this person has the ticket, or had it a moment ago: a ticket that somebody else takes leaves
-     * the list while the person still writes their note.
+     * the list while the person still writes their note. A person who left the team since then has lost the ticket.
      */
     private function isListed(User $viewer, LinearOauthConnection $connection, string $identifier): bool
     {
         $list = $this->readList($viewer, $connection)['data'];
-        $listedKey = "linear-ticket-listed:{$viewer->id}:{$connection->workspace_id}:{$identifier}";
+        $listedKey = 'linear-ticket-listed:' . self::listScope($viewer, $connection) . ":{$identifier}";
 
-        if ($list !== null && in_array($identifier, array_column($list['tickets'], 'identifier'), true)) {
+        if ($list === null) {
+            return false;
+        }
+
+        if (in_array($identifier, array_column($list['tickets'], 'identifier'), true)) {
             Cache::put($listedKey, true, self::LISTED_SECONDS);
 
             return true;
         }
 
-        return Cache::has($listedKey);
+        return in_array(Str::beforeLast($identifier, '-'), array_column($list['teams'], 'key'), true) && Cache::has($listedKey);
     }
 
     /**

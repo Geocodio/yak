@@ -260,6 +260,31 @@ it('still starts from a ticket that somebody else took after the person picked i
     expect(Thread::query()->count())->toBe(1);
 });
 
+it('takes a ticket away from a person who lost its team after they picked it', function (): void {
+    linearConnection();
+    $issue = ['identifier' => 'SEC-1', 'title' => 'Rotate the key', 'url' => 'https://linear.app/acme/issue/SEC-1', 'description' => 'Secret.', 'assignee' => null, 'labels' => ['nodes' => []], 'comments' => ['nodes' => []]];
+    fakeLinearTickets(['free' => [ticketNode('SEC-1', ['team' => ['key' => 'SEC']])]], $issue);
+    linearTickets();
+    $this->getJson(route('threads.linear-tickets.show', 'SEC-1'));
+    expect(app(LinearTickets::class)->startingText($this->jane, 'SEC-1', '', 0))->not->toBeNull();
+
+    $this->jane->forceFill(['email_verified_at' => null])->save();
+    Http::swap(new Factory);
+    fakeLinearTickets([], $issue);
+    expect(linearTickets()['fetched']['data']['tickets'])->toBe([]);
+
+    expect(app(LinearTickets::class)->startingText($this->jane, 'SEC-1', '', 0))->toBeNull();
+});
+
+it('does not read a ticket that moved to another team by its old identifier', function (): void {
+    linearConnection();
+    fakeLinearTickets(['free' => [ticketNode('ENG-1')]], ['identifier' => 'SEC-9', 'title' => 'Moved', 'url' => '', 'description' => 'Secret.', 'assignee' => null, 'labels' => ['nodes' => []], 'comments' => ['nodes' => []]]);
+    linearTickets();
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'));
+
+    $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->assertJsonPath('data', null);
+});
+
 it('keeps the text that one person read from a person whose list does not have the ticket', function (): void {
     pickTicket();
     $priya = User::factory()->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']);

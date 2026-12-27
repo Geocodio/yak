@@ -240,7 +240,8 @@ class LinearIssueClient
     }
 
     /**
-     * A ticket with everything a person wrote in it, the oldest comment first; null when Linear has no such ticket.
+     * A ticket with everything a person wrote in it, the oldest comment first; null when Linear has no such ticket. One
+     * that moved to another team answers to its old identifier too, but that team may be closed to whoever asks.
      *
      * @return LinearTicketText|null
      *
@@ -260,7 +261,7 @@ class LinearIssueClient
 
         $issue = data_get($json, 'data.issue');
 
-        if (! is_array($issue)) {
+        if (! is_array($issue) || $issue['identifier'] !== $identifier) {
             return null;
         }
 
