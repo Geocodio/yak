@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\TaskMode;
+use App\Enums\ThreadShareMode;
 use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Http\Requests\Ask\StartAskThreadRequest;
@@ -15,6 +16,7 @@ use App\Models\YakTask;
 use App\Services\Ask\AskConversation;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccountUnavailable;
+use App\Services\Threads\ThreadSharing;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\JsonResponse;
@@ -30,22 +32,26 @@ use Illuminate\Validation\ValidationException;
  */
 class AskThreadController extends Controller
 {
-    public function __invoke(StartAskThreadRequest $request, #[CurrentUser] User $person, ThreadStarter $threads, AskConversation $conversation, ConnectionSensitivity $sensitivity): JsonResponse
+    public function __invoke(StartAskThreadRequest $request, #[CurrentUser] User $person, ThreadStarter $threads, AskConversation $conversation, ConnectionSensitivity $sensitivity, ThreadSharing $sharing): JsonResponse
     {
         $key = $request->string('send_key')->toString();
         $messageId = $request->validated('message_id');
 
         // Two clicks, or two windows, start one thread.
-        $message = Cache::lock("ask-thread:{$person->id}", 30)->block(10, function () use ($request, $person, $threads, $conversation, $sensitivity, $key, $messageId) {
+        $message = Cache::lock("ask-thread:{$person->id}", 30)->block(10, function () use ($request, $person, $threads, $conversation, $sensitivity, $sharing, $key, $messageId) {
             $message = $messageId === null ? $conversation->startedBy($person, $key) : $person->askMessages()->findOrFail((int) $messageId);
+            $known = Thread::query()->withoutGlobalScopes()->where('created_by_user_id', $person->id)->where('send_key', $key)->first();
+
+            // The answer of the first try can get lost, and the person can choose fewer readers before the next one.
+            if ($known !== null && ! $known->isPrivate() && $request->enum('visibility', ThreadVisibility::class) === ThreadVisibility::Private) {
+                $sharing->apply($known, $person, ThreadShareMode::OnlyMe);
+            }
 
             if ($message?->thread !== null) {
                 return $message;
             }
 
             // The first try can save the thread and then break, before the conversation has its line.
-            $known = Thread::query()->withoutGlobalScopes()->where('created_by_user_id', $person->id)->where('send_key', $key)->first();
-
             if ($known !== null) {
                 return $conversation->keepThread($person, $known, $message, $request->string('description')->toString());
             }

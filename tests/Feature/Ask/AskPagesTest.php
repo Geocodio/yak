@@ -177,6 +177,16 @@ describe('a thread from the conversation', function (): void {
         expect(Thread::query()->count())->toBe(1)->and($this->person->askMessages()->count())->toBe($messageId === null ? 2 : 1);
     })->with(['from an answer' => [1], 'from the palette' => [null]]);
 
+    test('becomes private when the person chose so before the second try, and a second try never opens it', function (bool $hasLine): void {
+        $this->postJson('/ask/threads', [...$this->body, 'visibility' => 'team'])->assertCreated();
+        $hasLine ?: $this->message->update(['thread_id' => null]);
+
+        $this->postJson('/ask/threads', [...$this->body, 'visibility' => 'private'])->assertCreated()->assertJsonPath('message.thread.isPrivate', true);
+        $this->postJson('/ask/threads', [...$this->body, 'visibility' => 'team'])->assertCreated()->assertJsonPath('message.thread.isPrivate', true);
+
+        expect(Thread::query()->sole()->visibility)->toBe(ThreadVisibility::Private);
+    })->with(['the answer got lost' => [true], 'the line got lost' => [false]]);
+
     test('is private when the threads of this person start private', function (): void {
         $this->person->forceFill(['default_thread_visibility' => ThreadVisibility::Private])->save();
         $this->getJson('/ask/messages')->assertJsonPath('setup.isPrivateByDefault', true);
