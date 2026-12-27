@@ -442,6 +442,8 @@ it('takes a sentence about a login in a comment of a .netrc for text', function 
     'login requires password authentication', 'account needs password authentication', 'default password authentication', 'the login needs password authentication',
     'use the same login as password authentication', 'the machine login needs password authentication', 'the machine user login requires password authentication', 'machine users login with password authentication',
     'machine a.example.com needs password authentication',
+    'default login uses password authentication', 'default login is password authentication', "login details\n# password authentication", "login uses\n# password authentication", "machine names\n# password authentication",
+    "machine b.example.com login sam password x\n# password authentication",
 ]);
 
 it('recognises a password of one word in a login that somebody switched off', function (string $login) {
@@ -451,14 +453,15 @@ it('recognises a password of one word in a login that somebody switched off', fu
 })->with([
     '# machine gitlab login sam password correcthorsebattery', '# default login sam password correcthorsebattery', '# machine b.example.com:8443 login sam password correcthorsebattery',
     '# old: machine "b.example.com" login "sam" password correcthorsebattery', '# machine "b.example.com" password correcthorsebattery', '# old: machine localhost login sam password correcthorsebattery', '# old: machine b.example.com:8443 login sam password correcthorsebattery',
-    "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery", "# login sam\n# password correcthorsebattery",
+    "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery",
+    "# machine gitlab\n# login svc-password\n# password correcthorsebattery", "# machine gitlab\n# login sam (password below)\n# password correcthorsebattery", '# machine gitserver password correcthorsebattery login sam',
 ]);
 
 it('recognises a passphrase in every form of a switched-off login', function (string $login) {
     $value = "machine a.example.com login sam password first-pass-1\n{$login}\n";
 
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('correct-horse-battery');
-})->with(["# machine gitserver\n# login sam\n# password correct-horse-battery", "# default\n# login sam\n# password correct-horse-battery", '# default password correct-horse-battery']);
+})->with(["# machine gitserver\n# login sam\n# password correct-horse-battery", "# default\n# login sam\n# password correct-horse-battery", '# default password correct-horse-battery', "# login sam\n# password correct-horse-battery"]);
 
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');

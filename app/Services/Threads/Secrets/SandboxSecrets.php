@@ -440,7 +440,8 @@ class SandboxSecrets
         $tokens = self::allMatches('/\slogin\s+"?((?=\S*\d)(?=\S*[a-z])[\w.=+\/~-]{20,})(?="?(?:\s|$))/i', $value)[1];
         $passwords = [];
         $active = [];
-        $isAfterLogin = false;
+        // What the comments above say about a login that somebody switched off: '', 'possible', 'opened' or 'sure'.
+        $switchedOff = '';
         // Whether the active login still waits for its password: an old one in a comment can stand before it.
         $isWaiting = false;
         $isValue = false;
@@ -450,7 +451,7 @@ class SandboxSecrets
             $start = array_find_key($words, fn (string $word, int $index): bool => str_starts_with($word, '#') && ! in_array($words[$index - 1] ?? '', ['login', 'account', 'password'], true));
             $inLine = array_slice($words, 0, $start);
             array_push($active, ...$inLine);
-            $isAfterLogin = $start === 0 && $isAfterLogin;
+            $switchedOff = $start === 0 ? $switchedOff : '';
 
             if ($start !== null) {
                 $comment = trim(ltrim(implode(' ', array_slice($words, $start)), '#'));
@@ -458,21 +459,27 @@ class SandboxSecrets
                 $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|password (?:"[^"]*"|\S+)|(?:machine|login|account|port|protocol) (?:"[^"]*"|\S*[^\s,:;]))(?: (?=[^#(])|(?= [#(]|$)))+(?: ?#.*| \([^)]*\))?$/', $comment) === 1;
                 // Other words can stand around it, but "login and password here" is a sentence.
                 $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
-                $startsLogin = $isWholeLogin && preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1;
                 // Surely no sentence, such as "login requires password authentication": a machine with the name of a host, a
-                // machine with a user, or a line that leaves the password to the next one.
-                $isAfterLogin = ($isWholeLogin && $isAfterLogin)
-                    || (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
-                    || ($startsLogin && preg_match('/^(?:machine \S+|default) (?:login|account) (?!(?:with|by|via|using|needs|requires|and|or) )\S+ .*password /', $comment) === 1)
-                    || ($startsLogin && ! str_contains($comment, 'password'));
+                // machine with a user and a password, or a user on the line below a machine.
+                $isSure = (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine "?(?:localhost|[^\s"]+\.[a-z0-9-]+)(?::\d+)?"?(?: |$)/i', $comment) === 1)
+                    || ($isWholeLogin && preg_match('/^(?:machine \S+|default) (?:(?:login|account) (?!(?:with|by|via|using|uses?|is|has|needs?|requires?|takes|expects|and|or) )\S+ .*password |password \S+ (?:login|account) )/', $comment) === 1)
+                    || ($isWholeLogin && $switchedOff === 'opened' && preg_match('/^(?:login|account) /', $comment) === 1);
+                $switchedOff = match (true) {
+                    $isSure || ($isWholeLogin && $switchedOff === 'sure') => 'sure',
+                    $isWholeLogin && preg_match('/^(?:default|machine)\b/', $comment) === 1 => 'opened',
+                    $isWholeLogin && ($switchedOff !== '' || $isWaiting || preg_match('/^(?:login|account) /', $comment) === 1), $holdsLogin => 'possible',
+                    default => '',
+                };
                 $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|(?=\S*[^\W_])\S+)/', $comment)[1];
                 // In any other comment `password` can be a word of a sentence.
                 $ordinary = match (true) {
-                    $isAfterLogin => '/^$/',
-                    $holdsLogin || $startsLogin || ($isWholeLogin && $isWaiting) => '/^(?:[A-Z]?[a-z]+|[A-Z]+)[.,:;!?)]*$/',
+                    $switchedOff === 'sure' => '/^$/',
+                    $switchedOff !== '' => '/^(?:[A-Z]?[a-z]+|[A-Z]+)[.,:;!?)]*$/',
                     default => '/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i',
                 };
                 array_push($passwords, ...array_filter($inComment, fn (string $word): bool => preg_match($ordinary, $word) !== 1));
+                // A login has one password: what follows can be a sentence again.
+                $switchedOff = $inComment !== [] && $switchedOff !== '' ? 'possible' : $switchedOff;
             }
 
             // A login behind its password on the same line is complete.
