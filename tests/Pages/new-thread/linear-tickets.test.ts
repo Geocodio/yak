@@ -119,6 +119,27 @@ test('a taken ticket still needs a repository', async ({ yak, page }) => {
     await expect(page.getByTestId('composer-ticket-taken').getByRole('button', { name: 'Start anyway' })).toBeDisabled();
 });
 
+test('a ticket of a private Linear team starts a thread for the person alone, until they pick Team', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => {
+        for (const entry of fetched.data?.tickets ?? []) {
+            entry.isTeamPrivate = entry.identifier === 'ENG-244';
+        }
+    });
+    await page.getByTestId('start-visibility-team').click();
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+
+    await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('start-private-note')).toContainText('ENG-244 is from a private Linear team');
+
+    await page.getByRole('button', { name: 'Remove ENG-244' }).click();
+    await expect(page.getByTestId('start-visibility-team')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+    await page.getByTestId('start-visibility-team').click();
+    await page.getByTestId('start-thread-submit').click();
+    expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ linear_issue: 'ENG-244', visibility: 'team' });
+});
+
 test('an idea leaves the ticket out', async ({ yak, page }) => {
     await open(yak, page);
     await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();

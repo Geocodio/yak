@@ -28,6 +28,8 @@ export type LinearTicket = {
     /** Whether the ticket is in the running or in the next cycle of its team. */
     cycle: 'active' | 'next' | null;
     isMine: boolean;
+    /** Its team in Linear is not open to everybody there. */
+    isTeamPrivate: boolean;
     thread: LinearTicketThread | null;
 };
 

@@ -31,7 +31,7 @@ it('saves the new-thread page with Linear tickets', function (): void {
     $threadFor('ticket02', 'ENG-240', $jane);
     $threadFor('ticket03', 'ENG-236', $priya);
 
-    $ticket = fn (string $identifier, string $title, array $change = []): array => ['id' => "id-{$identifier}", 'identifier' => $identifier, 'title' => $title, 'url' => "https://linear.app/acme/issue/{$identifier}", 'priority' => 3, 'estimate' => null, 'teamKey' => 'ENG', 'stateName' => 'Todo', 'stateType' => 'unstarted', 'projectName' => null, 'cycle' => 'active', 'isMine' => true, ...$change];
+    $ticket = fn (string $identifier, string $title, array $change = []): array => ['id' => "id-{$identifier}", 'identifier' => $identifier, 'title' => $title, 'url' => "https://linear.app/acme/issue/{$identifier}", 'priority' => 3, 'estimate' => null, 'teamKey' => 'ENG', 'stateName' => 'Todo', 'stateType' => 'unstarted', 'projectName' => null, 'cycle' => 'active', 'isMine' => true, 'isTeamPrivate' => false, ...$change];
     $started = ['stateName' => 'In Progress', 'stateType' => 'started'];
     $this->mock(LinearIssueClient::class, function ($client) use ($ticket, $started): void {
         $client->shouldReceive('ticketsOrFail')->andReturn([

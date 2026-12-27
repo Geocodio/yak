@@ -71,7 +71,7 @@ class StoreThreadController extends Controller
 
         // An idea picks its own workspace and visibility, which say nothing about the next change.
         if (! $request->isIdea()) {
-            $this->rememberPicks($starter, $validated, $follows);
+            $this->rememberPicks($starter, $validated, $follows, $ticket !== null);
         }
 
         if ($ticket !== null) {
@@ -114,13 +114,13 @@ class StoreThreadController extends Controller
 
     /**
      * The next new-thread form starts where this one ended: the same repositories, account and visibility. A follow-up of
-     * a private thread had no visibility choice, so it leaves the visibility alone.
+     * a private thread had no visibility choice, and the team of a Linear ticket can make it, so those leave the visibility alone.
      *
      * @param  array<string, mixed>  $validated
      */
-    private function rememberPicks(User $starter, array $validated, ?Thread $follows): void
+    private function rememberPicks(User $starter, array $validated, ?Thread $follows, bool $isFromTicket): void
     {
-        $visibility = $follows?->isPrivate() === true ? null : ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? ''));
+        $visibility = $isFromTicket || $follows?->isPrivate() === true ? null : ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? ''));
 
         $starter->forceFill([
             'last_thread_picks' => [

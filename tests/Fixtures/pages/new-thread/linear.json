@@ -433,6 +433,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": {
                                 "id": "ticket01",
                                 "state": "your_turn",
@@ -453,6 +454,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": {
                                 "id": "ticket02",
                                 "state": "your_turn",
@@ -473,6 +475,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -488,6 +491,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -503,6 +507,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -518,6 +523,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -533,6 +539,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -548,6 +555,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -563,6 +571,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -578,6 +587,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -593,6 +603,7 @@
                             "projectName": null,
                             "cycle": "active",
                             "isMine": false,
+                            "isTeamPrivate": false,
                             "thread": {
                                 "id": "ticket03",
                                 "state": "waiting_on_others",
@@ -613,6 +624,7 @@
                             "projectName": "Billing rewrite",
                             "cycle": "next",
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         },
                         {
@@ -628,6 +640,7 @@
                             "projectName": null,
                             "cycle": null,
                             "isMine": true,
+                            "isTeamPrivate": false,
                             "thread": null
                         }
                     ],

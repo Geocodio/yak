@@ -84,13 +84,14 @@ it('lists own, finished and unassigned tickets with the cycle of each team', fun
         'mine' => [ticketNode('ENG-1'), ticketNode('ENG-2', ['cycle' => ['isActive' => false, 'isNext' => true]])],
         'done' => [ticketNode('ENG-3', ['state' => ['name' => 'Done', 'type' => 'completed']])],
         'free' => [ticketNode('ENG-4')],
-        'rest' => [ticketNode('ENG-5', ['cycle' => null])],
+        'rest' => [ticketNode('SEC-5', ['cycle' => null, 'team' => ['key' => 'SEC']])],
     ]);
 
     $data = linearTickets()['fetched']['data'];
 
     expect(array_map(fn (array $ticket): array => [$ticket['identifier'], $ticket['cycle'], $ticket['isMine']], $data['tickets']))
-        ->toBe([['ENG-1', 'active', true], ['ENG-2', 'next', true], ['ENG-3', 'active', true], ['ENG-4', 'active', false], ['ENG-5', null, false]])
+        ->toBe([['ENG-1', 'active', true], ['ENG-2', 'next', true], ['ENG-3', 'active', true], ['ENG-4', 'active', false], ['SEC-5', null, false]])
+        ->and(array_column($data['tickets'], 'isTeamPrivate'))->toBe([false, false, false, false, true])
         ->and($data['teams'][0])->toMatchArray(['key' => 'ENG', 'hasCycles' => true, 'active' => ['label' => 'Cycle 7', 'endsAt' => '2026-03-08T00:00:00Z'], 'next' => null])
         ->and($data['person'])->toBe('Jane Cooper');
     // Unassigned tickets of a past or a later cycle come with the ones that have no cycle.
@@ -236,6 +237,16 @@ it('starts a thread from a ticket without asking Linear in the request', functio
         ->and(json_decode($task->context, true)['linear_images'][0]['url'])->toBe('https://uploads.linear.app/a/b');
     Queue::assertPushed(LinkThreadLinearIssueJob::class, fn (LinkThreadLinearIssueJob $job): bool => $job->reference === 'ENG-1' && $job->threadId === $thread->id);
     expect(ActionRun::query()->where('kind', LinkThreadLinearIssueJob::kindFor('ENG-1'))->exists())->toBeTrue();
+});
+
+it('does not make the visibility of a ticket thread the default of the person', function (): void {
+    pickTicket();
+    Queue::fake();
+
+    $this->post(route('threads.store'), ['repo' => 'acme/app', 'mode' => 'fix', 'description' => '', 'linear_issue' => 'ENG-1', 'visibility' => 'private'])->assertSessionHasNoErrors();
+
+    expect(Thread::query()->withoutGlobalScopes()->sole()->visibility)->toBe(ThreadVisibility::Private)
+        ->and($this->jane->refresh()->default_thread_visibility)->toBe(ThreadVisibility::Team);
 });
 
 it('keeps the note of the person outside the quote and the labels of their images', function (): void {

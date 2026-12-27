@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type FetchedData from RemoteRead
  *
  * @phpstan-type LinearTeam array{key: string, name: string, hasCycles: bool, active: ?array{label: string, endsAt: string}, next: ?array{label: string, startsAt: string}}
- * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool}
+ * @phpstan-type RawTicket array{id: string, identifier: string, title: string, url: string, priority: int, estimate: int|float|null, teamKey: string, stateName: string, stateType: string, projectName: ?string, cycle: 'active'|'next'|null, isMine: bool, isTeamPrivate: bool}
  * @phpstan-type RawList array{person: ?string, urlKey: string, teams: list<LinearTeam>, tickets: list<RawTicket>, hasMore: bool}
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
  * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, labels: list<string>, comments: list<array{author: string, body: string, createdAt: string}>}

@@ -137,7 +137,9 @@ export function StartThreadForm({
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
-    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : (pickedVisibility ?? startVisibility);
+    /** A ticket of a private Linear team starts a thread for the person alone, unless they pick Team after they picked the ticket. */
+    const isPrivateForTicket = !isIdea && pickedTicket?.ticket.isTeamPrivate === true && pickedVisibility === null;
+    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -317,6 +319,9 @@ export function StartThreadForm({
         repositoryBeforeTicket.current ??= form.data.repo;
         // A ticket of a team that the person never worked for says nothing about its code, so they choose.
         const suggested = repos.find(({ slug }) => slug === pickedTicket.repository)?.slug ?? (repos.length === 1 ? repos[0].slug : '');
+        if (pickedTicket.ticket.isTeamPrivate) {
+            setPickedVisibility((picked) => (picked === 'team' ? null : picked));
+        }
         form.clearErrors();
         form.setData((data) => ({ ...data, repo: suggested, mode: data.mode === 'idea' ? 'fix' : data.mode, repositories: data.repositories.filter((extra) => extra.repo !== suggested) }));
         textareaRef.current?.focus();
@@ -639,7 +644,7 @@ export function StartThreadForm({
                 )}
                 {visibility === 'private' && !isIdea && (
                     <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
-                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
+                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : isPrivateForTicket ? `${pickedTicket.ticket.identifier} is from a private Linear team, so only you can see this thread. Pick Team to start it for everybody.` : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
                     </p>
                 )}
                 {linkProblem !== null && work === null && !isIdea && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}

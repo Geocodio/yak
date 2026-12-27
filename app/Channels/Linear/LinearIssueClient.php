@@ -211,6 +211,8 @@ class LinearIssueClient
             self::LIST_TIMEOUT_SECONDS,
         ) ?? throw new RuntimeException('Linear could not be reached.');
 
+        $publicKeys = array_column(array_filter($teams, fn (array $team): bool => $team['visibility'] === 'public'), 'key');
+
         foreach (['mine', 'done', 'free', 'rest'] as $kind) {
             $list['hasMore'] = $list['hasMore'] || data_get($found, "data.{$kind}.pageInfo.hasNextPage") === true;
 
@@ -232,6 +234,7 @@ class LinearIssueClient
                         default => null,
                     },
                     'isMine' => in_array($kind, ['mine', 'done'], true),
+                    'isTeamPrivate' => ! in_array($node['team']['key'], $publicKeys, true),
                 ];
             }
         }
