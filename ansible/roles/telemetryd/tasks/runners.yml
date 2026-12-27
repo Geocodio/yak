@@ -1,0 +1,43 @@
+---
+# Nothing here needs the link or a runner to be up.
+- name: Install the units of the telemetry link
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - yak-telemetry-link.socket
+    - yak-telemetry-link.service
+  notify: Restart the telemetry link
+
+- name: Start the telemetry link
+  ansible.builtin.systemd:
+    name: yak-telemetry-link.socket
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# Only the link addresses of the runners, so no sandbox of a runner gets through.
+- name: Open the telemetry port to the runners
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ yak_link_interface }}"
+    from_ip: "{{ yak_servers[item].link }}"
+    to_ip: "{{ yak_link_main_address }}"
+    port: "4319"
+    proto: tcp
+    comment: Yak telemetry link
+  loop: "{{ yak_runner_names }}"
+
+# Static, so the tags reach the imported tasks. The last runner is handled in roles/yak-link.
+- name: Close the telemetry port to addresses that are gone
+  ansible.builtin.import_role:
+    name: redis
+    tasks_from: ufw-close
+  vars:
+    yak_ufw_sources: "{{ yak_runner_names | map('extract', yak_servers) | map(attribute='link') | list }}"
+    yak_ufw_port: "4319"
+    yak_ufw_comment: Yak telemetry link

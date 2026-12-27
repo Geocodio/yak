@@ -99,6 +99,10 @@
     - role: yak-broker
       tags: [yak-broker]
 
+    # Last: a collector that fails leaves the sandbox part of the runner set up.
+    - role: yak-runner-telemetry
+      tags: [yak-runner-telemetry]
+
 - name: Provision Yak server
   hosts: all:!yak_runners
   become: true

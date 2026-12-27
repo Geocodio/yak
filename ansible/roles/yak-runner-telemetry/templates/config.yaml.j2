@@ -1,0 +1,136 @@
+# Managed by Ansible (roles/yak-runner-telemetry). The collector reads $$ as one $.
+extensions:
+  bearertokenauth:
+    filename: /etc/otelcol-contrib/token
+  file_storage:
+    directory: /var/lib/otelcol-contrib
+    # The file only shrinks when it is compacted.
+    compaction:
+      on_rebound: true
+      directory: /var/lib/otelcol-contrib
+
+receivers:
+  host_metrics:
+    collection_interval: 15s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.time:
+            enabled: false
+          system.cpu.utilization:
+            enabled: true
+            # One series per state, not per core.
+            attributes: [state]
+            aggregation_strategy: avg
+          system.cpu.logical.count:
+            enabled: true
+      load: {}
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      network:
+        # Physical devices: a bridge, veth or link device would count the same bytes again.
+        include:
+          interfaces: ["^(en|eth)[a-z0-9]+$$"]
+          match_type: regexp
+        metrics:
+          system.network.connections:
+            enabled: false
+      filesystem:
+        # The root filesystem, as for the main server. Sandboxes mount many more.
+        include_mount_points:
+          mount_points: ["/"]
+          match_type: strict
+  # Only these units and the kernel, never the whole journal.
+  journald/units:
+    units: [yak-broker, incus, ssh, "wg-quick@{{ yak_link_interface }}"]
+    priority: info
+    storage: file_storage
+    operators: &journal
+      - type: filter
+        expr: body.MESSAGE == nil
+      - type: severity_parser
+        parse_from: body.PRIORITY
+        overwrite_text: true
+        mapping:
+          fatal: ["0", "1", "2"]
+          error: "3"
+          warn: "4"
+          info: ["5", "6"]
+          debug: "7"
+      - type: add
+        if: body._SYSTEMD_UNIT != nil
+        field: attributes["systemd.unit"]
+        value: EXPR(body._SYSTEMD_UNIT)
+      # What systemd says about a unit, such as that it failed.
+      - type: add
+        if: body._PID == "1" and body.UNIT != nil
+        field: attributes["systemd.unit"]
+        value: EXPR(body.UNIT)
+      - type: add
+        if: body._TRANSPORT == "kernel"
+        field: attributes["systemd.unit"]
+        value: kernel
+      # The message alone: the other fields hold command lines and more.
+      - type: move
+        from: body.MESSAGE
+        to: body
+  journald/kernel:
+    dmesg: true
+    priority: warning
+    storage: file_storage
+    operators: *journal
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+  resource:
+    attributes:
+      - key: host.name
+        value: {{ inventory_hostname }}
+        action: upsert
+      - key: service.name
+        value: yak-runner
+        action: upsert
+  # The labels of the main server.
+  transform:
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(datapoint.attributes["system.memory.state"], datapoint.attributes["state"]) where IsMatch(metric.name, "^system[.]memory[.]")
+          - set(datapoint.attributes["system.memory.state"], "buffers") where datapoint.attributes["system.memory.state"] == "buffered"
+          - set(datapoint.attributes["system.cpu.state"], datapoint.attributes["state"]) where IsMatch(metric.name, "^system[.]cpu[.]")
+          - set(datapoint.attributes["system.filesystem.state"], datapoint.attributes["state"]) where IsMatch(metric.name, "^system[.]filesystem[.]")
+          - delete_key(datapoint.attributes, "state")
+          - set(datapoint.attributes["network.io.direction"], datapoint.attributes["direction"]) where IsMatch(metric.name, "^system[.]network[.]")
+          - delete_key(datapoint.attributes, "direction")
+
+exporters:
+  otlp_http:
+    endpoint: http://{{ yak_link_main_address }}:4319
+    auth:
+      authenticator: bearertokenauth
+    # On disk, so an hour without the link loses nothing. Metrics and logs each have a queue of this size.
+    sending_queue:
+      storage: file_storage
+      sizer: bytes
+      queue_size: 80000000
+    retry_on_failure:
+      max_elapsed_time: 0
+
+service:
+  extensions: [bearertokenauth, file_storage]
+  telemetry:
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [host_metrics]
+      processors: [memory_limiter, resource, transform]
+      exporters: [otlp_http]
+    logs:
+      receivers: [journald/units, journald/kernel]
+      processors: [memory_limiter, resource]
+      exporters: [otlp_http]

@@ -35,5 +35,14 @@
       TELEMETRYD_AUTH_INGEST_TOKEN: "{{ telemetryd_ingest_token }}"
       TELEMETRYD_AUTH_QUERY_TOKEN: "{{ telemetryd_query_token }}"
       TELEMETRYD_STORAGE_DISK_BUDGET: "{{ telemetryd_disk_budget }}"
+    # Loopback only, for the link proxy below: Docker's iptables rules bypass UFW.
+    published_ports: "{{ ['127.0.0.1:4319:4319'] if yak_runner_names | length > 0 else [] }}"
+    comparisons:
+      # Closes the port again when the last runner leaves.
+      published_ports: strict
     networks:
       - name: yak
+
+- name: Offer telemetryd to the runners over the link
+  ansible.builtin.include_tasks: runners.yml
+  when: yak_runner_names | length > 0

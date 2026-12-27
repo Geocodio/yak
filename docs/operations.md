@@ -26,6 +26,7 @@ A turn travels through these parts: a queue worker in the container starts it, t
 | Reverb | Websocket server for live thread updates. Caddy routes `/app/*` and `/apps/*` to it. With an empty `REVERB_APP_KEY` the thread page polls over HTTP instead. | Container `yak`, `127.0.0.1:8080` inside the container | Program `reverb` | `/home/yak/logs/reverb.log`, `reverb-error.log` |
 | MariaDB | Application database. | Container `yak-mariadb`, data in `/home/yak/mariadb-data` | Docker restart policy | `docker logs yak-mariadb` |
 | telemetryd | Keeps metrics, traces and logs for the System page. Reachable only on the Docker network `yak`, port 4319, with the ingest and query tokens. Disk budget `telemetryd_disk_budget` (10GiB). | Container `yak-telemetryd` | Docker restart policy | `docker logs yak-telemetryd` |
+| Collector | On a runner server only: sends its host metrics and chosen service logs to telemetryd. See [Runner metrics and logs](#runner-metrics-and-logs). | Runner server | `systemd` unit `otelcol-contrib`, config `/etc/otelcol-contrib/yak.yaml` | `journalctl -u otelcol-contrib` |
 | Caddy | TLS and reverse proxy to the container. Wildcard preview routing when DNS-01 is set up. | Host | `systemd` unit `caddy` | `/var/log/caddy/access.log`, `preview-access.log` |
 | Incus and the sandbox network | One system container per thread (`yak-thread-<id>`) on the bridge `yak-sandbox` (`10.100.0.1/24`). The ACL `yak-sandbox-acl` lets a sandbox reach the bridge host only on the auth proxy port plus DNS and DHCP, and drops the host's own public addresses and the private ranges. The rest of the internet is open. The Yak container sits on its own Docker network `yak-app` (`172.30.0.0/29`, container at `.2`) so the auth proxy sees a fixed source address. | Host | `incus` | `incus list`, `incus info <name> --show-log` |
 | SSH jump host | `sshd` on port 2222 for `ssh -J`. It only forwards TCP to sandbox addresses. Which key may reach which sandbox is decided by `yak-ssh-lookup`, an `AuthorizedKeysCommand` that asks the app. | Host, port 2222 | Unit `yak-jump-sshd`, users `yak-jump` and `yak-ssh-lookup`, config in `/etc/ssh/yak-jump` | `journalctl -u yak-jump-sshd` |
@@ -45,6 +46,19 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 | `YAK_BROKER_CREDENTIAL_SOCKET` | `/var/lib/yak/credentials/redeem.sock` | Where the broker redeems placeholders. |
 | `YAK_BROKER_PROXY_ADDR` | `10.100.0.1:8787` | Auth proxy listen address. Empty on a runner server. |
 | `YAK_BROKER_PROXY_HOST_CIDRS` | `172.16.0.0/12` | Source ranges the proxy treats as the Yak container. |
+
+## Runner metrics and logs
+
+Each runner server runs the OpenTelemetry Collector (`yak_otelcol_version` in `ansible/group_vars/yak.yml`, with the checksum of its package; change both together). It sends to telemetryd over the link, under the name of the runner and the service `yak-runner`:
+
+- CPU, load, memory, the network of physical devices and the root filesystem, every 15 seconds.
+- The journal of `yak-broker`, `incus`, `ssh` and `wg-quick@wg-yak` at priority info and above, and of the kernel at priority warning and above. Only the message of a line is sent. Nothing else of the journal leaves the runner.
+
+While the main server is away, the collector keeps up to 200 MB on disk in `/var/lib/otelcol-contrib` and sends it later. It may use 300 MB of memory and half a CPU core. Its token in `/etc/otelcol-contrib/token` is the ingest token of telemetryd, which can write and cannot read. It is the same token the app writes with, so a taken-over runner can write data under any name.
+
+While there are runners, the main server publishes telemetryd on `127.0.0.1:4319`, `yak-telemetry-link.socket` offers it on `10.90.0.1:4319`, and UFW lets only the link addresses of the runners in. All of that goes when the last runner leaves.
+
+A collector that fails does not affect sandboxes. To run only this part: `--tags yak-runner-telemetry`.
 
 ## Queues and Workers
 

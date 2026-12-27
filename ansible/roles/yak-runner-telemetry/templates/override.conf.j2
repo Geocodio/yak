@@ -1,0 +1,21 @@
+# Managed by Ansible (roles/yak-runner-telemetry).
+[Unit]
+After=wg-quick@{{ yak_link_interface }}.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=
+ExecStart=/usr/bin/otelcol-contrib --config=/etc/otelcol-contrib/yak.yaml
+Restart=always
+RestartSec=10
+SupplementaryGroups=systemd-journal
+# Holds the queue and the place in the journal.
+StateDirectory=otelcol-contrib
+StateDirectoryMode=0700
+MemoryMax=300M
+CPUQuota=50%
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+ProtectHome=read-only
+ProtectSystem=full

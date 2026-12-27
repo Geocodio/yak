@@ -65,6 +65,9 @@ telemetryd_data_path: /home/yak/telemetryd-data
 telemetryd_image_tag: "0.72.2"
 telemetryd_disk_budget: "10GiB"
 telemetryd_memory_limit: "1g"
+# The collector of a runner. The checksum is that of the release's .deb.sha256 file, so both change together.
+yak_otelcol_version: "0.167.0"
+yak_otelcol_sha256: 2e4ef4cf8de3249834de36409ea2b58b0acc77910630a1bbc6a60f89ef92f943
 
 # Incus sandbox settings
 # incus_zfs_device: /dev/sdb  # Uncomment and set to a dedicated disk for best performance
