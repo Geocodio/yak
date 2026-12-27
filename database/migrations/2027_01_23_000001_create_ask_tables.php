@@ -64,10 +64,18 @@ return new class extends Migration
         Schema::table('users', function (Blueprint $table) {
             $table->foreignId('ask_claude_account_id')->nullable()->constrained('claude_accounts')->nullOnDelete();
         });
+
+        Schema::table('connection_calls', function (Blueprint $table) {
+            $table->boolean('is_private')->default(false);
+        });
     }
 
     public function down(): void
     {
+        Schema::table('connection_calls', function (Blueprint $table) {
+            $table->dropColumn('is_private');
+        });
+
         Schema::table('users', function (Blueprint $table) {
             $table->dropConstrainedForeignId('ask_claude_account_id');
         });

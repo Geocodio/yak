@@ -36,7 +36,7 @@ class ConnectionCaller
      */
     public function call(Connection $connection, ?User $user, string $tool, array $arguments, ?int $threadId = null, ?string $callId = null, bool $isPrivate = false): ConnectionAnswer
     {
-        $row = $this->log->begin($connection, $isPrivate ? null : $user?->id, $threadId, $callId ?? (string) Str::uuid(), $tool, $isPrivate ? [] : $arguments);
+        $row = $this->log->begin($connection, $user?->id, $threadId, $callId ?? (string) Str::uuid(), $tool, $arguments, $isPrivate);
         $started = microtime(true);
         $answer = $this->attempt($connection, $user, $tool, $arguments);
         $this->log->finish($row, $answer, (int) round((microtime(true) - $started) * 1000));

@@ -5,15 +5,16 @@ use App\Enums\ToolSource;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\ReadThread;
+use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Models\Connection;
 use App\Models\ConnectionCall;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ask\AskTools;
-use App\Services\Connections\ConnectionCaller;
 use App\Services\PaletteSearch;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Mcp\Request;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
@@ -71,13 +72,37 @@ test('a finished question makes no thread, no task and no text in its usage row'
         ->and(json_encode($run->getAttributes()))->not->toContain('zanzibar');
 });
 
-test('a read of a connection is logged without the person and the words', function (): void {
-    $connection = Connection::factory()->create(['tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]]]]);
+test('a read of a connection is logged without the person and the words, and a tool that writes never runs', function (): void {
+    $tools = [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]], ['name' => 'delete_report', 'description' => '', 'inputSchema' => []]];
+    Connection::factory()->create(['slug' => 'reports', 'tools' => $tools]);
     Http::fake();
-    app(ConnectionCaller::class)->call($connection, $this->person, 'read_report', ['report' => 'zanzibar'], isPrivate: true);
+    askYak($this->person, 'What is in the report?');
+    $session = askSessionOf($this->person);
 
-    expect(ConnectionCall::query()->sole())->user_id->toBeNull()->input->not->toContain('zanzibar');
+    foreach (['read_report', 'delete_report'] as $tool) {
+        askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => $tool, 'tool' => 'connection_call', 'input' => ['connection' => 'reports', 'tool' => $tool, 'arguments' => ['report' => 'zanzibar']]]);
+        app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+    }
+
+    $results = array_column(askCommandsTo($session, 'tool_result'), null, 'call_id');
+    expect(ConnectionCall::query()->sole())->tool->toBe('read_report')->user_id->toBeNull()->input->not->toContain('zanzibar')
+        ->and($results)->toHaveKeys(['read_report', 'delete_report'])
+        ->and($results['delete_report'])->is_error->toBeTrue()->content->toContain('only use tools that read');
+
+    $admin = User::factory()->create()->forceFill(['is_admin' => true]);
+    $admin->save();
+    $uses = $this->actingAs($admin)->get(route('connections.index'))->assertOk()->viewData('page')['props']['connections'][0]['uses'];
+    expect($uses)->toHaveCount(1)->and($uses[0]['person'])->toBe('Private conversation')->and(json_encode($uses))->not->toContain('Jane Cooper');
 });
+
+test('Claude hears that a tool failed, so it can tell the person', function (string $tool, string $sentence): void {
+    askYak($this->person, 'Read the code');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => $tool, 'input' => []]);
+    Queue::pushed(AnswerAskToolCallJob::class)->last()->failed(new RuntimeException('incus: zanzibar'));
+
+    expect(askCommandsTo($session, 'tool_result')[0])->call_id->toBe('c1')->is_error->toBeTrue()->content->toContain($sentence)->not->toContain('zanzibar');
+})->with([['run_in_repository', 'No sandbox could start'], ['connection_call', 'The connection did not answer']]);
 
 test('the conversation gets only the tools of a connection that read, and only connections of the person', function (): void {
     $tools = [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]], ['name' => 'delete_report', 'description' => '', 'inputSchema' => []]];
