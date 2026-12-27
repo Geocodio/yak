@@ -38,7 +38,7 @@ function fakeTelemetryd(array $results = []): void
 /** @param  array<string, string>  $labels */
 function telemetrySeries(array $labels, float ...$values): array
 {
-    $start = now()->getTimestamp() - 600;
+    $start = now()->getTimestamp() - 15 * (count($values) - 1);
 
     return ['metric' => $labels, 'values' => array_map(fn (int $index): array => [$start + 15 * $index, (string) $values[$index]], array_keys($values))];
 }
@@ -165,6 +165,69 @@ it('names the units in plain words', function () {
     $rows = serverPanel('server-log', ['server' => 'runner-1'])->assertOk()->json('rows');
 
     expect(array_column(array_column($rows, 'service'), 'v'))->toBe(['Incus', 'Link', 'Kernel', 'other.service']);
+});
+
+it('keeps the lines of runners out of the log of the main server', function () {
+    Http::fake(['telemetryd.test/*' => Http::response(['status' => 'success', 'data' => ['resultType' => 'streams', 'result' => []]])]);
+
+    serverPanel('main-server-log', ['log_search' => 'disk'])->assertOk()->assertJsonPath('stream', null);
+
+    expect(sentQueries())->toBe(['{service_name=~".+",service_name!="yak-runner"} |= "disk"']);
+});
+
+it('asks for no unscoped machine metric on the host page', function () {
+    fakeTelemetryd();
+
+    $panels = test()->getJson('/telemetry-ui/api/v2/pages/host-detail')->assertOk()->json('panels.*.id');
+
+    expect($panels)->toBe(['host-services', 'host-logs']);
+
+    foreach ($panels as $id) {
+        serverPanel($id, ['host' => 'main'])->assertOk();
+    }
+
+    expect(implode(' ', sentQueries()))->not->toContain('system_');
+});
+
+it('reads the old pool gauge for the main server as long as it exists', function (string $id, array $params) {
+    fakeTelemetryd();
+
+    serverPanel($id, $params)->assertOk();
+
+    expect(sentQueries()[0])->toContain(' or ')->toContain('yak_sandbox_pool_usage_bytes{service_name="yak-main",state="used"}');
+})->with([['servers-disk', []], ['server-disk', ['server' => 'local']]]);
+
+it('does not read the old pool gauge for a runner', function () {
+    fakeTelemetryd();
+
+    serverPanel('server-disk', ['server' => 'runner-1'])->assertOk();
+
+    expect(implode(' ', sentQueries()))->not->toContain('yak_sandbox_pool_usage_bytes');
+});
+
+it('says No data when the samples of a server that answers stopped', function (int $age, string $value) {
+    reachableServer('runner-1');
+    $last = now()->getTimestamp() - $age;
+    fakeTelemetryd(['service_name="yak-runner"' => [['metric' => [], 'values' => [[$last - 15, '2'], [$last, '2']]]]]);
+
+    expect(serverPanel('server-cpu', ['server' => 'runner-1'])->json('stats.0.value'))->toBe($value);
+})->with([[80, '2'], [120, 'No data']]);
+
+it('shows the error of the telemetry server on the card', function (string $id, array $params) {
+    Http::fake(['telemetryd.test/*' => Http::response('broken', 500)]);
+
+    $panel = serverPanel($id, $params)->assertOk()->json();
+
+    expect($panel['error'])->not->toBeEmpty();
+})->with([['servers-memory', []], ['server-memory', ['server' => 'local']], ['server-log', ['server' => 'runner-1']]]);
+
+it('publishes no pool bytes without a cached pool or without pool values in a reading', function () {
+    $telemetry = CboxTelemetry::fake();
+    reachableServer('runner-1', ['pool_used' => null, 'pool_total' => null]);
+
+    app(ServerGauges::class)->register();
+
+    $telemetry->assertGaugeNotSet('yak.server.sandbox_pool_usage');
 });
 
 it('has no log for the main server', function () {

@@ -80,7 +80,7 @@ abstract class ServerPanel extends Panel
     }
 
     /**
-     * The newest value of a line, or "No data" for a server that does not answer.
+     * The newest value of a line, or "No data" for a server that does not answer or whose samples stopped.
      *
      * @param  list<array{float, float|null}>  $line
      */
@@ -88,7 +88,7 @@ abstract class ServerPanel extends Panel
     {
         $last = $line === [] ? null : $line[array_key_last($line)][1];
 
-        if ($last === null || ! $this->servers()->isReachable($server)) {
+        if ($last === null || $this->stopped($line) || ! $this->servers()->isReachable($server)) {
             return 'No data';
         }
 
@@ -97,6 +97,25 @@ abstract class ServerPanel extends Panel
             'bytes' => ($last >= 1024 ** 4 ? round($last / 1024 ** 4, 1) . ' TB' : Format::bytes($last)) . ($perSecond ? '/s' : ''),
             default => (string) round($last, 1),
         };
+    }
+
+    /**
+     * The newest sample is older than two steps and a minute.
+     *
+     * @param  non-empty-list<array{float, float|null}>  $line
+     */
+    private function stopped(array $line): bool
+    {
+        $times = array_column($line, 0);
+        $steps = [];
+
+        foreach (array_slice($times, 1) as $index => $time) {
+            $steps[] = $time - $times[$index];
+        }
+
+        $age = $this->range()[1]->getTimestamp() * 1000.0 - $times[array_key_last($times)];
+
+        return $age > 2 * ($steps === [] ? 0.0 : min($steps)) + 60_000;
     }
 
     /**

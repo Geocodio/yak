@@ -199,13 +199,15 @@ class AppServiceProvider extends ServiceProvider
         // The Servers page asks for these panels one by one, and a panel is only served from a registered page.
         TelemetryUi::removePage('system')->removePage('hosts');
         TelemetryUi::page('servers', 'Servers', hidden: true);
+        // The package's host page counts series without a host label as that host's, so runners would mix in.
+        TelemetryUi::setPanels('host-detail', [Builtin\Detail\HostServices::class, Builtin\HostLogs::class]);
 
         foreach ([
             Servers\ServersMemory::class, Servers\ServersCpu::class, Servers\ServersDisk::class,
             Servers\ServersAwake::class, Servers\ServersNetworkIn::class, Servers\ServersNetworkOut::class,
             Servers\ServerMemory::class, Servers\ServerCpu::class, Servers\ServerDisk::class,
             Servers\ServerNetwork::class, Servers\ServerLog::class,
-            Builtin\SystemMemory::class, Builtin\SystemFilesystem::class, Builtin\SystemNetwork::class, Builtin\HostLogs::class,
+            Builtin\SystemMemory::class, Builtin\SystemFilesystem::class, Builtin\SystemNetwork::class, Servers\MainServerLog::class,
         ] as $panel) {
             TelemetryUi::panel($panel, 'servers');
         }

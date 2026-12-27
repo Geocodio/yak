@@ -43,7 +43,7 @@ it('replaces the package system and hosts pages with the servers page', function
     $this->getJson('/telemetry-ui/api/v2/pages/hosts')->assertNotFound();
 
     expect($this->getJson('/telemetry-ui/api/v2/pages/servers')->assertOk()->json('panels.*.id'))
-        ->toContain('system-memory', 'system-filesystem', 'system-network', 'host-logs', 'yak-app-disk');
+        ->toContain('system-memory', 'system-filesystem', 'system-network', 'main-server-log', 'yak-app-disk');
 });
 
 it('refuses ids that could steer the package api elsewhere', function (string $path) {
