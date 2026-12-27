@@ -24,12 +24,22 @@ struct ConnectView: View {
                     .font(.yak(.body)).foregroundStyle(Color.yakMuted)
             }
             VStack(alignment: .leading, spacing: 16) {
-                hint(number: 1, title: "connect.hint1.title", detail: "connect.hint1.detail")
-                hint(number: 2, title: "connect.hint2.title", detail: "connect.hint2.detail")
+                #if os(visionOS)
+                    hint(number: 1, title: "connect.typed.hint1.title", detail: "connect.typed.hint1.detail")
+                    hint(number: 2, title: "connect.typed.hint2.title", detail: "connect.typed.hint2.detail")
+                #else
+                    hint(number: 1, title: "connect.hint1.title", detail: "connect.hint1.detail")
+                    hint(number: 2, title: "connect.hint2.title", detail: "connect.hint2.detail")
+                #endif
             }
         } actions: {
-            Button("connect.scan") { showsScan = true }.buttonStyle(PrimaryButtonStyle())
-            Button("connect.enterAddress") { showsAddress = true }.buttonStyle(SecondaryButtonStyle())
+            // Apps on the headset cannot use its cameras, so a person types the address there.
+            #if os(visionOS)
+                Button("connect.enterAddress") { showsAddress = true }.buttonStyle(PrimaryButtonStyle())
+            #else
+                Button("connect.scan") { showsScan = true }.buttonStyle(PrimaryButtonStyle())
+                Button("connect.enterAddress") { showsAddress = true }.buttonStyle(SecondaryButtonStyle())
+            #endif
         }
         .onChange(of: model.wantsScanner, initial: true) {
             guard model.wantsScanner else { return }

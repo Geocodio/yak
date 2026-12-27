@@ -213,3 +213,26 @@ test('another thread drops the undo of the last one', async () => {
     assert.deepEqual(store.getSnapshot().removed, []);
     assert.equal(clock.count(), 0);
 });
+
+test('names a set as answered only when it was still sent before, until it is forgotten', async () => {
+    let notes = [{ ...note(1, 'done'), sendKey: 'old' }, { ...note(2, 'sent'), sendKey: 'new' }, { ...note(3, 'sent'), sendKey: 'new' }];
+    const { fetcher } = fakeFetcher({ list: async () => ({ notes, waitingSendKeys: [] }) });
+    const store = createNotesStore(fetcher);
+    const answerNext = async (id) => {
+        notes = notes.map((entry) => (entry.id === id ? { ...entry, state: 'done' } : entry));
+        await store.load('t1');
+
+        return store.getSnapshot().answeredSendKey;
+    };
+
+    await store.load('t1');
+    assert.equal(store.getSnapshot().answeredSendKey, null);
+    assert.equal(await answerNext(2), null);
+    assert.equal(await answerNext(3), 'new');
+
+    await store.load('t1');
+    assert.equal(store.getSnapshot().answeredSendKey, 'new');
+    store.forgetAnswered();
+    await store.load('t1');
+    assert.equal(store.getSnapshot().answeredSendKey, null);
+});

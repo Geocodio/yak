@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import type { VisitOptions } from '@inertiajs/core';
 import { isEmbedActive } from '@/embed/bridge';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { ownPane } from '@/threads/window/paneWindow';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { loadFeedAhead } from '@/threads/realtime/loadFeedAhead';
 import { isOtherThread } from '@/threads/threadAddress';
@@ -30,9 +31,9 @@ const loadingAhead = new Map<string, string>();
 /** The link that the pointer rests on while another thread still loads. */
 let waitingLink: string | null = null;
 
-/** Not in the phone's web view or the frame of the side panel: there the app or the page around it opens the thread. */
+/** Not in the phone's web view, the frame of the side panel or the window of a pane: there the app or the page around it opens the thread. */
 function opensThread(href: string): boolean {
-    return isOtherThread(href, window.location.href) && !isPanelFrameUrl(window.location.href) && !isEmbedActive();
+    return isOtherThread(href, window.location.href) && !isPanelFrameUrl(window.location.href) && ownPane() === null && !isEmbedActive();
 }
 
 /** The options of every visit. A visit and the load ahead of it must have the same ones, or Inertia does not match them. */
