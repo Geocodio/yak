@@ -149,7 +149,7 @@ it('carries the limits of a sensitive connection along', function () {
     $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
     ThreadConnectionUse::query()->create(['root_thread_id' => $from->id, 'connection_id' => Connection::factory()->create(['is_sensitive' => true])->id]);
 
-    $result = startSeparate($from, ['visibility' => 'team']);
+    $result = startSeparate($from);
 
     expect($result->isError)->toBeFalse($result->content)
         ->and(separateFrom($from)->visibility)->toBe(ThreadVisibility::Private)
@@ -251,6 +251,13 @@ it('queues nothing before the tool call is committed', function (array $argument
     'files' => [['files' => ['plan.md']], StartSeparateThreadJob::class],
     'a branch' => [['branch' => 'feature/export'], ResolveExistingWorkJob::class],
 ]);
+
+it('refuses a team thread from a private thread', function () {
+    $from = threadAsking($this->person, ['visibility' => ThreadVisibility::Private]);
+
+    expect(startSeparate($from, ['visibility' => 'team'])->content)->toContain('is private too')
+        ->and(separateFrom($from))->toBeNull();
+});
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);

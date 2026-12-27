@@ -40,7 +40,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('create_thread')]
-#[Description('Start a new, separate Yak thread in the name of the person who asks, with the options of the new-thread form. It is for independent work: it does not belong to the thread or session that starts it, and nothing comes back. Inside a Yak thread, use it only when the words of a person ask for a new or separate thread. For a piece of the work of this thread, use spawn_thread, which is the default when a person asks for another thread. When you are not sure which one they mean, ask them. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, private when this thread is private, else the default of the person. `files` names files of the shared folder of this thread that go along as copies. `claude_account` is the name or id of one of their accounts or a shared one; leave out `claude_account`, `model` and `effort` to use their defaults. `branch` or `pull_request` continues existing work in `repo`. Answers with the id and link of the new thread.')]
+#[Description('Start a new, separate Yak thread in the name of the person who asks, with the options of the new-thread form. It is for independent work: it does not belong to the thread or session that starts it, and nothing comes back. Inside a Yak thread, use it only when the words of a person ask for a new or separate thread. For a piece of the work of this thread, use spawn_thread, which is the default when a person asks for another thread. When you are not sure which one they mean, ask them. Write `description` as the full request: the thread sees nothing else of this conversation. `mode` change edits code and opens a pull request; research only reads and answers. `repo` is the main repository as owner/name; `repositories` adds more, each with role changes or context. `visibility` team or private; without it, the default of the person. A thread that starts from a private thread is always private. `files` names files of the shared folder of this thread that go along as copies. `claude_account` is the name or id of one of their accounts or a shared one; leave out `claude_account`, `model` and `effort` to use their defaults. `branch` or `pull_request` continues existing work in `repo`. Answers with the id and link of the new thread.')]
 class CreateThread extends YakTool
 {
     public function __construct(
@@ -137,6 +137,11 @@ class CreateThread extends YakTool
         $branch = $validated['branch'] ?? null;
         $this->existingWork->precheck($repository->slug, $pullRequest, $branch);
         $continues = $pullRequest === null && $branch === null ? null : new PendingExistingWork($pullRequest, $branch);
+
+        // The request and the files come from a private thread, so only its owner may show them to more people.
+        if ($from?->isPrivate() === true && ($validated['visibility'] ?? null) === ThreadVisibility::Team->value) {
+            throw new ToolRefused('This thread is private, so a separate thread from it is private too. Leave visibility out. The person can share the new thread from its page.');
+        }
 
         $visibility = ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? '')) ?? ($from?->isPrivate() === true ? ThreadVisibility::Private : $person->default_thread_visibility);
 
