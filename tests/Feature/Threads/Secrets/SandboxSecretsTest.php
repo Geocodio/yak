@@ -406,7 +406,7 @@ it('recognises an old password anywhere before the new one of a login', function
     $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
 
     expect($patterns)->toContain('correct-horse-battery', 'first-pass-1')->not->toContain('authentication-method');
-})->with(['an empty line' => ["  login sam\n"], 'a port' => ["  login sam\n  port 993"], 'a comment' => ["  login sam\n  # changed in May"], 'a user named password' => ['  login password'], 'a second login' => ["  login sam password second-pass-2\n  login alex"], 'a password before its login' => ["  password second-pass-2\n  login sam"]]);
+})->with(['an empty line' => ["  login sam\n"], 'a port' => ["  login sam\n  port 993"], 'a comment' => ["  login sam\n  # changed in May"], 'a user named password' => ['  login password'], 'a default entry' => ["  login sam password second-pass-2\ndefault"], 'a second login' => ["  login sam password second-pass-2\n  login alex"], 'a password before its login' => ["  password second-pass-2\n  login sam"]]);
 
 it('takes a heading below a complete login for ordinary text', function () {
     $value = "machine a.example.com password first-pass-1 login sam\n# password authentication-method\n";
