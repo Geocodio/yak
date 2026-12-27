@@ -216,6 +216,17 @@ test('the sweep puts quiet sandboxes to sleep, deletes old ones and what no row 
     Process::assertRan(fn ($process): bool => askCommand($process) === 'incus delete yak-ask-box-orphan --force');
 });
 
+test('a sandbox that cannot sleep does not keep the others awake or an orphan alive', function (): void {
+    $broken = askSandbox($this->person, $this->repository, quietMinutes: 3);
+    $quiet = askSandbox(User::factory()->create(), $this->repository, quietMinutes: 3);
+    askHost(['incus list yak-ask-box-' => "yak-ask-box-orphan\nyak-ask-box-second\n", "incus pause {$broken->container}" => Process::result('', 'no', 1), 'incus delete yak-ask-box-orphan' => Process::result('', 'no', 1)]);
+
+    app(AskSandboxes::class)->sweep();
+
+    expect($quiet->refresh()->state)->toBe(AskSandboxState::Asleep)->and($broken->refresh()->state)->toBe(AskSandboxState::Awake);
+    Process::assertRan(fn ($process): bool => askCommand($process) === 'incus delete yak-ask-box-second --force');
+});
+
 test('a room of an earlier version goes when its last session ended', function (): void {
     askHost(['incus list ' . AskRoom::PREFIX => AskRoom::name() . ",RUNNING\nyak-ask-room-old,RUNNING\n"]);
     askYak($this->person);

@@ -283,28 +283,34 @@ class AskSandboxes
     /** Freezes and deletes quiet sandboxes, and deletes containers that no row knows, as after a crash. */
     public function sweep(): void
     {
+        // One that fails must not keep the others awake.
         foreach (AskSandbox::query()->get() as $sandbox) {
-            if ($sandbox->state === AskSandboxState::Starting) {
-                if ($sandbox->created_at->isBefore(now()->subSeconds(self::PREPARE_SECONDS * 2))) {
-                    $this->delete($sandbox);
-                }
-            } elseif ($sandbox->last_used_at->isBefore(now()->subMinutes(self::DELETE_AFTER_MINUTES))) {
-                $this->delete($sandbox);
-            } elseif ($sandbox->state === AskSandboxState::Awake && $sandbox->last_used_at->isBefore(now()->subMinutes(self::SLEEP_AFTER_MINUTES))) {
-                $this->lockOf($sandbox, 60)->get(function () use ($sandbox): void {
-                    if ($sandbox->fresh()?->last_used_at->equalTo($sandbox->last_used_at) === true) {
-                        $this->mustRun(['incus', 'pause', $sandbox->container]);
-                        $sandbox->update(['state' => AskSandboxState::Asleep]);
-                    }
-                });
-            }
+            rescue(fn () => $this->settle($sandbox));
         }
 
         // The list comes first: a container made after it is not in it, and one in it had its row before it was made.
         $containers = array_filter(explode("\n", trim($this->mustRun(['incus', 'list', self::PREFIX, '--format', 'csv', '-c', 'n']))), fn (string $name): bool => str_starts_with($name, self::PREFIX));
 
         foreach (array_diff($containers, AskSandbox::query()->pluck('container')->all()) as $orphan) {
-            $this->incus->deleteContainer($orphan);
+            rescue(fn () => $this->incus->deleteContainer($orphan));
+        }
+    }
+
+    private function settle(AskSandbox $sandbox): void
+    {
+        if ($sandbox->state === AskSandboxState::Starting) {
+            if ($sandbox->created_at->isBefore(now()->subSeconds(self::PREPARE_SECONDS * 2))) {
+                $this->delete($sandbox);
+            }
+        } elseif ($sandbox->last_used_at->isBefore(now()->subMinutes(self::DELETE_AFTER_MINUTES))) {
+            $this->delete($sandbox);
+        } elseif ($sandbox->state === AskSandboxState::Awake && $sandbox->last_used_at->isBefore(now()->subMinutes(self::SLEEP_AFTER_MINUTES))) {
+            $this->lockOf($sandbox, 60)->get(function () use ($sandbox): void {
+                if ($sandbox->fresh()?->last_used_at->equalTo($sandbox->last_used_at) === true) {
+                    $this->mustRun(['incus', 'pause', $sandbox->container]);
+                    $sandbox->update(['state' => AskSandboxState::Asleep]);
+                }
+            });
         }
     }
 
