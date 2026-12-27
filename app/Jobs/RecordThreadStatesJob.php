@@ -8,6 +8,7 @@ use App\Events\ThreadListChanged;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSnooze;
+use App\Models\ThreadView;
 use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Services\Push\PushEvent;
@@ -20,6 +21,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -108,7 +110,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
-            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ! ($state === ThreadState::Merged && $this->isOldMerge($root, $record));
+            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ($state !== ThreadState::Merged || $this->isMergeNews($user, $root));
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
             $this->pushFor($push, $user, $root, $state, $isNews, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
             $this->broadcast($user, $root, $state);
@@ -131,16 +133,22 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
-     * Whether the merge of an open thread is no news: it happened before the recorded state began, so the thread is only
-     * back in Merged, for example after the person read a later reply, or longer ago than a merged thread stays listed.
+     * Whether the person still has to hear about the last merge. A thread can reach Merged long after it, and more than
+     * once, because a turn, a later reply or work that is left comes first. So a merge is told once, only while a merged
+     * thread stays listed, and not to a person who opened the thread since.
      */
-    private function isOldMerge(Thread $root, ThreadViewerState $record): bool
+    private function isMergeNews(User $user, Thread $root): bool
     {
-        return $root->isOpen() && ! ThreadRepository::query()
+        $mergedAt = ThreadRepository::query()
             ->whereIn('thread_id', $this->familyIds($root))
             ->where('pull_request_state', 'merged')
-            ->where('pull_request_closed_at', '>=', $record->state_since->max(now()->subHours(ThreadStateRule::MERGED_HOURS)))
-            ->exists();
+            ->latest('pull_request_closed_at')
+            ->value('pull_request_closed_at');
+
+        return $mergedAt !== null
+            && $mergedAt->greaterThan(now()->subHours(ThreadStateRule::MERGED_HOURS))
+            && ! ThreadView::query()->where('user_id', $user->id)->where('thread_id', $root->id)->where('last_seen_at', '>=', $mergedAt)->exists()
+            && Cache::add("merge-told:{$root->id}:{$user->id}:{$mergedAt->getTimestamp()}", true, now()->addHours(ThreadStateRule::MERGED_HOURS));
     }
 
     /**
