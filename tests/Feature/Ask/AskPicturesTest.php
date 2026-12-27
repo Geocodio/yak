@@ -11,6 +11,7 @@ use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Ask\AskPictures;
 use App\Services\Ask\AskTools;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
@@ -110,6 +111,13 @@ describe('a screenshot', function (): void {
             ->and($picture->contents())->toStartWith('RIFF')
             ->and([$answer['image']['mimeType'], $seen[0]])->toBe(['image/webp', 1000]);
         $this->actingAs($this->person)->get("/ask/pictures/{$picture->id}")->assertOk()->assertHeader('Content-Type', 'image/webp');
+    });
+
+    test('of a very long page is made smaller until it fits', function (): void {
+        [$picture, $seen] = app(AskPictures::class)->keepImage($this->message, 'A long page', askPng(1000, 20_000));
+
+        expect($picture->height)->toBe(16_383)->and($picture->width)->toBe(819)->and($picture->contents())->toStartWith('RIFF')
+            ->and(getimagesizefromstring($seen)[1])->toBe(8_000);
     });
 
     test('that is no image, or from a repository the person cannot open, is refused', function (): void {

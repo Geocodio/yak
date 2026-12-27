@@ -40,8 +40,13 @@ class AskPictures
 
     private const int WIDTH = 1600;
 
-    /** What Claude looks at. */
+    /** WebP holds no more. */
+    private const int HEIGHT = 16_383;
+
+    /** What Claude looks at. It takes no image with a longer side. */
     private const int WIDTH_FOR_CLAUDE = 1000;
+
+    private const int HEIGHT_FOR_CLAUDE = 8_000;
 
     public function __construct(private readonly SvgLogoValidator $svg, private readonly ConnectionSensitivity $sensitivity) {}
 
@@ -93,10 +98,10 @@ class AskPictures
             throw new PictureRefused('This image is broken.');
         }
 
-        $kept = $this->atMost($image, self::WIDTH);
+        $kept = $this->atMost($image, self::WIDTH, self::HEIGHT);
         $picture = $this->keep($message, $title, false, imagesx($kept), imagesy($kept), base64_encode($this->webp($kept, 86)));
 
-        return [$picture, $this->webp($this->atMost($kept, self::WIDTH_FOR_CLAUDE), 70)];
+        return [$picture, $this->webp($this->atMost($kept, self::WIDTH_FOR_CLAUDE, self::HEIGHT_FOR_CLAUDE), 70)];
     }
 
     /**
@@ -169,10 +174,11 @@ class AskPictures
         return array_values(iterator_to_array($document->getElementsByTagName('*')));
     }
 
-    private function atMost(GdImage $image, int $width): GdImage
+    private function atMost(GdImage $image, int $width, int $height): GdImage
     {
         imagepalettetotruecolor($image);
-        $smaller = imagesx($image) <= $width ? $image : imagescale($image, $width);
+        $scale = min(1, $width / imagesx($image), $height / imagesy($image));
+        $smaller = $scale === 1 ? $image : imagescale($image, max(1, (int) floor(imagesx($image) * $scale)), max(1, (int) floor(imagesy($image) * $scale)));
 
         return $smaller === false ? throw new RuntimeException('The image could not be made smaller') : $smaller;
     }
