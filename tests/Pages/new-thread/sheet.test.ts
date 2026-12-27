@@ -86,6 +86,32 @@ test('a default visibility saved on the page the person is on reaches the form',
     await expect(page.getByTestId('new-thread-dialog').getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
 });
 
+for (const [shown, arrives, expected] of [['team', 'private', 'private'], ['private', 'team', 'private']]) {
+    test(`a form that is open on ${shown} is ${expected} after a default of ${arrives} arrives`, async ({ yak, page }) => {
+        await yak.open('home/start', (props) => {
+            dialogData(props);
+            props.newThread.defaultVisibility = shown;
+        });
+        await yak.waitForSent('GET', '/threads/new/form');
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        let answer = (): void => {};
+        const held = new Promise<void>((resolve) => (answer = resolve));
+        yak.answer('GET', '/threads/new/form', async () => {
+            await held;
+            Object.assign(yak.props.newThread, { defaultVisibility: arrives, defaultRepo: null });
+        });
+        await page.keyboard.press('Meta+Shift+o');
+        const dialog = page.getByTestId('new-thread-dialog');
+        await expect(dialog.getByTestId(`start-visibility-${shown}`)).toHaveAttribute('aria-pressed', 'true');
+
+        const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/threads/new/form');
+        answer();
+        await answered;
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(dialog.getByTestId(`start-visibility-${expected}`)).toHaveAttribute('aria-pressed', 'true');
+    });
+}
+
 test('a desktop says when the form did not load, and Retry loads it', async ({ yak, page }) => {
     yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
     await yak.open('home/start', dialogData);

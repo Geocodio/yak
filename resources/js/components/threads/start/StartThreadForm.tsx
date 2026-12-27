@@ -111,12 +111,17 @@ export function StartThreadForm({
         attachments: [],
         attachment_refs: [],
     });
-    /** Null until the person picks one, so a default that arrives while the form is open still counts. */
+    /** A default that arrives while the form is open may make the thread private, but never opens it to the team by itself. */
+    const [startVisibility, setStartVisibility] = useState(defaultVisibility);
+    if (defaultVisibility === 'private' && startVisibility !== 'private') {
+        setStartVisibility('private');
+    }
+    /** Null until the person picks one. */
     const [pickedVisibility, setPickedVisibility] = useState<typeof defaultVisibility | null>(null);
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
-    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : (pickedVisibility ?? defaultVisibility);
+    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
