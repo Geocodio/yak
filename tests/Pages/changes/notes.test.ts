@@ -215,6 +215,26 @@ test('says the notes of a set wait in the queue', async ({ yak, page }) => {
     await expect(tray(page)).toContainText('2 notes wait in the queue');
 });
 
+test('says the notes are done for a moment when Yak finishes, waits while someone points at it, and leaves', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes-sent');
+    await openDiff(page);
+    await expect(tray(page)).toHaveAttribute('data-tray-state', /working|waiting/);
+
+    notesOf(yak).forEach((note) => Object.assign(note, { state: 'done', outcome: 'done', answeredAt: '2026-03-02T09:32:00+00:00' }));
+    yak.append('notes.changed', {});
+    await expect(tray(page)).toContainText('2 notes done');
+
+    await tray(page).hover();
+    await page.clock.runFor(10_000);
+    await expect(tray(page)).toContainText('2 notes done');
+
+    await page.mouse.move(0, 0);
+    await page.clock.runFor(4_100);
+    await expect(tray(page)).toHaveAttribute('data-leaving', 'true');
+    await page.clock.runFor(300);
+    await expect(tray(page)).toHaveCount(0);
+});
+
 test('marks a pin whose lines Claude rewrote as outdated', async ({ yak, page }) => {
     await yak.open('thread/changes/notes');
     notesOf(yak)[0].state = 'outdated';
@@ -231,8 +251,6 @@ test.describe('notes that Claude has answered', () => {
     test('shows each pin outcome when Claude is done', async ({ page }) => {
         await openDiff(page);
 
-        await expect(tray(page)).toHaveAttribute('data-tray-state', 'done');
-        await expect(tray(page)).toContainText('2 notes done');
         await page.locator('[data-testid="note-pin"][data-note-number="1"]').click();
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Done by Yak');
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Used the helper.');
@@ -242,6 +260,13 @@ test.describe('notes that Claude has answered', () => {
         await page.locator('[data-testid="note-pin"][data-note-number="2"]').click();
         await expect(page.getByTestId('note-pin-bubble')).toContainText('Not done by Yak');
         await expect(page.getByTestId('note-pin-bubble')).toContainText('The name is public API.');
+    });
+
+    test('shows no tray for notes that were answered before the page opened', async ({ page }) => {
+        await openDiff(page);
+
+        await expect(page.locator('[data-testid="note-pin"][data-note-number="1"]')).toBeVisible();
+        await expect(tray(page)).toHaveCount(0);
     });
 
     test('marks each row of the note set in the conversation as answered', async ({ page }) => {
