@@ -456,6 +456,7 @@ it('recognises a password of one word in a login that somebody switched off', fu
     '# old: machine "b.example.com" login "sam" password correcthorsebattery', '# machine "b.example.com" password correcthorsebattery', '# old: machine localhost login sam password correcthorsebattery', '# old: machine b.example.com:8443 login sam password correcthorsebattery',
     "# machine gitlab\n#   login sam\n#   password correcthorsebattery", "# default\n#   login sam\n#   password correcthorsebattery",
     "# machine gitlab\n# port 993\n# login sam\n# password correcthorsebattery",
+    "# machine gitlab\n# port 993\n# protocol imap\n# login sam\n# password correcthorsebattery",
     "# machine gitserver login sam\n# password correcthorsebattery", "machine gitlab\n# login sam\n# password correcthorsebattery\nlogin alex password second-pass-2", "# machine gitlab\n# password correcthorsebattery\n# login sam", "# machine gitlab\r\n# password correcthorsebattery\r\n#\tlogin   sam\r", "# machine gitlab\n# protocol imap\n# login sam\n# password correcthorsebattery", "# machine gitlab\n# login svc-password\n# password correcthorsebattery", "# machine gitlab\n# login sam (password below)\n# password correcthorsebattery", '# machine gitserver password correcthorsebattery login sam',
 ]);
 
