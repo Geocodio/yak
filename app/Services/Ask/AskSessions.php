@@ -210,10 +210,12 @@ class AskSessions
     /** After a question ended: the person's next one, and the first one of somebody who waits for a place. */
     public function handOver(AskSession $session): void
     {
+        // Only when it has work: its job holds the lock that the person who waits needs to take this place.
+        $own = AskMessage::query()->where('state', AskMessageState::Waiting)->where('user_id', $session->user_id)->value('user_id');
         $withSession = AskSession::query()->live()->whereNotNull('user_id')->select('user_id');
         $waiting = AskMessage::query()->where('state', AskMessageState::Waiting)->whereNotIn('user_id', $withSession)->oldest('id')->value('user_id');
 
-        foreach (array_unique(array_filter([$session->user_id, $waiting])) as $personId) {
+        foreach (array_unique(array_filter([$own, $waiting])) as $personId) {
             AdvanceAskJob::dispatch($personId);
         }
     }

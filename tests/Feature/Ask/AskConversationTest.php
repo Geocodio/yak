@@ -184,7 +184,9 @@ describe('several questions', function (): void {
         expect($waiting)->state->toBe(AskMessageState::Waiting)->activity->toBe('Waiting for a free place')
             ->and($first->refresh()->ended_at)->toBeNull();
 
+        $handOvers = askHandOvers($this->person);
         askClaudeSays($first, askClaudeAnswers('One.'));
+        expect(askHandOvers($this->person))->toBe($handOvers);
         askNext($other);
 
         expect($waiting->refresh())->state->toBe(AskMessageState::Running)->activity->toBeNull()
@@ -222,7 +224,7 @@ describe('stop', function (): void {
         $waiting = askYak($this->person, 'Second?');
         app(AskConversation::class)->stop($waiting);
         askClaudeSays(askSessionOf($this->person), askClaudeAnswers('One.'));
-        askNext($this->person);
+        askHandOver($this->person);
 
         expect(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1);
     });
