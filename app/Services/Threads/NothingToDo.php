@@ -24,6 +24,25 @@ class NothingToDo
 
     public function closeAfterTurn(Thread $thread, TaskRun $run): void
     {
+        if ($run->task !== null && $this->isVerdict($run->task, $run)) {
+            $this->closeIfEmpty($thread, $run);
+        }
+    }
+
+    /**
+     * Closes a thread whose job ended before Yak asked for a verdict, so its reply cannot have one.
+     */
+    public function closeWithoutVerdict(Thread $thread): void
+    {
+        $run = $thread->runs()->latest('id')->first();
+
+        if ($run !== null) {
+            $this->closeIfEmpty($thread, $run);
+        }
+    }
+
+    private function closeIfEmpty(Thread $thread, TaskRun $run): void
+    {
         $task = $run->task;
 
         // A thread that somebody owns, or that a person started, is theirs to close.
@@ -35,9 +54,7 @@ class NothingToDo
             return;
         }
 
-        if ($this->isVerdict($task, $run)
-            && $this->hasEmptyDiffOf($thread, $run)
-            && $this->familyWork->reasonToStayOpen($thread) === null) {
+        if ($this->hasEmptyDiffOf($thread, $run) && $this->familyWork->reasonToStayOpen($thread) === null) {
             FlakyTestClaim::query()->where('yak_task_id', $task->id)->update(['settled_at' => now()]);
             $this->closer->close($thread, ThreadCloseReason::NothingToDo->value);
         }

@@ -1,0 +1,98 @@
+<?php
+
+use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
+use App\Jobs\Threads\CloseOldThreadsWithoutChangesJob;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadDiff;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadReopener;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
+
+beforeEach(function () {
+    $this->travelTo('2026-12-27 18:00');
+    Queue::fake();
+    $this->sandbox = fakeAfterTurnCollaborators()['sandbox'];
+});
+
+/**
+ * A job that Yak started and finished without a verdict, before Yak asked for one.
+ *
+ * @param  array<string, mixed>  $thread
+ * @param  array<string, mixed>  $task
+ */
+function oldFinishedThread(string $source = 'flaky-test', array $thread = [], array $task = [], int $filesCount = 0): Thread
+{
+    $created = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null, 'last_activity_at' => '2026-12-22 10:00', ...$thread]);
+    $request = YakTask::factory()->create(['thread_id' => $created->id, 'source' => $source, 'started_by_user_id' => null, 'status' => TaskStatus::Success, ...$task]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $request->id, 'thread_id' => $created->id, 'turn_state' => TurnState::Completed, 'last_result_event' => resultEvent('The tests pass on main.')]);
+    ThreadDiff::factory()->create(['thread_id' => $created->id, 'task_run_id' => $run->id, 'files_count' => $filesCount]);
+
+    return $created;
+}
+
+function closeOldThreads(): void
+{
+    app()->call([new CloseOldThreadsWithoutChangesJob, 'handle']);
+}
+
+it('closes an old thread that finished without changes', function (string $source) {
+    $thread = oldFinishedThread($source);
+    $viewer = User::factory()->create();
+    expect(ThreadList::for($viewer, withSidebarExtras: true)['needsOwner'])->toHaveCount(1);
+
+    closeOldThreads();
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($thread->close_reason)->toBe('nothing_to_do')
+        ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('needsOwner');
+})->with(['flaky-test', 'ci-failure', 'sentry']);
+
+it('leaves a thread open that is newer, unfinished, of a person or has work in it', function (Closure $make) {
+    $thread = $make();
+
+    closeOldThreads();
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
+})->with([
+    'finished after Yak gave verdicts' => [fn () => oldFinishedThread(thread: ['last_activity_at' => '2026-12-24 10:00'])],
+    'changed files' => [fn () => oldFinishedThread(filesCount: 1)],
+    'failed' => [fn () => oldFinishedThread(task: ['status' => TaskStatus::Failed])],
+    'claimed' => [fn () => oldFinishedThread(thread: ['owner_user_id' => User::factory()->create()->id])],
+    'a request of a person' => [fn () => oldFinishedThread('slack')],
+    'an open question' => [fn () => oldFinishedThread(thread: ['open_questions' => [['id' => 'a', 'questions' => []]]])],
+    'an open pull request' => [function () {
+        $thread = oldFinishedThread();
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open']);
+
+        return $thread;
+    }],
+]);
+
+it('leaves a thread open that a person opened again', function () {
+    $thread = oldFinishedThread();
+    closeOldThreads();
+    app(ThreadReopener::class)->reopen($thread->refresh());
+
+    closeOldThreads();
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
+});
+
+it('closes the other threads when one cannot be closed', function () {
+    $broken = oldFinishedThread();
+    $other = oldFinishedThread();
+    $this->sandbox->shouldReceive('destroy')->twice()->andReturnUsing(fn (Thread $thread) => $thread->is($broken) ? throw new RuntimeException('No sandbox server') : null);
+
+    closeOldThreads();
+
+    expect($broken->refresh()->status)->toBe(ThreadStatus::Open)
+        ->and($other->refresh()->status)->toBe(ThreadStatus::Closed);
+});
