@@ -140,6 +140,13 @@ test('a ticket of a private Linear team starts a thread for the person alone, un
     expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ linear_issue: 'ENG-244', visibility: 'team' });
 });
 
+test('a ticket from a list that does not say whether its team is private counts as private', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => fetched.data?.tickets.forEach((entry) => Reflect.deleteProperty(entry, 'isTeamPrivate')));
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+
+    await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('an idea leaves the ticket out', async ({ yak, page }) => {
     await open(yak, page);
     await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
