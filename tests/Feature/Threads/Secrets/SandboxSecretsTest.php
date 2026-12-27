@@ -432,6 +432,18 @@ it('recognises a password of one word in a comment when it is no ordinary word',
     expect(explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns')))->toContain('CorrectHorseBattery', 'wronghorsebattery', 'first-pass-1');
 });
 
+it('takes a sentence about a login in a comment of a .netrc for text', function (string $sentence) {
+    $value = "# {$sentence}\nmachine a.example.com login sam password first-pass-1\n";
+    $patterns = explode("\n", ($this->file)(SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787'), 'patterns'));
+
+    expect($patterns)->toContain('first-pass-1')
+        ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, 'authentication')))->toBe([]);
+})->with([
+    'login requires password authentication', 'account needs password authentication', 'default password authentication', 'the login needs password authentication',
+    'use the same login as password authentication', 'the machine login needs password authentication', 'the machine user login requires password authentication', 'machine users login with password authentication',
+    'machine a.example.com needs password authentication',
+]);
+
 it('recognises the login in a Docker config inside a Secret', function () {
     $config = base64_encode('{"auths":{"ghcr.io":{"auth":"' . base64_encode('sam:hunter222') . '"}}}');
     $account = base64_encode('{"type":"service_account","private_key":"short-key-1"}');

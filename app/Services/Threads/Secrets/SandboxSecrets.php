@@ -458,13 +458,14 @@ class SandboxSecrets
                 $isWholeLogin = $start === 0 && preg_match('/^(?:(?:default|password (?:"[^"]*"|\S+)|(?:machine|login|account|port|protocol) (?:"[^"]*"|\S*[^\s,:;]))(?: (?=[^#(])|(?= [#(]|$)))+(?: ?#.*| \([^)]*\))?$/', $comment) === 1;
                 // Other words can stand around it, but "login and password here" is a sentence.
                 $holdsLogin = preg_match('/(?<!\S)(?:machine|login|account) (?!(?:and|or|with|by|via|using|for|name|account|password|[^\w"]) )(?:"[^"]*"|\S*[^\s,.:;]) (?:login|account|port|protocol|password) \S/', $comment) === 1;
-                $holdsMachine = $holdsLogin && preg_match('/(?<!\S)machine \S+ /', $comment) === 1;
-                $isAfterLogin = $holdsMachine || ($isWholeLogin && ($isAfterLogin || preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1));
+                // Only a machine with the name of a host is surely no sentence: "login requires password authentication".
+                $isAfterLogin = ($isWholeLogin && $isAfterLogin) || (($isWholeLogin || $holdsLogin) && preg_match('/(?<!\S)machine (?:localhost|\S+\.[a-z0-9-]+)(?: |$)/i', $comment) === 1);
+                $startsLogin = $isWholeLogin && preg_match('/^(?:default|machine|login|account)\b/', $comment) === 1;
                 $inComment = self::allMatches('/(?<!\S)password ("[^"]*"|(?=\S*[^\W_])\S+)/', $comment)[1];
                 // In any other comment `password` can be a word of a sentence.
                 $ordinary = match (true) {
                     $isAfterLogin => '/^$/',
-                    $holdsLogin || ($isWholeLogin && $isWaiting) => '/^(?:[A-Z]?[a-z]+|[A-Z]+)[.,:;!?)]*$/',
+                    $holdsLogin || $startsLogin || ($isWholeLogin && $isWaiting) => '/^(?:[A-Z]?[a-z]+|[A-Z]+)[.,:;!?)]*$/',
                     default => '/^[a-z]+(?:[-_\'\/][a-z]+)*[.,:;!?)]*$/i',
                 };
                 array_push($passwords, ...array_filter($inComment, fn (string $word): bool => preg_match($ordinary, $word) !== 1));
