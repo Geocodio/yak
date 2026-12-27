@@ -98,6 +98,20 @@ test('the page drops for the conversation, cannot be used while it is down, and 
     await page.getByTestId('rail-operations').click();
 });
 
+test('keys of the page do nothing while the conversation covers it', async ({ yak, page }) => {
+    await open(yak);
+    await page.keyboard.press('Control+j');
+    await page.getByTestId('ask-back').focus();
+    await page.keyboard.press('?');
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('ask-conversation')).toBeVisible();
+    await expect(page.getByTestId('shortcuts-dialog')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.ask-page')).not.toHaveAttribute('inert', '');
+    await page.keyboard.press('?');
+    await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
+});
+
 test('a visit to another page closes the conversation', async ({ yak, page }) => {
     await open(yak);
     yak.serve('ask/claude-accounts');

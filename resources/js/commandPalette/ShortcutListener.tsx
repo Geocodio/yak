@@ -18,6 +18,9 @@ export function isPageBlocked(): boolean {
     return document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null || [...document.querySelectorAll(BLOCKING_SURFACES)].some((surface) => surface.closest('[aria-live]') === null);
 }
 
+/** True while the conversation with Yak covers the page. Keys of the page then do nothing, because the person cannot see what they change. */
+export const isConversationOpen = (): boolean => document.querySelector('[data-ask="open"]') !== null;
+
 /** The one global keydown listener for app shortcuts. Mounted once, by `AppCommandPalette`. */
 export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
     useEffect(() => {
@@ -47,7 +50,7 @@ export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
 
                 return;
             }
-            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1 || isTypingTarget(event.target as HTMLElement | null) || isPageBlocked()) {
+            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1 || isTypingTarget(event.target as HTMLElement | null) || isPageBlocked() || isConversationOpen()) {
                 return;
             }
 
