@@ -105,6 +105,21 @@ test('says that it waits while the app is slow to answer', async ({ yak, page })
     await expect(trouble(page)).toHaveCount(0);
 });
 
+test('the card of a slow page can be dismissed, and stays away', async ({ yak, page }) => {
+    serveFrames(yak);
+    await page.route(`${appOrigin}/`, () => undefined);
+    await openApp(yak);
+    await expect(page.getByTestId('preview-loading')).toBeVisible();
+    await page.clock.fastForward(10000);
+
+    await page.getByTestId('preview-trouble-dismiss').click();
+    await expect(trouble(page)).toHaveCount(0);
+
+    await page.clock.fastForward(20000);
+    await expect(page.getByTestId('preview-loading')).toBeVisible();
+    await expect(trouble(page)).toHaveCount(0);
+});
+
 /** The page that the proxy itself sends while the app does not answer, taken from the proxy's configuration. */
 const retryPage = readFileSync(join(import.meta.dirname, '../../../ansible/roles/ssl/templates/thread-preview.caddy.j2'), 'utf8')
     .split('respond <<HTML\n')[1]

@@ -40,6 +40,9 @@ export function PreviewTrouble({ trouble, threadId, canDrive, address, path, onR
                         <Button variant="secondary" onClick={openTab} data-testid="preview-trouble-open">
                             {openLabel}
                         </Button>
+                        <Button variant="secondary" onClick={onDismiss} data-testid="preview-trouble-dismiss">
+                            Dismiss
+                        </Button>
                     </div>
                 </PreviewCard>
             </div>

@@ -62,7 +62,7 @@ The panel says why a page does not show, so you do not have to guess at a white 
 | Panel shows | Meaning | What to do |
 |---|---|---|
 | The app is not answering right now | The dev server stopped answering, for example because it restarts. | Wait. The page tries again every 2 seconds, and Yak starts an app that is down. |
-| Waiting for the app to answer | The page has not finished loading after 10 seconds. | Wait, or select "Reload". |
+| Waiting for the app to answer | The page has not finished loading after 10 seconds. | Wait, or select "Reload". "Dismiss" closes the card when the page is already usable. |
 | The app shows an empty page | The page loaded, but nothing is on it. The card shows the first error in it. | "Ask Yak to fix it". |
 | *A site* does not allow this | The app went to a site that refuses to be shown inside another page, such as a sign-in page. | Open the preview in its own tab and sign in there, then come back and reload. |
 | The preview could not load | The connection failed. The card shows the error code. | "Try again". |

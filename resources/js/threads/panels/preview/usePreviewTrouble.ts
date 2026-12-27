@@ -53,5 +53,10 @@ export function usePreviewTrouble({ isShown, frameKey, isLoading, isPageReady, s
         }
     }, [kind, reason, frameKey]);
 
-    return { trouble, dismiss: () => setDismissedPage(page) };
+    const dismiss = () => {
+        setDismissedPage(page);
+        setSlowKey(null);
+    };
+
+    return { trouble, dismiss };
 }
