@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 
 /*
- * Threads that Yak started and nobody owns: the "Needs an owner" group of Mine, the "No owner" filter, and claiming one.
+ * Threads that Yak started and nobody owns: the group without an owner in Mine, the "No owner" filter, and claiming one.
  */
 
 /** A thread from a Sentry alert whose first turn ended. */

@@ -80,7 +80,7 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 ### The thread list
 
-The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread that needs an owner is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
+The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
 The second line of a row starts with two icons: what the thread is for (a change, research or an idea) and where it came from. The repository follows, without its owner unless the list also holds a repository of the same name from another owner, then the state in one or two words. Hover a row, or move the keyboard focus to it, to see each icon with its name, the full state and who can read the thread.
 

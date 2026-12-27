@@ -14,6 +14,8 @@ function withoutOwner(props: { threadList: Json }): void {
         return { ...row, viewerState: 'needs_you', stateLine, starter: { key: 'yak', name: 'Yak', avatarUrl: null } };
     };
     list.needsOwner = [take('slack001', 'Asks a question'), take('linear01', 'Finished')];
+    // The group starts folded; this person opened it.
+    list.collapsedGroups = ['state:merged', 'open:no_owner'];
 }
 
 test('a thread without an owner is claimed from the sidebar, and the row says that it works', async ({ yak, page }) => {
@@ -26,13 +28,13 @@ test('a thread without an owner is claimed from the sidebar, and the row says th
         list.needsYou = [{ ...list.needsOwner[0], stateLine: 'Asked you a question' }, ...list.needsYou];
         list.needsOwner = list.needsOwner.slice(1);
     });
-    const group = page.getByTestId('thread-group-needs-owner');
+    const group = page.getByTestId('thread-group-no-owner');
 
     await expect(group.getByTestId('thread-group-count')).toHaveText('2');
     await expect(group.getByTestId('thread-state-line-slack001')).toHaveText('Question');
-    await expect(group.getByRole('img', { name: 'Needs an owner' })).toHaveCount(2);
+    await expect(group.getByRole('img', { name: 'Without an owner' })).toHaveCount(2);
     await group.getByTestId('thread-title-slack001').hover();
-    await expect(page.getByTestId('thread-tip-state')).toHaveText('Needs an owner · Asks a question');
+    await expect(page.getByTestId('thread-tip-state')).toHaveText('Without an owner · Asks a question');
     await group.getByRole('button', { name: 'Claim Slack request' }).click();
     await expect(page.getByTestId('thread-claim-slack001')).toBeDisabled();
     answer();
@@ -50,7 +52,7 @@ test('a claim that fails keeps the row and offers another try', async ({ yak, pa
 
         return tries === 1 ? { status: 500, body: 'Server error' } : undefined;
     });
-    const row = page.getByTestId('thread-group-needs-owner').locator('[data-thread-row="slack001"]');
+    const row = page.getByTestId('thread-group-no-owner').locator('[data-thread-row="slack001"]');
 
     await page.getByTestId('thread-claim-slack001').click();
     await expect(row.getByRole('alert')).toHaveText('Could not claim');

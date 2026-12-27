@@ -20,6 +20,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
@@ -331,6 +332,49 @@ it('keeps a merged thread in the Merged group for a day', function () {
         ->and($merged[0])->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged'])
         ->and($old->public_id)->not->toBeIn(array_column($merged, 'id'));
 });
+
+/** A turn that ended, in the first task of the thread. */
+function finishedTurn(Thread $thread, DateTimeInterface $finishedAt): TaskRun
+{
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
+
+    return TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'finished_at' => $finishedAt]);
+}
+
+it('calls an open thread merged once its pull requests are and the viewer has nothing left in it', function (Closure $arrange) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2), 'last_pushed_sha' => 'abc123']);
+    $arrange($thread, $owner);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'merged', 'stateLine' => 'Merged', 'needsYouReason' => null]);
+})->with([
+    'no reply since' => [fn () => null],
+    'the last reply came before the merge and was never opened' => [fn (Thread $thread) => finishedTurn($thread, now()->subHours(3))],
+    'the reply after the merge was read' => [function (Thread $thread, User $owner): void {
+        finishedTurn($thread, now()->subHour());
+        ThreadView::query()->create(['thread_id' => $thread->id, 'user_id' => $owner->id, 'last_seen_at' => now()]);
+    }],
+    'a repository that is only read' => [fn (Thread $thread) => ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456'])],
+]);
+
+it('keeps an open thread out of Merged while something is left in it', function (Closure $leave, ?string $line) {
+    $owner = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread, ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()->subHours(2)]);
+    $leave($thread);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => $line]);
+})->with([
+    'work that Yak named' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the settings page']), 'Still to do: the settings page'],
+    'a push without a pull request' => [fn (Thread $thread) => ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'last_pushed_sha' => 'def456']), null],
+    'commits that are not pushed' => [fn (Thread $thread) => $thread->update(['unpushed_commits_error' => 'GitHub refused the push.']), null],
+    'a reply after the merge that nobody read' => [fn (Thread $thread) => finishedTurn($thread, now()->subHour()), null],
+    'a sub-thread with a push without a pull request' => [function (Thread $thread): void {
+        $child = Thread::factory()->create(['parent_thread_id' => $thread->id, 'root_thread_id' => $thread->id, 'created_by_user_id' => $thread->created_by_user_id]);
+        ThreadRepository::factory()->create(['thread_id' => $child->id, 'last_pushed_sha' => 'def456']);
+    }, null],
+]);
 
 it('sends the viewer\'s grouping and collapsed groups with the list', function () {
     $owner = User::factory()->create(['thread_list_grouping' => 'date', 'thread_list_collapsed' => ['state:merged']]);

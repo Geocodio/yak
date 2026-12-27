@@ -18,6 +18,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -106,7 +107,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
-            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record);
+            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ! ($state === ThreadState::Merged && $this->wasMergedBefore($root, $record));
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
             $this->pushFor($push, $user, $root, $state, $isNews, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
             $this->broadcast($user, $root, $state);
@@ -129,6 +130,27 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
+     * Whether an open thread was merged before the recorded state began: it is only back in Merged, for example after
+     * the person read a later reply, and they already heard about the merge.
+     */
+    private function wasMergedBefore(Thread $root, ThreadViewerState $record): bool
+    {
+        return $root->isOpen() && ! ThreadRepository::query()
+            ->whereIn('thread_id', $this->familyIds($root))
+            ->where('pull_request_state', 'merged')
+            ->where('pull_request_closed_at', '>=', $record->state_since)
+            ->exists();
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function familyIds(Thread $root): Collection
+    {
+        return Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
+    }
+
+    /**
      * Every pass follows a change to the thread, so each sidebar that lists it reloads, even when the state stays.
      * A broadcast outage never loses a push or fails the pass.
      */
@@ -144,10 +166,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
      */
     private function people(Thread $root): iterable
     {
-        $familyIds = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
-
         $reviewerLogins = ThreadRepository::query()
-            ->whereIn('thread_id', $familyIds)
+            ->whereIn('thread_id', $this->familyIds($root))
             ->where('pull_request_state', 'open')
             ->whereNotNull('pull_request_requested_reviewers')
             ->pluck('pull_request_requested_reviewers')
@@ -190,10 +210,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     private function pullRequestNumber(Thread $root, ThreadState $state): ?int
     {
-        $familyIds = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
-
         return ThreadRepository::query()
-            ->whereIn('thread_id', $familyIds)
+            ->whereIn('thread_id', $this->familyIds($root))
             ->whereNotNull('pull_request_number')
             ->when($state === ThreadState::Merged, fn ($query) => $query->where('pull_request_state', 'merged'), fn ($query) => $query->whereIn('pull_request_state', ['open', 'draft']))
             ->orderBy('id')

@@ -16,7 +16,7 @@ import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
-import { isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
+import { calmCount, isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
 import { filterNames, threadViewSections } from "@/components/shell/threadViewSections";
 import { useListMotion, useListPreferences } from "@/components/shell/useListLayout";
 import { useThreadViewActions } from "@/components/shell/ThreadViews";
@@ -89,6 +89,9 @@ export function ThreadListPanel({
     const hasNoThreadsAtAll =
         data !== null && !data.hasAnyThreads;
     const isEmpty = data !== null && groups.length === 0;
+    const firstAside = groups.findIndex((group) => group.isAside);
+    // Only the whole of Mine in its own groups can say that nothing waits for the person.
+    const busyWith = hasStates && filter === "mine" && activeView === null && !hasFilters && arrangement.grouping === "state" ? calmCount(groups) : null;
     const scrolledFor = useRef<string | null>(null);
     // The open thread scrolls into view once; a tab the person picks afterwards keeps its own scroll.
     useEffect(() => {
@@ -277,17 +280,26 @@ export function ThreadListPanel({
                         )}
                     </div>
                 ) : (
-                    groups.map((group) => (
-                        <ThreadGroup
-                            key={group.key}
-                            group={group}
-                            isCollapsed={isFolded(group, collapsed)}
-                            onToggle={() => toggleGroup(group.key)}
-                            activeThreadId={activeThreadId}
-                            details={details}
-                            repoName={repoName}
-                        />
-                    ))
+                    <>
+                        {busyWith === null ? null : (
+                            <p data-list-part="calm" className="flex flex-col gap-0.5 px-2.5 pt-2 pb-1 text-[12px] text-muted" data-testid="thread-list-calm">
+                                <b className="text-[13px] font-medium text-body">Nothing is waiting for you</b>
+                                {busyWith > 0 ? <span>Yak is busy with {busyWith} {busyWith === 1 ? "thread" : "threads"}.</span> : null}
+                            </p>
+                        )}
+                        {groups.map((group, index) => (
+                            <ThreadGroup
+                                key={group.key}
+                                group={group}
+                                isCollapsed={isFolded(group, collapsed)}
+                                onToggle={() => toggleGroup(group.key)}
+                                hasLine={index > 0 && index === firstAside}
+                                activeThreadId={activeThreadId}
+                                details={details}
+                                repoName={repoName}
+                            />
+                        ))}
+                    </>
                 )}
             </div>
         </div>

@@ -107,7 +107,7 @@ class ThreadList
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
     /** The columns a row needs for its pull request numbers, without the review data. */
-    private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks';
+    private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks,last_pushed_sha,pull_request_closed_at';
 
     /**
      * @param  list<string>  $sources
@@ -864,7 +864,7 @@ class ThreadList
      */
     private static function withoutListKeys(array $row): array
     {
-        unset($row['repoWork'], $row['hasNoOwner']);
+        unset($row['repoWork'], $row['hasNoOwner'], $row['newReplyAt']);
 
         if (isset($row['children']) && is_array($row['children'])) {
             $row['children'] = array_map(self::withoutListKeys(...), $row['children']);
@@ -1236,6 +1236,7 @@ class ThreadList
             'isStarred' => $isStarred,
             'canDelete' => $canDelete,
             'isUnread' => $isUnread,
+            'newReplyAt' => $isUnread && $run !== null ? ($run->finished_at ?? $run->updated_at) : null,
             'ownerInitials' => $thread->created_by_user_id !== null && $thread->created_by_user_id !== $viewer->id
                 ? $thread->creator?->initials()
                 : null,
@@ -1281,6 +1282,7 @@ class ThreadList
         }
 
         $family = collect([$thread])->concat($thread->parent_thread_id === null && $thread->relationLoaded('children') ? $thread->children : []);
+        $lastMergedAt = $pullRequestRows->where('pull_request_state', 'merged')->max('pull_request_closed_at');
         // Only the owner may publish the held work of a private family.
         $isAskedToPublish = $thread->owner_user_id === $viewer->id
             && $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE && $member->publish_acknowledged_at === null)
@@ -1307,6 +1309,10 @@ class ThreadList
             'isAwaitingChecks' => $boardState === 'checks' && $pullRequests === [],
             // Neither card gives the row a line. A paused queue waits for a decision, or for somebody to resume it.
             'hasOpenCard' => $isAskedToPublish || $family->contains(fn (Thread $member): bool => $member->queue_paused_reason !== null),
+            'hasUnfinishedWork' => $family->contains(fn (Thread $member): bool => $member->unpushed_commits_error !== null) || $pullRequestRows->contains(fn (ThreadRepository $repository): bool => $repository->hasPushWithoutPullRequest()),
+            // Who merged knew every reply before the merge.
+            'hasNewReply' => $row['newReplyAt'] !== null && ($lastMergedAt === null || $row['newReplyAt']->greaterThan($lastMergedAt)),
+            'remainingWork' => $thread->remaining_work,
             'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             // Only its owner reads the name of a computer.

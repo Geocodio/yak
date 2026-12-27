@@ -27,43 +27,84 @@ function withStates(props: { threadList: Json }, change: (list: Json) => void = 
 
 const groupsShown = (yak: Yak) => yak.page.locator('section[data-testid^="thread-group-"]').evaluateAll((sections) => sections.map((section) => (section as HTMLElement).dataset.testid));
 
-test('grouped by state, the groups follow the priority of the states, and the badge counts needs you and review for you', async ({ yak, page }) => {
-    await yak.open('threads/new', (props) => withStates(props));
+test('grouped by state, what needs the person comes first, and what is done stands below a line', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => withStates(props, (list) => (list.needsOwner = [{ ...list.threads[0], id: 'free0001', title: 'Alert without an owner' }])));
 
     await expect.poll(() => groupsShown(yak)).toEqual([
         'thread-group-needs-you',
-        'thread-group-review-for-you',
-        'thread-group-ready-to-merge',
-        'thread-group-your-turn',
-        'thread-group-working',
+        'thread-group-turn',
+        'thread-group-in-progress',
         'thread-group-waiting-on-others',
+        'thread-group-pull-requests',
         'thread-group-merged',
         'thread-group-dust',
-        'thread-group-pull-requests',
+        'thread-group-no-owner',
     ]);
-    await expect(page.getByTestId('thread-group-needs-you').getByRole('img', { name: 'Needs you: failed' })).toBeVisible();
-    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('Review');
-    // Merged starts folded, with its count still showing.
+    await expect(page.getByTestId('thread-group-turn').locator('[data-thread-row]')).toHaveCount(3);
+    await expect(page.getByTestId('thread-group-merged').getByRole('heading')).toHaveCSS('border-top-width', '1px');
+    await expect(page.getByTestId('thread-group-dust').getByRole('heading')).toHaveCSS('border-top-width', '0px');
+    // What is done and what nobody owns start folded, with their counts still showing.
+    await expect(page.getByTestId('thread-group-toggle-merged')).toHaveText('Done today1');
+    await expect(page.getByTestId('thread-group-toggle-no-owner')).toHaveText('Without an owner1');
     await expect(page.getByTestId('thread-row-merged01')).toHaveCount(0);
-    await expect(page.getByTestId('thread-group-merged').getByTestId('thread-group-count')).toHaveText('1');
-    await expect(page.getByTestId('rail-threads-badge')).toHaveText('2');
+    await expect(page.getByTestId('thread-row-free0001')).toHaveCount(0);
     await page.getByTestId('thread-view-menu').click();
     await expect(page.getByTestId('view-group')).toContainText('State');
+});
+
+test('the badge counts what needs the person and what they review', async ({ yak, page }) => {
+    await yak.open('threads/new', (props) => withStates(props));
+
+    await expect(page.getByTestId('rail-threads-badge')).toHaveText('2');
+});
+
+test('a folded group still shows the open thread, and only that one', async ({ yak, page }) => {
+    await yak.open('thread/working', ({ threadList }: Json) => {
+        const [open] = threadList.threads;
+        threadList.threads = [];
+        threadList.merged = [{ ...open, viewerState: 'merged' }, { ...open, id: 'merged02', title: 'Merged earlier', viewerState: 'merged' }];
+    });
+    const group = page.getByTestId('thread-group-merged');
+
+    await expect(page.getByTestId('thread-group-toggle-merged')).toHaveAttribute('aria-expanded', 'false');
+    await expect(group.locator('[data-thread-row]')).toHaveCount(1);
+    await expect(group.getByTestId('thread-row-thread01')).toBeVisible();
+    await expect(group.getByTestId('thread-group-count')).toHaveText('2');
+});
+
+test('says when nothing waits for the person, and how much Yak does meanwhile', async ({ yak, page }) => {
+    const onlyWork = (props: { threadList: Json }, count: number) => withStates(props, (list) => {
+        const working = list.threads.find((row: Json) => row.id === 'parent01');
+        Object.assign(list, { needsYou: [], threads: Array.from({ length: count }, (_, index) => ({ ...working, id: `works${index}`, children: [] })) });
+    });
+    const calm = page.getByTestId('thread-list-calm');
+
+    await yak.open('threads/new', (props) => onlyWork(props, 2));
+    await expect(calm).toContainText('Nothing is waiting for you');
+    await expect(calm).toContainText('Yak is busy with 2 threads.');
+
+    await yak.open('threads/new', (props) => onlyWork(props, 1));
+    await expect(calm).toContainText('Yak is busy with 1 thread.');
+
+    // One step to do ends the calm.
+    await yak.open('threads/new', (props) => withStates(props));
+    await expect(page.getByTestId('thread-group-needs-you')).toBeVisible();
+    await expect(calm).toHaveCount(0);
 });
 
 test('a folded group stays folded on the account', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => withStates(props));
 
-    await page.getByTestId('thread-group-toggle-review-for-you').click();
+    await page.getByTestId('thread-group-toggle-turn').click();
 
     await expect(page.getByTestId('thread-row-unread01')).toHaveCount(0);
-    await expect(page.getByTestId('thread-group-toggle-review-for-you')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('thread-group-toggle-turn')).toHaveAttribute('aria-expanded', 'false');
     const sent = await yak.waitForSent('PATCH', '/settings/thread-list');
-    expect(sent.body).toEqual({ collapsed: ['state:merged', 'state:review_for_you'] });
+    expect(sent.body).toEqual({ collapsed: ['state:merged', 'state:turn'] });
 
     await yak.open('threads/new', (props) => withStates(props, (list) => (list.collapsedGroups = sent.body.collapsed)));
 
-    await expect(page.getByTestId('thread-group-review-for-you')).toBeVisible();
+    await expect(page.getByTestId('thread-group-turn')).toBeVisible();
     await expect(page.getByTestId('thread-row-unread01')).toHaveCount(0);
     await page.getByTestId('thread-group-toggle-merged').click();
     await expect(page.getByTestId('thread-row-merged01')).toBeVisible();
@@ -118,7 +159,7 @@ test('a list change on the live channel moves the row to its new group', async (
     answerThreadList(yak, { everyone: list });
     live.send('private-user.1', 'thread-list.changed', {});
 
-    await expect(page.getByTestId('thread-group-review-for-you').getByTestId('thread-row-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-group-turn').getByTestId('thread-row-slack001')).toBeVisible();
     await expect(page.getByTestId('thread-group-waiting-on-others')).toHaveCount(0);
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('3');
 });
@@ -201,7 +242,7 @@ test('while a thread changes its group, no text of the list is printed over othe
     await expect(page.getByTestId('thread-row-slack001')).toBeVisible();
     await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
     const placeOf = (part: string) => page.locator(`[data-list-part="${part}"]`).evaluate((element) => Math.round(element.getBoundingClientRect().top));
-    const staying = ['row:blocked1', 'title:state:working', 'row:parent01', 'title:state:dust'];
+    const staying = ['row:blocked1', 'title:state:in_progress', 'row:parent01', 'title:state:dust'];
     const before = await Promise.all(staying.map(placeOf));
     const motion = await holdMotion(page);
 
@@ -211,7 +252,7 @@ test('while a thread changes its group, no text of the list is printed over othe
     list.threads = list.threads.filter((row: Json) => row.id !== 'shared01');
     answerThreadList(yak, { everyone: list });
     live.send('private-user.1', 'thread-list.changed', {});
-    await expect(page.getByTestId('thread-group-review-for-you').getByTestId('thread-row-slack001')).toBeAttached();
+    await expect(page.getByTestId('thread-group-turn').getByTestId('thread-row-slack001')).toBeAttached();
 
     // The titles start where they stood, as the rows do.
     await motion.at(0);
@@ -236,7 +277,7 @@ test('with reduced motion the list changes at once', async ({ yak, page, live })
     answerThreadList(yak, { everyone: list });
     live.send('private-user.1', 'thread-list.changed', {});
 
-    await expect(page.getByTestId('thread-group-review-for-you').getByTestId('thread-row-slack001')).toBeVisible();
+    await expect(page.getByTestId('thread-group-turn').getByTestId('thread-row-slack001')).toBeVisible();
     expect(await arrivals()).toEqual([]);
 });
 

@@ -20,7 +20,7 @@ class RecordThreadDust extends Command
 
     public function handle(): int
     {
-        $quietStates = [ThreadState::YourTurn, ThreadState::Working, ThreadState::ChecksRunning, ThreadState::WaitingOnOthers];
+        $quietStates = array_values(array_filter(ThreadState::cases(), fn (ThreadState $state): bool => $state->canCollectDust()));
         $cutoff = now()->subDays(self::QUIET_DAYS);
 
         Thread::query()->withoutGlobalScopes()

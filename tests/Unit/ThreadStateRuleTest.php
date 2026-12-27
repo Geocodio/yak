@@ -15,6 +15,9 @@ function stateFacts(array $overrides = []): array
         'isQueued' => false,
         'isAwaitingChecks' => false,
         'hasOpenCard' => false,
+        'hasUnfinishedWork' => false,
+        'hasNewReply' => false,
+        'remainingWork' => null,
         'isRecordingWalkthrough' => false,
         'isFixingConflicts' => false,
         'computerLine' => null,
@@ -102,6 +105,31 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
     'merged two days ago' => [stateFacts(['isOpen' => false, 'isClosedByPullRequests' => true, 'closedAt' => CarbonImmutable::parse('2026-12-14 08:00'), 'pullRequests' => [statePullRequest(['state' => 'merged'])]]), ThreadState::Closed, null],
 ]);
 
+it('calls an open thread merged once its pull requests are and nothing is left for the viewer', function (array $facts, ThreadState $state, ?string $subline) {
+    $decision = decideState(stateFacts(['pullRequests' => [statePullRequest(['state' => 'merged'])], ...$facts]));
+
+    expect($decision['state'])->toBe($state)
+        ->and($decision['subline'])->toBe($subline);
+})->with([
+    'nothing is left' => [[], ThreadState::Merged, 'Merged'],
+    'one merged, one closed' => [['pullRequests' => [statePullRequest(['state' => 'merged']), statePullRequest(['state' => 'closed'])]], ThreadState::Merged, '1 merged, 1 closed'],
+    'the thread of somebody else' => [['isOwner' => false], ThreadState::Merged, 'Merged'],
+    'none merged, all closed' => [['pullRequests' => [statePullRequest(['state' => 'closed'])]], ThreadState::YourTurn, null],
+    'another one is open' => [['pullRequests' => [statePullRequest(['state' => 'merged']), statePullRequest(['ciStatus' => 'failing', 'mergeableState' => 'blocked'])]], ThreadState::YourTurn, 'Checks failed'],
+    'a turn runs' => [['isWorking' => true], ThreadState::Working, null],
+    'a question for the viewer' => [['needsYouLabel' => 'Asks you: which curve?'], ThreadState::NeedsYou, 'Asks you: which curve?'],
+    'a question for someone else' => [['waitForOthersText' => 'Asks Sam: which curve?'], ThreadState::WaitingOnOthers, 'Asks Sam: which curve?'],
+    'a reply after the merge that the viewer has not read' => [['hasNewReply' => true], ThreadState::YourTurn, null],
+    'commits that no pull request holds' => [['hasUnfinishedWork' => true], ThreadState::YourTurn, null],
+    'a card on the page waits' => [['hasOpenCard' => true], ThreadState::YourTurn, null],
+    'work that Yak named as still to do' => [['remainingWork' => 'the settings page'], ThreadState::YourTurn, 'Still to do: the settings page'],
+    'a sub-thread works' => [['childStates' => [ThreadState::Merged, ThreadState::Working]], ThreadState::Working, null],
+    'a sub-thread works on what is still to do' => [['remainingWork' => 'the settings page', 'childStates' => [ThreadState::Working]], ThreadState::Working, null],
+    'a sub-thread asks the viewer' => [['childStates' => [ThreadState::NeedsYou, ThreadState::Merged]], ThreadState::NeedsYou, '1 of 2 sub-threads · needs you'],
+    'a sub-thread waits for somebody' => [['childStates' => [ThreadState::WaitingOnOthers]], ThreadState::WaitingOnOthers, null],
+    'the sub-threads are idle' => [['childStates' => [ThreadState::YourTurn, ThreadState::Merged]], ThreadState::Merged, 'Merged'],
+]);
+
 it('waits for every pull request before calling a family ready to merge', function () {
     $decision = decideState(stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true]), statePullRequest(['state' => 'draft'])]]));
 
@@ -148,6 +176,7 @@ it('lets a thread collect dust only in the quiet states', function () {
         ->and(decideState(stateFacts(['lastActivityAt' => $old]))['idleDays'])->toBe(10)
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 14]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 0]))['isDusty'])->toBeFalse()
+        ->and(decideState(stateFacts(['lastActivityAt' => $old, 'pullRequests' => [statePullRequest(['state' => 'merged'])]]))['isDusty'])->toBeTrue()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'needsYouLabel' => 'Asks you']))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'isOnOwnComputer' => true]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'pullRequests' => [statePullRequest(['isReviewedByViewer' => true])]]))['isDusty'])->toBeFalse();

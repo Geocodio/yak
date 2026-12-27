@@ -163,10 +163,34 @@ it('pushes Ready to merge and Merged', function () {
         ->and($this->endpoint->requests())->toHaveCount(2);
 });
 
+it('pushes Merged for a thread that stays open, and not again when its owner is done with a later reply', function () {
+    $repository = pullRequestFor($this->thread, ['ci_status' => 'passing']);
+    recordStates($this->thread);
+    $state = fn (): ThreadState => ThreadViewerState::query()->where('user_id', $this->owner->id)->sole()->state;
+
+    $this->travel(1)->minutes();
+    $this->endpoint->respondWith()->respondWith();
+    $repository->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toHaveCount(1);
+
+    $this->travel(1)->minutes();
+    $this->thread->update(['remaining_work' => 'the docs']);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::YourTurn);
+
+    $this->travel(1)->minutes();
+    $this->thread->update(['remaining_work' => null]);
+    recordStates($this->thread);
+    expect($state())->toBe(ThreadState::Merged)
+        ->and($this->endpoint->requests())->toHaveCount(1);
+});
+
 it('pushes Collecting dust once', function () {
     recordStates($this->thread);
     $this->thread->update(['last_activity_at' => now()->subDays(10)]);
-    $this->endpoint->respondWith();
+    $this->endpoint->respondWith()->respondWith();
 
     recordStates($this->thread);
     recordStates($this->thread);

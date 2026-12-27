@@ -82,7 +82,7 @@ test('two levels of groups show at once, and the choice is saved on the account'
     await closeViewMenu(page);
 
     const docs = page.getByRole('region', { name: 'acme/docs' });
-    await expect(docs.getByTestId('thread-part-working').getByTestId('thread-row-linear01')).toBeVisible();
+    await expect(docs.getByTestId('thread-part-in_progress').getByTestId('thread-row-linear01')).toBeVisible();
     expect(yak.sentTo('PATCH', '/settings/thread-list').map(({ body }) => body)).toEqual([{ grouping: 'repo', subgroup: null }, { grouping: 'repo', subgroup: 'state' }]);
 });
 
