@@ -149,8 +149,7 @@
             "maxFileBytes": 10485760
         },
         "telemetryBase": "/telemetry-ui",
-        "path": "p/dashboard",
-        "awakeSlots": null
+        "path": "p/dashboard"
     },
     "url": "/system/p/dashboard",
     "version": "4c7b30e951643f3e47ee1fbcb3c80325",

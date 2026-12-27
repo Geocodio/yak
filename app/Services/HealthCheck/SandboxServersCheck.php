@@ -7,6 +7,7 @@ use App\Enums\TemplateCopyStatus;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Services\Sandboxes\SandboxServers;
+use Carbon\CarbonImmutable;
 
 /**
  * Says which runner servers give no answer and which template copies failed. It reads Redis and the
@@ -34,24 +35,45 @@ class SandboxServersCheck implements HealthCheck
     public function run(): HealthResult
     {
         $runners = array_values(array_diff($this->servers->names(), [SandboxReference::LOCAL]));
-        $action = new HealthAction('Open servers', route('servers.index'));
+        $down = array_values(array_filter($runners, fn (string $runner): bool => ! $this->servers->isReachable($runner)));
+        $failed = SandboxTemplateCopy::query()->whereIn('server', $runners)->where('status', TemplateCopyStatus::Failed)->pluck('server');
 
-        foreach ($runners as $runner) {
-            if (! $this->servers->isReachable($runner)) {
-                $since = SandboxServer::query()->where('name', $runner)->first()?->unreachable_since;
-
-                return HealthResult::error("{$runner} gives no answer" . ($since === null ? '' : " since {$since->format('H:i')}"), $action);
-            }
+        if ($down === [] && $failed->isEmpty()) {
+            return HealthResult::ok((count($runners) + 1) . ' servers, all answer');
         }
 
-        $failed = SandboxTemplateCopy::query()->whereIn('server', $runners)->where('status', TemplateCopyStatus::Failed)->pluck('server');
+        $sentences = [];
+
+        if ($down !== []) {
+            $since = SandboxServer::query()->whereIn('name', $down)->get()->keyBy('name');
+            $sentences[] = $this->firstThree(array_map(fn (string $runner): string => $this->silence($runner, $since->get($runner)?->unreachable_since), $down));
+        }
 
         if ($failed->isNotEmpty()) {
             $copies = $failed->count() === 1 ? '1 template copy' : "{$failed->count()} template copies";
-
-            return HealthResult::warn("{$copies} failed on {$failed->unique()->sort()->implode(', ')}", $action);
+            $sentences[] = "{$copies} failed on " . $this->firstThree(array_values($failed->unique()->sort()->all()));
         }
 
-        return HealthResult::ok((count($runners) + 1) . ' servers, all answer');
+        $detail = implode('. ', $sentences);
+        $action = new HealthAction('Open servers', route('servers.index'));
+
+        return $down === [] ? HealthResult::warn($detail, $action) : HealthResult::error($detail, $action);
+    }
+
+    private function silence(string $runner, ?CarbonImmutable $since): string
+    {
+        if (! $this->servers->hasEverAnswered($runner)) {
+            return "{$runner} has never answered";
+        }
+
+        return "{$runner} gives no answer" . ($since === null ? '' : ' since ' . $since->format($since->isToday() ? 'H:i' : 'M j, H:i'));
+    }
+
+    /** @param  list<string>  $names */
+    private function firstThree(array $names): string
+    {
+        $more = count($names) - 3;
+
+        return implode(', ', array_slice($names, 0, 3)) . ($more > 0 ? " and {$more} more" : '');
     }
 }

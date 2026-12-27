@@ -5,7 +5,9 @@ namespace App\Services\Sandboxes;
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Exceptions\SandboxServerUnreachable;
+use App\Models\CapacitySample;
 use App\Models\SandboxServer;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Throwable;
@@ -105,6 +107,26 @@ class SandboxServers
         }
 
         return $reading;
+    }
+
+    /** Where the sync keeps the time of the last answer. */
+    public static function answeredKey(string $server): string
+    {
+        return "sandbox-server-answered:{$server}";
+    }
+
+    /** Null when the cache holds none, or fails. */
+    public function answeredAt(string $server): ?int
+    {
+        $answeredAt = rescue(fn (): mixed => Cache::get(self::answeredKey($server)));
+
+        return is_int($answeredAt) ? $answeredAt : null;
+    }
+
+    /** The sync stamps `unreachable_since` also on a server that never answered, so that says nothing. */
+    public function hasEverAnswered(string $server): bool
+    {
+        return $this->answeredAt($server) !== null || CapacitySample::query()->where('server', $server)->exists();
     }
 
     public function isReachable(string $server): bool

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TemplateCopyStatus;
+use App\Http\Resources\ServersData;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Models\ActionRun;
 use App\Models\CapacitySample;
@@ -12,7 +13,9 @@ use App\Services\HealthCheck\HealthStatus;
 use App\Services\HealthCheck\Registry;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
+use App\Services\SandboxPoolUsage;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -210,7 +213,7 @@ it('queues one copy on "Try again", however often it is asked', function (): voi
         ->and($copy->last_attempt_at->getTimestamp())->toBe(now()->getTimestamp());
     Queue::assertPushed(CopyTemplateToServerJob::class, fn (CopyTemplateToServerJob $job): bool => $job->copyId === $copy->id && $job->actionRunId === ActionRun::sole()->id);
 
-    $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertStatus(422);
+    $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertSessionHasErrors(['copy' => 'This copy is being removed or is no longer failed.']);
     Queue::assertPushed(CopyTemplateToServerJob::class, 1);
 });
 
@@ -220,9 +223,70 @@ it('refuses "Try again" for members, another server and a copy that did not fail
 
     $this->actingAs(User::factory()->create())->post(route('servers.copies.retry', ['runner-1', $failed]))->assertForbidden();
     $this->actingAs($this->admin)->post(route('servers.copies.retry', ['runner-2', $failed]))->assertNotFound();
-    $this->post(route('servers.copies.retry', ['runner-1', $ready]))->assertStatus(422);
+    $removed = SandboxTemplateCopy::factory()->create(['status' => TemplateCopyStatus::Deleting]);
+
+    foreach ([$ready, $removed] as $copy) {
+        $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertRedirect()->assertSessionHasErrors(['copy' => 'This copy is being removed or is no longer failed.']);
+    }
+
     Queue::assertNothingPushed();
 });
+
+it('refuses "Try again" on a runner that gives no answer, and leaves the row', function (): void {
+    $copy = pageCopy(null, TemplateCopyStatus::Failed);
+    runnerGivesNoAnswer();
+
+    $this->actingAs($this->admin)->post(route('servers.copies.retry', ['runner-1', $copy]))
+        ->assertRedirect()
+        ->assertSessionHasErrors(['copy' => 'runner-1 gives no answer, so Yak cannot copy to it now.']);
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Failed)->and(ActionRun::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
+it('asks the same number of queries for 2 and for 12 repositories', function (): void {
+    $this->actingAs($this->admin);
+    $repository = function (int $number): void {
+        $repository = pageRepository(['slug' => "app-{$number}", 'sandbox_snapshot' => "yak-tpl-app-{$number}/ready-v2"]);
+        $copy = pageCopy($repository, TemplateCopyStatus::Failed, [
+            'source' => "yak-tpl-app-{$number}/ready-v2",
+            'container' => TemplateCopies::containerName("yak-tpl-app-{$number}", '2', $repository->id),
+        ]);
+        ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed']);
+    };
+    $queries = function (int $expected): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $props = app(ServersData::class)->for('runner-1', $this->admin);
+
+        expect($props['copies'])->toHaveCount($expected);
+
+        return count(DB::getQueryLog());
+    };
+
+    array_map($repository, [1, 2]);
+    // The first call warms what is asked once, such as the person's access.
+    $queries(2);
+    $two = $queries(2);
+    array_map($repository, range(3, 12));
+
+    expect($queries(12))->toBe($two);
+});
+
+it('gives no disk for the main server when the cache fails', function (): void {
+    $this->mock(SandboxPoolUsage::class)->shouldReceive('cached')->andThrow(new RuntimeException('Cache is down'));
+
+    $this->actingAs($this->admin)->get(route('servers.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('servers.0.disk', null));
+});
+
+it('treats a reading with impossible numbers as no answer', function (string $field, int $number): void {
+    reachableServer('runner-1', [$field => $number]);
+
+    $this->actingAs($this->admin)->get(route('servers.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('servers.1.memory', null)
+        ->where('servers.1.disk', null));
+})->with(['at', 'memory_total', 'memory_available', 'load1', 'cpu_threads', 'pool_used', 'pool_total'])
+    ->with([PHP_INT_MAX, -PHP_INT_MAX]);
 
 it('has a health line only with runners', function (): void {
     expect(app(Registry::class)->ids())->toContain('sandbox-servers');
@@ -244,10 +308,32 @@ it('reports the health of the runners', function (): void {
         ->and($warning->detail)->toBe('1 template copy failed on runner-1')
         ->and($warning->action?->url)->toBe(route('servers.index'));
 
+    $this->travelTo(now()->setTime(15, 0));
+    Cache::forever('sandbox-server-answered:runner-1', now()->getTimestamp());
     SandboxServer::factory()->create(['name' => 'runner-1', 'unreachable_since' => now()->setTime(14, 2)]);
     runnerGivesNoAnswer();
     $error = $check->run();
     expect($error->status)->toBe(HealthStatus::Error)
-        ->and($error->detail)->toBe('runner-1 gives no answer since 14:02')
+        ->and($error->detail)->toBe('runner-1 gives no answer since 14:02. 1 template copy failed on runner-1')
         ->and($error->action?->label)->toBe('Open servers');
+});
+
+it('names three runners that are down, with the date of an older silence, and counts the rest', function (): void {
+    $this->travelTo('2026-03-02 15:00:00');
+    config(['yak.sandbox.servers' => 'runner-1,runner-2,runner-3,runner-4,runner-5']);
+    app()->forgetInstance(SandboxServers::class);
+    runnerGivesNoAnswer();
+    Cache::forever('sandbox-server-answered:runner-1', now()->subDay()->getTimestamp());
+    SandboxServer::factory()->create(['name' => 'runner-1', 'unreachable_since' => now()->subDay()]);
+    SandboxServer::factory()->create(['name' => 'runner-2', 'unreachable_since' => now()]);
+
+    expect(app(Registry::class)->get('sandbox-servers')->run()->detail)
+        ->toBe('runner-1 gives no answer since Mar 1, 15:00, runner-2 has never answered, runner-3 has never answered and 2 more');
+});
+
+it('links to the pages of the docs about sandbox servers', function (): void {
+    $this->actingAs($this->admin)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('docs.addServer', 'https://geocodio.github.io/yak/setup/#add-a-sandbox-server')
+        ->where('docs.serverTrouble', 'https://geocodio.github.io/yak/troubleshooting/#a-sandbox-server-does-not-work')
+        ->where('docs.telemetry', 'https://geocodio.github.io/yak/dashboard/#system'));
 });

@@ -69,7 +69,7 @@ class SyncSandboxServersCommand extends Command
     private function keep(string $server, SandboxServers $servers): bool
     {
         $row = SandboxServer::query()->firstOrCreate(['name' => $server]);
-        $answeredKey = "sandbox-server-answered:{$server}";
+        $answeredKey = SandboxServers::answeredKey($server);
         $reading = $servers->reading($server);
 
         if ($reading === null) {

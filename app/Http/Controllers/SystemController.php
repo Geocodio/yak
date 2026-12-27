@@ -2,10 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Resources\AwakeShareData;
-use App\Models\ClaudeAccount;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,7 +27,7 @@ class SystemController extends Controller
      */
     private const PATH_PATTERN = '#^(p|explore|entities|entity|traces|errors)/(?!\.\.?$)[A-Za-z0-9_.:-]+$#';
 
-    public function __invoke(Request $request, ?string $path = null): Response|RedirectResponse
+    public function __invoke(?string $path = null): Response|RedirectResponse
     {
         if ($path === null || in_array($path, self::SERVERS_PATHS, true)) {
             return redirect()->route('servers.index');
@@ -41,7 +38,6 @@ class SystemController extends Controller
         return Inertia::render('System/Index', [
             'telemetryBase' => '/' . trim((string) config('telemetry-ui.path'), '/'),
             'path' => $path,
-            'awakeSlots' => $request->user()?->can('create', [ClaudeAccount::class, true]) ? AwakeShareData::slots() : null,
         ]);
     }
 }

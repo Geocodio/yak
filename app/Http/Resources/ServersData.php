@@ -7,20 +7,18 @@ use App\DataTransferObjects\SandboxReference;
 use App\Enums\GitHubVisibility;
 use App\Enums\TemplateCopyStatus;
 use App\Models\ActionRun;
-use App\Models\CapacitySample;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\User;
-use App\Services\Remote\ActionRuns;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\SandboxPoolUsage;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxCapacity;
+use App\Support\Docs;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * The servers page. It reads the database, Redis, the cache and files of this machine only.
@@ -32,6 +30,8 @@ use Illuminate\Support\Facades\Cache;
  * the page words the other states itself. `note` is a sentence about one copy. `at` is the time that
  * belongs to the state: ready since, copying since, or the last try.
  *
+ * @phpstan-import-type Template from TemplateCopies
+ *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
  * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, placesSandboxes: bool}
  * @phpstan-type Copy array{id: int, name: string, state: 'pending'|'copying'|'ready'|'failed'|'deleting', error: ?string, note: ?string, at: ?string, attempts: int, nextTryAt: ?string, retry: ActionRunShape|null}
@@ -42,12 +42,6 @@ class ServersData
 
     private const int DISK_PROBLEM_PERCENT = 90;
 
-    /** The pause before the sync offers a failed copy again, as in TemplateCopies. */
-    private const int FAILED_RETRY_MINUTES = 60;
-
-    /** @var array<string, bool> the same template on two servers is asked about once */
-    private array $wanted = [];
-
     public function __construct(
         private readonly SandboxServers $servers,
         private readonly TemplateCopies $copies,
@@ -57,13 +51,17 @@ class ServersData
     ) {}
 
     /**
-     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null}
+     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null, docs: array{baseUrl: string, addServer: string, serverTrouble: string, telemetry: string}}
      */
     public function for(?string $selected, User $user): array
     {
+        $names = $this->servers->names();
+        // One list and one query for all runners, so the queries do not grow with the repositories.
+        $templates = count($names) > 1 ? $this->copies->templates() : [];
+        $rows = SandboxTemplateCopy::query()->whereIn('server', array_diff($names, [SandboxReference::LOCAL]))->get()->toBase()->groupBy('server');
         $servers = array_map(
-            fn (string $name): array => $name === SandboxReference::LOCAL ? $this->mainServer() : $this->runner($name),
-            $this->servers->names(),
+            fn (string $name): array => $name === SandboxReference::LOCAL ? $this->mainServer() : $this->runner($name, $this->wanted($rows->get($name), $templates)),
+            $names,
         );
 
         return [
@@ -73,7 +71,9 @@ class ServersData
             'servers' => $servers,
             'selected' => $selected,
             'awakeSlots' => $user->can('create', [ClaudeAccount::class, true]) ? AwakeShareData::slots() : null,
-            'copies' => $selected !== null && $selected !== SandboxReference::LOCAL && $user->isAdmin() ? $this->copyList($selected) : null,
+            'copies' => $selected !== null && $selected !== SandboxReference::LOCAL && $user->isAdmin()
+                ? $this->copyList($selected, $this->wanted($rows->get($selected), $templates), $rows->get($selected))
+                : null,
         ];
     }
 
@@ -81,7 +81,7 @@ class ServersData
     private function mainServer(): array
     {
         $total = $this->sandboxes->totalMemoryBytes();
-        $usage = $this->pool->cached();
+        $usage = rescue(fn (): ?array => $this->pool->cached());
         $disk = $usage === null ? null : $this->share($usage['usedBytes'], $usage['totalBytes']);
         $isFull = $usage !== null && $this->isFull($usage['usedBytes'], $usage['totalBytes']);
 
@@ -101,20 +101,21 @@ class ServersData
         ];
     }
 
-    /** @return Server */
-    private function runner(string $name): array
+    /**
+     * @param  Collection<int, SandboxTemplateCopy>  $copies  the wanted ones
+     * @return Server
+     */
+    private function runner(string $name, Collection $copies): array
     {
         $reading = $this->servers->reading($name);
         $row = SandboxServer::query()->where('name', $name)->first();
-        $copies = $this->wantedCopies($name);
         $ready = $copies->where('status', TemplateCopyStatus::Ready)->count();
         $failed = $copies->where('status', TemplateCopyStatus::Failed)->count();
         $isFull = $reading !== null && $this->isFull((int) $reading->poolUsed, (int) $reading->poolTotal);
-        $answeredAt = $reading === null ? rescue(fn () => Cache::get("sandbox-server-answered:{$name}")) : null;
+        $answeredAt = $reading === null ? $this->servers->answeredAt($name) : null;
 
         $state = match (true) {
-            // The sync stamps unreachable_since also on a server that never answered, so that says nothing.
-            $reading === null && ! is_int($answeredAt) && ! CapacitySample::query()->where('server', $name)->exists() => 'never',
+            $reading === null && ! $this->servers->hasEverAnswered($name) => 'never',
             $reading === null => 'unreachable',
             $failed > 0 || $isFull => 'problem',
             $copies->isEmpty() || $ready < $copies->count() => 'preparing',
@@ -131,7 +132,7 @@ class ServersData
             'cpu' => $reading === null ? null : $this->load($reading),
             'disk' => $reading === null ? null : $this->share((int) $reading->poolUsed, (int) $reading->poolTotal),
             'unreachableSince' => $state === 'unreachable'
-                ? ($row->unreachable_since ?? (is_int($answeredAt) ? now()->setTimestamp($answeredAt) : null))?->toIso8601String()
+                ? ($row->unreachable_since ?? ($answeredAt !== null ? now()->setTimestamp($answeredAt) : null))?->toIso8601String()
                 : null,
             'templates' => ['ready' => $ready, 'total' => $copies->count()],
             'problem' => match (true) {
@@ -168,32 +169,38 @@ class ServersData
         return 'The sandbox disk is over ' . self::DISK_PROBLEM_PERCENT . '% full';
     }
 
-    /** @return Collection<int, SandboxTemplateCopy> */
-    private function wantedCopies(string $server): Collection
+    /**
+     * @param  Collection<int, SandboxTemplateCopy>|null  $rows
+     * @param  array<int|string, Template>  $templates
+     * @return Collection<int, SandboxTemplateCopy>
+     */
+    private function wanted(?Collection $rows, array $templates): Collection
     {
-        return SandboxTemplateCopy::query()
-            ->where('server', $server)
-            ->where('status', '!=', TemplateCopyStatus::Deleting)
-            ->get()
-            ->toBase()
-            ->filter(fn (SandboxTemplateCopy $copy): bool => $this->wanted["{$copy->container}|{$copy->repository_id}|{$copy->source}"] ??= $this->copies->isStillWanted($copy));
+        return ($rows ?? collect())
+            ->filter(fn (SandboxTemplateCopy $copy): bool => $copy->status !== TemplateCopyStatus::Deleting && $this->copies->isAmong($copy, $templates));
     }
 
     /**
      * The wanted copies, and the old copies of repositories that became public. A repository that this
      * person cannot open on GitHub is left out.
      *
+     * @param  Collection<int, SandboxTemplateCopy>  $wanted
+     * @param  Collection<int, SandboxTemplateCopy>|null  $rows  all of this server
      * @return list<Copy>
      */
-    private function copyList(string $server): array
+    private function copyList(string $server, Collection $wanted, ?Collection $rows): array
     {
-        $deleting = SandboxTemplateCopy::query()
-            ->where('server', $server)
-            ->where('status', TemplateCopyStatus::Deleting)
-            ->whereNotNull('repository_id')
-            ->get();
-        $copies = $this->wantedCopies($server)->concat($deleting);
+        $deleting = ($rows ?? collect())->filter(fn (SandboxTemplateCopy $copy): bool => $copy->status === TemplateCopyStatus::Deleting && $copy->repository_id !== null);
+        $copies = $wanted->concat($deleting);
         $repositories = Repository::query()->whereKey($copies->pluck('repository_id')->filter())->get()->keyBy('id');
+        // Keyed by copy, so the latest run stays.
+        $runs = ActionRun::query()
+            ->where('subject_type', (new SandboxTemplateCopy)->getMorphClass())
+            ->whereIn('subject_id', $copies->pluck('id'))
+            ->where('kind', self::RUN_KIND)
+            ->orderBy('id')
+            ->get()
+            ->keyBy('subject_id');
         $isReachable = $this->servers->isReachable($server);
         $order = [TemplateCopyStatus::Failed, TemplateCopyStatus::Copying, TemplateCopyStatus::Pending, TemplateCopyStatus::Deleting, TemplateCopyStatus::Ready];
         $list = [];
@@ -228,8 +235,8 @@ class ServersData
                 'note' => $note,
                 'at' => $at?->toIso8601String(),
                 'attempts' => $copy->attempts,
-                'nextTryAt' => $copy->status === TemplateCopyStatus::Failed ? $copy->last_attempt_at?->addMinutes(self::FAILED_RETRY_MINUTES)->toIso8601String() : null,
-                'retry' => $this->retry($copy),
+                'nextTryAt' => $copy->status === TemplateCopyStatus::Failed ? $copy->last_attempt_at?->addMinutes(TemplateCopies::FAILED_RETRY_MINUTES)->toIso8601String() : null,
+                'retry' => $this->retry($copy, $runs->get($copy->id)),
             ];
         }
 
@@ -245,15 +252,13 @@ class ServersData
      *
      * @return ActionRunShape|null
      */
-    private function retry(SandboxTemplateCopy $copy): ?array
+    private function retry(SandboxTemplateCopy $copy, ?ActionRun $run): ?array
     {
         if (! in_array($copy->status, [TemplateCopyStatus::Failed, TemplateCopyStatus::Pending, TemplateCopyStatus::Copying], true)) {
             return null;
         }
 
-        $run = ActionRuns::latest($copy, self::RUN_KIND);
-
-        if (! $run instanceof ActionRun) {
+        if ($run === null) {
             return null;
         }
 

@@ -33,7 +33,7 @@ class TemplateCopies
     /** A queued or running copy that is silent for this long is lost. */
     private const int STALE_MINUTES = 20;
 
-    private const int FAILED_RETRY_MINUTES = 60;
+    public const int FAILED_RETRY_MINUTES = 60;
 
     /** A sandbox that starts from a replaced copy needs it a little longer. */
     private const int REPLACED_KEEP_MINUTES = 10;
@@ -152,6 +152,18 @@ class TemplateCopies
             && Repository::query()->withoutVisibilityScope()->where('sandbox_snapshot', $template['source'])->count() === 1;
     }
 
+    /**
+     * The same question for many rows, answered from one list of templates().
+     *
+     * @param  array<int|string, Template>  $templates
+     */
+    public function isAmong(SandboxTemplateCopy $copy, array $templates): bool
+    {
+        $owner = $this->isBaseImage($copy) ? self::BASE_NAME : $copy->repository_id;
+
+        return $owner !== null && isset($templates[$owner]) && $this->isCopyOf($copy, $templates[$owner]);
+    }
+
     /** One statement, so no copy of the repository counts as ready on any server after it. */
     public function revoke(Repository $repository): void
     {
@@ -180,7 +192,7 @@ class TemplateCopies
      *
      * @return array<int|string, Template>
      */
-    private function templates(): array
+    public function templates(): array
     {
         $templates = [self::BASE_NAME => $this->baseTemplate()];
 
