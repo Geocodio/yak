@@ -583,7 +583,7 @@ class ThreadList
         }
 
         $all = $roots->concat($roots->flatMap(fn (Thread $root) => $root->children));
-        (new EloquentCollection($all->all()))->loadMissing('ownerDevice.user:id,name');
+        (new EloquentCollection($all->all()))->loadMissing(['ownerDevice.user:id,name', 'owner:id,name']);
         $runs = self::runsFor($all);
         $seen = ThreadView::query()
             ->where('user_id', $user->id)
@@ -1342,7 +1342,8 @@ class ThreadList
             },
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
-            'ownerName' => $thread->creator?->name,
+            // A thread that Yak started has an owner once somebody claimed it.
+            'ownerName' => ($thread->creator ?? $thread->rootThread()->owner)?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'lastActivityAt' => $lastActivityAt,
             'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),

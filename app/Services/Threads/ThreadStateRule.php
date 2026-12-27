@@ -114,11 +114,15 @@ class ThreadStateRule
         }
 
         if ($isIdle) {
-            // A family is not done while one of its sub-threads waits for somebody.
-            foreach ([ThreadState::Working, ThreadState::ChecksRunning, ...($own[0] === ThreadState::Merged ? [ThreadState::WaitingOnOthers] : [])] as $state) {
+            foreach ([ThreadState::Working, ThreadState::ChecksRunning] as $state) {
                 if (in_array($state, $facts['childStates'], true)) {
                     return [$state, null];
                 }
+            }
+
+            // A family is not done while one of its sub-threads waits for somebody.
+            if ($own[0] === ThreadState::Merged && in_array(ThreadState::WaitingOnOthers, $facts['childStates'], true)) {
+                return [ThreadState::WaitingOnOthers, self::childSubline($facts['childStates'], ThreadState::WaitingOnOthers)];
             }
         }
 

@@ -130,7 +130,7 @@ it('calls an open thread merged once its pull requests are and nothing is left f
     'a sub-thread works' => [['childStates' => [ThreadState::Merged, ThreadState::Working]], ThreadState::Working, null],
     'a sub-thread works on what is still to do' => [['remainingWork' => 'the settings page', 'childStates' => [ThreadState::Working]], ThreadState::Working, null],
     'a sub-thread asks the viewer' => [['childStates' => [ThreadState::NeedsYou, ThreadState::Merged]], ThreadState::NeedsYou, '1 of 2 sub-threads · needs you'],
-    'a sub-thread waits for somebody' => [['childStates' => [ThreadState::WaitingOnOthers]], ThreadState::WaitingOnOthers, null],
+    'a sub-thread waits for somebody' => [['childStates' => [ThreadState::WaitingOnOthers, ThreadState::Merged]], ThreadState::WaitingOnOthers, '1 of 2 sub-threads · waiting on others'],
     'the sub-threads are idle' => [['childStates' => [ThreadState::YourTurn, ThreadState::Merged]], ThreadState::Merged, 'Merged'],
 ]);
 
