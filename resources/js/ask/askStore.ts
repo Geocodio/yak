@@ -15,7 +15,7 @@ import { isOpen, withGrowth, withProgress, withRead } from './progress';
 export type AskPage = { path: string; title: string };
 
 /** A question or a piece of work that the server does not have yet. */
-export type Unsent = { key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null; /** The newest question when this one was sent, to find out later whether it arrived. */ after: number };
+export type Unsent = { /** Goes along, so the server takes a second try for the same one. */ key: string; kind: 'question' | 'thread'; text: string; page: AskPage | null; /** `draft` waits for the person, who still changes the thread. */ status: 'sending' | 'offline' | 'failed' | 'draft'; error: string | null };
 
 /** A thread that the person can still change before anybody else reads it. */
 export type ThreadDraft = { sendKey: string; title: string; repo: string | null; mode: ThreadKind; visibility: 'team' | 'private'; facts: Fact[]; /** The person's own words beside the facts. */ added: string; isStarting: boolean; error: string | null; isAccountProblem: boolean };
@@ -212,14 +212,14 @@ export function ask(text: string, page: AskPage | null): void {
         return;
     }
 
-    const entry: Unsent = { key: newKey(), kind: 'question', text: question, page, status: 'sending', error: null, after: snapshot.messages.at(-1)?.id ?? 0 };
+    const entry: Unsent = { key: newKey(), kind: 'question', text: question, page, status: 'sending', error: null };
     setUnsent([...snapshot.unsent, entry]);
     void sendQuestion(entry);
 }
 
 async function sendQuestion(entry: Unsent, insteadOf?: number): Promise<void> {
     try {
-        const answer = await send<{ message: AskMessage }>(storeRoute.url(), { question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: insteadOf ?? null });
+        const answer = await send<{ message: AskMessage }>(storeRoute.url(), { send_key: entry.key, question: entry.text, page_path: entry.page?.path ?? null, page_title: entry.page?.title.slice(0, 200) ?? null, instead_of: insteadOf ?? null });
 
         if (answer !== null) {
             keep(answer.message, insteadOf);
@@ -238,7 +238,7 @@ function keep(message: AskMessage, insteadOf?: number): void {
 /** Sends a question again that got no answer. The new one takes its place. */
 export function askAgain(message: AskMessage): void {
     const page = message.pagePath === null ? null : { path: message.pagePath, title: message.pageTitle ?? '' };
-    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null, after: snapshot.messages.at(-1)?.id ?? 0 };
+    const entry: Unsent = { key: newKey(), kind: 'question', text: message.question, page, status: 'sending', error: null };
     setUnsent([...snapshot.unsent, entry]);
     void sendQuestion(entry, message.id);
 }
@@ -260,7 +260,7 @@ export function dropUnsent(key: string): void {
 
 let isFlushing = false;
 
-/** Sends what waited for the connection, one after the other. A question whose answer got lost on the way is not asked twice. */
+/** Sends what waited for the connection, one after the other. */
 async function flushOffline(): Promise<void> {
     if (isFlushing || !snapshot.unsent.some((entry) => entry.status === 'offline')) {
         return;
@@ -270,18 +270,10 @@ async function flushOffline(): Promise<void> {
     try {
         const { messages, setup } = await fetchJsonWithRetry<{ messages: AskMessage[]; setup: AskSetup }>(index.url(), { retryDelaysMs: [] });
         tell(messages, setup);
-        const arrived = new Set<number>();
 
         for (const entry of snapshot.unsent.filter((other) => other.status === 'offline')) {
-            const twin = messages.find((message) => entry.kind === 'question' && message.id > entry.after && message.question === entry.text && !arrived.has(message.id));
-
-            if (twin !== undefined) {
-                arrived.add(twin.id);
-                setUnsent(snapshot.unsent.filter((other) => other.key !== entry.key));
-            } else {
-                changeUnsent(entry.key, { status: 'sending' });
-                await (entry.kind === 'thread' ? startThread(entry.key) : sendQuestion(entry));
-            }
+            changeUnsent(entry.key, { status: 'sending' });
+            await (entry.kind === 'thread' ? startThread(entry.key) : sendQuestion(entry));
         }
     } catch {
         // Still no connection: the next try comes by itself.
@@ -349,7 +341,7 @@ export function startWork(text: string, page: AskPage | null): void {
 /** Shows work as a thread that the person can still change. */
 export function draftWork(text: string, page: AskPage | null): string {
     const key = newKey();
-    setUnsent([...snapshot.unsent, { key, kind: 'thread', text: text.trim(), page, status: 'draft', error: null, after: 0 }]);
+    setUnsent([...snapshot.unsent, { key, kind: 'thread', text: text.trim(), page, status: 'draft', error: null }]);
     editWork(key);
 
     return key;

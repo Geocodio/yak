@@ -206,6 +206,38 @@ test('a question asked offline waits and goes out when the connection is back', 
     expect(yak.sentTo('POST', MESSAGES)).toHaveLength(1);
 });
 
+test('a question whose answer got lost is sent again with the same key and shows once, also beside an older one with the same words', async ({ yak, page }) => {
+    await open(yak, (messages) => messages.push(question('Does this wait?', { id: 80, state: 'answered', answer: 'An older answer.', answerHtml: '<p>An older answer.</p>' })));
+    let isLost = true;
+    const known = new Map<string, AskMessage>();
+    yak.answer('POST', MESSAGES, (sent) => {
+        const message = known.get(sent.body.send_key) ?? question(sent.body.question);
+
+        if (!known.has(sent.body.send_key)) {
+            known.set(sent.body.send_key, message);
+            messagesOf(yak).push(message);
+        }
+
+        return { status: 201, json: { message } };
+    });
+    await page.route('**/ask/messages', async (route) => {
+        if (route.request().method() === 'POST' && isLost) {
+            isLost = false;
+            await yak.handle(Object.assign(Object.create(route), { request: () => route.request(), fulfill: () => route.abort('connectionreset') }));
+        } else {
+            await route.fallback();
+        }
+    });
+    await askFromPalette(yak, 'Does this wait?', 'Control+Enter');
+    await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
+    await page.clock.runFor(16_000);
+    await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
+    await expect(page.locator('article', { hasText: 'Does this wait?' })).toHaveCount(2);
+    const [first, second] = yak.sentTo('POST', MESSAGES);
+    expect(second.body.send_key).toBe(first.body.send_key);
+    expect(known.size).toBe(1);
+});
+
 test('a question that the server refuses stays, with the reason', async ({ yak, page }) => {
     await open(yak);
     yak.answer('POST', MESSAGES, { status: 422, json: { errors: { question: ['The question is too long.'] } } });

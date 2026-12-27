@@ -21,13 +21,19 @@ class AskConversation
 {
     public function __construct(private readonly BrokerStreams $streams) {}
 
-    public function ask(User $person, string $question, ?string $pagePath = null, ?string $pageTitle = null, ?int $insteadOf = null): AskMessage
+    public function ask(User $person, string $question, ?string $pagePath = null, ?string $pageTitle = null, ?int $insteadOf = null, ?string $sendKey = null): AskMessage
     {
+        $known = $sendKey === null ? null : $person->askMessages()->where('send_key', $sendKey)->first();
+
+        if ($known !== null) {
+            return $known;
+        }
+
         $replaced = $insteadOf === null ? null : $person->askMessages()->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->find($insteadOf);
         $replaced?->delete();
 
-        $message = AskMessage::query()->create([
-            'user_id' => $person->id,
+        // Of two tries at the same moment, the second one gets the question of the first.
+        $message = AskMessage::query()->createOrFirst(['user_id' => $person->id, 'send_key' => $sendKey], [
             'state' => AskMessageState::Waiting,
             'question' => $question,
             'page_path' => $pagePath,

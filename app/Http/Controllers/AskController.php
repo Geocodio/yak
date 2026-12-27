@@ -31,7 +31,7 @@ class AskController extends Controller
 
     public function store(AskRequest $request, #[CurrentUser] User $person, AskConversation $conversation): JsonResponse
     {
-        $message = $conversation->ask($person, $request->string('question')->toString(), $request->validated('page_path'), $request->validated('page_title'), $request->filled('instead_of') ? $request->integer('instead_of') : null);
+        $message = $conversation->ask($person, $request->string('question')->toString(), $request->validated('page_path'), $request->validated('page_title'), $request->filled('instead_of') ? $request->integer('instead_of') : null, $request->validated('send_key'));
 
         return response()->json(['message' => AskMessageData::from($message)], 201);
     }

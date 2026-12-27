@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/AskHelpers.php';
 
@@ -40,6 +41,19 @@ describe('one question', function (): void {
         Process::assertNothingRan();
         expect(app(BrokerStreams::class)->channels('asks:'))->toBe([]);
         Queue::assertPushed(AdvanceAskJob::class, 1);
+    });
+
+    test('a question that the page sends twice is asked once, and the same words later are a new question', function (): void {
+        $this->actingAs($this->person);
+        $body = ['question' => 'What is open?', 'send_key' => (string) Str::uuid()];
+        $first = $this->postJson('/ask/messages', $body)->assertCreated()->json('message.id');
+
+        $this->postJson('/ask/messages', $body)->assertCreated()->assertJsonPath('message.id', $first);
+        $this->postJson('/ask/messages', [...$body, 'send_key' => (string) Str::uuid()])->assertCreated();
+        $this->actingAs(User::factory()->create())->postJson('/ask/messages', $body)->assertCreated();
+
+        expect($this->person->askMessages()->count())->toBe(2)->and(AskMessage::query()->count())->toBe(3);
+        $this->postJson('/ask/messages', ['question' => 'A', 'send_key' => 'x'])->assertUnprocessable();
     });
 
     test('Claude starts without tools of its own, as its own user, and holds a placeholder and no secret', function (): void {
