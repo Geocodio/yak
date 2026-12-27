@@ -11,6 +11,9 @@ const axe = readFileSync(join(root, 'vendor/pestphp/pest-plugin-browser/resource
 /** What WebKit writes to the console and Chromium does not: the icons of its own video controls on Linux, and a message to a sandboxed frame that has not loaded yet. */
 const webkitOnly = /^Button failed to load, iconName|Recipient has origin null/;
 
+/** The small pictures of an idea's pages run no script, and the browser says so for each one. */
+const noScriptInThumb = /^Blocked script execution in .*\/raw\?version=/;
+
 /** The serious accessibility faults. The focus guards are out: Base UI gives them a button role in WebKit only, for VoiceOver. The contrast rule is off: the faint tokens of the shared theme are below the AA ratio. */
 async function seriousFaults(page: Page): Promise<string[]> {
     await page.evaluate(axe);
@@ -22,10 +25,10 @@ async function seriousFaults(page: Page): Promise<string[]> {
     });
 }
 
-/** What is wider than the phone. Code, the findings table, the review graph and the tabs of a thread scroll on purpose. */
+/** What is wider than the phone. Code, the findings table, the review graph, the row of an idea and the tabs of a thread scroll on purpose. */
 function whatIsTooWide(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="thread-phone-tabs"], [data-pipeline-scroller]';
+        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="everything-so-far"], [data-testid="thread-phone-tabs"], [data-pipeline-scroller]';
         const describe = (element: Element): string => `${element.tagName} in [${element.closest<HTMLElement>('[data-testid]')?.dataset.testid}] "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const isClipped = (element: Element): boolean => {
             for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
@@ -50,7 +53,7 @@ for (const name of saved) {
     test.describe(name, () => {
         test('opens in light and dark without an error or a serious accessibility fault', async ({ yak, page }) => {
             const messages: string[] = [];
-            page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && !webkitOnly.test(message.text()) && messages.push(message.text()));
+            page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && !webkitOnly.test(message.text()) && !noScriptInThumb.test(message.text()) && messages.push(message.text()));
             await yak.open(name);
             // The page sets its title a moment after it is drawn.
             await expect(page).not.toHaveTitle('');

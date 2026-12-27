@@ -62,7 +62,9 @@ struct EnterAddressView: View {
                 .frame(maxWidth: .infinity)
                 .padding(24)
             }
-            .scrollDismissesKeyboard(.interactively)
+            #if !os(visionOS)
+                .scrollDismissesKeyboard(.interactively)
+            #endif
             .onChange(of: pairingModel.confirmation != nil) { _, isFound in
                 // The keyboard may cover the button that the found instance makes useful.
                 if isFound { withAnimation { scroller.scrollTo("continue", anchor: .bottom) } }
@@ -166,13 +168,6 @@ struct EnterAddressView: View {
                 Text("address.waiting")
             }
             Text("address.waitingDetail").font(.yak(.body)).foregroundStyle(Color.yakMuted)
-            #if DEBUG
-                // The nightly journeys approve through the web with this address; test mode only.
-                if TestMode.current() != nil, case .waitingForApproval(let url) = pairingModel.state {
-                    Text(verbatim: url.absoluteString).font(.yak(.caption2)).foregroundStyle(Color.yakMuted)
-                        .accessibilityIdentifier("pairing.approvalURL")
-                }
-            #endif
             Button("address.cancel") { pairingModel.cancel() }.buttonStyle(SecondaryButtonStyle())
         }
     }
@@ -191,9 +186,6 @@ struct EnterAddressView: View {
     private func handle(_ state: PairingModel.State, _ pairingModel: PairingModel) {
         switch state {
         case .waitingForApproval(let url):
-            #if DEBUG
-                if model.skipsWebSession { return }
-            #endif
             sessionTask?.cancel()
             sessionTask = Task {
                 do {

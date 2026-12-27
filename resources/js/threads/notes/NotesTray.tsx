@@ -1,7 +1,7 @@
 import { Button, IconButton, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ArrowUp, ArrowUpRight, Check, ChevronUp, LoaderCircle, Minus, Paperclip, Pencil, Square, Trash2, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { stop } from '@/routes/threads';
 import type { ThreadNote } from '@/types/thread-notes';
 import { useLiveSnapshot } from '@/threads/presence/useLiveLayer';
@@ -18,8 +18,18 @@ const MINIS_SHOWN = 5;
 const CLOSE_MILLISECONDS = 140;
 const FOLD_MILLISECONDS = 180;
 
+/** How long the tray says a set is done, and how long it takes to leave after that; matches `notes-tray-leave`. */
+const DONE_MILLISECONDS = 4000;
+const LEAVE_MILLISECONDS = 260;
+const IDLE_CHECK_MILLISECONDS = 100;
+
 /** Rows after this many arrive together instead of one by one. */
 const STAGGERED_ROWS = 8;
+
+/** Whether someone points at the tray or has it focused with the keyboard. A touch screen keeps `:hover` after a tap, so it does not count there. */
+function isInUse(tray: HTMLElement | null): boolean {
+    return tray !== null && ((window.matchMedia('(hover: hover)').matches && tray.matches(':hover')) || tray.querySelector(':focus-visible') !== null);
+}
 
 function NoteMini({ note, isLayerOn, className, style }: { note: ThreadNote; isLayerOn: boolean; className?: string; style?: CSSProperties }) {
     return (
@@ -128,12 +138,14 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
     const [isClosing, setIsClosing] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [foldingId, setFoldingId] = useState<number | null>(null);
+    const [isLeaving, setIsLeaving] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
     const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const isOpenedByPointer = useRef(false);
     const listId = useId();
     const hereKey = useNotesHere();
-    const tray = trayState(notes.notes, notes.waitingSendKeys, runningSendKey);
+    const tray = trayState(notes.notes, notes.waitingSendKeys, runningSendKey, notes.answeredSendKey);
     const lastRemoved = notes.removed.at(-1) ?? null;
     const live = useLiveSnapshot();
     const writingCount = isLayerOn && live.threadId === threadId ? Object.keys(live.state.drafts).length : 0;
@@ -178,6 +190,11 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
         const onKeyDown = (event: KeyboardEvent): void => {
             if (event.key === 'Escape' && editingId === null) {
                 close();
+
+                // Esc turns a mouse click's focus into keyboard focus, which would keep an answered set on screen.
+                if (tray.state === 'done' && isOpenedByPointer.current && document.activeElement instanceof HTMLElement && root.current?.contains(document.activeElement)) {
+                    document.activeElement.blur();
+                }
             }
         };
         // A press inside a frame, such as the preview of the running app, reaches only the frame: the page sees its focus leave.
@@ -209,6 +226,31 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
             setEditingId(null);
         }
     }, [isListGone]);
+
+    // An answered set says so for a moment and leaves, but never while someone points at it, has it focused or reads its list.
+    // It asks the page each time: a button or row that goes away under the pointer or with the focus sends no leave event.
+    const isDoneClosed = tray.state === 'done' && !isUndoOnly && !isOpen;
+    const { answeredSendKey, forgetAnswered } = notes;
+    useEffect(() => {
+        if (!isDoneClosed) {
+            return;
+        }
+
+        let idleMilliseconds = 0;
+        const timer = setInterval(() => {
+            idleMilliseconds = isInUse(root.current) ? 0 : idleMilliseconds + IDLE_CHECK_MILLISECONDS;
+            setIsLeaving(idleMilliseconds >= DONE_MILLISECONDS);
+
+            if (idleMilliseconds >= DONE_MILLISECONDS + LEAVE_MILLISECONDS) {
+                forgetAnswered();
+            }
+        }, IDLE_CHECK_MILLISECONDS);
+
+        return () => {
+            clearInterval(timer);
+            setIsLeaving(false);
+        };
+    }, [isDoneClosed, answeredSendKey, forgetAnswered]);
 
     if (tray.state === 'none' && !isUndoOnly) {
         return null;
@@ -242,11 +284,13 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
     };
 
     // A click while the list folds away opens it again.
-    const toggle = (): void => {
+    const toggle = (event: MouseEvent<HTMLButtonElement>): void => {
         if (isOpen && !isClosing) {
             close();
         } else {
             clearTimeout(closeTimer.current);
+            // A click made with Enter or Space has no click count.
+            isOpenedByPointer.current = event.detail > 0;
             setIsClosing(false);
             setIsOpen(true);
         }
@@ -309,7 +353,7 @@ export function NotesTray({ threadId, notes, runningSendKey, isLayerOn, onShowNo
                     {error}
                 </p>
             )}
-            <div className="flex h-11 w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-hair bg-panel px-1.5 text-[12.5px] text-body shadow-overlay sm:min-w-[440px]" data-testid="notes-tray" data-tray-state={isUndoOnly ? 'removed' : tray.state}>
+            <div className="notes-tray flex h-11 w-full min-w-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] border border-hair bg-panel px-1.5 text-[12.5px] text-body shadow-overlay sm:min-w-[440px]" data-testid="notes-tray" data-tray-state={isUndoOnly ? 'removed' : tray.state} data-leaving={isLeaving || undefined}>
                 {isUndoOnly && lastRemoved !== null && (
                     <>
                         <span className="notes-swap flex-1 px-2 text-muted">Note {lastRemoved.number} removed</span>
@@ -390,7 +434,7 @@ function readHintDismissed(): boolean {
 }
 
 /** The pill that says how to leave a note while the tray has nothing to show. Once dismissed, the idle one never comes back in this browser. */
-export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
+export function NotesHint({ kind, label = 'Add note' }: { kind: 'idle' | 'mode'; /** The words on the button that turns note mode on. */ label?: string }) {
     const [isDismissed, setIsDismissed] = useState(readHintDismissed);
 
     if (kind === 'idle' && isDismissed) {
@@ -410,7 +454,7 @@ export function NotesHint({ kind }: { kind: 'idle' | 'mode' }) {
     return (
         <div className="pointer-events-none absolute bottom-[50px] left-1/2 z-30 flex -translate-x-1/2 justify-center max-sm:w-[calc(100vw-24px)]">
             <div className={cn('flex items-center gap-1 rounded-[10px] border border-hair bg-panel py-2.5 pl-3.5 text-[12.5px] text-muted shadow-overlay', kind === 'idle' ? 'pr-2' : 'pr-3.5')} data-testid="notes-hint" data-hint={kind}>
-                <p>{kind === 'idle' ? 'Turn on Add note or press N, then click anything to leave a note for Yak' : 'Click anything to pin a note. Esc cancels.'}</p>
+                <p>{kind === 'idle' ? `Turn on ${label} or press N, then click anything to leave a note for Yak` : 'Click anything to pin a note. Esc cancels.'}</p>
                 {kind === 'idle' && (
                     <IconButton label="Dismiss" onClick={dismiss} className="pointer-events-auto -my-1.5 shrink-0" data-testid="notes-hint-dismiss">
                         <X size={14} aria-hidden="true" />

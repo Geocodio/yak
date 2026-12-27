@@ -22,4 +22,6 @@ enum TaskRunKind: string
     case AgentFollowUp = 'agent_follow_up';
     /** The second, deep pass of a pull request review: a lead agent and its specialists. */
     case ReviewDeep = 'review_deep';
+    /** One question in a person's private conversation with Yak. It has no task and no thread, and holds no text of the question. */
+    case Ask = 'ask';
 }

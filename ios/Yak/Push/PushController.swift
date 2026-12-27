@@ -1,265 +1,170 @@
 import Foundation
 import Observation
 import YakKit
+import os
 
-#if canImport(os)
-    import os
-#endif
-
-/// What a push tap asks the shell to show.
-enum PushPending: Equatable {
-    case pairing(URL)
-    case webPage(URL)
-}
-
-/// Everything push does for the app: permission, registration with every instance that can push to this build,
-/// the badge, the foreground rule and the cleanup after an instance goes.
+/// What push does for the app: the permission, the registration of this phone with every Yak that can push to this
+/// build, the badge, the Live Activities, and where a tap goes.
 @MainActor @Observable
-final class PushController: InstanceLifecycleObserver {
+final class PushController {
     private(set) var authorization: NotificationAuthorization = .notDetermined
-    private(set) var statuses: [UUID: PushRegistrationStatus] = [:]
-    private(set) var liveActivitiesEnabled = true
-    /// Set by `didPair` when the explanation screen shows.
-    var explanation: NotificationExplanationRequest?
-    /// What a tap asks the shell to show; the shell clears it with `clearPending()` once it shows it.
-    private(set) var pending: PushPending?
-    /// Makes an instance the active one and shows it; the app sets it so the shell follows, and the default
-    /// only stores the choice.
-    @ObservationIgnored var activate: (@MainActor (Instance) async -> Void)?
+    /// Opens what a tap points at.
+    @ObservationIgnored var open: @MainActor (PushDestination) async -> Void = { _ in }
+    /// The thread the person looks at. A push about it stays silent.
+    @ObservationIgnored var visibleThread: @MainActor () -> VisibleThread? = { nil }
 
     @ObservationIgnored let registrar: PushRegistrar
-    @ObservationIgnored let instances: InstanceStore
-    @ObservationIgnored let liveActivities: LiveActivityController
+    @ObservationIgnored private let instances: InstanceStore
     @ObservationIgnored private let permission: any NotificationPermission
     @ObservationIgnored private let center: any NotificationCenterClient
-    @ObservationIgnored private let normalize: @Sendable (String) -> URL?
-    @ObservationIgnored private var visible: Set<VisibleThread> = []
-    @ObservationIgnored private var statusTask: Task<Void, Never>?
+    @ObservationIgnored private let activities: any ActivityHost
     @ObservationIgnored private var hasStarted = false
-    @ObservationIgnored private var bufferedLinks: [URL] = []
-    /// Opens the link a tap produced; `AppModel` sets it once. A link that arrives before that waits and is
-    /// delivered when the handler is set, so a tap that launched the app is not lost, in any number of windows.
-    @ObservationIgnored var openLink: (@MainActor (URL) async -> Void)? {
-        didSet { Task { await deliverBufferedLinks() } }
-    }
-
-    /// Runs the open part of a tap now, or after the unlock while the app lock blocks input. Nil runs it at once.
-    @ObservationIgnored var gate: (@MainActor (@escaping @MainActor () async -> Void) -> Void)?
+    @ObservationIgnored private var isReconciling = false
+    @ObservationIgnored private var needsAnotherReconcile = false
 
     init(
-        instances: InstanceStore, registrar: PushRegistrar, permission: any NotificationPermission,
-        center: any NotificationCenterClient, activityHost: any ActivityHost = SystemActivityHost(),
-        normalize: @escaping @Sendable (String) -> URL? = InstanceAddress.normalize
+        instances: InstanceStore, registrar: PushRegistrar,
+        permission: any NotificationPermission = SystemNotificationPermission(),
+        center: any NotificationCenterClient = SystemNotificationCenter(),
+        activities: any ActivityHost = SystemActivityHost()
     ) {
         self.instances = instances
-        self.liveActivities = LiveActivityController(host: activityHost, registrar: registrar, instances: instances)
         self.registrar = registrar
         self.permission = permission
         self.center = center
-        self.normalize = normalize
+        self.activities = activities
     }
 
-    // MARK: Lifecycle
+    // MARK: Registration
 
-    /// Loads the registrar's records, follows its statuses and registers with APNs when the person allows it.
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
-        if statusTask == nil {
-            let stream = await registrar.statuses()
-            statusTask = Task { [weak self] in
-                for await next in stream { self?.statuses = next }
-            }
-        }
         await registrar.start()
-        await liveActivities.start()
-        await readSystemState()
+        let changes = activities.changes()
+        Task { [weak self] in for await _ in changes { await self?.reconcileActivities() } }
+        let tokens = activities.pushToStartTokens()
+        Task { [registrar] in
+            for await token in tokens { await registrar.setToken(PushRegistrar.hex(token), kind: .liveActivityStart) }
+        }
+        await reconcileActivities()
         await registerIfAllowed()
         await refreshBadge()
     }
 
-    func appBecameActive() async {
-        await readSystemState()
-        await registerIfAllowed()
-        await refreshBadge()
-    }
-
-    func readSystemState() async {
-        authorization = await permission.authorization()
-        liveActivitiesEnabled = permission.liveActivitiesEnabled()
-    }
-
+    /// The person can change the permission in iOS Settings while the app is away.
     func registerIfAllowed() async {
-        guard authorization.allowsRegistration else { return }
-        permission.registerForRemoteNotifications()
+        authorization = await permission.authorization()
+        if authorization.allowsRegistration { permission.registerForRemoteNotifications() }
         await registrar.sync()
     }
 
-    /// The only caller of `permission.request()`: the explanation's and Settings' explicit taps reach it.
-    func requestPermission() async -> NotificationRequestResult {
-        let result = await permission.request()
+    func turnOn() async {
+        await permission.request()
+        await registerIfAllowed()
+    }
+
+    /// Asks for the permission after the pairing with a Yak that can push, once: iOS asks a person only one time.
+    func paired(_ yak: Instance) async {
         authorization = await permission.authorization()
-        if result == .granted { await registerIfAllowed() }
-        return result
+        switch NotificationOnboarding.afterPairing(availability: yak.push, authorization: authorization) {
+        case .explain: await turnOn()
+        case .register, .skip: await registerIfAllowed()
+        }
     }
 
     func didRegister(deviceToken: Data) async {
         await registrar.setToken(PushRegistrar.hex(deviceToken), kind: .alert)
     }
 
-    func didFailToRegister(_ error: any Error) {
-        #if canImport(os)
-            Logger(subsystem: "Yak", category: "Push")
-                .error("APNs registration failed: \(String(describing: type(of: error)), privacy: .public)")
-        #endif
+    /// The Yaks told the app their counts and whether they can push.
+    func yaksRefreshed() async {
+        await registrar.sync()
+        await reconcileActivities()
+        await refreshBadge()
     }
 
-    func networkChanged(isOnline: Bool) async {
-        await registrar.networkChanged(isOnline: isOnline)
+    /// Takes everything of a Yak off the phone: its notifications, its Live Activities and its registration. The Yak
+    /// drops its own side when it learns that the phone is gone.
+    func forget(_ yak: Instance, id: UUID? = nil) async {
+        // A push names its Yak by an address that the server claims, so the Yaks that stay are asked first.
+        let paired = await instances.all()
+        let known = paired.contains { $0.id == yak.id } ? paired : paired + [yak]
+        for activity in await running(among: known) where activity.instance == yak.url {
+            await activities.end(activity.activityID)
+        }
+        let identifiers = PushCleanup.identifiers(in: await center.delivered(), from: yak, among: known)
+        if !identifiers.isEmpty { center.remove(identifiers) }
+        await registrar.forget(id ?? yak.id)
+        // shortcut: a Yak that could not be told keeps pushing while other Yaks are paired, until the phone is removed
+        // in its settings; keep the sign-in and try the unpairing again when that turns out to matter.
+        if paired.isEmpty { permission.unregisterForRemoteNotifications() }
+        await refreshBadge()
     }
 
-    // MARK: Foreground, visibility and badge
+    // MARK: Notifications
 
-    func setVisible(thread id: String, instance: URL, isVisible: Bool) {
-        let thread = VisibleThread(instance: instance, id: id)
-        if isVisible { visible.insert(thread) } else { visible.remove(thread) }
-    }
-
-    /// How a push shows while the app is in front. It also stores the payload's count for its instance.
-    func foreground(for payload: PushPayload) async -> PushForeground {
+    /// How a push shows while the app is in front; nil when no paired Yak sent it.
+    func foreground(for payload: PushPayload) async -> PushForeground? {
         let paired = await instances.all()
         await applyCount(of: payload, among: paired)
-        await refreshBadge()
-        return PushForeground.make(payload, visible: visible, instances: paired, normalize: normalize)
-    }
-
-    func applyCount(of payload: PushPayload, among paired: [Instance]) async {
-        guard let yak = payload.yak, let count = yak.needsYouCount, let address = normalize(yak.instance),
-            let match = InstanceMatch.instance(forNormalized: address, in: paired)
-        else { return }
-        do { try await instances.setNeedsYouCount(match.id, count) } catch {
-            logFailure("The count was not stored: \(String(describing: type(of: error)))")
+        if let sender = payload.yak {
+            guard let address = URL(string: sender.instance), InstanceMatch.instance(for: address, in: paired) != nil
+            else { return nil }
         }
+        return PushForeground.make(payload, visible: Set([visibleThread()].compactMap(\.self)), instances: paired)
     }
 
-    /// Sets the icon badge to the sum over the instances that are ready.
-    func refreshBadge() async {
-        await center.setBadge(await instances.badgeCount())
-    }
-
-    // MARK: Instances
-
-    func instancePaired(_ instance: Instance) async {
-        await didPair(instance)
-    }
-
-    /// The server is told before the bearer token goes: each stored token is deleted, at most 5 seconds in all.
-    func instanceWillBeRemoved(_ instance: Instance) async {
-        await registrar.unregister(instance.id, budget: .seconds(5))
-    }
-
-    func instanceRemoved(_ instance: Instance, reason: InstanceRemoval) async {
-        await instanceRemoved(instance)
-    }
-
-    /// A fresh `me` answer can change what the instance can do for this build, so the registrar applies it.
-    func instanceRefreshed(_ instance: Instance) async {
-        liveActivities.instanceRefreshed(instance)
-        await registrar.sync()
-        await refreshBadge()
-    }
-
-    /// The notifications about threads that were deleted are taken off the lock screen and the badge follows.
-    func removeDeliveredNotifications(forThreads threadIDs: Set<String>, from instance: Instance) async {
-        let delivered = await center.delivered()
-        let identifiers = PushCleanup.identifiers(in: delivered, forThreads: threadIDs, from: instance)
-        if !identifiers.isEmpty { center.remove(identifiers) }
-        await refreshBadge()
-    }
-
-    /// Local cleanup, also after the server revoked this phone.
-    func instanceRemoved(_ instance: Instance) async {
-        await liveActivities.endAll(instance: instance)
-        let delivered = await center.delivered()
-        let identifiers = PushCleanup.identifiers(in: delivered, from: instance)
-        if !identifiers.isEmpty { center.remove(identifiers) }
-        await registrar.forget(instance.id)
-        await refreshBadge()
-    }
-
-    /// The background refresh: `me` for every instance within the budget, then the badge.
-    func refreshInstances(budget: Duration) async {
-        _ = await registrar.refreshInstances(budget: budget)
-        await refreshBadge()
-    }
-
-    /// Hands every waiting link to the handler, oldest first.
-    func deliverBufferedLinks() async {
-        guard let openLink else { return }
-        let waiting = bufferedLinks
-        bufferedLinks = []
-        for link in waiting { await openLink(link) }
-    }
-
-    private func deliver(_ link: URL) async {
-        if let openLink { await openLink(link) } else { bufferedLinks.append(link) }
-    }
-
-    /// A snapshot of an open thread: a turn that runs may start a Live Activity.
-    func observe(thread id: String, instanceURL: URL, snapshot: ConversationSnapshot) async {
-        guard let instance = InstanceMatch.instance(forNormalized: instanceURL, in: await instances.all()) else {
-            return
-        }
-        await liveActivities.observe(threadID: id, instance: instance, snapshot: snapshot)
-    }
-
-    func clearPending() { pending = nil }
-
-    /// A tap on a notification: the payload's count is stored, the badge follows, and the destination opens
-    /// through the same link path as an opened link.
     func didTap(_ payload: PushPayload) async {
         let paired = await instances.all()
         await applyCount(of: payload, among: paired)
+        guard let destination = PushDestination.make(payload, instances: paired) else { return }
+        await open(destination)
+    }
+
+    private func applyCount(of payload: PushPayload, among paired: [Instance]) async {
+        if let yak = payload.yak, let count = yak.needsYouCount, let address = URL(string: yak.instance),
+            let match = InstanceMatch.instance(for: address, in: paired)
+        {
+            do { try await instances.setNeedsYouCount(match.id, count) } catch {
+                Logger(subsystem: "Yak", category: "Push").error("The count was not stored")
+            }
+        }
         await refreshBadge()
-        guard !paired.isEmpty else {
-            pending = nil
-            return
-        }
-        guard let destination = PushDestination.make(payload, instances: paired, normalize: normalize) else { return }
-        guard let gate else {
-            await open(destination)
-            return
-        }
-        gate { [self] in await open(destination) }
     }
 
-    private func open(_ destination: PushDestination) async {
-        switch destination {
-        case .thread, .task:
-            if let link = destination.linkURL { await deliver(link) }
-        case .unknownInstance(let address):
-            pending = .pairing(address)
-        case .webPage(let instance, let url):
-            await makeActive(instance)
-            pending = .webPage(url)
-        case .instance(let instance):
-            await makeActive(instance)
-        }
-    }
+    /// The badge counts what waits on all Yaks together.
+    private func refreshBadge() async { await center.setBadge(await instances.badgeCount()) }
 
-    private func makeActive(_ instance: Instance) async {
-        if let activate {
-            await activate(instance)
+    // MARK: Live Activities
+
+    /// A Yak starts an activity by push. Two Yaks can start more than the phone should show, and one thread can get
+    /// two, so the extra ones end here, and each Yak learns which of its threads the phone shows.
+    private func reconcileActivities() async {
+        guard !isReconciling else {
+            needsAnotherReconcile = true
             return
         }
-        do { try await instances.setActive(instance.id) } catch {
-            logFailure("Switching instance failed: \(String(describing: type(of: error)))")
-        }
+        isReconciling = true
+        defer { isReconciling = false }
+        repeat {
+            needsAnotherReconcile = false
+            let paired = await instances.all()
+            let eligible = paired.filter { $0.push == .available }
+            let plan = LiveActivityPlanner.reconcile(
+                running: await running(among: paired), instances: eligible.map(\.url))
+            for activityID in plan.endActivityIDs { await activities.end(activityID) }
+            for yak in eligible { await registrar.reportActivities(plan.reports[yak.url] ?? [], instance: yak.id) }
+        } while needsAnotherReconcile
     }
 
-    private func logFailure(_ message: String) {
-        #if canImport(os)
-            Logger(subsystem: "Yak", category: "Push").error("\(message, privacy: .public)")
-        #endif
+    /// A push names the Yak by the address the server knows, which can differ from the paired one.
+    private func running(among paired: [Instance]) async -> [RunningActivity] {
+        await activities.running().map { activity in
+            RunningActivity(
+                activityID: activity.activityID,
+                instance: InstanceMatch.instance(for: activity.instance, in: paired)?.url ?? activity.instance,
+                threadID: activity.threadID, startedAt: activity.startedAt)
+        }
     }
 }

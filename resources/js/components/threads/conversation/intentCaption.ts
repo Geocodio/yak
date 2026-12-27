@@ -12,6 +12,7 @@ const CAPTIONS: Record<CaptionedIntent, string> = {
     record_walkthrough_and_open_pr: 'Sent from the Open PR menu: record a walkthrough and open the PR',
     address_review: 'Sent from Reviews: address the review feedback',
     apply_review_fixes: 'Sent from the review card: apply the ticked fixes',
+    create_idea_ticket: 'Sent from Linear ticket: create the ticket from the text',
 };
 
 /** The same lines for a thread in a public repo, where the button and the pull request are called public. */

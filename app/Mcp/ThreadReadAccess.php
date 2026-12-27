@@ -40,14 +40,29 @@ class ThreadReadAccess
             || $access->peopleWhoCanSee($callingRoot)->whereNotIn('users.id', $access->peopleWhoCanSee($target)->select('users.id'))->doesntExist();
     }
 
-    /** Whether Claude used a tool in the thread's family that can bring private text into it. A call that was refused counts too. */
-    private static function mayHoldPrivateText(Thread $thread): bool
+    /**
+     * Whether private text can be in the thread's family: Claude used a tool there that can bring it in, also when the call
+     * was refused, or Claude wrote the first message in another thread, whose text nobody checked.
+     */
+    public static function mayHoldPrivateText(Thread $thread): bool
     {
         $rootId = $thread->root_thread_id ?? $thread->id;
 
-        return DB::table('thread_tool_calls')
-            ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
-            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
-            ->exists();
+        return $thread->rootThread()->holds_text_of_another_thread
+            || DB::table('thread_tool_calls')
+                ->whereIn('tool', ['connection_call', 'find_threads', 'read_thread'])
+                ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereKey($rootId)->orWhere('root_thread_id', $rootId)->select('id'))
+                ->exists();
+    }
+
+    /**
+     * Whether a thread that goes on from this one takes private text along: its title and requests move on, and a thread
+     * that worked without the limits of a public repo wrote them for the people of a private one. A request that still
+     * waits for its repository comes from no private repository.
+     */
+    public static function passesOnPrivateText(Thread $earlier): bool
+    {
+        return self::mayHoldPrivateText($earlier)
+            || ($earlier->hasRepository() && ! ($earlier->hasPublicRepoLimits() && $earlier->rootThread()->hasPublicRepoLimits()));
     }
 }

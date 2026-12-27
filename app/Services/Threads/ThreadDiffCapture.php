@@ -78,7 +78,9 @@ class ThreadDiffCapture
         $repositoryDiffs = app(RepositoryDiffCapture::class);
         $extras = $repositoryDiffs->inspect($thread, $index);
 
+        // Two captures of a thread can overlap when a turn ends. Each replaces the whole diff, one after the other.
         return DB::transaction(function () use ($thread, $baseSha, $headSha, $rows, $isTruncated, $repositoryDiffs, $extras): ThreadDiff {
+            Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->value('id');
             ThreadDiff::query()->where('thread_id', $thread->id)->delete();
 
             $diff = ThreadDiff::query()->create([

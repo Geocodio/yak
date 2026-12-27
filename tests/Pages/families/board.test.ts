@@ -160,3 +160,15 @@ test.describe('inside the app', () => {
         await expect.poll(() => fits()).toBe(true);
     });
 });
+
+test('names the files that go along with a brief, and says when they can end up in public', async ({ yak, page }) => {
+    await yak.open('thread/families/board', (props) => {
+        for (const part of props.board!.rows) {
+            Object.assign(part, part.threadId === api ? { files: ['mockup.html', 'images.zip'], repoIsPublic: true } : {});
+        }
+    });
+    await row(page, api).getByTestId('board-row-toggle').click();
+    await expect(row(page, api).getByTestId('board-row-files')).toHaveText('mockup.html, images.zip. This repository is public, so they can end up in public.');
+    await row(page, website).getByTestId('board-row-toggle').click();
+    await expect(row(page, website).getByTestId('board-row-files')).toHaveCount(0);
+});

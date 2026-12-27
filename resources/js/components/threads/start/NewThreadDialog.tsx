@@ -1,9 +1,13 @@
 import { Dialog, Sheet, Skeleton, cn } from '@geocodio/console-ui';
+import { Link } from '@inertiajs/react';
 import { X } from 'lucide-react';
 import { JobFailure } from '@/components/async/JobFailure';
+import { repositoryIn } from '@/components/ideas/screen/ideaScreen';
 import { useMediaQuery } from '@/lib/useMediaQuery';
+import { newMethod as newThread } from '@/routes/threads';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
-import type { NewThreadPageData } from '@/types/threads';
+import type { SharedProps } from '@/types/shared';
+import type { SharedFile } from '@/types/threads';
 import type { StartMode } from './startDraft';
 import { StartThreadPanel } from './StartThreadPanel';
 
@@ -27,8 +31,8 @@ function FormSkeleton() {
 }
 
 /**
- * New thread: a dialog on desktop, and below `lg` a bottom sheet that rides above the on-screen keyboard. The sheet answers
- * the tap at once and fills when the data is there; the dialog waits for it, so it does not change its size.
+ * New thread: a dialog on desktop, and below `lg` a bottom sheet that rides above the on-screen keyboard. Both open at once,
+ * with the shape of the form until its data is there.
  */
 export function NewThreadDialog({
     open,
@@ -37,22 +41,23 @@ export function NewThreadDialog({
     initialMode,
     initialRepository,
     initialPullRequest,
+    idea,
     data,
-    loading,
+    openingCount,
+    hasFailed,
     onRetry,
-}: { data: Omit<NewThreadPageData, 'emailToYakAddress'> | undefined; loading: 'loading' | 'failed' | null; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number } }) {
+}: { data: SharedProps['newThread']; /** Tells one opening from the next, so each starts with a form of its own. */ openingCount: number; /** The data did not load; it matters only while there is none. */ hasFailed: boolean; onRetry: () => void; open: boolean; onOpenChange: (open: boolean) => void; initialPrompt?: string; initialMode?: StartMode; initialRepository?: string; initialPullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea: it names the repository, and the person picks one when it names none they can use. */ idea?: { isPrivate: boolean; files: SharedFile[] } }) {
     const isDesktop = useMediaQuery('(min-width: 900px)');
     const keyboardOffset = useKeyboardOffset();
     const failure = <JobFailure title="Could not load the form" message="Check your connection and try again." onRetry={onRetry} />;
-    const isReady = data !== undefined && loading === null;
-    const panel = (isSheet: boolean) => isReady && (
-        <StartThreadPanel {...data} initialRepository={initialRepository} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
+    const panel = (isSheet: boolean) => data !== undefined && (
+        <StartThreadPanel key={openingCount} {...data} {...(idea === undefined ? {} : { ideaFiles: idea.files, defaultRepo: null, defaultVisibility: idea.isPrivate ? 'private' as const : data.defaultVisibility })} initialRepository={idea === undefined ? initialRepository : repositoryIn(initialPrompt ?? '', data.repos)} initialDescription={initialPrompt} initialMode={initialMode} initialPullRequest={initialPullRequest} reloadOnly={['newThread']} autoFocus isEmbedded isSheet={isSheet} onStarted={() => onOpenChange(false)} onDismiss={() => onOpenChange(false)} />
     );
 
     if (isDesktop) {
         return (
-            <Dialog open={open && (isReady || loading === 'failed')} onOpenChange={onOpenChange} title="New thread" hideTitle width="w-[min(660px,100vw)]" className="overflow-hidden rounded-xl p-0" data-testid="new-thread-dialog">
-                {loading === 'failed' ? <div className="p-4">{failure}</div> : panel(false)}
+            <Dialog open={open} onOpenChange={onOpenChange} title="New thread" hideTitle width="w-[min(660px,100vw)]" className="overflow-hidden rounded-xl p-0" data-testid="new-thread-dialog">
+                {data !== undefined ? panel(false) : hasFailed ? <div className="p-4">{failure}</div> : <div className="flex min-h-[286px] flex-col pt-2"><FormSkeleton /></div>}
             </Dialog>
         );
     }
@@ -82,9 +87,12 @@ export function NewThreadDialog({
                 </button>
             </div>
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-                {loading === 'failed' ? (
-                    <div className="px-4 pt-2">{failure}</div>
-                ) : isReady ? panel(true) : <FormSkeleton />}
+                {data !== undefined ? (
+                    <>
+                        {data.hasLinear && idea === undefined && <Link href={newThread.url()} onClick={() => onOpenChange(false)} className="flex min-h-11 items-center px-4 text-[13px] font-medium text-accent-text" data-testid="new-thread-linear">Start from a Linear ticket</Link>}
+                        {panel(true)}
+                    </>
+                ) : hasFailed ? <div className="px-4 pt-2">{failure}</div> : <FormSkeleton />}
             </div>
         </Sheet>
     );

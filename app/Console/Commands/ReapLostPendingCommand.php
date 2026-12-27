@@ -11,6 +11,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\StartSeparateThreadJob;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\QueuedJobLocator;
@@ -82,7 +83,8 @@ class ReapLostPendingCommand extends Command
                 continue;
             }
 
-            $jobClass = $this->jobClassFor($task);
+            $lostStart = StartSeparateThreadJob::lost($task);
+            $jobClass = $lostStart === null ? $this->jobClassFor($task) : StartSeparateThreadJob::class;
 
             TaskLogger::warning($task, 'Task self-healed — dispatched job appears lost', [
                 'dispatched_at' => $task->dispatched_at?->toIso8601String(),
@@ -90,7 +92,7 @@ class ReapLostPendingCommand extends Command
                 'redispatched_as' => $jobClass,
             ]);
 
-            $dispatcher->dispatch($task, $jobClass);
+            $lostStart === null ? $dispatcher->dispatch($task, $this->jobClassFor($task)) : $lostStart->startWithoutCopying();
             $reDispatched++;
         }
 

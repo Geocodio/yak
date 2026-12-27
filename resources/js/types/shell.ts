@@ -99,6 +99,8 @@ export type ThreadListRow = {
     idleDays?: number | null;
     /** One short line that says who and why, such as "Checks passed · your review". */
     stateLine?: string | null;
+    /** The person put the thread aside until then. Absent on any other row. */
+    snoozedUntil?: string;
 };
 
 export type NeedsYouTaskItem = {
@@ -128,6 +130,8 @@ export type ThreadListData = {
     needsOwner?: ThreadListRow[];
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
+    /** Threads the person snoozed, soonest back first. Absent while there are none, and from an older server. */
+    snoozed?: ThreadListRow[];
     unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };
     hasAnyThreads: boolean;
     facets: ThreadListFacets;

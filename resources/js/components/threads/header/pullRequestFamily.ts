@@ -7,16 +7,16 @@ export const PHONE_PULL_REQUEST_MENU = 'phone-pull-request';
 export const FAMILY_MENU = 'thread-header-pull-requests';
 export const OWN_MENU = 'view-pull-request';
 
-type Header = { isDesktop: boolean; canDrive: boolean; isThreadOpen: boolean; pullRequest: Pick<PullRequestLink, 'state'> | null };
+type Header = { /** The header of an idea shows no pull request. */ isIdea?: boolean; isDesktop: boolean; canDrive: boolean; isThreadOpen: boolean; pullRequest: Pick<PullRequestLink, 'state'> | null };
 
 /** Whether the desktop header has the arrow beside the thread's own pull request; without it the button only leads there. */
-export function hasOwnMenu({ canDrive, isThreadOpen, pullRequest }: Omit<Header, 'isDesktop'>): boolean {
+export function hasOwnMenu({ canDrive, isThreadOpen, pullRequest }: Omit<Header, 'isDesktop' | 'isIdea'>): boolean {
     return canDrive && pullRequest !== null && (pullRequest.state === 'merged' || (isThreadOpen && pullRequest.state === 'open'));
 }
 
 /** The menu of the header that merges what the page shows, for Merge elsewhere on the page. Null when the header has none. */
 export function mergeMenuOf({ isFamily, only }: { isFamily: boolean; only: object | null }, header: Header): string | null {
-    if (!header.canDrive) {
+    if (!header.canDrive || header.isIdea === true) {
         return null;
     }
     if (!header.isDesktop) {

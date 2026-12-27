@@ -473,6 +473,14 @@ test('only the newest public_limit card is the latest, and a person, CI or stack
     assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
 });
 
+test('a separate thread is a card of its own at the sequence where it started', () => {
+    const data = { key: '7', state: 'started', files: 0, missing: [], thread: null };
+    const items = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'before' }]), { sequence: 2, type: 'separate_thread', createdAt: at, data }, assistant(3, 'm2', [{ type: 'text', text: 'after' }]))).items;
+    const cards = items.filter((item) => item.kind === 'separateThread');
+
+    assert.deepEqual(cards.map((item) => [item.key, item.sequence, item.separateThread]), [['separate-thread:7', 2, data]]);
+});
+
 const cardEvent = (sequence, turnId, names) => ({
     sequence,
     type: 'api_requests.card',

@@ -1,19 +1,15 @@
-import ActivityKit
 import UIKit
 import UserNotifications
 import YakKit
-
-enum NotificationRequestResult: Equatable {
-    case granted, denied, failed
-}
+import os
 
 /// The system's notification permission and the registration with APNs, behind a seam tests replace.
 protocol NotificationPermission: Sendable {
     func authorization() async -> NotificationAuthorization
     /// Asks the system for alert, sound and badge. Only an explicit tap reaches it.
-    func request() async -> NotificationRequestResult
+    func request() async
     @MainActor func registerForRemoteNotifications()
-    func liveActivitiesEnabled() -> Bool
+    @MainActor func unregisterForRemoteNotifications()
 }
 
 struct SystemNotificationPermission: NotificationPermission {
@@ -29,13 +25,11 @@ struct SystemNotificationPermission: NotificationPermission {
         }
     }
 
-    func request() async -> NotificationRequestResult {
+    func request() async {
         do {
-            let isGranted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .sound, .badge])
-            return isGranted ? .granted : .denied
+            _ = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
         } catch {
-            return .failed
+            Logger(subsystem: "Yak", category: "Push").error("iOS did not ask for the notification permission")
         }
     }
 
@@ -43,7 +37,7 @@ struct SystemNotificationPermission: NotificationPermission {
         UIApplication.shared.registerForRemoteNotifications()
     }
 
-    func liveActivitiesEnabled() -> Bool {
-        ActivityAuthorizationInfo().areActivitiesEnabled
+    @MainActor func unregisterForRemoteNotifications() {
+        UIApplication.shared.unregisterForRemoteNotifications()
     }
 }

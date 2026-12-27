@@ -17,6 +17,19 @@ test('a refused tab is counted as blocked', () => {
     assert.deepEqual(result, { opened: 1, blocked: 2 });
 });
 
+test('the iPhone app opens the first pull request only', () => {
+    globalThis.window = { open: () => null };
+    try {
+        assert.deepEqual(openPullRequests([pr(1)]), { opened: 0, blocked: 1 });
+        globalThis.webkit = { messageHandlers: { yakApp: { postMessage: () => {} } } };
+        assert.deepEqual(openPullRequests([pr(1)]), { opened: 1, blocked: 0 });
+        assert.deepEqual(openPullRequests([pr(1), pr(2), pr(3)]), { opened: 1, blocked: 2 });
+    } finally {
+        delete globalThis.window;
+        delete globalThis.webkit;
+    }
+});
+
 test('status text names the state and the checks of a live pull request only', () => {
     assert.equal(pullRequestStatusText(pr(1, 'open', 'failing')), 'Open, checks failed');
     assert.equal(pullRequestStatusText(pr(1, 'open', 'none')), 'Open');

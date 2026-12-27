@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
-import { ChevronRight, CircleAlert, Star, Trash2 } from 'lucide-react';
+import { AlarmClock, ChevronRight, CircleAlert, Star, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
@@ -19,12 +19,15 @@ import { readableName } from '@/components/threads/conversation/stackLine';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
+import { SnoozeButton } from '@/components/threads/snooze/SnoozeMenu';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
 import { SMALL_MARK, WORK_TYPES, sourceIcon } from '@/components/threads/threadMarks';
 import { isRepositorySlug } from '@/threads/workspaceRepository';
 import { namesSentence, othersOf } from '@/threads/presence/people';
 import { useThreadPresence } from '@/threads/presence/threadPresence';
 import { pullRequestStateText } from '@/lib/pullRequests';
+import { snoozeDay } from '@/lib/snoozeDays';
+import { wakeThread } from '@/lib/threadSnooze';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { destroy, show } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
@@ -108,6 +111,9 @@ function statusOf(row: ThreadListRow, isQuiet: boolean): ReactNode {
     // It never shrinks beside the repository, and ends in an ellipsis only when it is wider than the whole space.
     const line = (text: string, tone?: string | false | null, testId?: string) => <span className={cn('max-w-full shrink-0 truncate', tone)} data-testid={testId}>{shortLine(text)}</span>;
 
+    if (row.snoozedUntil !== undefined) {
+        return line(`Until ${snoozeDay(new Date(row.snoozedUntil))}`, null, `thread-snoozed-until-${row.id}`);
+    }
     if (row.viewerState !== undefined && row.stateLine) {
         return line(row.stateLine, row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : !isQuiet && STATE_LINE_TONE[row.viewerState], `thread-state-line-${row.id}`);
     }
@@ -163,7 +169,7 @@ function RowMarks({ row, showsSource }: { row: ThreadListRow; showsSource: boole
 export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details, repoName }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     // The claim and the sub-thread controls stand on the second line, so it stays while a row has one.
-    const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status') || shows('repo');
+    const hasSecondLine = isClaimable || row.children.length > 0 || shows('source') || shows('status') || shows('repo') || row.snoozedUntil !== undefined;
     const [isExpanded, setIsExpanded] = useState(true);
     const claim = useClaimThread(row.id);
     const holdsActiveChild = activeThreadId !== null && row.children.some((child) => child.id === activeThreadId);
@@ -182,15 +188,20 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isStartedByMe = row.starter.key === `user:${myId}`;
     const hasChildren = row.children.length > 0;
     const isClosed = row.status === 'closed';
+    // An idea has its own rest, and a thread without an owner is claimed first.
+    const canSnooze = !isClosed && !isClaimable && row.workType !== 'idea';
+    const isSnoozed = row.snoozedUntil !== undefined;
     const isUnread = row.isUnread && !active;
     const hasState = row.viewerState !== undefined;
     const isDusty = row.isDusty === true;
     const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
     const [isArriving, settleArrival] = useArrival(row.id);
-    const status = claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') ? statusOf(row, isClaimable) : null;
+    const status = claim.hasFailed ? <span className="truncate text-fail" role="alert">Could not claim</span> : shows('status') || row.snoozedUntil !== undefined ? statusOf(row, isClaimable) : null;
     // A row without a state to name says where it works instead.
     const showsRepository = !claim.hasFailed && (shows('repo') || (shows('status') && status === null));
     const repository = repoName(row.repo);
+    // The title keeps its own room for the buttons where there is more than the star.
+    const hiddenOnHover = canSnooze ? 'group-hover/row:hidden' : 'group-hover/row:invisible';
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
@@ -218,17 +229,17 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     >
                         <span className="flex items-center gap-2">
                             {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} isClaimable={isClaimable} /> : <ThreadStatusDot row={row} />}
-                            <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
+                            <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold', isSnoozed ? 'group-hover/row:pr-15' : canSnooze && 'group-hover/row:pr-10')} data-testid={`thread-title-${row.id}`}>
                                 <span className="truncate">{row.title}</span>
                             </span>
                             {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
                             {isUnread ? <UnreadDot id={row.id} /> : null}
                             {isDusty && row.idleDays != null ? (
-                                <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible" data-testid={`thread-idle-${row.id}`}>
+                                <span className={cn('tnum shrink-0 text-[11px] text-faint', hiddenOnHover)} data-testid={`thread-idle-${row.id}`}>
                                     {row.idleDays}d<span className="sr-only"> idle</span>
                                 </span>
                             ) : shows('time') ? (
-                                <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
+                                <span className={cn('tnum shrink-0 text-[11px] text-faint', hiddenOnHover)}>{formatTime(row.lastActivityAt)}</span>
                             ) : null}
                         </span>
                         <span className={cn('flex items-center gap-2 text-[11.5px]', hasSecondLine ? 'min-h-5' : 'empty:hidden', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
@@ -282,6 +293,16 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     <button type="button" aria-label="Delete thread" title="Delete thread" data-testid={`thread-delete-${row.id}`} onClick={() => setIsConfirmingDelete(true)} className={cn(hoverControl, 'right-7')}>
                         <Trash2 size={12} aria-hidden />
                     </button>
+                ) : null}
+                {row.snoozedUntil !== undefined ? (
+                    <button type="button" aria-label="Wake now" title="Wake now" data-testid={`thread-wake-${row.id}`} onClick={() => wakeThread(row.id, row.snoozedUntil)} className={cn(hoverControl, 'right-12')}>
+                        <Sun size={12} aria-hidden />
+                    </button>
+                ) : null}
+                {canSnooze ? (
+                    <SnoozeButton threadId={row.id} snoozedUntil={row.snoozedUntil} label={isSnoozed ? 'Change the day' : 'Snooze'} testId={`thread-snooze-${row.id}`} className={cn(hoverControl, 'right-[26px] data-[popup-open]:flex data-[popup-open]:bg-panel data-[popup-open]:text-body')}>
+                        <AlarmClock size={12} aria-hidden />
+                    </SnoozeButton>
                 ) : null}
                 <button type="button" aria-label={row.isStarred ? 'Remove star' : 'Star thread'} aria-pressed={row.isStarred} title={row.isStarred ? 'Remove star' : 'Star thread'} data-testid={`thread-star-${row.id}`} onClick={() => toggleStar(row.id)} className={cn(hoverControl, 'right-1.5')}>
                     <Star size={12} className={cn(row.isStarred && 'fill-warn text-warn')} aria-hidden />

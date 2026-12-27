@@ -44,6 +44,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
+use App\Services\Threads\IdeaTicketTurn;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
@@ -125,7 +126,7 @@ class ThreadController extends Controller
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),
-            ...($thread->is_idea ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer)]] : []),
+            ...($thread->is_idea && ! $thread->isChild() ? ['idea' => ['rest' => IdeaData::rest($thread, $viewer), 'tickets' => (object) IdeaTicketTurn::states($thread), 'isLimited' => $thread->hasPublicRepoLimits()]] : []),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
             'openLog' => (is_string($entryId) && ctype_digit($entryId) ? ThreadRunLogData::locate($thread, (int) $entryId) : null) ?? $this->openRun($request, $thread),
         ]);

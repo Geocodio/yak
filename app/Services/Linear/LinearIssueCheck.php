@@ -4,6 +4,7 @@ namespace App\Services\Linear;
 
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
@@ -54,8 +55,10 @@ class LinearIssueCheck
     private function participantEmails(Thread $root): Collection
     {
         return $root->participants()->with('user')->get()
-            ->map(fn ($participant): ?string => $participant->user?->email)
-            ->push($root->creator?->email)
+            ->map(fn ($participant): ?User => $participant->user)
+            ->push($root->creator)
+            ->filter()
+            ->flatMap(fn (User $person): array => [(string) $person->email, $person->linearEmail()])
             ->filter()
             ->map(fn (string $email): string => mb_strtolower($email))
             ->values();

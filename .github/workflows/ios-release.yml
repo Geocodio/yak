@@ -53,9 +53,6 @@ jobs:
       YAK_APP_GROUP: ${{ vars.YAK_APP_GROUP }}
       YAK_DISPLAY_NAME: ${{ vars.YAK_DISPLAY_NAME }}
       YAK_TESTER_GROUP: ${{ vars.YAK_TESTER_GROUP }}
-      YAK_SENTRY_DSN: ${{ vars.YAK_SENTRY_DSN }}
-      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
       YAK_BUILD_NUMBER_OFFSET: ${{ vars.YAK_BUILD_NUMBER_OFFSET }}
       YAK_BUILD_NUMBER: ${{ github.run_number }}
       YAK_BUILD_ATTEMPT: ${{ github.run_attempt }}
@@ -72,9 +69,6 @@ jobs:
         run: sudo xcode-select -s "/Applications/Xcode_$(cat .xcode-version).app"
       - name: Install tools
         run: brew install xcodegen
-      - name: Install sentry-cli
-        if: vars.SENTRY_ORG != ''
-        run: brew install getsentry/tools/sentry-cli
       - name: Install gems
         run: bundle install
       # The secrets exist only in this step's environment.
@@ -83,7 +77,6 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bundle exec fastlane "$RELEASE_LANE"
       - name: Keep the build logs
         if: failure()

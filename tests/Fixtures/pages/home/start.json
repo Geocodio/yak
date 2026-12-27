@@ -159,6 +159,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -266,7 +267,8 @@
             "data": null,
             "updatedAt": null,
             "error": null
-        }
+        },
+        "linearTickets": null
     },
     "url": "/",
     "version": "6a9f09b9871aa1794065a5d485de46bb",

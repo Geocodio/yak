@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrivedRows, badgeCount, legacyGroups, listGroups, movesRows, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
+import { arrivedRows, badgeCount, isFolded, legacyGroups, listGroups, movesRows, readArrangement, sortByState, toggleCollapsed } from './threadStates.ts';
 
 const row = (id, viewerState, extra = {}) => ({ id, viewerState, needsYouReason: null, status: 'stopped', group: 'today', lastActivityAt: '2026-12-16T10:00:00Z', ...extra });
 const list = (extra = {}) => ({ starred: [], needsYou: [], threads: [], merged: [], ...extra });
@@ -149,4 +149,27 @@ test('a thread without a repository, or one that still waits for it, is under No
     const data = list({ threads: [row('a', 'working', { repo: 'workspace' }), row('b', 'needs_you', { repo: 'unknown' }), row('c', 'working', { repo: 'acme/app' })] });
 
     assert.deepEqual(listGroups(data, by('repo')).map((group) => [group.title, group.rows.length]), [['acme/app', 1], ['No repository', 2]]);
+});
+
+test('snoozed threads come last in every grouping, folded until the person opens the group', () => {
+    const data = list({ threads: [row('a', 'your_turn')], merged: [row('b', 'merged')], snoozed: [row('soon', 'needs_you'), row('late', 'working')] });
+
+    for (const grouping of ['state', 'date', 'none']) {
+        const last = listGroups(data, by(grouping)).at(-1);
+
+        assert.equal(last.key, 'open:snoozed');
+        assert.equal(last.isLoud, false);
+        assert.deepEqual(last.rows.map(({ id }) => id), ['soon', 'late']);
+        assert.equal(isFolded(last, ['state:merged']), true);
+        assert.equal(isFolded(last, toggleCollapsed([], last.key)), false);
+    }
+    assert.deepEqual(titles(listGroups(list({ threads: [row('a', 'your_turn')] }), by('state'))), ['state:your_turn']);
+});
+
+test('a snoozed thread moves to its group instead of leaving, and comes back without arriving', () => {
+    const awake = list({ threads: [row('a', 'your_turn')] });
+    const asleep = list({ snoozed: [row('a', 'your_turn')] });
+
+    assert.equal(movesRows(awake, asleep, by('state')), true);
+    assert.deepEqual(arrivedRows(asleep, awake), []);
 });

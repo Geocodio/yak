@@ -230,11 +230,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "no_manifest",
                 "url": null,
                 "host": null,
                 "repoLabel": "workspace",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -242,8 +242,8 @@
                         "title": "Offline maps",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "no_manifest",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -566,13 +566,15 @@
         },
         "linearIssueCheck": null,
         "idea": {
-            "rest": null
+            "rest": null,
+            "tickets": [],
+            "isLimited": false
         },
         "isWithoutRepository": true,
         "openLog": null
     },
     "url": "/threads/dream010",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "23aa9d4eccdbf70d12bf974767f7987a",
     "sharedProps": [
         "errors",
         "userActionRuns",

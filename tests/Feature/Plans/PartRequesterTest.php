@@ -116,6 +116,13 @@ test("a plan that another person's turn rewrote belongs to that person for the p
         ->and(DescriptionSections::header($site->headTask()))->toContain('Requested by **Sam Lee** and **Jane Cooper**.');
 });
 
+test('a part belongs to the person who changed only the files that go along', function () {
+    proposedBy($this, $this->jane, [planPart('api', ['files' => ['mockup.html']]), planPart('site', ['files' => ['mockup.html']])]);
+    $plan = proposedBy($this, $this->sam, [planPart('api', ['files' => ['mockup.html']]), planPart('site', ['files' => ['other.html']])]);
+
+    expect($plan->parts()->pluck('requested_by_user_id', 'key')->all())->toMatchArray(['api' => $this->jane->id, 'site' => $this->sam->id]);
+});
+
 test('a part that a turn without a person wrote uses no personal account, whoever presses Start', function () {
     $this->parent->update(['owner_user_id' => $this->jane->id]);
     proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);

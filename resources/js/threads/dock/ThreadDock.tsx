@@ -1,11 +1,13 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
-import { AppWindow, Bot, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bot, ChevronLeft, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { createPortal } from 'react-dom';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
+import { PaneWindowMenu } from '@/threads/window/PaneWindowMenu';
 import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmOnRest';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { ThreadData } from '@/types/threads';
@@ -48,33 +50,34 @@ export function ThreadDockToggles({ thread, panels, active, diff, isTight = fals
                 const Icon = ICONS[panel.id];
 
                 return (
-                    <button
-                        key={panel.id}
-                        type="button"
-                        aria-pressed={isActive}
-                        aria-label={panel.label}
-                        title={panel.label}
-                        data-testid={`thread-dock-toggle-${panel.id}`}
-                        onClick={() => onSelect(isActive ? null : panel.id)}
-                        {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
-                        className={cn(
-                            'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[72rem]:gap-1.5 @min-[72rem]:px-2.5',
-                            !isTight && '@min-[62rem]:gap-1.5 @min-[62rem]:px-2',
-                            isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
-                        )}
-                    >
-                        {Icon !== undefined && <Icon size={13} aria-hidden />}
-                        {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
-                        <span className={cn('hidden @min-[72rem]:inline', !isTight && '@min-[62rem]:inline')}>{panel.label}</span>
-                        {panel.badge !== undefined && (
-                            <span
-                                className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}
-                                data-testid={`thread-dock-count-${panel.id}`}
-                            >
-                                <panel.badge thread={thread} diff={diff} />
-                            </span>
-                        )}
-                    </button>
+                    <PaneWindowMenu key={panel.id} threadId={thread.id} pane={panel.id} label={panel.label} onOpened={() => { if (isActive) { onSelect(null); } }}>
+                        <button
+                            type="button"
+                            aria-pressed={isActive}
+                            aria-label={panel.label}
+                            title={panel.label}
+                            data-testid={`thread-dock-toggle-${panel.id}`}
+                            onClick={() => onSelect(isActive ? null : panel.id)}
+                            {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
+                            className={cn(
+                                'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[72rem]:gap-1.5 @min-[72rem]:px-2.5',
+                                !isTight && '@min-[62rem]:gap-1.5 @min-[62rem]:px-2',
+                                isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
+                            )}
+                        >
+                            {Icon !== undefined && <Icon size={13} aria-hidden />}
+                            {/* Where the header is narrow the icons stay and the words go, so the title keeps its room. */}
+                            <span className={cn('hidden @min-[72rem]:inline', !isTight && '@min-[62rem]:inline')}>{panel.label}</span>
+                            {panel.badge !== undefined && (
+                                <span
+                                    className={cn('inline-grid h-[17px] min-w-[17px] place-items-center rounded-pill px-1.5 text-[11px] font-medium tabular-nums empty:hidden', isActive ? 'bg-(--accent-tint) text-accent-text' : 'bg-panel-2 text-muted')}
+                                    data-testid={`thread-dock-count-${panel.id}`}
+                                >
+                                    <panel.badge thread={thread} diff={diff} />
+                                </span>
+                            )}
+                        </button>
+                    </PaneWindowMenu>
                 );
             })}
         </div>
@@ -147,8 +150,12 @@ function useKeptTerminal(shown: Panel | null, panelProps: PanelProps): { slot: (
     return { slot, portal };
 }
 
-/** The open view, to the right of the conversation, with the handle on its divider that gives the conversation its full width back. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
-export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; onClose: () => void }) {
+const ARROW = 'grid h-11 w-full cursor-pointer place-items-center text-muted transition-colors hover:bg-panel-2 hover:text-body focus-visible:-outline-offset-2';
+
+/** The open view, to the right of the conversation, with the handle on its divider that gives the whole page to the conversation or to the view. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
+export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose, closeLabel = 'Show full thread', isThreadHidden, isAlone = false, needsYou, onHideThread, resizeHandle }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; /** Null for a view that always stays, as the picture of an idea. */ onClose: (() => void) | null; closeLabel?: string; isThreadHidden: boolean; /** The window shows this view and nothing else, so there is no divider. */ isAlone?: boolean; needsYou: boolean; onHideThread: (isHidden: boolean) => void; /** Lies on the divider, under the arrows. */ resizeHandle: ReactNode }) {
+    const leftArrow = useRef<HTMLButtonElement>(null);
+    const rightArrow = useRef<HTMLButtonElement>(null);
     useEffect(() => {
         if (active === null) {
             return;
@@ -171,6 +178,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
         return <>{terminal.portal}</>;
     }
 
+    const showLabel = needsYou ? 'Show thread, Yak needs you' : 'Show thread';
     const hasTray = notes !== undefined && (shown.id === 'files' || shown.id === 'preview');
     // A turn works through a set that is not waiting in the queue; a set that waits is not being worked on yet.
     const runningSendKey = notes !== undefined && panelProps.thread.runnerState === 'busy' ? (notes.notes.find((note) => note.state === 'sent' && note.sendKey !== null && !notes.waitingSendKeys.includes(note.sendKey))?.sendKey ?? null) : null;
@@ -178,24 +186,65 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
     return (
         <>
             {terminal.portal}
-            <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
-                <Tooltip label="Show full thread">
-                    <button
-                        type="button"
-                        aria-label="Show full thread"
-                        onClick={onClose}
-                        data-testid="thread-dock-close"
-                        className="absolute top-1/2 -left-[13px] grid h-11 w-[26px] -translate-y-1/2 cursor-pointer place-items-center rounded-pill border border-hair bg-panel text-muted shadow-[0_1px_3px_rgb(0_0_0/0.08)] transition-colors hover:bg-panel-2 hover:text-body"
-                    >
-                        <ChevronRight size={14} aria-hidden />
-                    </button>
-                </Tooltip>
-            </div>
+            {!isAlone && <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
+                {resizeHandle}
+                <div
+                    className={cn(
+                        'absolute top-1/2 flex w-[30px] -translate-y-1/2 flex-col divide-y divide-hair overflow-hidden border border-hair bg-panel shadow-[0_1px_3px_rgb(0_0_0/0.08)]',
+                        isThreadHidden ? 'left-0 rounded-r-pill border-l-0' : '-left-[15px] rounded-pill',
+                    )}
+                >
+                    {!isThreadHidden && (
+                        <Tooltip label="Hide thread">
+                            <button
+                                ref={leftArrow}
+                                type="button"
+                                aria-label="Hide thread"
+                                onClick={() => {
+                                    // This arrow goes away; the one that brings the thread back is there after the update.
+                                    flushSync(() => onHideThread(true));
+                                    rightArrow.current?.focus();
+                                }}
+                                data-testid="thread-dock-hide-thread"
+                                className={ARROW}
+                            >
+                                <ChevronLeft size={14} aria-hidden />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {(isThreadHidden || onClose !== null) && (
+                        <Tooltip label={isThreadHidden ? showLabel : closeLabel}>
+                            <button
+                                ref={rightArrow}
+                                type="button"
+                                aria-label={isThreadHidden ? showLabel : closeLabel}
+                                onClick={
+                                    isThreadHidden
+                                        ? () => {
+                                            flushSync(() => onHideThread(false));
+                                            // Without a view to close, this arrow goes away.
+                                            if (onClose === null) {
+                                                leftArrow.current?.focus();
+                                            }
+                                        }
+                                        : (onClose ?? undefined)
+                                }
+                                data-testid={isThreadHidden ? 'thread-dock-show-thread' : 'thread-dock-close'}
+                                className={ARROW}
+                            >
+                                <ChevronRight size={14} aria-hidden />
+                            </button>
+                        </Tooltip>
+                    )}
+                    {isThreadHidden && needsYou && <span className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full border-0 bg-accent" aria-hidden data-testid="thread-dock-needs-you" />}
+                </div>
+            </div>}
             <section
                 key={shown.id}
                 inert={!isOpen}
                 className={cn(
-                    'dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:overflow-hidden lg:border-l',
+                    'dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:overflow-hidden',
+                    !isAlone && 'lg:border-l',
                     'lg:transition-[flex-grow,flex-basis,opacity,border-color] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none',
                     isOpen ? 'dock-view-enter lg:flex-[1_1_0px] lg:opacity-100' : // A closing view fades out before its width runs short, so its content never reflows into a sliver.
                         'lg:flex-[0_0_0px] lg:border-l-transparent lg:opacity-0 lg:[transition-duration:280ms,280ms,100ms,280ms]',

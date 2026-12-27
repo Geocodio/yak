@@ -22,13 +22,16 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
     public var tint: InstanceTint?
     /// The id the server gave the person who signed in; nil for an entry stored before it was kept.
     public var userID: String?
+    /// The host suffix of branch previews; nil until `me` answers, or when the instance serves none.
+    public var previewHostSuffix: String?
 
     public init(
         id: UUID = UUID(), url: URL, name: String, userName: String,
         needsYouCount: Int = 0, pushAvailable: Bool = false, lastUsedAt: Date,
         push: PushAvailability? = nil, canonicalURL: URL? = nil,
-        tint: InstanceTint? = nil, userID: String? = nil
+        tint: InstanceTint? = nil, userID: String? = nil, previewHostSuffix: String? = nil
     ) {
+        self.previewHostSuffix = previewHostSuffix
         self.userID = userID
         self.id = id
         self.url = url
@@ -43,7 +46,8 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, url, name, userName, needsYouCount, pushAvailable, lastUsedAt, push, canonicalURL, tint, userID
+        case id, url, name, userName, needsYouCount, pushAvailable, lastUsedAt, push, canonicalURL, tint, userID,
+            previewHostSuffix
     }
 
     public init(from decoder: any Decoder) throws {
@@ -58,6 +62,7 @@ public struct Instance: Codable, Identifiable, Equatable, Sendable {
         push = try container.decodeIfPresent(PushAvailability.self, forKey: .push)
         canonicalURL = try container.decodeIfPresent(URL.self, forKey: .canonicalURL)
         userID = try container.decodeIfPresent(String.self, forKey: .userID)
+        previewHostSuffix = try container.decodeIfPresent(String.self, forKey: .previewHostSuffix)
         // A tint of the wrong type must not make the whole list unreadable; the store assigns a new one.
         do {
             tint = try container.decodeIfPresent(String.self, forKey: .tint).map(InstanceTint.init(rawValue:))

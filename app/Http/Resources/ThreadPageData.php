@@ -15,6 +15,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
+use App\Models\ThreadSnooze;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
@@ -58,6 +59,7 @@ final class ThreadPageData
      *         ownerName?: string,
      *         hasNothingToPublish?: true,
      *         isStarred: bool,
+     *         snoozedUntil?: string,
      *         sharedWithCount: int,
      *         startedOnDevice: bool,
      *         sharedWorkStartedAt: ?string,
@@ -124,6 +126,12 @@ final class ThreadPageData
             'teleport' => app(TeleportPageState::class)->for($thread, $viewer),
             'capacity' => self::capacity($thread),
         ];
+
+        $snoozedUntil = $viewer === null || ! $thread->isOpen() ? null : ThreadSnooze::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->where('snoozed_until', '>', now())->first()?->snoozed_until;
+
+        if ($snoozedUntil !== null) {
+            $page['thread']['snoozedUntil'] = $snoozedUntil->toIso8601String();
+        }
 
         $owner = $thread->rootThread()->owner;
 

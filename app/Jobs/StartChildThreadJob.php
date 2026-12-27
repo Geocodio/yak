@@ -35,6 +35,9 @@ class StartChildThreadJob implements ShouldQueue
 
     public int $backoff = 30;
 
+    /** Copying the files of a brief from the parent's sandbox can take longer than the default of its worker. */
+    public int $timeout = 120;
+
     public function __construct(public readonly int $childThreadId) {}
 
     public function handle(ChildSpawner $spawner): void

@@ -116,7 +116,8 @@ final readonly class TurnSpeaker
         $starter = $task->started_by_user_id === null ? null : User::query()->whereKey($task->started_by_user_id)->first();
 
         if ($starter !== null) {
-            return self::person($starter, $task->source);
+            // The Claude of another thread wrote the request, so it works for the person and is not their own words.
+            return self::person($starter, $task->startedFromThreadId() === null ? $task->source : PendingSteeringMessage::AGENT_SOURCE);
         }
 
         if (filled($task->author_name) && ! in_array($task->source, self::YAK_SOURCES, true)) {

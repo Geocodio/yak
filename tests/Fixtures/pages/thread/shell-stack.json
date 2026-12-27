@@ -682,6 +682,7 @@
                     "modelLabel": "Sonnet 5.5",
                     "effort": null,
                     "brief": "",
+                    "files": [],
                     "why": null,
                     "state": "failed",
                     "stateText": "Failed",

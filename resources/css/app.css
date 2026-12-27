@@ -526,6 +526,15 @@
     }
 }
 
+/* A dialog is centred on the screen; while the on-screen keyboard is up, it is centred in the room above the keyboard and scrolls there. */
+[data-keyboard-up] .ui-popup.top-1\/2 {
+    --room-top: max(var(--visible-top), env(safe-area-inset-top));
+    --room: calc(var(--visible-bottom) - var(--room-top));
+    top: calc(var(--room-top) + var(--room) / 2);
+    max-height: calc(var(--room) - 1rem);
+    overflow-y: auto;
+}
+
 /* A finger needs 44 pixels; the items of console-ui's menus are drawn for a pointer. */
 @media (width < 900px) and (pointer: coarse) {
     .ui-floating[role='menu'] > [role^='menuitem'] {
@@ -1644,6 +1653,10 @@ details[open] > summary > .activity-chevron {
         animation: notes-shake 320ms ease-in-out both;
     }
 
+    .notes-tray[data-leaving] {
+        animation: notes-tray-leave 260ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
     .notes-tray-mini[data-done='true'] {
         animation: notes-pop 320ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
     }
@@ -1671,6 +1684,13 @@ details[open] > summary > .activity-chevron {
     to {
         opacity: 0;
         transform: translateY(4px) scale(0.98);
+    }
+}
+
+@keyframes notes-tray-leave {
+    to {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
     }
 }
 

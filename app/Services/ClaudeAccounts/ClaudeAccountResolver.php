@@ -15,6 +15,9 @@ class ClaudeAccountResolver
     /** @var array{accounts: Collection<int, ClaudeAccount>, settings: Collection<string, UserRepositorySetting>, routes: Collection<string, int>}|null  rows read once by `preloaded` */
     private ?array $rows = null;
 
+    /** @var array<int, ClaudeAccount> by account, kept only by a `preloaded` resolver: looking up a stand-in reads its usage */
+    private array $standIns = [];
+
     /**
      * A resolver that answers from rows read once, for a page that resolves the accounts of many people and repositories.
      *
@@ -86,6 +89,23 @@ class ClaudeAccountResolver
     }
 
     /**
+     * The account of a person's conversation with Yak: the one they picked, else the shared one or its cover. A picked account that
+     * is at its limit or needs a new secret is returned as it is, so the conversation says so and never moves by itself.
+     */
+    public function forConversation(User $person): ?ClaudeAccount
+    {
+        $picked = $person->ask_claude_account_id === null ? null : $this->find($person->ask_claude_account_id);
+
+        if ($picked?->isVisibleTo($person) === true) {
+            return $picked;
+        }
+
+        $shared = $this->sharedAccountFor(ClaudeAccountRoute::ALL_REPOSITORIES);
+
+        return $shared === null ? null : $this->teamStandIn($shared);
+    }
+
+    /**
      * The account and model of a thread Yak opens by itself. It keeps the routed account when that account needs a
      * new secret, so the thread says what is wrong and waits instead of moving to another account.
      */
@@ -100,7 +120,11 @@ class ClaudeAccountResolver
     /** The shared account that covers this one, for a new thread. A person who covers lends theirs to reviews and setup, never to threads. */
     private function teamStandIn(ClaudeAccount $account): ClaudeAccount
     {
-        $standIn = $account->standIn();
+        $standIn = $this->standIns[$account->id] ?? $account->standIn();
+
+        if ($this->rows !== null) {
+            $this->standIns[$account->id] = $standIn;
+        }
 
         return $standIn->isSystem() ? $standIn : $account;
     }

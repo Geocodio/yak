@@ -182,7 +182,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed' | 'auto_mode.off';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'separate_thread' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed' | 'auto_mode.off';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -196,6 +196,18 @@ export type StackMessageData = {
     at: string;
     /** How long the sub-thread worked, on a result or a failure. */
     seconds: number | null;
+};
+
+export type SeparateThreadData = {
+    key: string;
+    /** `starting` while the named files are copied. */
+    state: 'starting' | 'started';
+    /** How many files went along. */
+    files: number;
+    /** The files that did not come along, each with its reason, such as `sample.zip (over 25 MB)`. */
+    missing: string[];
+    /** Null when this person may not open the new thread. */
+    thread: { id: string; title: string; repo: string | null; visibility: string; isWaitingForRepository: boolean } | null;
 };
 
 export type ThreadEventDataMap = {
@@ -236,6 +248,8 @@ export type ThreadEventDataMap = {
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */
     public_limit: { source: string; needed: string };
+    /** A thread of its own that Yak started from this one on a person's request. Each update republishes the card and the client replaces it by `key`. */
+    separate_thread: SeparateThreadData;
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
     /** A merge that waits for checks, whole: each change of state republishes it and the client replaces it by id. */
@@ -284,6 +298,8 @@ export type ThreadEventState = {
     armedMerges: { sequence: number; at: string; data: ArmedMerge }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
+    /** Every separate thread this thread started, in the order its first event arrived, with its latest card. */
+    separateThreads: { sequence: number; at: string; data: SeparateThreadData }[];
     /** Every new session that ended allowances, in order. */
     endedAllowances: { sequence: number; at: string; data: ThreadEventDataMap['allowances.ended'] }[];
     /** Every report of a session without auto mode, in order. */

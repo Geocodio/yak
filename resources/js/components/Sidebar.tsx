@@ -32,6 +32,7 @@ import { ShellSidebar } from '@/components/shell/ShellSidebar';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
+import type { SharedFile } from '@/types/threads';
 
 export type NavItem = {
     label: string;
@@ -66,7 +67,7 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [{ label: 'Channels', icon: Inbox,
 
 export const SETTINGS_ITEM: NavItem = { label: 'Settings', icon: SettingsIcon, url: profileEdit.url() };
 
-export function openNewThread(options: { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number } } = {}): void {
+export function openNewThread(options: { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea. */ idea?: { isPrivate: boolean; files: SharedFile[] } } = {}): void {
     window.dispatchEvent(new CustomEvent('yak:open-new-thread', { detail: options }));
 }
 

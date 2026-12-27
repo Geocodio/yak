@@ -23,7 +23,8 @@ extension WidgetDisplay {
 
     /// The lock screen tile hides its title with `.privacySensitive()`, so its label leaves the title out too.
     var lockSummaryLabel: LocalizedStringResource {
-        count == 0 || kind == .running ? summaryLabel : WidgetStrings.a11yNeedsYouLock(count: countLabel, instance: instanceName)
+        count == 0 || kind == .running
+            ? summaryLabel : WidgetStrings.a11yNeedsYouLock(count: countLabel, instance: instanceName)
     }
 
     fileprivate var summaryLabel: LocalizedStringResource {

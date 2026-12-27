@@ -15,7 +15,7 @@ import { cn } from '@geocodio/console-ui';
 import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
 import { useContext, type ReactNode } from 'react';
-import type { FormStatus } from './answerLine';
+import type { FormStatus } from './answerLineWords';
 import { QuestionPinContext } from './questionPin';
 
 type Props = {

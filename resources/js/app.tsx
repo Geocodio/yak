@@ -10,11 +10,13 @@ import { keepOutbox } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
+import { installKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { initSentry } from '@/lib/sentry';
 import { installTabSleep } from '@/lib/tabSleep';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
 import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
+import { installPaneWindow } from '@/threads/window/installPaneWindow';
 import { startLook } from '@/look/lookStore';
 import { dropLostLoadAhead, failOpening, installThreadOpening, visitOptions } from '@/threads/openThread';
 
@@ -132,8 +134,10 @@ router.on('error', (event) => {
     }
 });
 
+installPaneWindow();
 installThreadOpening();
 healStandaloneViewport();
+installKeyboardOffset();
 if (desktopBridge() !== null) {
     installTabSleep();
 }

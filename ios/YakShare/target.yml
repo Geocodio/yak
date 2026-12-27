@@ -5,9 +5,7 @@ targets:
     sources:
       - path: YakShare
       - path: Shared/Storage
-      - path: Shared/Uploads
       - path: Shared/Share
-      - path: Yak/Composer/AttachmentPreparer.swift
     dependencies:
       - package: YakKit
     settings:

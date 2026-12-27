@@ -3,6 +3,8 @@ import { toast } from '@geocodio/console-ui';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { updateThreadShare } from '@/components/threads/share/updateThreadShare';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
+import { snoozeChoices, snoozeDay } from '@/lib/snoozeDays';
+import { snoozeThread, wakeThread } from '@/lib/threadSnooze';
 import { toggleStar } from '@/lib/threadStar';
 import { requestPullRequest } from '@/threads/panels/changes/OpenPullRequestButton';
 import { PUBLIC_PULL_REQUEST_LABEL } from '@/threads/usePublicRepoLimits';
@@ -25,6 +27,8 @@ export type ShowActionOptions = {
     parent: { id: string; title: string } | null;
     canAddSubThread: boolean;
     teleportLabel: string | null;
+    /** False on an idea, which has no overview. */
+    hasOverview?: boolean;
     handlers: {
         selectView: (id: string) => void;
         openChanges: () => void;
@@ -36,7 +40,7 @@ export type ShowActionOptions = {
     };
 };
 
-export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAddSubThread, teleportLabel, handlers }: ShowActionOptions): PaletteAction[] {
+export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAddSubThread, teleportLabel, hasOverview = true, handlers }: ShowActionOptions): PaletteAction[] {
     const panel = (id: string, label: string, keywords: string[], extras: Pick<PaletteAction, 'shortcut'> = {}): PaletteAction[] =>
         dockPanelIds.includes(id) ? [{ id: `thread-show-${id}`, label, keywords: ['show', 'open', 'panel', ...keywords], ...extras, run: () => handlers.selectView(id) }] : [];
 
@@ -52,7 +56,7 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
         ...panel('terminal', 'Show terminal', ['shell', 'console', 'command line'], { shortcut: 'showTerminal' }),
         ...panel('preview', 'Show preview panel', ['site', 'app', 'browser']),
         { id: 'thread-show-conversation', label: 'Show conversation', keywords: ['chat', 'messages', 'close panel'], shortcut: 'showConversation', run: () => handlers.showConversation() },
-        { id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() },
+        ...(hasOverview ? [{ id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() }] : []),
         ...(canAddSubThread ? [{ id: 'thread-add-sub-thread', label: 'Add a sub-thread', keywords: ['stack', 'child', 'split', 'new'], run: () => handlers.addSubThread() }] : []),
         ...(teleportLabel === null ? [] : [{ id: 'thread-teleport', label: teleportLabel, keywords: ['teleport', 'computer', 'device', 'local', 'hand over'], run: () => handlers.teleport() }]),
         ...(parent === null ? [] : [{ id: 'thread-go-to-parent', label: 'Go to the main thread', keywords: ['up', 'back', 'stack', parent.title], hint: parent.title, run: () => router.visit(showThread.url(parent.id)) }]),
@@ -74,12 +78,14 @@ export type HeaderActionOptions = {
     openShareDialog: () => void;
     canStar: boolean;
     isStarred: boolean;
+    canSnooze: boolean;
+    snoozedUntil: string | null;
     canClose: boolean;
     canDelete: boolean;
     subThreadCount: number;
 };
 
-export function headerActions({ threadId, parentThreadId = null, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, hasNothingToPublish, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
+export function headerActions({ threadId, parentThreadId = null, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, hasNothingToPublish, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canSnooze, snoozedUntil, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
     const makePrivate = (): void => {
         updateThreadShare(threadId, 'only_me', []).then(
             () => {
@@ -128,6 +134,21 @@ export function headerActions({ threadId, parentThreadId = null, isOwner, visibi
                   },
               ]
             : []),
+        ...(canSnooze
+            ? [
+                  {
+                      id: 'thread-snooze',
+                      label: snoozedUntil === null ? 'Snooze thread' : 'Change snooze',
+                      keywords: ['later', 'remind', 'postpone', 'hide', 'sleep', 'until', 'tomorrow'],
+                      steps: {
+                          title: 'Snooze until',
+                          placeholder: '1 hour, 3 days, next tuesday',
+                          items: (query: string) => snoozeChoices(query).choices.map(({ key, label, until }) => ({ id: `thread-snooze-${key}`, label, keywords: [], hint: snoozeDay(until), run: () => snoozeThread(threadId, until, snoozedUntil) })),
+                      },
+                  },
+              ]
+            : []),
+        ...(snoozedUntil !== null ? [{ id: 'thread-wake', label: 'Wake thread now', keywords: ['unsnooze', 'snooze', 'back'], run: () => wakeThread(threadId, snoozedUntil) }] : []),
         ...(canClose
             ? [{ id: 'thread-close', label: 'Close thread', keywords: ['finish', 'done', 'archive', 'end', 'shut'], confirm: closeThreadConfirm(subThreadCount), run: () => closeThread(threadId, parentThreadId) }]
             : []),

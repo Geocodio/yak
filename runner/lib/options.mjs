@@ -11,6 +11,7 @@ export const ENVIRONMENT_NOTE_HOOK_COMMAND = 'node /opt/yak-runner/hooks/environ
 
 // canUseTool is what makes the SDK offer AskUserQuestion; without it the tool does not exist for the agent.
 export function buildOptions(start, environment, extraMcpServers = {}, canUseTool = undefined, hooks = undefined) {
+  if (start.conversation) return buildConversationOptions(start, environment, extraMcpServers);
   const options = {
     cwd: start.cwd || '/workspace',
     model: start.model,
@@ -49,6 +50,29 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   if (Object.keys(mcpServers).length) options.mcpServers = mcpServers;
   if (start.additionalDirectories) options.additionalDirectories = start.additionalDirectories;
   return options;
+}
+
+// A conversation runs next to those of other people in one container, so Claude gets no built-in tool there, reads no
+// settings, project file or MCP file, and keeps nothing on disk. Only the tools Yak answers may run. An `@/path` in a
+// question reads a file without a tool call: the environment turns that off, and the deny rules refuse it once more.
+export function buildConversationOptions(start, environment, mcpServers) {
+  return {
+    cwd: start.cwd,
+    model: start.model,
+    ...(start.effort ? { effort: start.effort } : {}),
+    env: buildChildEnvironment(start, environment),
+    systemPrompt: start.appendSystemPrompt,
+    includePartialMessages: true,
+    persistSession: false,
+    tools: [],
+    permissionMode: 'dontAsk',
+    allowedTools: Object.keys(mcpServers).map((name) => `mcp__${name}`),
+    disallowedTools: DEFAULT_DISALLOWED_TOOLS,
+    settingSources: [],
+    settings: { permissions: { deny: ['Read', 'Read(//**)'] } },
+    strictMcpConfig: true,
+    mcpServers,
+  };
 }
 
 // The Claude settings files a session reads: the user's in the config directory, the checkout's project and local ones.

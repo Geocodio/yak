@@ -6,10 +6,10 @@ import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
 import { needsCount, viewsOf } from '@/threads/panels/review/reviewTab';
 import { phoneTabs, type PhoneTabId } from './dockState';
 
-type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; hasNewPage?: boolean; onSelect: (id: PhoneTabId) => void };
+type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; hasNewPage?: boolean; isIdea?: boolean; onSelect: (id: PhoneTabId) => void };
 
 /** Chat, Overview and the registered views as one tab row under `lg`; desktop shows the views side by side instead. */
-export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, hasNewPage = false, onSelect }: Props) {
+export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, hasNewPage = false, isIdea = false, onSelect }: Props) {
     const agents = useAgents();
     const agentsCount = agents === null ? 0 : agentsTabCount(agents.rows);
     const decisions = needsCount(viewsOf(useThreadReviews()));
@@ -45,7 +45,7 @@ export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesC
                 <span key={side} aria-hidden className={cn('pointer-events-none absolute inset-y-0 z-10 w-8 from-app to-transparent transition-opacity duration-150 motion-reduce:transition-none', side === 'left' ? 'left-0 bg-linear-to-r' : 'right-0 bg-linear-to-l', !hidden[side] && 'opacity-0')} />
             ))}
             <div ref={rowRef} onScroll={measure} role="tablist" aria-label="Thread views" className="relative flex overflow-x-auto overscroll-x-contain px-1.5 [scrollbar-width:none]" data-testid="thread-phone-tabs">
-                {phoneTabs(registeredDockIds).map((tab) => (
+                {phoneTabs(registeredDockIds, isIdea).map((tab) => (
                     <button
                         key={tab.id}
                         type="button"

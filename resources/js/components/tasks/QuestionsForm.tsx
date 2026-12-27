@@ -7,7 +7,7 @@ import { answerNote, emptyAnswer, hasPictures, isAnswered, type QuestionAnswer }
 import { QuestionBody } from '@/components/tasks/questions/QuestionBody';
 import { QuestionPictures } from '@/components/tasks/questions/QuestionPictures';
 import { firstQuestionWithError, nextStep, visibleStep } from '@/components/tasks/questions/steps';
-import type { FormStatus } from '@/components/threads/cards/answerLine';
+import type { FormStatus } from '@/components/threads/cards/answerLineWords';
 import { PinButton } from '@/components/threads/cards/PinButton';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import type { QuestionData } from '@/types/tasks';

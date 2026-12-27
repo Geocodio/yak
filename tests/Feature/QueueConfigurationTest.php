@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\NotificationType;
+use App\Jobs\Ask\AdvanceAskJob;
+use App\Jobs\Ask\AnswerAskToolCallJob;
+use App\Jobs\Ask\CloseAskSessionJob;
+use App\Jobs\Ask\PrepareAskSandboxJob;
 use App\Jobs\CleanupJob;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\ProcessCIResultJob;
@@ -204,6 +208,13 @@ test('the default worker runs three processes with a short timeout', function ()
         ->and($worker['scale'])->toBe(3);
 });
 
+test('the scheduler starts a run every minute, also while the previous run is busy', function (string $role) {
+    // A task that repeats within the minute keeps `schedule:run` alive until the minute ends, so a loop that waits for
+    // it and then sleeps skips minutes, and the ten-minute, hourly and daily tasks with them.
+    expect(containerProcesses($role)['scheduler']['command'])
+        ->toBe(['run-logged', 'scheduler.log', '-', 'php', '/app/artisan', 'schedule:work', '--no-interaction']);
+})->with(['all', 'web']);
+
 test('every process that runs artisan runs as www-data with its supplementary groups', function () {
     // cbox-init runs as root, so a process that does not drop privileges runs
     // as root. Any process that drives the Laravel app must run as www-data:
@@ -309,4 +320,15 @@ test('the interactive worker outlives the longest job a person waits on', functi
         ->and(PrepareThreadTurnJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(ThreadActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(RunSkillActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900);
+});
+
+test('a private conversation never holds a worker that a thread waits for, and has more workers than sandboxes', function () {
+    $worker = containerProcesses('worker')['yak-ask-worker'];
+
+    expect($worker['command'])->toContain('--queue=yak-ask')
+        ->and($worker['scale'])->toBe(6)->toBeGreaterThan(config('yak.ask.places'));
+
+    foreach ([new AdvanceAskJob(1), new AnswerAskToolCallJob(1, 1, 'c1', 'run_in_repository', []), new CloseAskSessionJob(1), new PrepareAskSandboxJob(1, 1)] as $job) {
+        expect($job->queue)->toBe('yak-ask')->and($job->timeout)->toBeLessThan(900);
+    }
 });

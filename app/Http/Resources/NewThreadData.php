@@ -16,7 +16,7 @@ final class NewThreadData
 {
     /**
      * @return array{
-     *     repos: list<array{slug: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string, setupFailure: ?string, isPublic: bool, isVisibilityUnknown: bool}>,
+     *     repos: list<array{slug: string, fullName: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string, setupFailure: ?string, isPublic: bool, isVisibilityUnknown: bool}>,
      *     picker: array<string, mixed>,
      *     defaultRepo: ?string,
      *     defaultVisibility: 'team'|'private',
@@ -33,7 +33,7 @@ final class NewThreadData
 
         foreach ($repositories as $repository) {
             $progress = RepositorySetupProgress::for($repository);
-            $repos[] = ['slug' => $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'setupFailure' => $progress['failure'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
+            $repos[] = ['slug' => $repository->slug, 'fullName' => $repository->github_full_name ?: $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'setupFailure' => $progress['failure'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
         }
 
         return [

@@ -111,3 +111,7 @@ While `state` is `loading`, repository access answers `allowed: false` with a re
 #### Formatted pull request text (2026-12-17)
 
 New fields on `GET threads/{thread}/pull-requests` rows, so the protocol stays 1: `titleHtml`, the title as HTML with its code spans as `<code>` and every other character escaped (no links), and `siblingBlockHtml`, the `siblingBlock` text rendered to HTML without its "Related pull requests" heading (null when `siblingBlock` is null). `title` and `siblingBlock` keep their raw text.
+
+#### Full names of repositories (2026-12-25)
+
+New field, so the protocol stays 1: each entry of `repos` in `GET threads/new` has `fullName`, the name of the repository on GitHub, which can differ from `slug`. Clients keep sending `slug`.

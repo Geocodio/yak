@@ -154,6 +154,7 @@
         "repos": [
             {
                 "slug": "acme/app",
+                "fullName": "acme/app",
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
@@ -275,6 +276,7 @@
             "updatedAt": null,
             "error": null
         },
+        "linearTickets": null,
         "follows": null
     },
     "url": "/threads/new",
