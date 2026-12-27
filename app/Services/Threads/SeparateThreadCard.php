@@ -35,9 +35,30 @@ class SeparateThreadCard
      */
     public static function filesToCopy(int $fromThreadId, int $startedThreadId): ?array
     {
-        $card = ThreadEvent::query()->where('thread_id', $fromThreadId)->where('type', self::EVENT)->where('payload->threadId', $startedThreadId)->latest('sequence')->first()?->payload;
+        $card = self::latest($fromThreadId, $startedThreadId);
 
         return ($card['state'] ?? null) === 'starting' ? $card['names'] ?? [] : null;
+    }
+
+    /**
+     * Sends the card again when the new thread changed, because an open page reads it only when it is sent.
+     */
+    public function refresh(Thread $started): void
+    {
+        $fromThreadId = $started->tasks()->withoutGlobalScopes()->oldest('id')->first()?->startedFromThreadId();
+        $card = $fromThreadId === null ? null : self::latest($fromThreadId, $started->id);
+
+        if ($card !== null) {
+            $this->events->append((int) $fromThreadId, self::EVENT, $card);
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function latest(int $fromThreadId, int $startedThreadId): ?array
+    {
+        return ThreadEvent::query()->where('thread_id', $fromThreadId)->where('type', self::EVENT)->where('payload->threadId', $startedThreadId)->latest('sequence')->first()?->payload;
     }
 
     /**

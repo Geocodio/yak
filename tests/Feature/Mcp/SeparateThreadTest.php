@@ -31,6 +31,7 @@ use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\OutsideText;
 use App\Services\Threads\ActionVia;
+use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\YakToolRouter;
@@ -363,6 +364,21 @@ it('shows on the card and in the request that the reaper started the thread with
 
     Queue::assertPushed(RunYakJob::class, 1);
 });
+
+it('sends the card again when the setup of the repository ends', function (string $status) {
+    $repository = Repository::query()->where('slug', 'acme/docs')->firstOrFail();
+    $repository->update(['setup_status' => 'running']);
+    $from = threadAsking($this->person);
+    startSeparate($from, ['repo' => 'acme/docs']);
+    $cards = fn (): int => ThreadEvent::query()->where('thread_id', $from->id)->where('type', 'separate_thread')->count();
+
+    expect($cards())->toBe(1);
+    $repository->forceFill(['setup_status' => $status]);
+    app(ThreadsAwaitingRepository::class)->repositoryStatusChanged($repository);
+
+    expect($cards())->toBe(2)
+        ->and(separateCard($from, $this->person)['thread']['isWaitingForRepository'])->toBeFalse();
+})->with(['ready', 'failed']);
 
 it('gives the tool and its rule only to a main thread that works for people', function (array $attributes, bool $isOffered) {
     $thread = Thread::factory()->create($attributes);
