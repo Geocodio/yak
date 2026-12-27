@@ -74,6 +74,13 @@ function readLength(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }
 
+/** The page's own error text on one line, without control or invisible characters, so that a person sees all of what a message to Yak quotes. */
+function readError(value: unknown): string | null {
+    const text = typeof value === 'string' ? value.slice(0, MAX_ERROR).replace(/[\s\p{C}]+/gu, ' ').trim() : '';
+
+    return text === '' ? null : text;
+}
+
 /** A message from the frame, or null when it is not one of ours or breaks a cap. The file inside the frame can post anything. */
 export function readFrameMessage(data: unknown): FrameMessage | null {
     if (!isRecord(data) || typeof data.type !== 'string') {
@@ -147,7 +154,7 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
         case 'yak.notes.location':
             return typeof data.path === 'string' && isSafePreviewPath(data.path) ? { type: data.type, path: data.path } : null;
         case 'yak.notes.empty':
-            return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: typeof data.error === 'string' && data.error.trim() !== '' ? data.error.slice(0, MAX_ERROR) : null } : null;
+            return typeof data.on === 'boolean' ? { type: data.type, on: data.on, error: readError(data.error) } : null;
         case 'yak.preview.unreachable':
             return { type: data.type };
         default:

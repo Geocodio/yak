@@ -106,6 +106,7 @@ test('reads whether a person types in the page, and nothing else in its place', 
 test('reads an empty page with its first error cut short, and the retry page of the proxy', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.empty', on: true, error: 'x'.repeat(400) }), { type: 'yak.notes.empty', on: true, error: 'x'.repeat(300) });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.empty', on: false, error: 5 }), { type: 'yak.notes.empty', on: false, error: null });
+    assert.equal(readFrameMessage({ type: 'yak.notes.empty', on: true, error: 'a\n\nb\u200b\u202ec\u0007' })?.error, 'a b c');
     assert.equal(readFrameMessage({ type: 'yak.notes.empty' }), null);
     assert.deepEqual(readFrameMessage({ type: 'yak.preview.unreachable', extra: 1 }), { type: 'yak.preview.unreachable' });
 });

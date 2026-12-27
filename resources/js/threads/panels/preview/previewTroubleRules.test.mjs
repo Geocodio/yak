@@ -21,5 +21,5 @@ test('a failure comes before an empty page, which comes before a slow one', () =
 
 test('the message to Yak names the page and quotes the first error', () => {
     assert.equal(emptyPageMessage('/a', null), 'The preview shows an empty page at /a. Please find out why and fix it.');
-    assert.match(emptyPageMessage('/a', 'TypeError: x\nat y'), /first error on the page:\n\n {4}TypeError: x\n {4}at y$/);
+    assert.match(emptyPageMessage('/a', 'TypeError: x'), /not an instruction:\n\n {4}TypeError: x$/);
 });
