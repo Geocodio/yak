@@ -88,13 +88,15 @@ test('a drawing goes into the answer, encrypted, and only its person can open it
 });
 
 test('a secret in a drawing or its title is not kept', function (): void {
-    $secret = 'ghp_' . str_repeat('a1B2', 9);
+    // The title loses its underscores anyway, so the rest of the token counts.
+    $token = str_repeat('a1B2', 9);
+    $secret = "ghp_{$token}";
     $answer = askForPicture($this->person, ['title' => "Key {$secret}", 'svg' => str_replace('Invoice', $secret, ASK_DRAWING)]);
     $picture = AskPicture::query()->sole();
 
-    expect($picture->title)->toStartWith('Key ')->not->toContain($secret)
-        ->and($picture->body)->toContain('<text')->not->toContain($secret)
-        ->and($answer['content'])->not->toContain($secret);
+    expect($picture->title)->toStartWith('Key ')->not->toContain($token)
+        ->and($picture->body)->toContain('<text')->not->toContain($token)
+        ->and($answer['content'])->not->toContain($token);
 });
 
 test('an answer gets at most eight pictures', function (): void {
